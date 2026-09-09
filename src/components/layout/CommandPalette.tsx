@@ -25,7 +25,7 @@ const SEARCH_ITEMS: QuickSearchItem[] = [
 ];
 
 export const CommandPalette: React.FC = () => {
-  const { isCommandPaletteOpen, setCommandPaletteOpen, openAppointmentModal } = useUIStore();
+  const { isCommandPaletteOpen, setCommandPaletteOpen, openAppointmentModal, openEmergencyModal } = useUIStore();
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
 
@@ -56,6 +56,8 @@ export const CommandPalette: React.FC = () => {
     setCommandPaletteOpen(false);
     if (item.category === 'Doctor') {
       openAppointmentModal();
+    } else if (item.category === 'Emergency') {
+      openEmergencyModal();
     } else {
       const el = document.getElementById(item.linkId);
       if (el) el.scrollIntoView({ behavior: 'smooth' });

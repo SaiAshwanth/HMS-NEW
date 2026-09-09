@@ -27,6 +27,8 @@ interface UIStore {
 
   isEmergencyModalOpen: boolean;
   setEmergencyModalOpen: (open: boolean) => void;
+  openEmergencyModal: () => void;
+  closeEmergencyModal: () => void;
 
   isMobileNavOpen: boolean;
   setMobileNavOpen: (open: boolean) => void;
@@ -57,6 +59,8 @@ export const useUIStore = create<UIStore>((set) => ({
 
   isEmergencyModalOpen: false,
   setEmergencyModalOpen: (open) => set({ isEmergencyModalOpen: open }),
+  openEmergencyModal: () => set({ isEmergencyModalOpen: true }),
+  closeEmergencyModal: () => set({ isEmergencyModalOpen: false }),
 
   isMobileNavOpen: false,
   setMobileNavOpen: (open) => set({ isMobileNavOpen: open }),

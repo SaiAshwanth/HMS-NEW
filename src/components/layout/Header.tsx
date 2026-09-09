@@ -1,12 +1,18 @@
 import React from 'react';
 import { useScrollProgress } from '../../hooks/useScrollProgress';
 import { useUIStore } from '../../stores/uiStore';
-import { Search, ArrowRight, Menu } from 'lucide-react';
+import { Search, ArrowRight, Menu, PhoneCall } from 'lucide-react';
 import { LunarLogo } from '../visual/LunarLogo';
 
 export const Header: React.FC = () => {
   const { isScrolled } = useScrollProgress();
-  const { toggleCommandPalette, openAppointmentModal, toggleMobileNav, setCursorMode } = useUIStore();
+  const {
+    toggleCommandPalette,
+    openAppointmentModal,
+    openEmergencyModal,
+    toggleMobileNav,
+    setCursorMode,
+  } = useUIStore();
 
   return (
     <header
@@ -32,17 +38,40 @@ export const Header: React.FC = () => {
           </a>
 
           {/* Center Navigation matching reference */}
-          <nav className="hidden lg:flex items-center gap-8 text-xs font-sans tracking-wide font-medium text-slate-700">
+          <nav className="hidden lg:flex items-center gap-7 text-xs font-sans tracking-wide font-medium text-slate-700">
             <a href="#hero" className="text-slate-900 font-bold border-b-2 border-teal-700 pb-0.5">Home</a>
             <a href="#visit-reimagined" className="hover:text-teal-700 transition-colors">About</a>
             <a href="#specialists" className="hover:text-teal-700 transition-colors">Specialities</a>
             <a href="#doctors" className="hover:text-teal-700 transition-colors">Our Doctors</a>
             <a href="#at-a-glance" className="hover:text-teal-700 transition-colors">Patient Care</a>
-            <a href="#emergency" className="hover:text-teal-700 transition-colors">Contact</a>
+            <button
+              type="button"
+              onClick={openEmergencyModal}
+              className="text-rose-600 hover:text-rose-700 transition-colors cursor-pointer flex items-center gap-1.5 font-bold"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
+              <span>Emergency</span>
+            </button>
           </nav>
 
           {/* Right Action Controls matching reference */}
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3 sm:gap-4">
+
+            {/* 24/7 Emergency Call Pill Button */}
+            <button
+              type="button"
+              onClick={openEmergencyModal}
+              className="inline-flex items-center gap-2 px-3 sm:px-4 py-2 text-xs font-mono tracking-wider font-bold text-rose-700 bg-rose-50 hover:bg-rose-600 hover:text-white border border-rose-200 hover:border-rose-600 rounded-full transition-all cursor-pointer shadow-2xs active:scale-95 group"
+              aria-label="24/7 Emergency Assistance"
+            >
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-600 group-hover:bg-white" />
+              </span>
+              <PhoneCall className="w-3.5 h-3.5 text-rose-600 group-hover:text-white transition-colors" />
+              <span className="hidden md:inline">24/7 EMERGENCY</span>
+              <span className="md:hidden">EMERGENCY</span>
+            </button>
 
             {/* Search Icon */}
             <button
@@ -57,7 +86,7 @@ export const Header: React.FC = () => {
 
             <span className="hidden sm:inline-block w-px h-4 bg-slate-300" />
 
-            {/* Care Beyond Today Action Pill Button */}
+            {/* Book Appointment Action Pill Button */}
             <button
               onClick={() => openAppointmentModal()}
               onMouseEnter={() => setCursorMode('book')}

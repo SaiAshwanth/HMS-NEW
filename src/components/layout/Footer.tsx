@@ -7,7 +7,7 @@ import { useUIStore } from '../../stores/uiStore';
 import { LunarLogo } from '../visual/LunarLogo';
 
 export const Footer: React.FC = () => {
-  const { openAppointmentModal } = useUIStore();
+  const { openAppointmentModal, openEmergencyModal } = useUIStore();
 
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -98,9 +98,19 @@ export const Footer: React.FC = () => {
             <ul className="space-y-2.5 text-sm">
               {FOOTER_PATIENT_SERVICES.map((link) => (
                 <li key={link.label}>
-                  <a href={link.href} className="hover:text-cyan-300 transition-colors">
-                    {link.label}
-                  </a>
+                  {link.href === '#emergency' ? (
+                    <button
+                      type="button"
+                      onClick={openEmergencyModal}
+                      className="hover:text-rose-400 text-left transition-colors cursor-pointer"
+                    >
+                      {link.label}
+                    </button>
+                  ) : (
+                    <a href={link.href} className="hover:text-cyan-300 transition-colors">
+                      {link.label}
+                    </a>
+                  )}
                 </li>
               ))}
             </ul>
@@ -111,14 +121,19 @@ export const Footer: React.FC = () => {
             <h4 className="text-xs font-mono-numbers text-rose-400 tracking-wider uppercase font-semibold">
               Emergency & Trauma Care
             </h4>
-            <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-2">
-              <div className="text-xs text-slate-400">24/7 Direct Ambulance Dispatch</div>
+            <div
+              onClick={openEmergencyModal}
+              className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-2 hover:border-rose-500/50 cursor-pointer transition-all group"
+            >
+              <div className="text-xs text-slate-400 group-hover:text-rose-300 transition-colors">
+                24/7 Direct Ambulance Dispatch
+              </div>
               <div className="text-lg font-mono-numbers font-bold text-white text-gradient-cyan">
                 {HOSPITAL_INFO.emergencyNumber}
               </div>
               <div className="text-[11px] text-emerald-400 flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-                Ambulance Fleet Active
+                Ambulance Fleet Active • Click for Emergency Info
               </div>
             </div>
           </div>

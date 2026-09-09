@@ -4,6 +4,7 @@ import { Footer } from '../components/layout/Footer';
 import { MobileNavigation } from '../components/layout/MobileNavigation';
 import { CommandPalette } from '../components/layout/CommandPalette';
 import { AppointmentModal } from '../features/appointments/components/AppointmentModal';
+import { EmergencyModal } from '../features/emergency/components/EmergencyModal';
 import { AIDoctorBot } from '../components/layout/AIDoctorBot';
 import { ScrollProgressBar } from '../components/motion/ScrollProgressBar';
 import { MarqueeTicker } from '../components/motion/MarqueeTicker';
@@ -13,7 +14,6 @@ import { HospitalOverviewSection } from '../features/home/sections/HospitalOverv
 import { DoctorsPreviewSection } from '../features/doctors/pages/DoctorsPreview';
 import { PatientStoriesSection } from '../features/stories/pages/PatientStoriesSection';
 import { FacilitiesSection } from '../features/facilities/pages/FacilitiesSection';
-import { EmergencySection } from '../features/emergency/pages/EmergencySection';
 import { CampusSection } from '../features/campus/pages/CampusSection';
 import { VisitReimaginedSection } from '../features/home/sections/VisitReimaginedSection';
 import { AppointmentSection } from '../features/appointments/pages/AppointmentSection';
@@ -29,6 +29,7 @@ export function App() {
       <MobileNavigation />
       <CommandPalette />
       <AppointmentModal />
+      <EmergencyModal />
 
       {/* Bottom-Right AI Doctor Bot Floating Popup */}
       <AIDoctorBot />
@@ -45,7 +46,6 @@ export function App() {
         <MarqueeTicker direction="right" speed={35} />
         <VisitReimaginedSection />
         <AppointmentSection />
-        <EmergencySection />
       </main>
 
       {/* Footer */}
