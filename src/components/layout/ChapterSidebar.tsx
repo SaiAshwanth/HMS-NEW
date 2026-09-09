@@ -20,7 +20,7 @@ export const ChapterSidebar: React.FC = () => {
     switch (chapter) {
       case '01 / ARRIVE': targetId = 'hero'; break;
       case '02 / DISCOVER': targetId = 'at-a-glance'; break;
-      case '03 / MEET': targetId = 'care-rooms'; break;
+      case '03 / MEET': targetId = 'doctors'; break;
       case '04 / STORIES': targetId = 'patient-stories'; break;
       case '05 / CARE': targetId = 'campus'; break;
       case '06 / CONNECT': targetId = 'appointment'; break;

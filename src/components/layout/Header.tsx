@@ -64,7 +64,7 @@ export const Header: React.FC = () => {
               onMouseLeave={() => setCursorMode('default')}
               className="hidden sm:inline-flex items-center gap-2.5 px-5 py-2 text-xs font-mono tracking-widest font-semibold text-slate-800 border border-slate-300 rounded-full hover:border-teal-700 hover:text-teal-800 hover:bg-teal-50/50 transition-all cursor-pointer shadow-xs"
             >
-              <span>CARE BEYOND TODAY</span>
+              <span>BOOK APPOINTMENT</span>
               <ArrowRight className="w-3.5 h-3.5 text-slate-700" />
             </button>
 

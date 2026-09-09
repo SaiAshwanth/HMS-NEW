@@ -10,7 +10,6 @@ import { MarqueeTicker } from '../components/motion/MarqueeTicker';
 
 import { HeroSection } from '../features/home/sections/Hero';
 import { HospitalOverviewSection } from '../features/home/sections/HospitalOverview';
-import { CareRoomsSection } from '../features/home/sections/CareRoomsSection';
 import { DoctorsPreviewSection } from '../features/doctors/pages/DoctorsPreview';
 import { PatientStoriesSection } from '../features/stories/pages/PatientStoriesSection';
 import { FacilitiesSection } from '../features/facilities/pages/FacilitiesSection';
@@ -39,7 +38,6 @@ export function App() {
         <HeroSection />
         <MarqueeTicker speed={30} />
         <HospitalOverviewSection />
-        <CareRoomsSection />
         <DoctorsPreviewSection />
         <PatientStoriesSection />
         <FacilitiesSection />
