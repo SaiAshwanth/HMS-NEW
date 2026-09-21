@@ -1,99 +1,12 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { ORBITING_ORGANS, type OrganInfo } from './orbitingOrgansData';
 
 interface HeroHeart3DProps {
   scrollProgress?: number;
   activeOrganId?: string | null;
   onSelectOrgan?: (organId: string | null) => void;
 }
-
-export interface OrganInfo {
-  id: string;
-  name: string;
-  badgeLabel: string;
-  department: string;
-  imagePath: string;
-  accentColor: number;
-  accentHex: string;
-  bodyTargetUV: { x: number; y: number };
-  bodyTarget3D: { x: number; y: number; z: number };
-  initialAngle: number;
-}
-
-export const ORBITING_ORGANS: OrganInfo[] = [
-  {
-    id: 'heart',
-    name: 'Human Heart',
-    badgeLabel: 'HEART',
-    department: 'CARDIOLOGY',
-    imagePath: '/assets/realistic_heart.jpg',
-    accentColor: 0xE11D48,
-    accentHex: '#E11D48',
-    bodyTargetUV: { x: 0.51, y: 0.72 },
-    bodyTarget3D: { x: 0.04, y: 1.05, z: 0.08 },
-    initialAngle: 0,
-  },
-  {
-    id: 'brain',
-    name: 'Human Brain',
-    badgeLabel: 'BRAIN',
-    department: 'NEUROLOGY',
-    imagePath: '/assets/realistic_brain.jpg',
-    accentColor: 0x0284C7,
-    accentHex: '#0284C7',
-    bodyTargetUV: { x: 0.50, y: 0.91 },
-    bodyTarget3D: { x: 0.0, y: 1.95, z: 0.05 },
-    initialAngle: (Math.PI * 2) / 6,
-  },
-  {
-    id: 'lungs',
-    name: 'Human Lungs',
-    badgeLabel: 'LUNGS',
-    department: 'PULMONOLOGY',
-    imagePath: '/assets/realistic_lungs.jpg',
-    accentColor: 0x0D9488,
-    accentHex: '#0D9488',
-    bodyTargetUV: { x: 0.50, y: 0.73 },
-    bodyTarget3D: { x: -0.02, y: 1.10, z: 0.05 },
-    initialAngle: ((Math.PI * 2) / 6) * 2,
-  },
-  {
-    id: 'liver',
-    name: 'Human Liver',
-    badgeLabel: 'LIVER',
-    department: 'HEPATOLOGY',
-    imagePath: '/assets/realistic_liver.jpg',
-    accentColor: 0xF59E0B,
-    accentHex: '#F59E0B',
-    bodyTargetUV: { x: 0.46, y: 0.62 },
-    bodyTarget3D: { x: -0.14, y: 0.58, z: 0.06 },
-    initialAngle: ((Math.PI * 2) / 6) * 3,
-  },
-  {
-    id: 'kidney',
-    name: 'Human Kidney',
-    badgeLabel: 'KIDNEYS',
-    department: 'NEPHROLOGY',
-    imagePath: '/assets/realistic_kidney.jpg',
-    accentColor: 0xDC2626,
-    accentHex: '#DC2626',
-    bodyTargetUV: { x: 0.48, y: 0.57 },
-    bodyTarget3D: { x: 0.16, y: 0.36, z: 0.04 },
-    initialAngle: ((Math.PI * 2) / 6) * 4,
-  },
-  {
-    id: 'spine',
-    name: 'Spine & Neural Axis',
-    badgeLabel: 'SPINE & NERVES',
-    department: 'ORTHOPEDICS',
-    imagePath: '/assets/realistic_spine.jpg',
-    accentColor: 0x8B5CF6,
-    accentHex: '#8B5CF6',
-    bodyTargetUV: { x: 0.50, y: 0.65 },
-    bodyTarget3D: { x: 0.0, y: 0.72, z: -0.02 },
-    initialAngle: ((Math.PI * 2) / 6) * 5,
-  },
-];
 
 export const HeroHeart3D: React.FC<HeroHeart3DProps> = ({
   scrollProgress = 0,
@@ -104,6 +17,11 @@ export const HeroHeart3D: React.FC<HeroHeart3DProps> = ({
   const mouseRef = useRef({ x: 0, y: 0, targetX: 0, targetY: 0 });
   const scrollProgressRef = useRef(scrollProgress);
   const activeOrganIdRef = useRef(activeOrganId);
+  const onSelectOrganRef = useRef(onSelectOrgan);
+
+  useEffect(() => {
+    onSelectOrganRef.current = onSelectOrgan;
+  }, [onSelectOrgan]);
 
   useEffect(() => {
     scrollProgressRef.current = scrollProgress;
@@ -808,27 +726,27 @@ export const HeroHeart3D: React.FC<HeroHeart3DProps> = ({
       const systemHeight = 4.8;
 
       if (w >= 1024) {
-        const targetScaleByHeight = (visibleHeight * 0.74) / systemHeight;
-        const targetScaleByWidth = (visibleWidth * 0.44) / systemWidth;
-        const scale = Math.min(0.86, Math.max(0.48, Math.min(targetScaleByHeight, targetScaleByWidth)));
+        const targetScaleByHeight = (visibleHeight * 0.84) / systemHeight;
+        const targetScaleByWidth = (visibleWidth * 0.48) / systemWidth;
+        const scale = Math.min(1.05, Math.max(0.70, Math.min(targetScaleByHeight, targetScaleByWidth)));
 
-        const posX = Math.min(2.2, Math.max(1.3, visibleWidth * 0.22));
-        anatomyGroup.position.set(posX, 0.05, -0.5);
+        const posX = Math.min(2.3, Math.max(1.3, visibleWidth * 0.22));
+        anatomyGroup.position.set(posX, -0.14, -0.5);
         anatomyGroup.scale.setScalar(scale);
       } else if (w >= 768) {
-        const targetScaleByHeight = (visibleHeight * 0.65) / systemHeight;
-        const targetScaleByWidth = (visibleWidth * 0.52) / systemWidth;
-        const scale = Math.min(0.70, Math.max(0.42, Math.min(targetScaleByHeight, targetScaleByWidth)));
+        const targetScaleByHeight = (visibleHeight * 0.74) / systemHeight;
+        const targetScaleByWidth = (visibleWidth * 0.58) / systemWidth;
+        const scale = Math.min(0.85, Math.max(0.55, Math.min(targetScaleByHeight, targetScaleByWidth)));
 
-        const posX = Math.min(1.2, Math.max(0.5, visibleWidth * 0.12));
-        anatomyGroup.position.set(posX, 0.1, -0.5);
+        const posX = Math.min(1.3, Math.max(0.5, visibleWidth * 0.12));
+        anatomyGroup.position.set(posX, -0.10, -0.5);
         anatomyGroup.scale.setScalar(scale);
       } else {
-        const targetScaleByHeight = (visibleHeight * 0.48) / systemHeight;
-        const targetScaleByWidth = (visibleWidth * 0.82) / systemWidth;
-        const scale = Math.min(0.50, Math.max(0.36, Math.min(targetScaleByHeight, targetScaleByWidth)));
+        const targetScaleByHeight = (visibleHeight * 0.58) / systemHeight;
+        const targetScaleByWidth = (visibleWidth * 0.88) / systemWidth;
+        const scale = Math.min(0.65, Math.max(0.45, Math.min(targetScaleByHeight, targetScaleByWidth)));
 
-        anatomyGroup.position.set(0, 0.35, -0.4);
+        anatomyGroup.position.set(0, 0.10, -0.4);
         anatomyGroup.scale.setScalar(scale);
       }
     };
@@ -871,10 +789,10 @@ export const HeroHeart3D: React.FC<HeroHeart3DProps> = ({
       if (intersects.length > 0) {
         const clickedId = intersects[0].object.userData.organId as string;
         // Toggle selection if already active, otherwise select
-        onSelectOrgan?.(activeOrganIdRef.current === clickedId ? null : clickedId);
+        onSelectOrganRef.current?.(activeOrganIdRef.current === clickedId ? null : clickedId);
       } else {
         // Clicked elsewhere: remove the arrow line and selection
-        onSelectOrgan?.(null);
+        onSelectOrganRef.current?.(null);
       }
     };
 
@@ -1066,7 +984,7 @@ export const HeroHeart3D: React.FC<HeroHeart3DProps> = ({
       disposables.forEach((d) => {
         try {
           d.dispose();
-        } catch (_) {}
+        } catch {}
       });
       renderer.dispose();
     };

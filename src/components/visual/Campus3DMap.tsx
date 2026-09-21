@@ -85,7 +85,9 @@ const BUILDINGS: BuildingZone[] = [
 export const Campus3DMap: React.FC<Campus3DMapProps> = ({ selectedZoneId, onSelectZone }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const selectedRef = useRef(selectedZoneId);
-  selectedRef.current = selectedZoneId;
+  useEffect(() => {
+    selectedRef.current = selectedZoneId;
+  }, [selectedZoneId]);
   const [hoveredName, setHoveredName] = useState<string | null>(null);
 
   useEffect(() => {

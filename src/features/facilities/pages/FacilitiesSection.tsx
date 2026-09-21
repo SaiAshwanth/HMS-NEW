@@ -33,14 +33,14 @@ export const FacilitiesSection: React.FC = () => {
   const { openAppointmentModal } = useUIStore();
 
   return (
-    <section id="facilities" className="py-16 sm:py-20 bg-gradient-to-b from-[#FAFBF8] via-[#F4F9F6] to-[#FAFBF8] text-slate-900 relative z-10 border-t border-teal-500/20 overflow-hidden">
+    <section id="facilities" className="scroll-mt-20 py-10 sm:py-12 bg-gradient-to-b from-[#FAFBF8] via-[#F4F9F6] to-[#FAFBF8] text-slate-900 relative z-10 border-t border-teal-500/20 overflow-hidden">
       {/* Background Kinetic Text */}
       <ScrollBackgroundText text="ARCHITECTURAL PRECISION • HEALING INFRASTRUCTURE" direction="left" topOffset="top-3" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        
+
         {/* Section Header */}
-        <ScrollSlideIn from="left" className="mb-10 sm:mb-12">
+        <ScrollSlideIn from="left" className="mb-6">
           <div className="inline-flex items-center gap-2 text-[11px] font-mono tracking-widest text-teal-800 font-bold uppercase mb-2 px-3 py-1 bg-teal-100/90 rounded-full border border-teal-300">
             <span>05 / ADVANCED INFRASTRUCTURE</span>
           </div>
@@ -85,7 +85,7 @@ export const FacilitiesSection: React.FC = () => {
                       className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-transparent to-transparent" />
-                    
+
                     <div className="absolute top-3 left-3">
                       <span className={`text-[9px] font-mono px-2 py-0.5 rounded-full font-bold uppercase backdrop-blur-md border ${theme.badge}`}>
                         {facility.category}

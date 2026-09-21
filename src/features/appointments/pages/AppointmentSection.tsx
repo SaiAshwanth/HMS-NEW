@@ -8,7 +8,7 @@ export const AppointmentSection: React.FC = () => {
   return (
     <section
       id="appointment"
-      className="py-16 sm:py-24 bg-gradient-to-b from-[#FAFBF8] via-[#F3F8F5] to-[#FAFBF8] text-slate-900 relative z-10 border-t border-teal-500/20 overflow-hidden"
+      className="scroll-mt-20 py-10 sm:py-12 bg-gradient-to-b from-[#FAFBF8] via-[#F3F8F5] to-[#FAFBF8] text-slate-900 relative z-10 border-t border-teal-500/20 overflow-hidden"
     >
       <ScrollBackgroundText
         text="ONLINE APPOINTMENT SCHEDULER • INSTANT RESERVATION"
@@ -17,9 +17,9 @@ export const AppointmentSection: React.FC = () => {
       />
 
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        
+
         {/* Section Title */}
-        <ScrollSlideIn from="left" className="mb-10 text-center">
+        <ScrollSlideIn from="left" className="mb-6 text-center">
           <div className="inline-flex items-center gap-2 text-[11px] font-mono tracking-widest text-teal-800 font-bold uppercase mb-3 px-3 py-1 bg-teal-100/90 rounded-full border border-teal-300">
             <CalendarCheck2 className="w-3.5 h-3.5 text-teal-700" />
             <span>08 / ONLINE SCHEDULER</span>

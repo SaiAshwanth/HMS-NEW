@@ -4,7 +4,7 @@ import { MAIN_NAV_ITEMS } from '../../constants/navigation';
 import { HOSPITAL_INFO } from '../../constants/hospital';
 import { useUIStore } from '../../stores/uiStore';
 import { Button } from '../ui/Button';
-import { X, Calendar, PhoneCall, Search, ShieldAlert, ChevronRight } from 'lucide-react';
+import { X, Calendar, PhoneCall, Search, ShieldAlert, ChevronRight, User, Building2 } from 'lucide-react';
 import { LunarLogo } from '../visual/LunarLogo';
 
 export const MobileNavigation: React.FC = () => {
@@ -89,6 +89,24 @@ export const MobileNavigation: React.FC = () => {
                     <ChevronRight className="w-4 h-4 text-slate-500" />
                   </a>
                 ))}
+              </div>
+
+              {/* Login Portal Buttons */}
+              <div className="pt-2 pb-1 space-y-2">
+                <button
+                  type="button"
+                  className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-medium text-slate-200 bg-slate-900/90 border border-slate-800 hover:border-teal-500/50 transition-all cursor-pointer"
+                >
+                  <User className="w-4 h-4 text-teal-400" />
+                  <span>Patient Login</span>
+                </button>
+                <button
+                  type="button"
+                  className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-semibold text-white bg-teal-800 hover:bg-teal-700 transition-all cursor-pointer"
+                >
+                  <Building2 className="w-4 h-4 text-teal-200" />
+                  <span>Hospital Portal Login</span>
+                </button>
               </div>
             </div>
 

@@ -165,12 +165,12 @@ const CAMPUS_BUILDINGS: CampusZoneDetails[] = [
 
 export const CampusSection: React.FC = () => {
   const [selectedBuilding, setSelectedBuilding] = useState<CampusZoneDetails>(CAMPUS_BUILDINGS[0]);
-  const [viewMode, setViewMode] = useState<'3d' | 'photo'>('3d');
+  const [viewMode, setViewMode] = useState<'3d' | 'photo'>('photo');
 
   return (
     <section
       id="campus"
-      className="py-16 sm:py-20 bg-gradient-to-b from-[#FAFBF8] via-[#F2F7F4] to-[#FAFBF8] text-slate-900 relative z-10 border-t border-teal-500/20 overflow-hidden"
+      className="scroll-mt-20 py-10 sm:py-12 bg-gradient-to-b from-[#FAFBF8] via-[#F2F7F4] to-[#FAFBF8] text-slate-900 relative z-10 border-t border-teal-500/20 overflow-hidden"
     >
       <ScrollBackgroundText
         text="LUNAR MEDICAL BOULEVARD • FINANCIAL DISTRICT CAMPUS"
@@ -181,7 +181,7 @@ export const CampusSection: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         
         {/* Section Header */}
-        <ScrollSlideIn from="left" className="mb-8 sm:mb-10">
+        <ScrollSlideIn from="left" className="mb-6">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
               <div className="inline-flex items-center gap-2 text-[11px] font-mono tracking-widest text-teal-800 font-bold uppercase mb-2 px-3 py-1 bg-teal-100/90 rounded-full border border-teal-300">

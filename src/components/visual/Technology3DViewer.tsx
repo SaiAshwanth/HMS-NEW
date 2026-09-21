@@ -8,7 +8,9 @@ interface Technology3DViewerProps {
 export const Technology3DViewer: React.FC<Technology3DViewerProps> = ({ activeTechId }) => {
   const mountRef = useRef<HTMLDivElement>(null);
   const activeTechRef = useRef(activeTechId);
-  activeTechRef.current = activeTechId;
+  useEffect(() => {
+    activeTechRef.current = activeTechId;
+  }, [activeTechId]);
 
   useEffect(() => {
     const container = mountRef.current;

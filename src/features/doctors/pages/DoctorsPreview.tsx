@@ -1,22 +1,29 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { DOCTORS_DATA } from '../data/doctors';
+import type { Doctor } from '../../../types/common';
 import { useUIStore } from '../../../stores/uiStore';
 import { ScrollBackgroundText } from '../../../components/motion/ScrollBackgroundText';
 import { ScrollSlideIn } from '../../../components/motion/ScrollSlideIn';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
-  ArrowLeft,
-  ArrowRight,
-  Calendar,
+  Search,
   Star,
-  Play,
-  Pause,
-  Clock,
   Award,
+  Calendar,
+  Clock,
+  ArrowRight,
+  ArrowLeft,
   ChevronRight,
+  X,
+  Globe,
+  Sparkles,
+  Activity,
+  CheckCircle2,
+  Stethoscope,
+  ShieldCheck,
+  HeartPulse,
 } from 'lucide-react';
-import { motion, AnimatePresence, type Variants } from 'framer-motion';
 
-// Department color themes matching the Aurelia Nova design system
 interface DeptTheme {
   primary: string;
   badgeBg: string;
@@ -24,84 +31,81 @@ interface DeptTheme {
   glow: string;
   accentText: string;
   accentColor: string;
+  lightBg: string;
 }
-
-const DEPARTMENTS = [
-  { id: 'all', label: 'ALL FACULTIES', iconColor: '#0D9488' },
-  { id: 'cardiology', label: 'CARDIOLOGY', iconColor: '#E11D48' },
-  { id: 'neurology', label: 'NEUROLOGY', iconColor: '#4F46E5' },
-  { id: 'orthopaedics', label: 'ORTHOPAEDICS', iconColor: '#0D9488' },
-  { id: 'obstetrics', label: 'OBSTETRICS', iconColor: '#EC4899' },
-  { id: 'gastroenterology', label: 'GASTROENTEROLOGY', iconColor: '#D97706' },
-  { id: 'paediatrics', label: 'PAEDIATRICS', iconColor: '#06B6D4' },
-  { id: 'emergency', label: 'EMERGENCY', iconColor: '#DC2626' },
-  { id: 'oncology', label: 'ONCOLOGY', iconColor: '#7C3AED' },
-];
 
 const DEPT_THEMES: Record<string, DeptTheme> = {
   cardiology: {
     primary: 'from-rose-500 to-red-600',
     badgeBg: 'bg-rose-50 text-rose-700 border-rose-200',
     border: 'border-rose-200 hover:border-rose-300',
-    glow: 'rgba(244, 63, 94, 0.12)',
+    glow: 'rgba(244, 63, 94, 0.16)',
     accentText: 'text-rose-600',
     accentColor: '#E11D48',
+    lightBg: 'from-rose-50/40 via-white to-rose-50/20',
   },
   neurology: {
     primary: 'from-indigo-500 to-purple-600',
     badgeBg: 'bg-indigo-50 text-indigo-700 border-indigo-200',
     border: 'border-indigo-200 hover:border-indigo-300',
-    glow: 'rgba(99, 102, 241, 0.12)',
+    glow: 'rgba(99, 102, 241, 0.16)',
     accentText: 'text-indigo-600',
     accentColor: '#4F46E5',
+    lightBg: 'from-indigo-50/40 via-white to-indigo-50/20',
   },
   orthopaedics: {
     primary: 'from-teal-500 to-emerald-600',
     badgeBg: 'bg-teal-50 text-teal-800 border-teal-200',
     border: 'border-teal-200 hover:border-teal-300',
-    glow: 'rgba(13, 148, 136, 0.12)',
+    glow: 'rgba(13, 148, 136, 0.16)',
     accentText: 'text-teal-600',
     accentColor: '#0D9488',
+    lightBg: 'from-teal-50/40 via-white to-emerald-50/20',
   },
   obstetrics: {
     primary: 'from-pink-500 to-rose-500',
     badgeBg: 'bg-pink-50 text-pink-700 border-pink-200',
     border: 'border-pink-200 hover:border-pink-300',
-    glow: 'rgba(236, 72, 153, 0.12)',
+    glow: 'rgba(236, 72, 153, 0.16)',
     accentText: 'text-pink-600',
     accentColor: '#EC4899',
+    lightBg: 'from-pink-50/40 via-white to-pink-50/20',
   },
   gastroenterology: {
     primary: 'from-amber-500 to-orange-600',
     badgeBg: 'bg-amber-50 text-amber-800 border-amber-200',
     border: 'border-amber-200 hover:border-amber-300',
-    glow: 'rgba(217, 119, 6, 0.12)',
+    glow: 'rgba(217, 119, 6, 0.16)',
     accentText: 'text-amber-600',
     accentColor: '#D97706',
+    lightBg: 'from-amber-50/40 via-white to-orange-50/20',
   },
   paediatrics: {
     primary: 'from-cyan-500 to-blue-500',
     badgeBg: 'bg-cyan-50 text-cyan-800 border-cyan-200',
     border: 'border-cyan-200 hover:border-cyan-300',
-    glow: 'rgba(6, 182, 212, 0.12)',
+    glow: 'rgba(6, 182, 212, 0.16)',
     accentText: 'text-cyan-600',
     accentColor: '#06B6D4',
+    lightBg: 'from-cyan-50/40 via-white to-blue-50/20',
   },
   emergency: {
     primary: 'from-red-600 to-rose-600',
     badgeBg: 'bg-red-50 text-red-800 border-red-200',
     border: 'border-red-200 hover:border-red-300',
-    glow: 'rgba(225, 29, 72, 0.14)',
+    glow: 'rgba(225, 29, 72, 0.16)',
     accentText: 'text-red-600',
     accentColor: '#DC2626',
+    lightBg: 'from-red-50/40 via-white to-rose-50/20',
   },
   oncology: {
     primary: 'from-violet-600 to-indigo-700',
     badgeBg: 'bg-violet-50 text-violet-800 border-violet-200',
     border: 'border-violet-200 hover:border-violet-300',
-    glow: 'rgba(124, 58, 237, 0.12)',
+    glow: 'rgba(124, 58, 237, 0.16)',
     accentText: 'text-violet-600',
     accentColor: '#7C3AED',
+    lightBg: 'from-violet-50/40 via-white to-indigo-50/20',
   },
 };
 
@@ -109,487 +113,769 @@ const DEFAULT_THEME: DeptTheme = {
   primary: 'from-teal-600 to-emerald-600',
   badgeBg: 'bg-teal-50 text-teal-800 border-teal-200',
   border: 'border-teal-200 hover:border-teal-300',
-  glow: 'rgba(13, 148, 136, 0.12)',
+  glow: 'rgba(13, 148, 136, 0.16)',
   accentText: 'text-teal-600',
   accentColor: '#0D9488',
+  lightBg: 'from-teal-50/40 via-white to-emerald-50/20',
 };
 
-const CYCLE_DURATION_MS = 3200;
+const DOCTOR_CLINICAL_STATS: Record<string, { stat1: string; label1: string; stat2: string; label2: string; stat3: string; label3: string }> = {
+  'dr-arjun-mehra': {
+    stat1: '4,500+',
+    label1: 'Angioplasties',
+    stat2: '99.4%',
+    label2: 'TAVI Success',
+    stat3: '18+ Yrs',
+    label3: 'Leadership',
+  },
+  'dr-maya-rao': {
+    stat1: '2,800+',
+    label1: 'Neurosurgeries',
+    stat2: '0.2 mm',
+    label2: 'MRI Guidance',
+    stat3: '14+ Yrs',
+    label3: 'Leadership',
+  },
+  'dr-kabir-anand': {
+    stat1: '3,200+',
+    label1: 'Joint Implants',
+    stat2: 'Sub-mm',
+    label2: 'Robotic Arthro',
+    stat3: '16+ Yrs',
+    label3: 'Leadership',
+  },
+  'dr-ananya-iyer': {
+    stat1: '4,100+',
+    label1: 'Deliveries',
+    stat2: '3D HD',
+    label2: 'Fetal Scan',
+    stat3: '12+ Yrs',
+    label3: 'Leadership',
+  },
+  'dr-rohan-kapoor': {
+    stat1: '5,600+',
+    label1: 'Endoscopies',
+    stat2: 'SpyGlass',
+    label2: 'Biliary Visual',
+    stat3: '15+ Yrs',
+    label3: 'Leadership',
+  },
+  'dr-leela-menon': {
+    stat1: '1,900+',
+    label1: 'NICU Care',
+    stat2: 'Level 3B',
+    label2: 'Acuity Unit',
+    stat3: '13+ Yrs',
+    label3: 'Leadership',
+  },
+  'dr-siddharth-varma': {
+    stat1: '12,000+',
+    label1: 'Trauma Triage',
+    stat2: '< 15 min',
+    label2: 'STEMI Code',
+    stat3: '17+ Yrs',
+    label3: 'Leadership',
+  },
+  'dr-vikramaditya-sen': {
+    stat1: '6,400+',
+    label1: 'Tumour Reviews',
+    stat2: 'CyberKnife',
+    label2: 'Precision Ray',
+    stat3: '21+ Yrs',
+    label3: 'Leadership',
+  },
+};
 
 export const DoctorsPreviewSection: React.FC = () => {
-  const [selectedDept, setSelectedDept] = useState<string>('all');
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [direction, setDirection] = useState<'left' | 'right'>('right');
-  const [isAutoPlaying, setIsAutoPlaying] = useState(true);
-  const [isHovered, setIsHovered] = useState(false);
-  const [progressKey, setProgressKey] = useState(0);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [selectedDoctorId, setSelectedDoctorId] = useState<string>(DOCTORS_DATA[0].id);
+  const [activeDossierDoctor, setActiveDossierDoctor] = useState<Doctor | null>(null);
 
   const { openAppointmentModal } = useUIStore();
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  const filteredDoctors = selectedDept === 'all'
-    ? DOCTORS_DATA
-    : DOCTORS_DATA.filter((d) => d.specialityId === selectedDept);
-
-  const totalDoctors = filteredDoctors.length;
-  const safeIndex = currentIndex % Math.max(1, totalDoctors);
-  const currentDoctor = filteredDoctors[safeIndex] || DOCTORS_DATA[0];
-  const prevDoctor = filteredDoctors[(safeIndex - 1 + totalDoctors) % totalDoctors] || currentDoctor;
-  const nextDoctor = filteredDoctors[(safeIndex + 1) % totalDoctors] || currentDoctor;
-
-  const currentTheme = DEPT_THEMES[currentDoctor.specialityId] || DEFAULT_THEME;
-  const prevTheme = DEPT_THEMES[prevDoctor.specialityId] || DEFAULT_THEME;
-  const nextTheme = DEPT_THEMES[nextDoctor.specialityId] || DEFAULT_THEME;
 
   const daysOfWeek = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const todayAbbr = daysOfWeek[new Date().getDay()];
-  const isAvailableToday = currentDoctor.availableDays.includes(todayAbbr);
 
-  const goToNext = useCallback(() => {
-    setDirection('right');
-    setCurrentIndex((prev) => (prev + 1) % Math.max(1, totalDoctors));
-    setProgressKey((k) => k + 1);
-  }, [totalDoctors]);
+  // Filtered doctors based on search
+  const filteredDoctors = useMemo(() => {
+    if (!searchQuery.trim()) return DOCTORS_DATA;
+    const q = searchQuery.toLowerCase().trim();
 
-  const goToPrev = useCallback(() => {
-    setDirection('left');
-    setCurrentIndex((prev) => (prev - 1 + totalDoctors) % Math.max(1, totalDoctors));
-    setProgressKey((k) => k + 1);
-  }, [totalDoctors]);
+    return DOCTORS_DATA.filter((doc) => {
+      const inName = doc.name.toLowerCase().includes(q);
+      const inTitle = doc.title.toLowerCase().includes(q);
+      const inSpeciality = doc.speciality.toLowerCase().includes(q);
+      const inTreatments = doc.keyTreatments?.some((t) => t.toLowerCase().includes(q));
+      const inQualifications = doc.qualifications?.some((qual) => qual.toLowerCase().includes(q));
 
-  const goToDoctor = (index: number) => {
-    if (index === safeIndex) return;
-    setDirection(index > safeIndex ? 'right' : 'left');
-    setCurrentIndex(index);
-    setProgressKey((k) => k + 1);
+      return inName || inTitle || inSpeciality || inTreatments || inQualifications;
+    });
+  }, [searchQuery]);
+
+  // Current active doctor in spotlight
+  const activeDoctor = useMemo(() => {
+    const found = filteredDoctors.find((d) => d.id === selectedDoctorId);
+    if (found) return found;
+    return filteredDoctors[0] || DOCTORS_DATA[0];
+  }, [filteredDoctors, selectedDoctorId]);
+
+  const activeIndex = filteredDoctors.findIndex((d) => d.id === activeDoctor.id);
+  const currentTheme = DEPT_THEMES[activeDoctor.specialityId] || DEFAULT_THEME;
+  const currentStats = DOCTOR_CLINICAL_STATS[activeDoctor.id] || {
+    stat1: `${activeDoctor.experience * 250}+`,
+    label1: 'Consultations',
+    stat2: '99%',
+    label2: 'Satisfaction',
+    stat3: `${activeDoctor.experience}+ Yrs`,
+    label3: 'Experience',
   };
 
-  const handleSelectDept = (deptId: string) => {
-    setSelectedDept(deptId);
-    setCurrentIndex(0);
-    setProgressKey((k) => k + 1);
-  };
+  // Next & Previous Doctor Navigation
+  const handleNextDoctor = useCallback(() => {
+    if (filteredDoctors.length <= 1) return;
+    const nextIdx = (activeIndex + 1) % filteredDoctors.length;
+    setSelectedDoctorId(filteredDoctors[nextIdx].id);
+  }, [activeIndex, filteredDoctors]);
 
+  const handlePrevDoctor = useCallback(() => {
+    if (filteredDoctors.length <= 1) return;
+    const prevIdx = (activeIndex - 1 + filteredDoctors.length) % filteredDoctors.length;
+    setSelectedDoctorId(filteredDoctors[prevIdx].id);
+  }, [activeIndex, filteredDoctors]);
+
+  // Close modal on escape
   useEffect(() => {
-    if (!isAutoPlaying || isHovered || totalDoctors <= 1) {
-      if (timerRef.current) clearInterval(timerRef.current);
-      return;
-    }
-
-    timerRef.current = setInterval(() => {
-      goToNext();
-    }, CYCLE_DURATION_MS);
-
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setActiveDossierDoctor(null);
+      }
     };
-  }, [isAutoPlaying, isHovered, goToNext, totalDoctors, currentIndex]);
-
-  const slideVariants: Variants = {
-    enter: (dir: 'left' | 'right') => ({
-      x: dir === 'right' ? 60 : -60,
-      opacity: 0,
-      scaleY: 0.92,
-      scaleX: 0.96,
-    }),
-    center: {
-      x: 0,
-      opacity: 1,
-      scaleY: 1,
-      scaleX: 1,
-      transition: {
-        x: { type: 'spring', stiffness: 320, damping: 32 },
-        opacity: { duration: 0.28 },
-        scaleY: { duration: 0.25 },
-        scaleX: { duration: 0.25 },
-      },
-    },
-    exit: (dir: 'left' | 'right') => ({
-      x: dir === 'right' ? -60 : 60,
-      opacity: 0,
-      scaleY: 0.92,
-      scaleX: 0.96,
-      transition: {
-        x: { type: 'spring', stiffness: 320, damping: 32 },
-        opacity: { duration: 0.22 },
-      },
-    }),
-  };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   return (
     <section
-      id="doctors"
-      className="py-16 sm:py-20 bg-gradient-to-b from-[#FAFBF8] via-[#F3F9F6] to-[#FAFBF8] text-slate-900 relative z-10 border-t border-teal-500/20 overflow-hidden"
+      id="specialities"
+      className="scroll-mt-20 py-8 sm:py-10 bg-gradient-to-b from-[#FAFBF8] via-[#F4F9F6] to-[#FAFBF8] text-slate-900 relative z-10 border-t border-teal-500/20 overflow-hidden"
     >
+      <div id="doctors" className="scroll-mt-20 absolute -top-20" />
+      <div id="specialists" className="scroll-mt-20 absolute -top-20" />
+      {/* Background Kinetic Scrolling Banner */}
       <ScrollBackgroundText
-        text="DISTINGUISHED MINDS • CLINICAL LEADERSHIP • LIVING FACULTY"
+        text="DISTINGUISHED MINDS • CLINICAL LEADERSHIP • SURGICAL PRECISION"
         direction="left"
         topOffset="top-3"
       />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        <ScrollSlideIn from="right" className="mb-6">
+
+        {/* ==================================================================== */}
+        {/* COMPACT SECTION HEADER & LIVE SEARCH */}
+        {/* ==================================================================== */}
+        <ScrollSlideIn from="left" className="mb-6">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
-              <div className="inline-flex items-center gap-2 text-[11px] font-mono tracking-widest text-teal-800 font-bold uppercase mb-2 px-3 py-1 bg-teal-100/90 rounded-full border border-teal-300">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
+              <div className="inline-flex items-center gap-2 text-[10px] font-mono tracking-widest text-teal-800 font-bold uppercase mb-1.5 px-3 py-0.5 bg-teal-100/90 rounded-full border border-teal-300 shadow-2xs">
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600" />
+                </span>
                 <span>03 / MEDICAL FACULTY SPOTLIGHT</span>
               </div>
 
-              <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-slate-900 uppercase font-sans leading-tight">
+              <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-slate-900 uppercase font-sans leading-tight">
                 THE PEOPLE BEHIND{' '}
                 <span className="bg-gradient-to-r from-teal-600 to-emerald-600 bg-clip-text text-transparent">
                   THE MEDICINE.
                 </span>
               </h2>
+
+              <p className="text-xs sm:text-sm text-slate-600 mt-1 max-w-2xl font-normal leading-relaxed">
+                Meet Lunar’s distinguished department chairs and internationally trained surgeons dedicated to pioneering clinical breakthroughs.
+              </p>
             </div>
 
-            <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
-              <button
-                onClick={() => setIsAutoPlaying(!isAutoPlaying)}
-                title={isAutoPlaying ? 'Click to pause auto-slide' : 'Click to resume auto-slide'}
-                className="flex items-center gap-2 px-3.5 py-1.5 bg-white/95 backdrop-blur-md rounded-full border border-slate-200/90 text-xs font-mono font-bold text-slate-700 hover:border-teal-400 hover:text-teal-700 shadow-xs transition-all cursor-pointer group active:scale-95"
-              >
-                {isAutoPlaying && !isHovered ? (
-                  <span className="flex items-center gap-1.5 text-teal-700">
-                    <span className="relative flex h-2 w-2">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-teal-400 opacity-75" />
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-teal-600" />
-                    </span>
-                    <Pause className="w-3 h-3 text-teal-600" />
-                    <span>3s ACTIVE</span>
-                  </span>
-                ) : (
-                  <span className="flex items-center gap-1.5 text-slate-500">
-                    <Play className="w-3 h-3 text-slate-600 fill-slate-600" />
-                    <span>{isHovered ? 'HOVER PAUSED' : 'AUTO-PLAY'}</span>
-                  </span>
-                )}
-              </button>
-
-              <div className="text-xs font-mono text-slate-700 font-bold bg-white/95 px-3 py-1.5 rounded-full border border-slate-200/90 shadow-xs">
-                <span className="text-teal-700 font-black">0{safeIndex + 1}</span>
-                <span className="text-slate-400"> / 0{totalDoctors}</span>
-              </div>
-
-              <div className="flex items-center gap-1">
+            {/* Live Search Bar */}
+            <div className="relative min-w-[220px] sm:min-w-[260px]">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search consultant, procedure..."
+                className="w-full pl-9 pr-8 py-2 bg-white/95 border border-slate-200/90 rounded-full text-xs font-sans text-slate-800 placeholder-slate-400 focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20 shadow-2xs transition-all"
+              />
+              {searchQuery && (
                 <button
-                  onClick={goToPrev}
-                  className="p-2 bg-white/95 border border-slate-200 text-slate-700 hover:bg-teal-600 hover:text-white hover:border-teal-600 rounded-full transition-all cursor-pointer shadow-xs active:scale-90"
-                  aria-label="Previous consultant"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                 >
-                  <ArrowLeft className="w-4 h-4" />
+                  <X className="w-3.5 h-3.5" />
                 </button>
-                <button
-                  onClick={goToNext}
-                  className="p-2 bg-white/95 border border-slate-200 text-slate-700 hover:bg-teal-600 hover:text-white hover:border-teal-600 rounded-full transition-all cursor-pointer shadow-xs active:scale-90"
-                  aria-label="Next consultant"
-                >
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </div>
+              )}
             </div>
-          </div>
-
-          <div className="mt-5 flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
-            <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold mr-1 flex-shrink-0">
-              DEPARTMENTS:
-            </span>
-            {DEPARTMENTS.map((dept) => {
-              const isSelected = selectedDept === dept.id;
-              return (
-                <button
-                  key={dept.id}
-                  onClick={() => handleSelectDept(dept.id)}
-                  className={`px-3.5 py-1.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider transition-all duration-200 cursor-pointer flex items-center gap-1.5 flex-shrink-0 border ${
-                    isSelected
-                      ? 'bg-slate-900 text-white border-slate-900 shadow-sm scale-105'
-                      : 'bg-white/80 hover:bg-white text-slate-600 border-slate-200 hover:border-slate-300'
-                  }`}
-                >
-                  <span
-                    className="w-2 h-2 rounded-full"
-                    style={{ backgroundColor: dept.iconColor }}
-                  />
-                  <span>{dept.label}</span>
-                </button>
-              );
-            })}
           </div>
         </ScrollSlideIn>
 
-        <div className="w-full bg-slate-200/70 h-1 rounded-full overflow-hidden mb-5">
-          <motion.div
-            key={progressKey}
-            initial={{ width: '0%' }}
-            animate={{ width: isAutoPlaying && !isHovered ? '100%' : '0%' }}
-            transition={{
-              duration: CYCLE_DURATION_MS / 1000,
-              ease: 'linear',
-            }}
-            className={`h-full bg-gradient-to-r ${currentTheme.primary} rounded-full`}
-          />
-        </div>
-
-        {/* ==================================================================== */}
-        {/* SLIDING BOARDS STAGE WITH NEAT PROPORTIONS & HEIGHT MINIMIZATION */}
-        {/* ==================================================================== */}
-        <div
-          className="relative flex items-center justify-center my-2 select-none"
-          onMouseEnter={() => setIsHovered(true)}
-          onMouseLeave={() => setIsHovered(false)}
-        >
-          {/* PREVIOUS BOARD PEEK (MINIMIZED HEIGHT) */}
-          <div
-            onClick={goToPrev}
-            title={`View ${prevDoctor.name}`}
-            className="hidden xl:flex absolute -left-10 z-0 w-[240px] h-[210px] rounded-2xl bg-white/75 border border-slate-200/90 shadow-sm backdrop-blur-md p-4 cursor-pointer hover:opacity-85 transition-all duration-300 overflow-hidden items-center gap-3 opacity-35 hover:scale-[0.96] scale-[0.88] origin-right"
-            style={{ boxShadow: `0 8px 20px -6px ${prevTheme.glow}` }}
-          >
-            <div className={`absolute top-0 left-0 bottom-0 w-1.5 bg-gradient-to-b ${prevTheme.primary}`} />
-            <img
-              src={prevDoctor.image}
-              alt={prevDoctor.name}
-              className="w-16 h-20 object-cover object-top rounded-xl border border-slate-200 flex-shrink-0"
-            />
-            <div className="overflow-hidden space-y-1">
-              <span className={`text-[9px] font-mono px-2 py-0.5 rounded font-bold uppercase border ${prevTheme.badgeBg}`}>
-                {prevDoctor.speciality.split('&')[0]}
-              </span>
-              <h4 className="text-xs font-bold text-slate-800 line-clamp-1 font-sans">{prevDoctor.name}</h4>
-              <p className="text-[10px] text-slate-500 font-mono">{prevDoctor.experience}+ Yrs Exp</p>
-              <span className="text-[10px] text-teal-600 font-bold flex items-center gap-0.5">
-                <ArrowLeft className="w-3 h-3" />
-                <span>Prev</span>
-              </span>
-            </div>
+        {/* Empty State */}
+        {filteredDoctors.length === 0 ? (
+          <div className="bg-white/85 border border-slate-200 rounded-3xl p-8 text-center my-6 shadow-xs max-w-md mx-auto">
+            <Stethoscope className="w-10 h-10 text-slate-300 mx-auto mb-2" />
+            <h3 className="text-base font-bold text-slate-900 mb-1">No Faculty Specialists Found</h3>
+            <p className="text-xs text-slate-500 mb-3">
+              We couldn't find any doctor matching your search query.
+            </p>
+            <button
+              onClick={() => setSearchQuery('')}
+              className="px-4 py-1.5 bg-teal-600 text-white text-xs font-mono font-bold rounded-full hover:bg-teal-700 transition-colors cursor-pointer"
+            >
+              Reset Search
+            </button>
           </div>
+        ) : (
+          /* ==================================================================== */
+          /* THEATRE STAGE: MASTER SPOTLIGHT CARD (LEFT) + LIVING ROSTER (RIGHT) */
+          /* ==================================================================== */
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-stretch">
+            {/* LEFT / CENTER: MASTER SPOTLIGHT CARD (8 COLUMNS) */}
+            <div className="lg:col-span-8 flex flex-col">
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={activeDoctor.id}
+                  initial={{ opacity: 0, y: 12, scale: 0.985 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -12, scale: 0.985 }}
+                  transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                  className={`w-full h-full bg-gradient-to-br ${currentTheme.lightBg} border border-slate-200/90 rounded-2xl sm:rounded-3xl p-4 sm:p-5 lg:p-6 shadow-lg relative overflow-hidden group flex flex-col justify-between`}
+                  style={{
+                    boxShadow: `0 20px 40px -15px ${currentTheme.glow}, 0 2px 6px rgba(0,0,0,0.03)`,
+                  }}
+                >
+                  {/* Glowing Ambient Radial Flare */}
+                  <div
+                    className="absolute -top-20 -right-20 w-60 h-60 rounded-full blur-3xl pointer-events-none opacity-35 transition-all duration-700"
+                    style={{ backgroundColor: currentTheme.accentColor }}
+                  />
 
-          {/* ACTIVE SPOTLIGHT BOARD (COMPACT, NEAT & SMOOTH HEIGHT MINIMIZATION) */}
-          <div className="w-full max-w-4xl relative z-10 overflow-hidden">
-            <AnimatePresence mode="popLayout" custom={direction} initial={false}>
-              <motion.div
-                key={currentDoctor.id}
-                custom={direction}
-                variants={slideVariants}
-                initial="enter"
-                animate="center"
-                exit="exit"
-                className={`w-full bg-white/95 text-slate-900 rounded-2xl sm:rounded-3xl p-5 sm:p-6 lg:p-7 shadow-lg border ${currentTheme.border} relative overflow-hidden group`}
-                style={{
-                  boxShadow: `0 16px 36px -12px ${currentTheme.glow}, 0 2px 10px -2px rgba(0,0,0,0.04)`,
-                }}
-              >
-                {/* Top Accent Gradient Bar */}
-                <div className={`absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r ${currentTheme.primary}`} />
+                  {/* Top Color Accent Bar */}
+                  <div className={`absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r ${currentTheme.primary}`} />
 
-                {/* Grid Layout: Compact Portrait Left + Structured Clinical Dossier Right */}
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-5 lg:gap-6 items-center">
-                  
-                  {/* LEFT: Portrait & Active Clinic Badge */}
-                  <div className="md:col-span-4 lg:col-span-4 flex flex-row md:flex-col items-center md:items-stretch gap-4">
-                    <div className="relative w-28 h-32 sm:w-36 sm:h-38 md:w-full md:h-44 rounded-xl sm:rounded-2xl overflow-hidden shadow-sm border border-slate-200/90 flex-shrink-0 group">
-                      <img
-                        src={currentDoctor.image}
-                        alt={currentDoctor.name}
-                        className="w-full h-full object-cover object-top group-hover:scale-104 transition-transform duration-500"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-75" />
+                  {/* Master Card Content Grid */}
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-4 lg:gap-5 items-center relative z-10">
 
-                      {/* Department pill on portrait */}
-                      <div className="absolute top-2 left-2 bg-black/65 backdrop-blur-md text-white px-2 py-0.5 text-[9px] font-mono font-bold uppercase rounded border border-white/20">
-                        {currentDoctor.speciality.split('&')[0]}
-                      </div>
+                    {/* LEFT: Compact Portrait with Holographic Scan Line & Waveform */}
+                    <div className="md:col-span-5 flex flex-col items-center">
+                      <div className="relative w-full h-64 sm:h-72 md:h-80 rounded-xl sm:rounded-2xl overflow-hidden shadow-sm border border-slate-200/80 bg-slate-100 group">
+                        <img
+                          src={activeDoctor.image}
+                          alt={activeDoctor.name}
+                          className="w-full h-full object-cover object-top group-hover:scale-104 transition-transform duration-700 ease-out"
+                        />
+                        {/* Film Scrim Gradient */}
+                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/15 to-transparent" />
 
-                      {/* Rating pill */}
-                      <div className="absolute bottom-2 left-2 flex items-center gap-1 bg-black/70 backdrop-blur-md px-2 py-0.5 rounded text-[10px] font-mono text-amber-300 font-bold">
-                        <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                        <span>{currentDoctor.rating}</span>
-                      </div>
+                        {/* Animated Holographic Scan Line */}
+                        <motion.div
+                          animate={{ y: ['-100%', '350%'] }}
+                          transition={{ repeat: Infinity, duration: 3.5, ease: 'linear' }}
+                          className="absolute top-0 left-0 right-0 h-10 bg-gradient-to-b from-teal-400/0 via-teal-400/25 to-teal-400/0 pointer-events-none"
+                        />
 
-                      {/* Live Animated ECG Rhythm */}
-                      <div className="absolute bottom-2 right-2">
-                        <svg className="w-10 h-3.5 text-emerald-400 animate-pulse" viewBox="0 0 50 16" fill="none" stroke="currentColor" strokeWidth="2">
-                          <path d="M0 8h12l3-6 4 12 4-8 3 4 4-2h20" />
-                        </svg>
+                        {/* Top-Left: Speciality Tag */}
+                        <div className="absolute top-2.5 left-2.5 bg-slate-950/75 backdrop-blur-md text-white px-2.5 py-0.5 text-[9px] font-mono font-bold uppercase rounded-full border border-white/20 shadow-2xs flex items-center gap-1.5">
+                          <span
+                            className="w-1.5 h-1.5 rounded-full animate-pulse"
+                            style={{ backgroundColor: currentTheme.accentColor }}
+                          />
+                          <span>{activeDoctor.speciality.split('&')[0].trim()}</span>
+                        </div>
+
+                        {/* Top-Right: Rating Pill */}
+                        <div className="absolute top-2.5 right-2.5 flex items-center gap-1 bg-black/70 backdrop-blur-md px-2 py-0.5 rounded-full text-[9px] font-mono text-amber-300 font-bold border border-white/10 shadow-2xs">
+                          <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                          <span>{activeDoctor.rating}</span>
+                        </div>
+
+                        {/* Animated Vascular ECG Waveform Overlay */}
+                        <div className="absolute bottom-9 left-2.5 right-2.5 flex items-center justify-between text-[9px] font-mono text-emerald-400 bg-black/65 backdrop-blur-md px-2.5 py-1 rounded-lg border border-emerald-500/20">
+                          <div className="flex items-center gap-1">
+                            <HeartPulse className="w-3 h-3 text-rose-500 animate-pulse" />
+                            <span className="text-white font-bold tracking-tight">RHYTHM SYNC</span>
+                          </div>
+                          {/* Animated ECG SVG path */}
+                          <svg className="w-20 h-3 text-emerald-400" viewBox="0 0 80 14" fill="none">
+                            <motion.path
+                              d="M0 7 h15 l3 -5 l4 12 l4 -9 l3 6 l4 -4 h47"
+                              stroke="currentColor"
+                              strokeWidth="1.75"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              initial={{ pathLength: 0.2, opacity: 0.6 }}
+                              animate={{ pathLength: [0.2, 1, 0.2], opacity: [0.6, 1, 0.6] }}
+                              transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
+                            />
+                          </svg>
+                        </div>
+
+                        {/* Bottom Bar: Live Availability */}
+                        <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between">
+                          {activeDoctor.availableDays.includes(todayAbbr) ? (
+                            <div className="flex items-center gap-1 px-2 py-0.5 bg-emerald-500/95 backdrop-blur-md text-white text-[9px] font-mono font-bold rounded-full shadow-2xs">
+                              <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
+                              <span>ACTIVE TODAY</span>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1 px-2 py-0.5 bg-black/70 backdrop-blur-md text-slate-200 text-[9px] font-mono rounded-full">
+                              <Clock className="w-2.5 h-2.5 text-slate-300" />
+                              <span>NEXT: {activeDoctor.availableDays[0]}</span>
+                            </div>
+                          )}
+
+                          <div className="text-[9px] font-mono font-bold bg-white/95 backdrop-blur-md text-slate-900 px-2 py-0.5 rounded-full border border-slate-200 shadow-2xs">
+                            {activeDoctor.experience}+ YRS EXP
+                          </div>
+                        </div>
                       </div>
                     </div>
 
-                    {/* Status & Experience Badges */}
-                    <div className="flex flex-col gap-1.5 flex-grow text-[11px] font-mono">
-                      {isAvailableToday ? (
-                        <div className="flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200/90 rounded-lg font-bold">
-                          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-                          <span>Clinic Active Today</span>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 text-slate-600 border border-slate-200 rounded-lg">
-                          <Clock className="w-3 h-3 text-slate-500" />
-                          <span>Next: {currentDoctor.availableDays[0]}</span>
-                        </div>
-                      )}
-
-                      <div className="flex items-center justify-between text-slate-600 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200">
-                        <span>Leadership</span>
-                        <strong className="text-slate-900 font-bold">{currentDoctor.experience}+ YRS</strong>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* RIGHT: Detailed Editorial Overview */}
-                  <div className="md:col-span-8 lg:col-span-8 space-y-2.5 sm:space-y-3 flex flex-col justify-between">
-                    
-                    {/* Header Row */}
-                    <div>
-                      <div className="flex items-center justify-between gap-2 flex-wrap mb-1">
-                        <span className={`text-[10px] font-mono px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider border ${currentTheme.badgeBg}`}>
-                          {currentDoctor.title.split('&')[0]}
+                    {/* RIGHT: Compact Clinical Dossier Content */}
+                    <div className="md:col-span-7 space-y-2.5">
+                      {/* Top Badges */}
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className={`text-[9px] font-mono font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider border ${currentTheme.badgeBg}`}>
+                          {activeDoctor.title.split('&')[0].trim()}
                         </span>
 
-                        {currentDoctor.isChiefConsultant && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 rounded-full text-[10px] font-mono font-bold">
-                            <Award className="w-3 h-3 text-amber-600" />
+                        {activeDoctor.isChiefConsultant && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-amber-50 text-amber-900 border border-amber-300/80 rounded-full text-[9px] font-mono font-bold shadow-2xs">
+                            <Award className="w-2.5 h-2.5 text-amber-600" />
                             <span>CHIEF FACULTY</span>
                           </span>
                         )}
                       </div>
 
-                      <h3 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-slate-900 tracking-tight font-sans">
-                        {currentDoctor.name}
-                      </h3>
-
-                      <p className="text-xs text-teal-700 font-mono font-bold">
-                        {currentDoctor.speciality}
-                      </p>
-                    </div>
-
-                    {/* Care Philosophy Quote */}
-                    <blockquote className="text-xs sm:text-[13px] text-slate-700 italic border-l-2 border-teal-500 pl-3 bg-teal-50/40 py-1.5 rounded-r-lg font-body-editorial line-clamp-2">
-                      "{currentDoctor.quote}"
-                    </blockquote>
-
-                    {/* Key Procedure Tags */}
-                    {currentDoctor.keyTreatments && currentDoctor.keyTreatments.length > 0 && (
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[10px] font-mono text-slate-500 font-bold uppercase">Focus:</span>
-                        {currentDoctor.keyTreatments.slice(0, 3).map((treatment, idx) => (
-                          <span
-                            key={idx}
-                            className="text-[10px] font-mono bg-slate-50 px-2 py-0.5 rounded border border-slate-200 text-slate-700"
-                          >
-                            {treatment}
-                          </span>
-                        ))}
+                      {/* Doctor Name & Speciality */}
+                      <div>
+                        <h3 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight font-sans leading-tight">
+                          {activeDoctor.name}
+                        </h3>
+                        <p className="text-xs text-teal-800 font-mono font-bold">
+                          {activeDoctor.speciality}
+                        </p>
                       </div>
-                    )}
 
-                    {/* Consultation Schedule & Action Button */}
-                    <div className="pt-2 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="text-[11px] font-mono text-slate-500">
-                        <span>Clinic Days: </span>
-                        <span className="font-bold text-slate-800">
-                          {currentDoctor.availableDays.map((day, i) => (
+                      {/* Qualifications */}
+                      <p className="text-[10px] font-mono text-slate-500 line-clamp-1">
+                        {activeDoctor.qualifications.join(' • ')}
+                      </p>
+
+                      {/* Compact Telemetry Strip */}
+                      <div className="grid grid-cols-3 gap-1.5 py-0.5">
+                        <div className="p-2 rounded-xl bg-white/95 border border-slate-200/90 shadow-2xs text-center">
+                          <div className={`text-sm sm:text-base font-black font-mono tracking-tight bg-gradient-to-r ${currentTheme.primary} bg-clip-text text-transparent`}>
+                            {currentStats.stat1}
+                          </div>
+                          <div className="text-[9px] font-mono text-slate-500 uppercase tracking-tight">
+                            {currentStats.label1}
+                          </div>
+                        </div>
+
+                        <div className="p-2 rounded-xl bg-white/95 border border-slate-200/90 shadow-2xs text-center">
+                          <div className={`text-sm sm:text-base font-black font-mono tracking-tight bg-gradient-to-r ${currentTheme.primary} bg-clip-text text-transparent`}>
+                            {currentStats.stat2}
+                          </div>
+                          <div className="text-[9px] font-mono text-slate-500 uppercase tracking-tight">
+                            {currentStats.label2}
+                          </div>
+                        </div>
+
+                        <div className="p-2 rounded-xl bg-white/95 border border-slate-200/90 shadow-2xs text-center">
+                          <div className="text-sm sm:text-base font-black font-mono tracking-tight text-slate-900">
+                            {currentStats.stat3}
+                          </div>
+                          <div className="text-[9px] font-mono text-slate-500 uppercase tracking-tight">
+                            {currentStats.label3}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Quote */}
+                      <blockquote className="text-xs text-slate-700 italic border-l-2 border-teal-500 pl-2.5 py-0.5 bg-white/80 rounded-r-lg font-body-editorial line-clamp-2 shadow-2xs">
+                        "{activeDoctor.quote}"
+                      </blockquote>
+
+                      {/* Focus Tags */}
+                      {activeDoctor.keyTreatments && (
+                        <div className="flex flex-wrap gap-1 items-center">
+                          <span className="text-[9px] font-mono text-slate-400 font-bold mr-0.5">FOCUS:</span>
+                          {activeDoctor.keyTreatments.slice(0, 3).map((tr, tIdx) => (
                             <span
-                              key={day}
-                              className={day === todayAbbr ? 'text-emerald-700 underline font-black' : ''}
+                              key={tIdx}
+                              className="text-[9px] font-mono bg-slate-100/90 text-slate-800 px-2 py-0.5 rounded border border-slate-200/80 font-medium"
                             >
-                              {day}{i < currentDoctor.availableDays.length - 1 ? ' • ' : ''}
+                              {tr}
                             </span>
                           ))}
-                        </span>
+                        </div>
+                      )}
+
+                      {/* Clinic Days & Action Buttons */}
+                      <div className="pt-2 border-t border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                        <div className="text-[10px] font-mono text-slate-500">
+                          <span>Clinic Days: </span>
+                          <span className="font-bold text-slate-800">
+                            {activeDoctor.availableDays.map((day, i) => (
+                              <span
+                                key={day}
+                                className={day === todayAbbr ? 'text-emerald-700 underline font-black' : ''}
+                              >
+                                {day}{i < activeDoctor.availableDays.length - 1 ? ' • ' : ''}
+                              </span>
+                            ))}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() =>
+                              openAppointmentModal({
+                                doctorId: activeDoctor.id,
+                                specialityId: activeDoctor.specialityId,
+                              })
+                            }
+                            className={`px-3.5 py-2 bg-gradient-to-r ${currentTheme.primary} text-white text-xs font-mono font-bold uppercase tracking-wider rounded-xl shadow-xs hover:opacity-95 active:scale-98 transition-all cursor-pointer flex items-center gap-1.5`}
+                          >
+                            <Calendar className="w-3 h-3 text-white" />
+                            <span>Book Visit</span>
+                            <ChevronRight className="w-3 h-3 text-white/80" />
+                          </button>
+
+                          <button
+                            onClick={() => setActiveDossierDoctor(activeDoctor)}
+                            className="px-3 py-2 bg-white/95 hover:bg-slate-100 text-slate-700 border border-slate-200 font-mono font-bold text-xs rounded-xl shadow-2xs transition-colors cursor-pointer"
+                          >
+                            Full Bio
+                          </button>
+                        </div>
                       </div>
 
-                      <button
-                        onClick={() => openAppointmentModal({ doctorId: currentDoctor.id, specialityId: currentDoctor.specialityId })}
-                        className={`px-4 py-2 bg-gradient-to-r ${currentTheme.primary} text-white text-xs font-mono font-bold uppercase tracking-wider hover:opacity-95 hover:scale-102 active:scale-98 transition-all cursor-pointer flex items-center justify-center gap-1.5 rounded-xl shadow-sm`}
-                      >
-                        <Calendar className="w-3.5 h-3.5 text-white" />
-                        <span>Request Visit</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
                     </div>
+                  </div>
+                </motion.div>
+              </AnimatePresence>
+            </div>
 
+            {/* RIGHT: INTERACTIVE LIVING ROSTER (4 COLUMNS - MATCHED HEIGHT) */}
+            <div className="lg:col-span-4 bg-white/90 border border-slate-200/90 rounded-2xl sm:rounded-3xl p-3.5 sm:p-4 shadow-sm flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100">
+                  <div className="flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 text-teal-600" />
+                    <span className="text-[11px] font-mono font-bold text-slate-900 uppercase tracking-wider">
+                      FACULTY ROSTER ({filteredDoctors.length})
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={handlePrevDoctor}
+                      className="p-1 rounded-full bg-slate-100 hover:bg-teal-50 text-slate-600 hover:text-teal-700 transition-colors cursor-pointer"
+                      aria-label="Previous consultant"
+                    >
+                      <ArrowLeft className="w-3 h-3" />
+                    </button>
+                    <button
+                      onClick={handleNextDoctor}
+                      className="p-1 rounded-full bg-slate-100 hover:bg-teal-50 text-slate-600 hover:text-teal-700 transition-colors cursor-pointer"
+                      aria-label="Next consultant"
+                    >
+                      <ArrowRight className="w-3 h-3" />
+                    </button>
                   </div>
                 </div>
 
-              </motion.div>
-            </AnimatePresence>
-          </div>
+                {/* Compact Roster Stack */}
+                <div className="space-y-1.5 max-h-[310px] sm:max-h-[330px] overflow-y-auto pr-1 scrollbar-thin">
+                  {filteredDoctors.map((doc, idx) => {
+                    const isActive = doc.id === activeDoctor.id;
+                    const theme = DEPT_THEMES[doc.specialityId] || DEFAULT_THEME;
 
-          {/* NEXT BOARD PEEK (MINIMIZED HEIGHT) */}
-          <div
-            onClick={goToNext}
-            title={`View ${nextDoctor.name}`}
-            className="hidden xl:flex absolute -right-10 z-0 w-[240px] h-[210px] rounded-2xl bg-white/75 border border-slate-200/90 shadow-sm backdrop-blur-md p-4 cursor-pointer hover:opacity-85 transition-all duration-300 overflow-hidden items-center gap-3 opacity-35 hover:scale-[0.96] scale-[0.88] origin-left"
-            style={{ boxShadow: `0 8px 20px -6px ${nextTheme.glow}` }}
-          >
-            <div className={`absolute top-0 right-0 bottom-0 w-1.5 bg-gradient-to-b ${nextTheme.primary}`} />
-            <div className="overflow-hidden space-y-1 text-right flex-grow">
-              <span className={`text-[9px] font-mono px-2 py-0.5 rounded font-bold uppercase border ${nextTheme.badgeBg}`}>
-                {nextDoctor.speciality.split('&')[0]}
-              </span>
-              <h4 className="text-xs font-bold text-slate-800 line-clamp-1 font-sans">{nextDoctor.name}</h4>
-              <p className="text-[10px] text-slate-500 font-mono">{nextDoctor.experience}+ Yrs Exp</p>
-              <span className="text-[10px] text-teal-600 font-bold flex items-center justify-end gap-0.5">
-                <span>Next</span>
-                <ArrowRight className="w-3 h-3" />
-              </span>
+                    return (
+                      <motion.div
+                        key={doc.id}
+                        onClick={() => setSelectedDoctorId(doc.id)}
+                        whileHover={{ x: 3 }}
+                        transition={{ duration: 0.15 }}
+                        className={`p-2 rounded-xl transition-all duration-200 cursor-pointer flex items-center justify-between gap-2.5 border ${isActive
+                            ? `bg-white border-2 ${theme.border} shadow-sm`
+                            : 'bg-white/60 hover:bg-white border-slate-200/70 hover:border-slate-300'
+                          }`}
+                      >
+                        <div className="flex items-center gap-2.5 overflow-hidden">
+                          {/* Avatar with Status Ring */}
+                          <div className={`relative w-8 h-8 rounded-full overflow-hidden flex-shrink-0 border ${isActive ? 'border-teal-600 shadow-2xs' : 'border-slate-200'}`}>
+                            <img
+                              src={doc.image}
+                              alt={doc.name}
+                              className="w-full h-full object-cover object-top"
+                            />
+                            {isActive && (
+                              <span className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-emerald-500 border border-white" />
+                            )}
+                          </div>
+
+                          {/* Info */}
+                          <div className="overflow-hidden">
+                            <h4 className={`text-xs font-bold font-sans truncate leading-tight ${isActive ? 'text-slate-900' : 'text-slate-700'}`}>
+                              {doc.name}
+                            </h4>
+                            <p className="text-[9px] font-mono text-slate-400 truncate mt-0.5">
+                              {doc.speciality.split('&')[0].trim()}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Right Pill */}
+                        <div className="flex items-center gap-1.5 flex-shrink-0">
+                          {isActive ? (
+                            <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 flex items-center gap-1">
+                              <span className="w-1.5 h-1.5 rounded-full bg-teal-600 animate-pulse" />
+                              <span>ACTIVE</span>
+                            </span>
+                          ) : (
+                            <span className="text-[9px] font-mono text-slate-400">
+                              0{idx + 1}
+                            </span>
+                          )}
+                        </div>
+                      </motion.div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Roster Footer Status */}
+              <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[10px] font-mono text-slate-500 mt-2">
+                <span>Click to inspect consultant</span>
+                <span className="text-teal-700 font-bold">0{activeIndex + 1} / 0{filteredDoctors.length}</span>
+              </div>
             </div>
-            <img
-              src={nextDoctor.image}
-              alt={nextDoctor.name}
-              className="w-16 h-20 object-cover object-top rounded-xl border border-slate-200 flex-shrink-0"
-            />
           </div>
-        </div>
+        )}
 
-        {/* ==================================================================== */}
-        {/* DEPARTMENT-ORGANIZED DOCTOR DOCK */}
-        {/* ==================================================================== */}
-        <div className="mt-5 pt-3">
-          <div className="flex items-center justify-center gap-2 sm:gap-2.5 flex-wrap">
-            {filteredDoctors.map((doc, idx) => {
-              const isActive = idx === safeIndex;
-              const theme = DEPT_THEMES[doc.specialityId] || DEFAULT_THEME;
-
-              return (
-                <button
-                  key={doc.id}
-                  onClick={() => goToDoctor(idx)}
-                  className={`group relative flex items-center gap-2 p-1 sm:px-3.5 sm:py-1.5 rounded-full transition-all duration-300 cursor-pointer ${
-                    isActive
-                      ? `bg-white shadow-md border-2 ${theme.border} scale-105`
-                      : 'bg-white/75 hover:bg-white border border-slate-200/80 opacity-75 hover:opacity-100'
-                  }`}
-                  title={`${doc.name} (${doc.speciality})`}
-                >
-                  <div className="relative w-7 h-7 rounded-full overflow-hidden flex-shrink-0 border border-slate-200">
-                    <img
-                      src={doc.image}
-                      alt={doc.name}
-                      className="w-full h-full object-cover object-top"
-                    />
-                  </div>
-
-                  <div className="hidden sm:flex flex-col text-left">
-                    <span className={`text-[11px] font-bold leading-none ${isActive ? 'text-slate-900' : 'text-slate-700'}`}>
-                      {doc.name.replace('Dr. ', '')}
-                    </span>
-                    <span className="text-[9px] font-mono text-slate-400">
-                      {doc.speciality.split('&')[0]}
-                    </span>
-                  </div>
-
-                  {isActive && (
-                    <span className="hidden md:inline-block w-1.5 h-1.5 rounded-full bg-teal-500 animate-pulse" />
-                  )}
-                </button>
-              );
-            })}
+        {/* Global Faculty Consultation Promise Banner */}
+        <div className="mt-8 p-4 sm:p-5 rounded-2xl bg-white/90 border border-slate-200/90 shadow-2xs flex flex-col md:flex-row items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-700 flex-shrink-0 shadow-2xs">
+              <Sparkles className="w-4 h-4" />
+            </div>
+            <div>
+              <h4 className="text-xs sm:text-sm font-bold text-slate-900">
+                Direct Specialist Access & Second Opinions
+              </h4>
+              <p className="text-[11px] text-slate-500 font-mono">
+                Multidisciplinary tumour boards & surgical review panels convene within 24 hours.
+              </p>
+            </div>
           </div>
+
+          <button
+            onClick={() => openAppointmentModal()}
+            className="px-4 py-2 bg-slate-900 hover:bg-teal-800 text-white font-mono font-bold text-[11px] uppercase tracking-wider rounded-xl transition-all cursor-pointer shadow-2xs flex items-center gap-1.5 flex-shrink-0"
+          >
+            <span>Instant Appointment Desk</span>
+            <ArrowRight className="w-3 h-3" />
+          </button>
         </div>
 
       </div>
+
+      {/* ==================================================================== */}
+      {/* DETAILED CLINICAL DOSSIER MODAL */}
+      {/* ==================================================================== */}
+      <AnimatePresence>
+        {activeDossierDoctor && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+            {/* Backdrop */}
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setActiveDossierDoctor(null)}
+              className="fixed inset-0 bg-slate-950/75 backdrop-blur-md cursor-pointer"
+            />
+
+            {/* Modal Card */}
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 15 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 15 }}
+              transition={{ type: 'spring', damping: 28, stiffness: 350 }}
+              className="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden z-10 max-h-[88vh] flex flex-col"
+            >
+              {/* Top Gradient Banner */}
+              <div
+                className={`h-2.5 bg-gradient-to-r ${(DEPT_THEMES[activeDossierDoctor.specialityId] || DEFAULT_THEME).primary
+                  }`}
+              />
+
+              {/* Close Button */}
+              <button
+                onClick={() => setActiveDossierDoctor(null)}
+                className="absolute top-4 right-4 p-1.5 rounded-full bg-white/90 hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors z-20 border border-slate-200 shadow-2xs cursor-pointer"
+                aria-label="Close dossier"
+              >
+                <X className="w-4 h-4" />
+              </button>
+
+              <div className="p-5 sm:p-7 overflow-y-auto space-y-4">
+                {/* Header row: Portrait + Overview */}
+                <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center">
+                  <div className="relative w-24 h-32 rounded-xl overflow-hidden shadow-md border border-slate-200 flex-shrink-0">
+                    <img
+                      src={activeDossierDoctor.image}
+                      alt={activeDossierDoctor.name}
+                      className="w-full h-full object-cover object-top"
+                    />
+                    <div className="absolute bottom-1.5 left-1.5 flex items-center gap-1 bg-black/70 backdrop-blur-md px-1.5 py-0.5 rounded text-[9px] font-mono text-amber-300 font-bold">
+                      <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
+                      <span>{activeDossierDoctor.rating}</span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[9px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200">
+                        {activeDossierDoctor.speciality}
+                      </span>
+                      {activeDossierDoctor.isChiefConsultant && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 rounded-full text-[9px] font-mono font-bold">
+                          <Award className="w-2.5 h-2.5 text-amber-600" />
+                          <span>CHIEF FACULTY</span>
+                        </span>
+                      )}
+                    </div>
+
+                    <h3 className="text-xl font-black text-slate-900 tracking-tight font-sans">
+                      {activeDossierDoctor.name}
+                    </h3>
+
+                    <p className="text-xs text-slate-600 font-mono font-semibold">
+                      {activeDossierDoctor.title}
+                    </p>
+
+                    <div className="pt-0.5 flex items-center gap-3 text-xs font-mono text-slate-500">
+                      <div>
+                        Leadership: <strong className="text-slate-900">{activeDossierDoctor.experience}+ Years</strong>
+                      </div>
+                      <span className="w-1 h-1 rounded-full bg-slate-300" />
+                      <div className="flex items-center gap-1 text-emerald-700 font-bold">
+                        <Activity className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Board Certified</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Biography */}
+                <div className="space-y-1">
+                  <h4 className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">
+                    Clinical Background & Leadership
+                  </h4>
+                  <p className="text-xs sm:text-sm text-slate-700 leading-relaxed font-sans">
+                    {activeDossierDoctor.bio}
+                  </p>
+                </div>
+
+                {/* Philosophy Quote */}
+                <blockquote className="p-3 rounded-xl bg-teal-50/60 border-l-4 border-teal-600 text-xs sm:text-sm text-slate-800 italic font-body-editorial">
+                  "{activeDossierDoctor.quote}"
+                </blockquote>
+
+                {/* Credentials & Qualifications */}
+                <div className="space-y-1">
+                  <h4 className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">
+                    Fellowships & Qualifications
+                  </h4>
+                  <div className="flex flex-wrap gap-1.5">
+                    {activeDossierDoctor.qualifications.map((qual, qIdx) => (
+                      <span
+                        key={qIdx}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono text-slate-800"
+                      >
+                        <CheckCircle2 className="w-3 h-3 text-teal-600" />
+                        <span>{qual}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Key Clinical Procedures */}
+                {activeDossierDoctor.keyTreatments && activeDossierDoctor.keyTreatments.length > 0 && (
+                  <div className="space-y-1">
+                    <h4 className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">
+                      Specialized Procedures & Interventions
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      {activeDossierDoctor.keyTreatments.map((tr, trIdx) => (
+                        <div
+                          key={trIdx}
+                          className="p-2 rounded-xl bg-slate-50 border border-slate-200/80 text-xs font-sans text-slate-800 flex items-center gap-1.5"
+                        >
+                          <span className="w-1.5 h-1.5 rounded-full bg-teal-500" />
+                          <span>{tr}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Schedule & Consultation Days */}
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs font-mono">
+                  <div>
+                    <span className="text-slate-500">Weekly Clinic Schedule: </span>
+                    <span className="font-bold text-slate-900">
+                      {activeDossierDoctor.availableDays.map((d, dIdx) => (
+                        <span
+                          key={d}
+                          className={d === todayAbbr ? 'text-emerald-700 underline font-black' : ''}
+                        >
+                          {d}
+                          {dIdx < activeDossierDoctor.availableDays.length - 1 ? ' • ' : ''}
+                        </span>
+                      ))}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1 text-slate-600">
+                    <Globe className="w-3 h-3 text-slate-400" />
+                    <span>Languages: {activeDossierDoctor.languages.join(', ')}</span>
+                  </div>
+                </div>
+
+                {/* Modal CTA */}
+                <div className="pt-2 flex gap-2">
+                  <button
+                    onClick={() => {
+                      const docToBook = activeDossierDoctor;
+                      setActiveDossierDoctor(null);
+                      openAppointmentModal({
+                        doctorId: docToBook.id,
+                        specialityId: docToBook.specialityId,
+                      });
+                    }}
+                    className="flex-1 py-2.5 px-4 bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-700 hover:to-emerald-700 text-white font-mono font-bold text-xs uppercase tracking-wider rounded-xl shadow-md transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                  >
+                    <Calendar className="w-3.5 h-3.5 text-white" />
+                    <span>Book Consultation with {activeDossierDoctor.name}</span>
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </section>
   );
 };

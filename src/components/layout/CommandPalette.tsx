@@ -5,27 +5,25 @@ import { Search, X, User, HeartPulse, Cpu, Building2, ShieldAlert, ArrowRight, S
 import type { QuickSearchItem } from '../../types/common';
 
 const SEARCH_ITEMS: QuickSearchItem[] = [
-  { id: '1', title: 'Cardiology & Cardiac Surgery', subtitle: 'Advanced Intervention & Electrophysiology', category: 'Department', linkId: 'departments' },
-  { id: '2', title: 'Neurology & Neurosurgery', subtitle: 'Brain, Spine & Stroke Care Unit', category: 'Department', linkId: 'departments' },
-  { id: '3', title: 'Orthopaedics & Joint Replacement', subtitle: 'Robotic Surgery & Rehabilitation', category: 'Department', linkId: 'departments' },
-  { id: '4', title: 'Oncology & Radiation Therapy', subtitle: 'Comprehensive Targeted Cancer Care', category: 'Department', linkId: 'departments' },
-  
+  { id: '1', title: 'Cardiology & Cardiac Surgery', subtitle: 'Advanced Intervention & Electrophysiology', category: 'Department', linkId: 'specialities' },
+  { id: '2', title: 'Neurology & Neurosurgery', subtitle: 'Brain, Spine & Stroke Care Unit', category: 'Department', linkId: 'specialities' },
+  { id: '3', title: 'Orthopaedics & Joint Replacement', subtitle: 'Robotic Surgery & Rehabilitation', category: 'Department', linkId: 'specialities' },
+  { id: '4', title: 'Oncology & Radiation Therapy', subtitle: 'Comprehensive Targeted Cancer Care', category: 'Department', linkId: 'specialities' },
+
   { id: '5', title: 'Dr. Arjun Mehra', subtitle: 'Chief Cardiologist • 18+ Yrs Exp', category: 'Doctor', linkId: 'doctors' },
   { id: '6', title: 'Dr. Maya Rao', subtitle: 'Consultant Neurologist • 14+ Yrs Exp', category: 'Doctor', linkId: 'doctors' },
   { id: '7', title: 'Dr. Kabir Anand', subtitle: 'Senior Orthopaedic Surgeon • 16+ Yrs Exp', category: 'Doctor', linkId: 'doctors' },
   { id: '8', title: 'Dr. Ananya Iyer', subtitle: 'Consultant Obstetrician & Gynaecologist • 12+ Yrs Exp', category: 'Doctor', linkId: 'doctors' },
 
-  { id: '9', title: 'AI-Assisted Spectral MRI 3.0T', subtitle: 'High-Resolution Diagnostic Visualizer', category: 'Technology', linkId: 'technology' },
-  { id: '10', title: 'Robotic Microsurgical Suite', subtitle: 'Sub-Millimeter Precision Surgery', category: 'Technology', linkId: 'technology' },
-  
-  { id: '11', title: 'Executive Wellness Health Package', subtitle: 'Comprehensive 85+ Biomarker Diagnostics', category: 'Package', linkId: 'wellness' },
-  { id: '12', title: 'Cardiac Screening Package', subtitle: 'Advanced Echo, TMT & Lipid Analysis', category: 'Package', linkId: 'wellness' },
-
-  { id: '13', title: '24/7 Trauma & Emergency Centre', subtitle: 'Level 1 Trauma Care & Ambulance Fleet', category: 'Emergency', linkId: 'emergency' },
+  { id: '9', title: 'Hospital Architecture & Healthcare Engineering', subtitle: 'Healthcare Built Around Life', category: 'Department', linkId: 'about' },
+  { id: '10', title: 'Online Appointment Booking Wizard', subtitle: 'Instant 2-Step Outpatient Consultation', category: 'Doctor', linkId: 'appointment' },
+  { id: '11', title: 'Real Patient Stories & Experiences', subtitle: 'Verified Clinical Recovery Outcomes', category: 'Facility', linkId: 'patient-care' },
+  { id: '12', title: 'Advanced Facilities & ICU Suites', subtitle: 'Laminar Air Filtration & Private Suites', category: 'Facility', linkId: 'facilities' },
+  { id: '13', title: 'Patient Journey & Reception Flow', subtitle: 'Your Visit Reimagined', category: 'Facility', linkId: 'visit-reimagined' },
 ];
 
 export const CommandPalette: React.FC = () => {
-  const { isCommandPaletteOpen, setCommandPaletteOpen, openAppointmentModal, openEmergencyModal } = useUIStore();
+  const { isCommandPaletteOpen, setCommandPaletteOpen, openAppointmentModal } = useUIStore();
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
 
@@ -54,13 +52,17 @@ export const CommandPalette: React.FC = () => {
 
   const handleSelect = (item: QuickSearchItem) => {
     setCommandPaletteOpen(false);
-    if (item.category === 'Doctor') {
+    const el = document.getElementById(item.linkId);
+    if (el) {
+      const headerOffset = 76;
+      const elementPosition = el.getBoundingClientRect().top;
+      window.scrollTo({
+        top: elementPosition + window.pageYOffset - headerOffset,
+        behavior: 'smooth',
+      });
+      window.history.pushState(null, '', `#${item.linkId}`);
+    } else if (item.category === 'Doctor') {
       openAppointmentModal();
-    } else if (item.category === 'Emergency') {
-      openEmergencyModal();
-    } else {
-      const el = document.getElementById(item.linkId);
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
     }
   };
 
@@ -79,7 +81,7 @@ export const CommandPalette: React.FC = () => {
     <AnimatePresence>
       {isCommandPaletteOpen && (
         <div className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 px-4">
-          
+
           {/* Backdrop */}
           <motion.div
             initial={{ opacity: 0 }}
@@ -128,11 +130,10 @@ export const CommandPalette: React.FC = () => {
                     key={item.id}
                     onClick={() => handleSelect(item)}
                     onMouseEnter={() => setSelectedIndex(idx)}
-                    className={`w-full flex items-center justify-between p-3 rounded-xl text-left transition-all cursor-pointer ${
-                      selectedIndex === idx
+                    className={`w-full flex items-center justify-between p-3 rounded-xl text-left transition-all cursor-pointer ${selectedIndex === idx
                         ? 'bg-cyan-950/40 border border-cyan-500/30 text-white'
                         : 'bg-transparent text-slate-300 border border-transparent hover:bg-slate-900/50'
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center gap-3">
                       <div className="p-2 rounded-lg bg-slate-900 border border-white/5">

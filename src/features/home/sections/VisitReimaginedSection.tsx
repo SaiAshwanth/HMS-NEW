@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import type { VisitStep } from '../../../types/common';
 import { ScrollBackgroundText } from '../../../components/motion/ScrollBackgroundText';
 import { ScrollSlideIn } from '../../../components/motion/ScrollSlideIn';
@@ -12,6 +12,8 @@ import {
   Footprints,
   Clock,
   MapPin,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 
@@ -77,8 +79,49 @@ const VISIT_STEPS: EnhancedVisitStep[] = [
 ];
 
 export const VisitReimaginedSection: React.FC = () => {
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const [activeStepIndex, setActiveStepIndex] = useState(0);
+
+  const handleScroll = () => {
+    if (!scrollContainerRef.current) return;
+    const container = scrollContainerRef.current;
+    const firstCard = container.children[0] as HTMLElement | undefined;
+    if (!firstCard) return;
+    const cardWidth = firstCard.offsetWidth + 14; // card width + gap
+    const scrollPos = container.scrollLeft;
+    const newIndex = Math.round(scrollPos / cardWidth);
+    setActiveStepIndex(Math.min(Math.max(newIndex, 0), VISIT_STEPS.length - 1));
+  };
+
+  const scrollToIndex = (index: number) => {
+    if (!scrollContainerRef.current) return;
+    const container = scrollContainerRef.current;
+    const targetCard = container.children[index] as HTMLElement | undefined;
+    if (targetCard) {
+      container.scrollTo({
+        left: targetCard.offsetLeft - 16,
+        behavior: 'smooth',
+      });
+      setActiveStepIndex(index);
+    }
+  };
+
+  const handlePrev = () => {
+    const prevIdx = Math.max(0, activeStepIndex - 1);
+    scrollToIndex(prevIdx);
+  };
+
+  const handleNext = () => {
+    if (activeStepIndex >= VISIT_STEPS.length - 1) {
+      scrollToIndex(0);
+    } else {
+      scrollToIndex(activeStepIndex + 1);
+    }
+  };
+
   return (
-    <section className="py-16 sm:py-20 bg-gradient-to-b from-[#FAFBF8] via-[#F4F9F6] to-[#FAFBF8] text-slate-900 relative z-10 border-t border-teal-500/20 overflow-hidden">
+    <section id="visit-reimagined" className="scroll-mt-20 py-10 sm:py-12 bg-gradient-to-b from-[#FAFBF8] via-[#F4F9F6] to-[#FAFBF8] text-slate-900 relative z-10 border-t border-teal-500/20 overflow-hidden">
+      <div id="journey" className="scroll-mt-20 absolute -top-20" />
       <ScrollBackgroundText
         text="FRICTIONLESS PATIENT JOURNEY • DIGITAL CARE RECEPTION"
         direction="right"
@@ -88,7 +131,7 @@ export const VisitReimaginedSection: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
 
         {/* Section Header */}
-        <ScrollSlideIn from="left" className="mb-10 sm:mb-12">
+        <ScrollSlideIn from="left" className="mb-6">
           <div className="inline-flex items-center gap-2 text-[11px] font-mono tracking-widest text-teal-800 font-bold uppercase mb-2 px-3 py-1 bg-teal-100/90 rounded-full border border-teal-300">
             <Footprints className="w-3.5 h-3.5 text-teal-700" />
             <span>07 / FRICTIONLESS PATIENT JOURNEY</span>
@@ -106,16 +149,26 @@ export const VisitReimaginedSection: React.FC = () => {
           </p>
         </ScrollSlideIn>
 
-        {/* 6 Step Interactive Continuous Flow */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
+        {/* 6 Step Continuous Flow - Scrollable horizontally on mobile, Grid on desktop/tablet */}
+        <div
+          ref={scrollContainerRef}
+          onScroll={handleScroll}
+          className="flex sm:grid sm:grid-cols-2 lg:grid-cols-6 gap-3.5 sm:gap-4 overflow-x-auto sm:overflow-visible snap-x snap-mandatory sm:snap-none pb-2 pt-1 scrollbar-none [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden -mx-4 px-4 sm:mx-0 sm:px-0"
+        >
           {VISIT_STEPS.map((step, idx) => {
             const StepIcon = step.icon;
 
             return (
-              <ScrollSlideIn key={step.step} from="bottom" delay={idx * 0.08}>
+              <ScrollSlideIn
+                key={step.step}
+                from="bottom"
+                delay={idx * 0.08}
+                once={true}
+                className="w-[82vw] xs:w-[295px] shrink-0 snap-center sm:w-auto sm:shrink sm:snap-none h-full"
+              >
                 <motion.div
                   whileHover={{ y: -6, scale: 1.02 }}
-                  className="p-5 bg-white rounded-2xl border border-slate-200/90 shadow-sm hover:shadow-xl hover:border-teal-400 transition-all duration-300 flex flex-col justify-between h-full relative group min-h-[300px]"
+                  className="p-4 sm:p-5 bg-white rounded-2xl border border-slate-200/90 shadow-sm hover:shadow-xl hover:border-teal-400 transition-all duration-300 flex flex-col justify-between h-full relative group min-h-[275px] sm:min-h-[300px]"
                 >
                   {/* Top Header Row */}
                   <div>
@@ -158,6 +211,49 @@ export const VisitReimaginedSection: React.FC = () => {
               </ScrollSlideIn>
             );
           })}
+        </div>
+
+        {/* Mobile Navigation Controls: Down Side-by-Side Button / Arrow & Step Progress */}
+        <div className="flex sm:hidden items-center justify-between mt-4 pt-1 px-1">
+          {/* Step Progress Indicators */}
+          <div className="flex items-center gap-1.5">
+            {VISIT_STEPS.map((_, idx) => (
+              <button
+                key={idx}
+                onClick={() => scrollToIndex(idx)}
+                className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+                  idx === activeStepIndex
+                    ? 'w-5 bg-gradient-to-r from-teal-600 to-emerald-600 shadow-xs'
+                    : 'w-1.5 bg-slate-300 hover:bg-slate-400'
+                }`}
+                aria-label={`Go to step ${idx + 1}`}
+              />
+            ))}
+            <span className="text-[10px] font-mono font-bold text-slate-500 ml-1.5">
+              0{activeStepIndex + 1} / 0{VISIT_STEPS.length}
+            </span>
+          </div>
+
+          {/* Down Side-by-Side Arrow and Action Buttons */}
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handlePrev}
+              disabled={activeStepIndex === 0}
+              className="w-8.5 h-8.5 rounded-full border border-slate-200/90 bg-white/95 shadow-2xs flex items-center justify-center text-slate-700 disabled:opacity-30 disabled:cursor-not-allowed hover:border-teal-400 hover:text-teal-700 active:scale-95 transition-all cursor-pointer"
+              aria-label="Previous step"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+
+            <button
+              onClick={handleNext}
+              className="h-8.5 px-3.5 rounded-full bg-gradient-to-r from-teal-600 to-emerald-600 text-white shadow-xs flex items-center gap-1 text-[11px] font-mono font-bold uppercase tracking-wider active:scale-95 transition-all cursor-pointer"
+              aria-label="Next step"
+            >
+              <span>{activeStepIndex === VISIT_STEPS.length - 1 ? 'Start' : 'Next'}</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
 
       </div>

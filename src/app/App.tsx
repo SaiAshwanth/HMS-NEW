@@ -4,7 +4,6 @@ import { Footer } from '../components/layout/Footer';
 import { MobileNavigation } from '../components/layout/MobileNavigation';
 import { CommandPalette } from '../components/layout/CommandPalette';
 import { AppointmentModal } from '../features/appointments/components/AppointmentModal';
-import { EmergencyModal } from '../features/emergency/components/EmergencyModal';
 import { AIDoctorBot } from '../components/layout/AIDoctorBot';
 import { ScrollProgressBar } from '../components/motion/ScrollProgressBar';
 import { MarqueeTicker } from '../components/motion/MarqueeTicker';
@@ -29,7 +28,6 @@ export function App() {
       <MobileNavigation />
       <CommandPalette />
       <AppointmentModal />
-      <EmergencyModal />
 
       {/* Bottom-Right AI Doctor Bot Floating Popup */}
       <AIDoctorBot />

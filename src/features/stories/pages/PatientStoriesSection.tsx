@@ -8,8 +8,6 @@ import {
   Clock,
   UserCheck,
   Award,
-  Play,
-  Pause,
   Quote,
   HeartHandshake,
 } from 'lucide-react';
@@ -18,11 +16,10 @@ import { ScrollBackgroundText } from '../../../components/motion/ScrollBackgroun
 import { ScrollSlideIn } from '../../../components/motion/ScrollSlideIn';
 
 const TOTAL = PATIENT_STORIES.length;
-const AUTO_PLAY_INTERVAL = 5500;
+const AUTO_PLAY_INTERVAL = 2000;
 
 export const PatientStoriesSection: React.FC = () => {
   const [activeIndex, setActiveIndex] = useState(0);
-  const [isAutoPlaying, setIsAutoPlaying] = useState(true);
   const [isHovered, setIsHovered] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -37,7 +34,7 @@ export const PatientStoriesSection: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!isAutoPlaying || isHovered) {
+    if (isHovered) {
       if (timerRef.current) clearInterval(timerRef.current);
       return;
     }
@@ -48,13 +45,14 @@ export const PatientStoriesSection: React.FC = () => {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [isAutoPlaying, isHovered, next]);
+  }, [isHovered, next]);
 
   return (
     <section
-      id="patient-stories"
-      className="relative overflow-hidden py-16 sm:py-20 bg-gradient-to-b from-[#FAFBF8] via-[#F1F8F5] to-[#FAFBF8] border-t border-teal-500/20 text-slate-900"
+      id="patient-care"
+      className="scroll-mt-20 relative overflow-hidden py-10 sm:py-12 bg-gradient-to-b from-[#FAFBF8] via-[#F1F8F5] to-[#FAFBF8] border-t border-teal-500/20 text-slate-900"
     >
+      <div id="patient-stories" className="scroll-mt-20 absolute -top-20" />
       <ScrollBackgroundText
         text="PATIENT VOICES • CLINICAL RECOVERY • HEALING OUTCOMES"
         direction="right"
@@ -124,7 +122,7 @@ export const PatientStoriesSection: React.FC = () => {
             </div>
 
             {/* Quick Carousel Controls */}
-            <div className="flex items-center gap-3 pt-2 border-t border-slate-200/80">
+            <div className="flex items-center justify-between pt-2 border-t border-slate-200/80">
               <div className="flex items-center gap-1.5">
                 <button
                   onClick={prev}
@@ -142,26 +140,11 @@ export const PatientStoriesSection: React.FC = () => {
                 </button>
               </div>
 
-              <button
-                onClick={() => setIsAutoPlaying(!isAutoPlaying)}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-white/80 border border-slate-200/90 rounded-full text-xs font-mono font-bold text-slate-600 hover:text-teal-700 hover:border-teal-300 transition-all cursor-pointer"
-              >
-                {isAutoPlaying ? (
-                  <>
-                    <Pause className="w-3 h-3 text-teal-600" />
-                    <span>AUTO-CYCLE</span>
-                  </>
-                ) : (
-                  <>
-                    <Play className="w-3 h-3 text-slate-500 fill-slate-500" />
-                    <span>PAUSED</span>
-                  </>
-                )}
-              </button>
-
-              <div className="text-xs font-mono text-slate-500 font-bold ml-auto">
-                <span className="text-teal-700 font-black">0{activeIndex + 1}</span>
-                <span> / 0{TOTAL}</span>
+              <div className="text-xs font-mono text-slate-500 font-bold">
+                <span className="text-teal-700 font-black">
+                  {(activeIndex + 1).toString().padStart(2, '0')}
+                </span>
+                <span> / {TOTAL.toString().padStart(2, '0')}</span>
               </div>
             </div>
           </ScrollSlideIn>
@@ -175,12 +158,23 @@ export const PatientStoriesSection: React.FC = () => {
             <AnimatePresence mode="wait">
               <motion.div
                 key={currentStory.id}
-                initial={{ opacity: 0, y: 16, scale: 0.98 }}
+                initial={{ opacity: 0, y: 12, scale: 0.98 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -16, scale: 0.98 }}
-                transition={{ duration: 0.35, ease: 'easeOut' }}
+                exit={{ opacity: 0, y: -12, scale: 0.98 }}
+                transition={{ duration: 0.25, ease: 'easeOut' }}
                 className="bg-white rounded-3xl border border-teal-500/20 shadow-xl shadow-teal-900/5 overflow-hidden flex flex-col relative"
               >
+                {/* 2-Second Visual Pace Indicator Bar */}
+                {!isHovered && (
+                  <motion.div
+                    key={`progress-${activeIndex}`}
+                    initial={{ width: '0%' }}
+                    animate={{ width: '100%' }}
+                    transition={{ duration: 2, ease: 'linear' }}
+                    className="h-[2.5px] bg-gradient-to-r from-teal-500 to-emerald-500"
+                  />
+                )}
+
                 {/* Top Header Row with Verified Badge & Star Rating */}
                 <div className="p-5 sm:p-6 pb-4 bg-gradient-to-r from-teal-50/70 via-white to-emerald-50/50 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
@@ -263,26 +257,25 @@ export const PatientStoriesSection: React.FC = () => {
             </AnimatePresence>
 
             {/* Interactive Patient Thumbnails Row */}
-            <div className="mt-4 flex items-center justify-center sm:justify-start gap-2 flex-wrap">
+            <div className="mt-4 flex items-center justify-center sm:justify-start gap-1.5 flex-wrap">
               {PATIENT_STORIES.map((story, idx) => {
                 const isCurrent = idx === activeIndex;
                 return (
                   <button
                     key={story.id}
                     onClick={() => setActiveIndex(idx)}
-                    className={`flex items-center gap-2 p-1.5 pr-3 rounded-full transition-all duration-200 cursor-pointer border ${
-                      isCurrent
-                        ? 'bg-white border-teal-500 shadow-md scale-105'
-                        : 'bg-white/70 hover:bg-white border-slate-200/80 opacity-75 hover:opacity-100'
-                    }`}
+                    className={`flex items-center gap-1.5 p-1 pr-2.5 rounded-full transition-all duration-200 cursor-pointer border ${isCurrent
+                        ? 'bg-white border-teal-500 shadow-sm ring-2 ring-teal-500/20 scale-102'
+                        : 'bg-white/70 hover:bg-white border-slate-200/80 opacity-70 hover:opacity-100'
+                      }`}
                     title={story.patientName}
                   >
                     <img
                       src={story.image}
                       alt={story.patientName}
-                      className="w-7 h-7 rounded-full object-cover object-top border border-slate-200"
+                      className="w-6 h-6 rounded-full object-cover object-top border border-slate-200"
                     />
-                    <span className={`text-[11px] font-bold ${isCurrent ? 'text-teal-800' : 'text-slate-600'}`}>
+                    <span className={`text-[10.5px] font-bold ${isCurrent ? 'text-teal-800' : 'text-slate-600'}`}>
                       {story.patientName.split('&')[0].trim().split(' ')[0]}
                     </span>
                   </button>

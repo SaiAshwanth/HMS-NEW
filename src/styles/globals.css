@@ -4,7 +4,7 @@
   :root {
     --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     --font-mono: 'Space Grotesk', monospace;
-    
+
     /* Enhanced Light-First Medical Palette (Vibrant & Warm) */
     --color-clinical-white: #FAFBF8;
     --color-soft-ivory: #F7F5EE;
@@ -47,19 +47,22 @@
     -webkit-font-smoothing: antialiased;
   }
 
-  h1, .font-hero-title {
+  h1,
+  .font-hero-title {
     font-size: var(--font-size-hero);
     line-height: 0.98;
     letter-spacing: -0.03em;
   }
 
-  h2, .font-section-title {
+  h2,
+  .font-section-title {
     font-size: var(--font-size-h1);
     line-height: 1.05;
     letter-spacing: -0.025em;
   }
 
-  h3, .font-card-title {
+  h3,
+  .font-card-title {
     font-size: var(--font-size-h2);
     line-height: 1.15;
     letter-spacing: -0.02em;
@@ -78,56 +81,141 @@
 }
 
 /* Custom Color Utilities */
-.bg-clinical { background-color: #FAFBF8; }
-.text-clinical { color: #FAFBF8; }
+.bg-clinical {
+  background-color: #FAFBF8;
+}
 
-.bg-soft-ivory { background-color: #F7F5EE; }
-.text-soft-ivory { color: #F7F5EE; }
+.text-clinical {
+  color: #FAFBF8;
+}
 
-.bg-warm-stone { background-color: #E5E3D8; }
-.text-warm-stone { color: #E5E3D8; }
+.bg-soft-ivory {
+  background-color: #F7F5EE;
+}
 
-.bg-graphite { background-color: #1E2421; }
-.text-graphite { color: #1E2421; }
+.text-soft-ivory {
+  color: #F7F5EE;
+}
 
-.bg-deep-forest { background-color: #0D2E24; }
-.text-deep-forest { color: #0D2E24; }
+.bg-warm-stone {
+  background-color: #E5E3D8;
+}
 
-.bg-aurelia-green { background-color: #059669; }
-.text-aurelia-green { color: #059669; }
+.text-warm-stone {
+  color: #E5E3D8;
+}
 
-.bg-soft-sage { background-color: #ECFDF5; }
-.text-soft-sage { color: #059669; }
+.bg-graphite {
+  background-color: #1E2421;
+}
 
-.bg-medical-aqua { background-color: #0284C7; }
-.text-medical-aqua { color: #0284C7; }
+.text-graphite {
+  color: #1E2421;
+}
 
-.bg-vibrant-teal { background-color: #0D9488; }
-.text-vibrant-teal { color: #0D9488; }
+.bg-deep-forest {
+  background-color: #0D2E24;
+}
 
-.bg-cardiac-rose { background-color: #E11D48; }
-.text-cardiac-rose { color: #E11D48; }
+.text-deep-forest {
+  color: #0D2E24;
+}
 
-.bg-coral-pulse { background-color: #F43F5E; }
-.text-coral-pulse { color: #F43F5E; }
+.bg-aurelia-green {
+  background-color: #059669;
+}
 
-.bg-amber-gold { background-color: #D97706; }
-.text-amber-gold { color: #D97706; }
+.text-aurelia-green {
+  color: #059669;
+}
 
-.bg-royal-indigo { background-color: #4F46E5; }
-.text-royal-indigo { color: #4F46E5; }
+.bg-soft-sage {
+  background-color: #ECFDF5;
+}
 
-.bg-sky-cyan { background-color: #06B6D4; }
-.text-sky-cyan { color: #06B6D4; }
+.text-soft-sage {
+  color: #059669;
+}
 
-.bg-muted-champagne { background-color: #FEF3C7; }
-.text-muted-champagne { color: #D97706; }
+.bg-medical-aqua {
+  background-color: #0284C7;
+}
 
-.bg-dark-obsidian { background-color: #0D110E; }
-.text-dark-obsidian { color: #0D110E; }
+.text-medical-aqua {
+  color: #0284C7;
+}
 
-.bg-dark-graphite { background-color: #151A17; }
-.text-dark-graphite { color: #151A17; }
+.bg-vibrant-teal {
+  background-color: #0D9488;
+}
+
+.text-vibrant-teal {
+  color: #0D9488;
+}
+
+.bg-cardiac-rose {
+  background-color: #E11D48;
+}
+
+.text-cardiac-rose {
+  color: #E11D48;
+}
+
+.bg-coral-pulse {
+  background-color: #F43F5E;
+}
+
+.text-coral-pulse {
+  color: #F43F5E;
+}
+
+.bg-amber-gold {
+  background-color: #D97706;
+}
+
+.text-amber-gold {
+  color: #D97706;
+}
+
+.bg-royal-indigo {
+  background-color: #4F46E5;
+}
+
+.text-royal-indigo {
+  color: #4F46E5;
+}
+
+.bg-sky-cyan {
+  background-color: #06B6D4;
+}
+
+.text-sky-cyan {
+  color: #06B6D4;
+}
+
+.bg-muted-champagne {
+  background-color: #FEF3C7;
+}
+
+.text-muted-champagne {
+  color: #D97706;
+}
+
+.bg-dark-obsidian {
+  background-color: #0D110E;
+}
+
+.text-dark-obsidian {
+  color: #0D110E;
+}
+
+.bg-dark-graphite {
+  background-color: #151A17;
+}
+
+.text-dark-graphite {
+  color: #151A17;
+}
 
 /* Vibrant Gradient Background Utilities */
 .bg-gradient-hero {
@@ -185,8 +273,8 @@
 .scrollbar-none::-webkit-scrollbar {
   display: none;
 }
+
 .scrollbar-none {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
-

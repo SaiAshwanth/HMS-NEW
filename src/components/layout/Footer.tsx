@@ -14,14 +14,14 @@ export const Footer: React.FC = () => {
   };
 
   return (
-    <footer className="relative bg-[#04060A] text-slate-400 pt-20 pb-12 border-t border-white/10 overflow-hidden">
+    <footer className="relative bg-[#04060A] text-slate-400 pt-10 pb-8 border-t border-white/10 overflow-hidden">
       {/* Glow gradient background */}
       <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-96 bg-cyan-950/10 blur-[140px] pointer-events-none" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         
         {/* Top Header CTA Row */}
-        <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between pb-16 border-b border-white/10 gap-8">
+        <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between pb-8 border-b border-white/10 gap-8">
           <div className="max-w-2xl">
             <div className="flex items-center gap-3 mb-4">
               <LunarLogo className="w-9 h-9" />

@@ -695,25 +695,28 @@ Lunar Emergency: +91 (40) 8800-9900`;
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.95 }}
             transition={{ duration: 0.25, ease: 'easeOut' }}
-            className={`fixed bottom-20 left-3 right-3 sm:left-auto sm:right-6 z-[9999] bg-slate-950/95 text-slate-100 backdrop-blur-2xl rounded-2xl shadow-2xl border border-teal-500/40 flex flex-col overflow-hidden font-sans pointer-events-auto transition-[width,height] duration-300 ${
+            data-lenis-prevent="true"
+            onWheel={(e) => e.stopPropagation()}
+            onTouchMove={(e) => e.stopPropagation()}
+            className={`fixed bottom-20 left-3 right-3 sm:left-auto sm:right-6 z-[9999] bg-[#FAFBF8] text-slate-900 backdrop-blur-2xl rounded-2xl shadow-2xl shadow-teal-950/25 border border-teal-600/30 flex flex-col overflow-hidden font-sans pointer-events-auto transition-[width,height] duration-300 ${
               isExpanded
                 ? 'sm:w-[680px] h-[720px] max-h-[90vh]'
                 : 'sm:w-[470px] h-[600px] max-h-[85vh]'
             }`}
           >
             {/* HEADER */}
-            <div className="p-3 bg-gradient-to-r from-[#1B494D] via-slate-900 to-slate-950 border-b border-teal-500/30 flex items-center justify-between shrink-0">
+            <div className="p-3 bg-gradient-to-r from-[#1B494D] via-[#163e41] to-[#13383C] border-b border-teal-500/30 flex items-center justify-between shrink-0 shadow-sm">
               <div className="flex items-center gap-2.5">
-                <div className="relative w-8 h-8 rounded-full bg-teal-500/20 border border-teal-400/50 flex items-center justify-center">
-                  <Bot className="w-4 h-4 text-teal-300" />
-                  <span className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-emerald-400 border-2 border-slate-900" />
+                <div className="relative w-8 h-8 rounded-full bg-white/15 border border-teal-300/40 flex items-center justify-center">
+                  <Bot className="w-4 h-4 text-teal-200" />
+                  <span className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-emerald-400 border-2 border-[#1B494D]" />
                 </div>
                 <div>
                   <h3 className="text-xs font-mono font-bold tracking-wider text-white uppercase flex items-center gap-1.5">
                     <span>DR. LUNAR AI</span>
-                    <Sparkles className="w-3 h-3 text-teal-400" />
+                    <Sparkles className="w-3 h-3 text-teal-300" />
                   </h3>
-                  <p className="text-[9px] font-mono text-teal-200/80">
+                  <p className="text-[9px] font-mono text-teal-200/90">
                     Clinical Triage & Specialist Referral
                   </p>
                 </div>
@@ -723,7 +726,7 @@ Lunar Emergency: +91 (40) 8800-9900`;
                 <button
                   type="button"
                   onClick={() => setIsExpanded((p) => !p)}
-                  className="hidden sm:flex p-1.5 text-slate-400 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
+                  className="hidden sm:flex p-1.5 text-teal-200/80 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
                   title={isExpanded ? 'Compact mode' : 'Expand workstation'}
                 >
                   {isExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
@@ -731,7 +734,7 @@ Lunar Emergency: +91 (40) 8800-9900`;
                 <button
                   type="button"
                   onClick={() => setIsOpen(false)}
-                  className="p-1.5 text-slate-400 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
+                  className="p-1.5 text-teal-200/80 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
                   title="Close"
                 >
                   <X className="w-4 h-4" />
@@ -740,14 +743,14 @@ Lunar Emergency: +91 (40) 8800-9900`;
             </div>
 
             {/* TAB BAR */}
-            <div className="px-3 pt-2 bg-slate-950 border-b border-slate-800 flex items-center gap-2 shrink-0">
+            <div className="px-3 pt-2 bg-[#F0FDFA] border-b border-teal-100 flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setActiveTab('triage')}
                 className={`pb-2 px-3 text-xs font-mono font-semibold flex items-center gap-2 border-b-2 transition-all cursor-pointer ${
                   activeTab === 'triage'
-                    ? 'border-teal-400 text-teal-200'
-                    : 'border-transparent text-slate-400 hover:text-slate-200'
+                    ? 'border-[#1B494D] text-[#1B494D] font-bold'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
                 }`}
               >
                 <Stethoscope className="w-3.5 h-3.5" />
@@ -759,7 +762,7 @@ Lunar Emergency: +91 (40) 8800-9900`;
                         ? 'bg-rose-500'
                         : assessment.urgency === 'medium'
                         ? 'bg-amber-400'
-                        : 'bg-emerald-400'
+                        : 'bg-emerald-500'
                     }`}
                   />
                 )}
@@ -770,8 +773,8 @@ Lunar Emergency: +91 (40) 8800-9900`;
                 onClick={() => setActiveTab('chat')}
                 className={`pb-2 px-3 text-xs font-mono font-semibold flex items-center gap-2 border-b-2 transition-all cursor-pointer ${
                   activeTab === 'chat'
-                    ? 'border-teal-400 text-teal-200'
-                    : 'border-transparent text-slate-400 hover:text-slate-200'
+                    ? 'border-[#1B494D] text-[#1B494D] font-bold'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
                 }`}
               >
                 <MessageSquare className="w-3.5 h-3.5" />
@@ -780,58 +783,61 @@ Lunar Emergency: +91 (40) 8800-9900`;
             </div>
 
             {/* TAB CONTENT */}
-            <div className="flex-1 overflow-hidden flex flex-col bg-slate-950">
+            <div className="flex-1 overflow-hidden flex flex-col bg-[#FAFBF8]">
               {activeTab === 'triage' ? (
-                <div className="flex-1 p-3.5 overflow-y-auto scrollbar-thin scrollbar-thumb-slate-700 space-y-4 text-xs">
+                <div
+                  data-lenis-prevent="true"
+                  className="flex-1 p-3.5 overflow-y-auto overscroll-contain scrollbar-thin scrollbar-thumb-teal-300/80 scrollbar-track-transparent space-y-4 text-xs"
+                >
                   {assessment ? (
                     // ASSESSMENT REPORT VIEW
                     <div className="space-y-4 animate-in fade-in duration-300">
                       {/* URGENCY BANNER */}
                       <div
-                        className={`p-3.5 rounded-xl border flex items-start gap-3 shadow-lg ${
+                        className={`p-3.5 rounded-xl border flex items-start gap-3 shadow-sm ${
                           assessment.urgency === 'critical'
-                            ? 'bg-rose-950/50 border-rose-500/60 text-rose-100 shadow-rose-950/50'
+                            ? 'bg-rose-50 border-rose-300 text-rose-950'
                             : assessment.urgency === 'medium'
-                            ? 'bg-amber-950/40 border-amber-500/50 text-amber-100 shadow-amber-950/40'
-                            : 'bg-emerald-950/40 border-emerald-500/50 text-emerald-100 shadow-emerald-950/40'
+                            ? 'bg-amber-50 border-amber-300 text-amber-950'
+                            : 'bg-emerald-50 border-emerald-300 text-emerald-950'
                         }`}
                       >
                         <div
                           className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border ${
                             assessment.urgency === 'critical'
-                              ? 'bg-rose-500/20 border-rose-400/50 text-rose-300'
+                              ? 'bg-rose-100 border-rose-300 text-rose-700'
                               : assessment.urgency === 'medium'
-                              ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
-                              : 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
+                              ? 'bg-amber-100 border-amber-300 text-amber-700'
+                              : 'bg-emerald-100 border-emerald-300 text-emerald-700'
                           }`}
                         >
                           {assessment.urgency === 'critical' ? (
-                            <AlertTriangle className="w-4 h-4 animate-bounce text-rose-300" />
+                            <AlertTriangle className="w-4 h-4 animate-bounce text-rose-600" />
                           ) : assessment.urgency === 'medium' ? (
-                            <AlertTriangle className="w-4 h-4 text-amber-300" />
+                            <AlertTriangle className="w-4 h-4 text-amber-600" />
                           ) : (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-300" />
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                           )}
                         </div>
 
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center justify-between gap-2">
                             <span
-                              className={`text-[10px] font-mono font-bold tracking-wider uppercase px-2 py-0.5 rounded ${
+                              className={`text-[10px] font-mono font-bold tracking-wider uppercase px-2 py-0.5 rounded border ${
                                 assessment.urgency === 'critical'
-                                  ? 'bg-rose-500/25 border border-rose-400/40 text-rose-300'
+                                  ? 'bg-rose-100 border-rose-300 text-rose-800'
                                   : assessment.urgency === 'medium'
-                                  ? 'bg-amber-500/25 border border-amber-400/40 text-amber-300'
-                                  : 'bg-emerald-500/25 border border-emerald-400/40 text-emerald-300'
+                                  ? 'bg-amber-100 border-amber-300 text-amber-800'
+                                  : 'bg-emerald-100 border-emerald-300 text-emerald-800'
                               }`}
                             >
                               {assessment.urgencyLabel}
                             </span>
-                            <span className="text-[10px] font-mono text-slate-400">
+                            <span className="text-[10px] font-mono text-slate-500">
                               {assessment.analyzedAt}
                             </span>
                           </div>
-                          <h3 className="text-sm font-bold text-white mt-1">
+                          <h3 className="text-sm font-bold text-slate-900 mt-1">
                             {assessment.title}
                           </h3>
                         </div>
@@ -839,7 +845,7 @@ Lunar Emergency: +91 (40) 8800-9900`;
 
                       {/* EMERGENCY FLASH BAR */}
                       {assessment.urgency === 'critical' && (
-                        <div className="p-3 bg-gradient-to-r from-red-600 to-rose-700 text-white rounded-xl shadow-lg flex items-center justify-between gap-3 border border-red-400/50">
+                        <div className="p-3 bg-gradient-to-r from-red-600 to-rose-700 text-white rounded-xl shadow-md flex items-center justify-between gap-3 border border-red-500">
                           <div className="flex items-center gap-2">
                             <PhoneCall className="w-4 h-4 text-white animate-pulse" />
                             <div>
@@ -861,24 +867,24 @@ Lunar Emergency: +91 (40) 8800-9900`;
                       )}
 
                       {/* CLINICAL OVERVIEW */}
-                      <div className="bg-slate-900/80 p-3.5 rounded-xl border border-slate-800 space-y-1.5">
-                        <div className="flex items-center gap-1.5 text-teal-300 font-mono text-[11px] font-semibold uppercase tracking-wider">
-                          <Stethoscope className="w-3.5 h-3.5" />
+                      <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs space-y-1.5">
+                        <div className="flex items-center gap-1.5 text-teal-800 font-mono text-[11px] font-semibold uppercase tracking-wider">
+                          <Stethoscope className="w-3.5 h-3.5 text-teal-700" />
                           <span>Clinical Assessment Overview</span>
                         </div>
-                        <p className="text-xs text-slate-200 leading-relaxed">
+                        <p className="text-xs text-slate-700 leading-relaxed">
                           {assessment.overview}
                         </p>
                       </div>
 
                       {/* RED FLAGS */}
                       {assessment.redFlags.length > 0 && (
-                        <div className="bg-rose-950/30 border border-rose-500/30 p-3 rounded-xl space-y-1.5">
-                          <div className="flex items-center gap-1.5 text-rose-300 font-mono text-[11px] font-bold uppercase tracking-wider">
-                            <AlertCircle className="w-3.5 h-3.5 text-rose-400" />
+                        <div className="bg-rose-50/80 border border-rose-200 p-3 rounded-xl space-y-1.5">
+                          <div className="flex items-center gap-1.5 text-rose-800 font-mono text-[11px] font-bold uppercase tracking-wider">
+                            <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
                             <span>Red Flag Warnings (Rush to Emergency if Present)</span>
                           </div>
-                          <ul className="space-y-1 pl-4 list-disc text-slate-300 text-[11px]">
+                          <ul className="space-y-1 pl-4 list-disc text-rose-900 text-[11px]">
                             {assessment.redFlags.map((rf, idx) => (
                               <li key={idx} className="leading-snug">{rf}</li>
                             ))}
@@ -888,24 +894,24 @@ Lunar Emergency: +91 (40) 8800-9900`;
 
                       {/* WHAT TO DO & AVOID */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        <div className="bg-slate-900/80 p-3 rounded-xl border border-slate-800 space-y-1.5">
-                          <div className="text-emerald-400 font-mono text-[10px] font-bold uppercase tracking-wider flex items-center gap-1">
-                            <CheckCircle2 className="w-3 h-3" />
+                        <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs space-y-1.5">
+                          <div className="text-emerald-700 font-mono text-[10px] font-bold uppercase tracking-wider flex items-center gap-1">
+                            <CheckCircle2 className="w-3 h-3 text-emerald-600" />
                             <span>What You Can Do Now</span>
                           </div>
-                          <ul className="space-y-1 text-slate-300 text-[10px] pl-3 list-disc">
+                          <ul className="space-y-1 text-slate-600 text-[10px] pl-3 list-disc">
                             {assessment.immediateActions.map((act, idx) => (
                               <li key={idx} className="leading-snug">{act}</li>
                             ))}
                           </ul>
                         </div>
 
-                        <div className="bg-slate-900/80 p-3 rounded-xl border border-slate-800 space-y-1.5">
-                          <div className="text-rose-400 font-mono text-[10px] font-bold uppercase tracking-wider flex items-center gap-1">
-                            <AlertCircle className="w-3 h-3" />
+                        <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs space-y-1.5">
+                          <div className="text-rose-700 font-mono text-[10px] font-bold uppercase tracking-wider flex items-center gap-1">
+                            <AlertCircle className="w-3 h-3 text-rose-600" />
                             <span>What To Avoid</span>
                           </div>
-                          <ul className="space-y-1 text-slate-300 text-[10px] pl-3 list-disc">
+                          <ul className="space-y-1 text-slate-600 text-[10px] pl-3 list-disc">
                             {assessment.avoidActions.map((act, idx) => (
                               <li key={idx} className="leading-snug">{act}</li>
                             ))}
@@ -916,54 +922,54 @@ Lunar Emergency: +91 (40) 8800-9900`;
                       {/* RECOMMENDED HOSPITAL DOCTOR */}
                       <div className="space-y-2 pt-1">
                         <div className="flex items-center justify-between text-xs">
-                          <span className="font-mono text-slate-300 text-[11px] uppercase tracking-wider flex items-center gap-1.5">
-                            <Stethoscope className="w-3.5 h-3.5 text-teal-400" />
+                          <span className="font-mono text-slate-700 text-[11px] uppercase tracking-wider font-bold flex items-center gap-1.5">
+                            <Stethoscope className="w-3.5 h-3.5 text-teal-700" />
                             <span>Recommended Lunar Specialist</span>
                           </span>
-                          <span className="text-[10px] text-teal-400 font-mono">
+                          <span className="text-[10px] text-teal-800 font-mono font-semibold bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
                             Top Match
                           </span>
                         </div>
 
                         {/* Doctor Card */}
-                        <div className="bg-slate-900/90 border border-teal-500/30 rounded-xl p-3.5 shadow-lg backdrop-blur-md">
+                        <div className="bg-white border border-teal-200 rounded-xl p-3.5 shadow-md">
                           <div className="flex items-start gap-3">
                             <img
                               src={assessment.recommendedDoctor.image}
                               alt={assessment.recommendedDoctor.name}
-                              className="w-14 h-14 rounded-xl object-cover border border-teal-400/40 shadow-sm shrink-0"
+                              className="w-14 h-14 rounded-xl object-cover border border-slate-200 shadow-xs shrink-0"
                             />
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center justify-between gap-1">
-                                <h4 className="text-xs font-bold text-white tracking-wide truncate">
+                                <h4 className="text-xs font-bold text-slate-900 tracking-wide truncate">
                                   {assessment.recommendedDoctor.name}
                                 </h4>
-                                <div className="flex items-center gap-1 bg-amber-500/10 border border-amber-500/30 px-1.5 py-0.5 rounded text-[10px] text-amber-300 font-mono shrink-0">
-                                  <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
+                                <div className="flex items-center gap-1 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded text-[10px] text-amber-800 font-mono shrink-0 font-bold">
+                                  <Star className="w-2.5 h-2.5 fill-amber-500 text-amber-500" />
                                   <span>{assessment.recommendedDoctor.rating}</span>
                                 </div>
                               </div>
-                              <p className="text-[11px] text-teal-300 font-medium truncate mt-0.5">
+                              <p className="text-[11px] text-teal-800 font-semibold truncate mt-0.5">
                                 {assessment.recommendedDoctor.speciality}
                               </p>
-                              <p className="text-[10px] text-slate-400 truncate">
+                              <p className="text-[10px] text-slate-500 truncate">
                                 {assessment.recommendedDoctor.title}
                               </p>
-                              <div className="flex items-center gap-3 mt-1.5 text-[9px] font-mono text-slate-400">
+                              <div className="flex items-center gap-3 mt-1.5 text-[9px] font-mono text-slate-500">
                                 <span className="flex items-center gap-1">
-                                  <Award className="w-3 h-3 text-teal-400" />
+                                  <Award className="w-3 h-3 text-teal-700" />
                                   <span>{assessment.recommendedDoctor.experience} yrs exp</span>
                                 </span>
-                                <span className="text-emerald-400">• Available for Booking</span>
+                                <span className="text-emerald-700 font-semibold">• Available for Booking</span>
                               </div>
                             </div>
                           </div>
 
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3 pt-2.5 border-t border-slate-800">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3 pt-2.5 border-t border-slate-100">
                             <button
                               type="button"
                               onClick={() => handleBookDoctor(assessment.recommendedDoctor)}
-                              className="w-full py-1.5 px-3 bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white rounded-lg text-[11px] font-semibold tracking-wide flex items-center justify-center gap-1.5 shadow-md transition-all cursor-pointer"
+                              className="w-full py-2 px-3 bg-[#1B494D] hover:bg-[#13383C] text-white rounded-lg text-[11px] font-semibold tracking-wide flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer font-mono uppercase"
                             >
                               <Calendar className="w-3.5 h-3.5 text-teal-200" />
                               <span>Book with {assessment.recommendedDoctor.name.split(' ')[1] || assessment.recommendedDoctor.name}</span>
@@ -973,9 +979,9 @@ Lunar Emergency: +91 (40) 8800-9900`;
                             <button
                               type="button"
                               onClick={handleTransferToChat}
-                              className="w-full py-1.5 px-3 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                              className="w-full py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                             >
-                              <MessageSquare className="w-3.5 h-3.5 text-teal-400" />
+                              <MessageSquare className="w-3.5 h-3.5 text-teal-700" />
                               <span>Discuss in AI Chat</span>
                             </button>
                           </div>
@@ -983,14 +989,14 @@ Lunar Emergency: +91 (40) 8800-9900`;
                       </div>
 
                       {/* SUMMARY ACTIONS */}
-                      <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                      <div className="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={handleCopySummary}
-                            className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-[10px] font-mono flex items-center gap-1.5 transition-colors cursor-pointer"
+                            className="px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-[10px] font-mono flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
                           >
-                            {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-teal-400" />}
+                            {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-teal-700" />}
                             <span>{copied ? 'Copied' : 'Copy Summary'}</span>
                           </button>
 
@@ -998,11 +1004,11 @@ Lunar Emergency: +91 (40) 8800-9900`;
                             <button
                               type="button"
                               onClick={handleToggleSpeech}
-                              className={`px-2.5 py-1.5 rounded-lg text-[10px] font-mono flex items-center gap-1.5 transition-colors cursor-pointer ${
-                                isSpeaking ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40' : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
+                              className={`px-2.5 py-1.5 rounded-lg text-[10px] font-mono flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs ${
+                                isSpeaking ? 'bg-rose-100 text-rose-800 border border-rose-300' : 'bg-white hover:bg-slate-50 text-slate-700 border border-slate-200'
                               }`}
                             >
-                              {isSpeaking ? <VolumeX className="w-3.5 h-3.5 text-rose-400" /> : <Volume2 className="w-3.5 h-3.5 text-teal-400" />}
+                              {isSpeaking ? <VolumeX className="w-3.5 h-3.5 text-rose-600" /> : <Volume2 className="w-3.5 h-3.5 text-teal-700" />}
                               <span>{isSpeaking ? 'Stop' : 'Listen'}</span>
                             </button>
                           )}
@@ -1011,9 +1017,9 @@ Lunar Emergency: +91 (40) 8800-9900`;
                         <button
                           type="button"
                           onClick={() => setAssessment(null)}
-                          className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-[10px] font-mono flex items-center gap-1 cursor-pointer"
+                          className="px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-[10px] font-mono flex items-center gap-1 cursor-pointer shadow-2xs"
                         >
-                          <RotateCcw className="w-3 h-3" />
+                          <RotateCcw className="w-3 h-3 text-slate-600" />
                           <span>New Assessment</span>
                         </button>
                       </div>
@@ -1022,19 +1028,19 @@ Lunar Emergency: +91 (40) 8800-9900`;
                     // FORM VIEW (SYMPTOM PICKER + MANUAL NOTES + PAIN + DURATION)
                     <>
                       {/* INTRO NOTICE */}
-                      <div className="bg-slate-900/70 border border-slate-800 p-2.5 rounded-xl flex items-start gap-2.5 text-[11px] text-slate-300">
-                        <Stethoscope className="w-4 h-4 text-teal-400 shrink-0 mt-0.5" />
+                      <div className="bg-[#F0FDFA] border border-teal-200/80 p-2.5 rounded-xl flex items-start gap-2.5 text-[11px] text-slate-700">
+                        <Stethoscope className="w-4 h-4 text-teal-700 shrink-0 mt-0.5" />
                         <span>
                           Select your symptoms below or describe what you feel. The clinical engine evaluates urgency (
-                          <strong className="text-rose-400">Critical</strong>,{' '}
-                          <strong className="text-amber-400">Medium</strong>,{' '}
-                          <strong className="text-emerald-400">Normal</strong>) and connects you with the right specialist.
+                          <strong className="text-rose-700">Critical</strong>,{' '}
+                          <strong className="text-amber-700">Medium</strong>,{' '}
+                          <strong className="text-teal-800">Normal</strong>) and connects you with the right specialist.
                         </span>
                       </div>
 
                       {/* FILTER TABS & COUNT */}
                       <div className="flex items-center justify-between gap-2 flex-wrap text-xs">
-                        <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800">
+                        <div className="flex items-center gap-1 bg-white p-1 rounded-lg border border-slate-200 shadow-2xs">
                           {(['all', 'critical', 'medium', 'normal'] as const).map((lvl) => (
                             <button
                               key={lvl}
@@ -1042,8 +1048,8 @@ Lunar Emergency: +91 (40) 8800-9900`;
                               onClick={() => setSymptomFilter(lvl)}
                               className={`px-2.5 py-1 rounded-md text-[10px] font-mono uppercase transition-all cursor-pointer ${
                                 symptomFilter === lvl
-                                  ? 'bg-teal-500/25 text-teal-200 border border-teal-400/40'
-                                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 border border-transparent'
+                                  ? 'bg-[#1B494D] text-white font-bold shadow-xs'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                               }`}
                             >
                               {lvl}
@@ -1053,13 +1059,13 @@ Lunar Emergency: +91 (40) 8800-9900`;
 
                         {selectedSymptoms.length > 0 && (
                           <div className="flex items-center gap-2">
-                            <span className="text-[10px] font-mono text-teal-300 bg-teal-950/80 border border-teal-500/40 px-2 py-0.5 rounded-full">
+                            <span className="text-[10px] font-mono text-teal-800 bg-teal-100/80 border border-teal-200 px-2 py-0.5 rounded-full font-bold">
                               {selectedSymptoms.length} selected
                             </span>
                             <button
                               type="button"
                               onClick={() => setSelectedSymptoms([])}
-                              className="text-[10px] font-mono text-slate-400 hover:text-rose-300 cursor-pointer"
+                              className="text-[10px] font-mono text-rose-600 hover:text-rose-800 cursor-pointer font-bold"
                             >
                               Reset
                             </button>
@@ -1067,8 +1073,11 @@ Lunar Emergency: +91 (40) 8800-9900`;
                         )}
                       </div>
 
-                      {/* SYMPTOM CHIPS GRID */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-slate-700">
+                      {/* SYMPTOM CHIPS GRID (Scrollable with Lenis protection) */}
+                      <div
+                        data-lenis-prevent="true"
+                        className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto overscroll-contain pr-1 scrollbar-thin scrollbar-thumb-teal-300 scrollbar-track-transparent"
+                      >
                         {filteredSymptoms.map((sym) => {
                           const isSelected = selectedSymptoms.includes(sym.id);
                           return (
@@ -1076,25 +1085,25 @@ Lunar Emergency: +91 (40) 8800-9900`;
                               key={sym.id}
                               type="button"
                               onClick={() => toggleSymptom(sym.id)}
-                              className={`p-2.5 rounded-xl border text-left flex items-start gap-2.5 transition-all cursor-pointer ${
+                              className={`p-2.5 rounded-xl border text-left flex items-start gap-2.5 transition-all cursor-pointer shadow-2xs ${
                                 isSelected
                                   ? sym.severity === 'critical'
-                                    ? 'border-rose-500/80 bg-rose-950/30 text-white ring-1 ring-rose-500/40'
+                                    ? 'border-rose-400 bg-rose-50/90 text-rose-950 ring-1 ring-rose-400'
                                     : sym.severity === 'medium'
-                                    ? 'border-amber-500/80 bg-amber-950/30 text-white ring-1 ring-amber-500/40'
-                                    : 'border-emerald-500/80 bg-emerald-950/30 text-white ring-1 ring-emerald-500/40'
-                                  : 'border-slate-800 bg-slate-900/60 text-slate-300 hover:border-slate-700'
+                                    ? 'border-amber-400 bg-amber-50/90 text-amber-950 ring-1 ring-amber-400'
+                                    : 'border-teal-500 bg-teal-50/90 text-teal-950 ring-1 ring-teal-500'
+                                  : 'border-slate-200 bg-white text-slate-700 hover:border-teal-400 hover:bg-teal-50/30'
                               }`}
                             >
                               <div
                                 className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 border ${
                                   isSelected
                                     ? sym.severity === 'critical'
-                                      ? 'bg-rose-500/20 border-rose-400/40 text-rose-300'
+                                      ? 'bg-rose-200/80 border-rose-300 text-rose-800'
                                       : sym.severity === 'medium'
-                                      ? 'bg-amber-500/20 border-amber-400/40 text-amber-300'
-                                      : 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
-                                    : 'bg-slate-800 border-slate-700 text-slate-400'
+                                      ? 'bg-amber-200/80 border-amber-300 text-amber-800'
+                                      : 'bg-teal-200/80 border-teal-300 text-teal-800'
+                                    : 'bg-slate-100 border-slate-200 text-slate-600'
                                 }`}
                               >
                                 {renderSymptomIcon(sym.iconName)}
@@ -1102,29 +1111,29 @@ Lunar Emergency: +91 (40) 8800-9900`;
 
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-center justify-between gap-1">
-                                  <span className="text-xs font-semibold text-slate-200 truncate">
+                                  <span className="text-xs font-semibold text-slate-900 truncate">
                                     {sym.name}
                                   </span>
                                   <span
                                     className={`text-[9px] font-mono font-bold uppercase px-1.5 py-0.2 rounded border ${
                                       sym.severity === 'critical'
-                                        ? 'bg-rose-500/15 border-rose-500/40 text-rose-400'
+                                        ? 'bg-rose-100 border-rose-300 text-rose-700'
                                         : sym.severity === 'medium'
-                                        ? 'bg-amber-500/15 border-amber-500/40 text-amber-400'
-                                        : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400'
+                                        ? 'bg-amber-100 border-amber-300 text-amber-700'
+                                        : 'bg-teal-100 border-teal-300 text-teal-700'
                                     }`}
                                   >
                                     {sym.severity}
                                   </span>
                                 </div>
-                                <p className="text-[10px] text-slate-400 line-clamp-1 mt-0.5">
+                                <p className="text-[10px] text-slate-500 line-clamp-1 mt-0.5">
                                   {sym.description}
                                 </p>
                               </div>
 
                               <div
                                 className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 self-center ${
-                                  isSelected ? 'bg-teal-500 border-teal-400 text-slate-950' : 'border-slate-700'
+                                  isSelected ? 'bg-[#1B494D] border-[#1B494D] text-white' : 'border-slate-300'
                                 }`}
                               >
                                 {isSelected && <Check className="w-2.5 h-2.5 stroke-[3]" />}
@@ -1136,27 +1145,27 @@ Lunar Emergency: +91 (40) 8800-9900`;
 
                       {/* MANUAL ISSUE TEXTAREA */}
                       <div className="space-y-1.5 pt-1">
-                        <label className="text-[11px] font-mono text-slate-300 flex items-center justify-between">
+                        <label className="text-[11px] font-mono text-slate-700 font-semibold flex items-center justify-between">
                           <span>Describe your issue</span>
-                          <span className="text-[10px] text-slate-500">Optional notes</span>
+                          <span className="text-[10px] text-slate-400 font-normal">Optional notes</span>
                         </label>
                         <textarea
                           rows={2}
                           value={userNotes}
                           onChange={(e) => setUserNotes(e.target.value)}
                           placeholder="e.g. Severe abdominal cramps after dinner with mild fever, started yesterday..."
-                          className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-teal-400 resize-none"
+                          className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-hidden focus:border-teal-600 focus:ring-1 focus:ring-teal-600/30 resize-none shadow-2xs"
                         />
                       </div>
 
                       {/* PAIN INTENSITY SLIDER */}
-                      <div className="space-y-2 bg-slate-950/60 p-3 rounded-xl border border-slate-800">
+                      <div className="space-y-2 bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
                         <div className="flex items-center justify-between text-xs">
-                          <span className="font-mono text-slate-300 text-[11px] flex items-center gap-1.5">
-                            <Activity className="w-3.5 h-3.5 text-teal-400" />
+                          <span className="font-mono text-slate-800 text-[11px] font-bold flex items-center gap-1.5">
+                            <Activity className="w-3.5 h-3.5 text-teal-700" />
                             <span>Pain / Discomfort Intensity</span>
                           </span>
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-teal-500/20 text-teal-300">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-teal-100 text-teal-900 border border-teal-200">
                             {painLevel} / 10
                           </span>
                         </div>
@@ -1166,7 +1175,7 @@ Lunar Emergency: +91 (40) 8800-9900`;
                           max={10}
                           value={painLevel}
                           onChange={(e) => setPainLevel(Number(e.target.value))}
-                          className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-teal-400"
+                          className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#1B494D]"
                         />
                         <div className="flex justify-between text-[9px] font-mono text-slate-500 px-0.5">
                           <span>1 (Mild)</span>
@@ -1177,8 +1186,8 @@ Lunar Emergency: +91 (40) 8800-9900`;
 
                       {/* DURATION PILLS */}
                       <div className="space-y-1.5">
-                        <label className="text-[11px] font-mono text-slate-300 flex items-center gap-1.5">
-                          <Clock className="w-3.5 h-3.5 text-teal-400" />
+                        <label className="text-[11px] font-mono text-slate-700 font-semibold flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5 text-teal-700" />
                           <span>Duration</span>
                         </label>
                         <div className="flex flex-wrap gap-1.5">
@@ -1189,8 +1198,8 @@ Lunar Emergency: +91 (40) 8800-9900`;
                               onClick={() => setDuration(d)}
                               className={`px-2.5 py-1 rounded-lg text-[10px] font-mono transition-all cursor-pointer ${
                                 duration === d
-                                  ? 'bg-teal-500/25 text-teal-200 border border-teal-400/50 font-semibold'
-                                  : 'bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200'
+                                  ? 'bg-[#1B494D] text-white border border-[#13383C] font-semibold shadow-2xs'
+                                  : 'bg-white border border-slate-200 text-slate-700 hover:border-teal-400 hover:text-teal-900'
                               }`}
                             >
                               {d}
@@ -1205,7 +1214,7 @@ Lunar Emergency: +91 (40) 8800-9900`;
                           type="button"
                           onClick={handleAnalyze}
                           disabled={selectedSymptoms.length === 0 && !userNotes.trim()}
-                          className="w-full py-2.5 px-4 bg-gradient-to-r from-teal-600 via-teal-500 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 disabled:opacity-40 text-white rounded-xl text-xs font-mono font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-xl border border-teal-400/40 cursor-pointer"
+                          className="w-full py-3 px-4 bg-[#1B494D] hover:bg-[#13383C] disabled:opacity-40 text-white rounded-xl text-xs font-mono font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer active:scale-98"
                         >
                           {isAnalyzing ? (
                             <div className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
@@ -1223,47 +1232,50 @@ Lunar Emergency: +91 (40) 8800-9900`;
                 <div className="flex-1 flex flex-col h-full overflow-hidden text-xs">
                   {/* Context notice if triage active */}
                   {assessment && (
-                    <div className="p-2 bg-slate-950/80 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+                    <div className="p-2 bg-teal-50 border-b border-teal-200 flex items-center justify-between gap-2 shrink-0">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <span
                           className={`w-2 h-2 rounded-full shrink-0 ${
-                            assessment.urgency === 'critical' ? 'bg-rose-500 animate-ping' : 'bg-amber-400'
+                            assessment.urgency === 'critical' ? 'bg-rose-500 animate-ping' : 'bg-amber-500'
                           }`}
                         />
-                        <span className="text-[10px] font-mono text-slate-300 truncate">
-                          Triage Context: <strong className="text-white">{assessment.title}</strong>
+                        <span className="text-[10px] font-mono text-slate-700 truncate">
+                          Triage Context: <strong className="text-slate-900">{assessment.title}</strong>
                         </span>
                       </div>
-                      <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-teal-500/20 text-teal-300 border border-teal-500/30 shrink-0">
+                      <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-teal-100 text-teal-800 border border-teal-300 shrink-0 font-bold">
                         {assessment.urgency}
                       </span>
                     </div>
                   )}
 
-                  {/* CHAT MESSAGES */}
-                  <div className="flex-1 p-3.5 overflow-y-auto space-y-3 scrollbar-thin scrollbar-thumb-slate-700">
+                  {/* CHAT MESSAGES (Scrollable with Lenis protection) */}
+                  <div
+                    data-lenis-prevent="true"
+                    className="flex-1 p-3.5 overflow-y-auto overscroll-contain space-y-3 scrollbar-thin scrollbar-thumb-teal-300 scrollbar-track-transparent bg-[#FAFBF8]"
+                  >
                     {chatMessages.map((msg) => (
                       <div
                         key={msg.id}
                         className={`flex gap-2.5 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
                       >
                         {msg.role === 'assistant' && (
-                          <div className="w-7 h-7 rounded-full bg-teal-500/20 border border-teal-400/40 flex items-center justify-center shrink-0 mt-0.5">
-                            <Bot className="w-4 h-4 text-teal-300" />
+                          <div className="w-7 h-7 rounded-full bg-[#1B494D]/10 border border-[#1B494D]/30 flex items-center justify-center shrink-0 mt-0.5">
+                            <Bot className="w-4 h-4 text-[#1B494D]" />
                           </div>
                         )}
 
                         <div className={`max-w-[88%] space-y-2 ${msg.role === 'user' ? 'items-end' : 'items-start'}`}>
                           <div
-                            className={`p-3.5 rounded-2xl leading-relaxed text-xs shadow-md ${
+                            className={`p-3.5 rounded-2xl leading-relaxed text-xs shadow-xs ${
                               msg.role === 'user'
-                                ? 'bg-teal-600 text-white rounded-br-xs'
-                                : 'bg-slate-900 text-slate-100 border border-slate-800 rounded-bl-xs'
+                                ? 'bg-[#1B494D] text-white rounded-br-xs'
+                                : 'bg-white text-slate-800 border border-slate-200 rounded-bl-xs'
                             }`}
                           >
                             {msg.urgency === 'critical' && (
-                              <div className="mb-2 flex items-center gap-1.5 text-[10px] font-mono font-bold text-rose-300 bg-rose-950/70 border border-rose-500/50 px-2 py-0.5 rounded-md">
-                                <AlertTriangle className="w-3.5 h-3.5 text-rose-400" />
+                              <div className="mb-2 flex items-center gap-1.5 text-[10px] font-mono font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md">
+                                <AlertTriangle className="w-3.5 h-3.5 text-rose-600" />
                                 <span>URGENT MEDICAL NOTICE</span>
                               </div>
                             )}
@@ -1271,14 +1283,14 @@ Lunar Emergency: +91 (40) 8800-9900`;
                             <p className="whitespace-pre-line">{msg.content}</p>
 
                             {msg.warning && (
-                              <div className="mt-2.5 p-2 bg-rose-950/40 border border-rose-500/40 rounded-xl text-[11px] text-rose-200 flex items-start gap-1.5">
-                                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                              <div className="mt-2.5 p-2 bg-rose-50 border border-rose-200 rounded-xl text-[11px] text-rose-800 flex items-start gap-1.5">
+                                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                                 <span>{msg.warning}</span>
                               </div>
                             )}
 
                             {msg.bullets && msg.bullets.length > 0 && (
-                              <ul className="mt-2 space-y-1 pl-4 list-disc text-slate-200 text-[11px]">
+                              <ul className="mt-2 space-y-1 pl-4 list-disc text-slate-700 text-[11px]">
                                 {msg.bullets.map((b, idx) => (
                                   <li key={idx} className="leading-snug">{b}</li>
                                 ))}
@@ -1286,41 +1298,41 @@ Lunar Emergency: +91 (40) 8800-9900`;
                             )}
 
                             {msg.suggestedDoctor && (
-                              <div className="mt-3 pt-2.5 border-t border-slate-800">
+                              <div className="mt-3 pt-2.5 border-t border-slate-100">
                                 <div className="flex items-center justify-between gap-2 mb-2">
                                   <div className="flex items-center gap-2">
                                     <img
                                       src={msg.suggestedDoctor.image}
                                       alt={msg.suggestedDoctor.name}
-                                      className="w-8 h-8 rounded-lg object-cover border border-teal-400/40"
+                                      className="w-8 h-8 rounded-lg object-cover border border-slate-200"
                                     />
                                     <div>
-                                      <div className="text-xs font-bold text-white">{msg.suggestedDoctor.name}</div>
-                                      <div className="text-[10px] text-teal-300">{msg.suggestedDoctor.speciality}</div>
+                                      <div className="text-xs font-bold text-slate-900">{msg.suggestedDoctor.name}</div>
+                                      <div className="text-[10px] text-teal-800 font-semibold">{msg.suggestedDoctor.speciality}</div>
                                     </div>
                                   </div>
                                 </div>
                                 <button
                                   type="button"
                                   onClick={() => handleBookDoctor(msg.suggestedDoctor!)}
-                                  className="w-full py-1.5 px-3 bg-teal-500/20 hover:bg-teal-500/35 border border-teal-400/40 text-teal-200 rounded-lg text-[10px] font-mono font-bold uppercase flex items-center justify-between cursor-pointer"
+                                  className="w-full py-2 px-3 bg-[#1B494D] hover:bg-[#13383C] text-white rounded-lg text-[10px] font-mono font-bold uppercase flex items-center justify-between cursor-pointer shadow-xs"
                                 >
                                   <span className="flex items-center gap-1.5">
-                                    <Calendar className="w-3.5 h-3.5 text-teal-300" />
+                                    <Calendar className="w-3.5 h-3.5 text-teal-200" />
                                     <span>{msg.actionLabel || `Book with ${msg.suggestedDoctor.name}`}</span>
                                   </span>
-                                  <ChevronRight className="w-3.5 h-3.5 text-teal-300" />
+                                  <ChevronRight className="w-3.5 h-3.5 text-teal-200" />
                                 </button>
                               </div>
                             )}
                           </div>
-                          <span className="text-[9px] font-mono text-slate-500 px-1 block">
+                          <span className="text-[9px] font-mono text-slate-400 px-1 block">
                             {msg.timestamp}
                           </span>
                         </div>
 
                         {msg.role === 'user' && (
-                          <div className="w-7 h-7 rounded-full bg-slate-700 flex items-center justify-center shrink-0 mt-0.5 text-slate-300">
+                          <div className="w-7 h-7 rounded-full bg-slate-200 flex items-center justify-center shrink-0 mt-0.5 text-slate-600">
                             <User className="w-3.5 h-3.5" />
                           </div>
                         )}
@@ -1328,14 +1340,14 @@ Lunar Emergency: +91 (40) 8800-9900`;
                     ))}
 
                     {isTyping && (
-                      <div className="flex gap-2.5 items-center text-slate-400 text-[10px] font-mono">
-                        <div className="w-7 h-7 rounded-full bg-teal-500/20 border border-teal-400/30 flex items-center justify-center shrink-0">
-                          <Activity className="w-3.5 h-3.5 text-teal-300 animate-spin" />
+                      <div className="flex gap-2.5 items-center text-slate-500 text-[10px] font-mono">
+                        <div className="w-7 h-7 rounded-full bg-teal-100 border border-teal-200 flex items-center justify-center shrink-0">
+                          <Activity className="w-3.5 h-3.5 text-teal-700 animate-spin" />
                         </div>
-                        <div className="bg-slate-900 border border-slate-800 p-2 rounded-2xl flex items-center gap-1">
-                          <span className="text-[10px] text-teal-300 mr-1">Dr. Lunar is thinking</span>
-                          <span className="w-1.5 h-1.5 rounded-full bg-teal-400 animate-bounce" />
-                          <span className="w-1.5 h-1.5 rounded-full bg-teal-400 animate-bounce [animation-delay:0.2s]" />
+                        <div className="bg-white border border-slate-200 p-2 rounded-2xl flex items-center gap-1 shadow-2xs">
+                          <span className="text-[10px] text-teal-800 font-semibold mr-1">Dr. Lunar is thinking</span>
+                          <span className="w-1.5 h-1.5 rounded-full bg-teal-600 animate-bounce" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-teal-600 animate-bounce [animation-delay:0.2s]" />
                         </div>
                       </div>
                     )}
@@ -1343,13 +1355,13 @@ Lunar Emergency: +91 (40) 8800-9900`;
                   </div>
 
                   {/* QUICK PROMPT PILLS */}
-                  <div className="px-3 py-1.5 bg-slate-950 border-t border-slate-800 flex items-center gap-1.5 overflow-x-auto scrollbar-none shrink-0">
+                  <div className="px-3 py-2 bg-white border-t border-slate-200 flex items-center gap-1.5 overflow-x-auto scrollbar-none shrink-0">
                     {['What should I eat?', 'Is this serious?', 'Which doctor should I see?', 'Can I take paracetamol?'].map((q, idx) => (
                       <button
                         key={idx}
                         type="button"
                         onClick={() => handleSendChat(q)}
-                        className="px-2.5 py-1 bg-slate-900 hover:bg-teal-950 border border-slate-800 hover:border-teal-500/40 text-slate-300 hover:text-teal-200 rounded-full text-[10px] font-mono whitespace-nowrap cursor-pointer shrink-0"
+                        className="px-2.5 py-1 bg-slate-50 hover:bg-teal-50 border border-slate-200 hover:border-teal-300 text-slate-700 hover:text-teal-900 rounded-full text-[10px] font-mono whitespace-nowrap cursor-pointer shrink-0 transition-colors shadow-2xs"
                       >
                         {q}
                       </button>
@@ -1362,19 +1374,19 @@ Lunar Emergency: +91 (40) 8800-9900`;
                       e.preventDefault();
                       handleSendChat();
                     }}
-                    className="p-2.5 bg-slate-950 border-t border-slate-800 flex items-center gap-2 shrink-0"
+                    className="p-2.5 bg-white border-t border-slate-200 flex items-center gap-2 shrink-0"
                   >
                     <input
                       type="text"
                       value={inputChat}
                       onChange={(e) => setInputChat(e.target.value)}
                       placeholder="Ask Dr. Lunar AI anything..."
-                      className="flex-1 px-3.5 py-2 bg-slate-900 border border-slate-700/80 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-teal-400"
+                      className="flex-1 px-3.5 py-2 bg-[#FAFBF8] border border-slate-300 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-hidden focus:border-teal-600 focus:ring-1 focus:ring-teal-600/30"
                     />
                     <button
                       type="submit"
                       disabled={!inputChat.trim()}
-                      className="p-2.5 bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 disabled:opacity-40 text-white rounded-xl cursor-pointer"
+                      className="p-2.5 bg-[#1B494D] hover:bg-[#13383C] disabled:opacity-40 text-white rounded-xl cursor-pointer transition-colors shadow-xs"
                     >
                       <Send className="w-4 h-4" />
                     </button>

@@ -16,14 +16,15 @@ export const AnimatedNumber: React.FC<AnimatedNumberProps> = ({
   duration = 2000,
   className = '',
 }) => {
+  const prefersReducedMotion = useReducedMotion();
   const [displayValue, setDisplayValue] = useState(0);
   const [hasAnimated, setHasAnimated] = useState(false);
   const containerRef = useRef<HTMLSpanElement>(null);
-  const prefersReducedMotion = useReducedMotion();
+
+  const effectiveDisplay = prefersReducedMotion ? value : displayValue;
 
   useEffect(() => {
     if (prefersReducedMotion) {
-      setDisplayValue(value);
       return;
     }
 
@@ -65,7 +66,7 @@ export const AnimatedNumber: React.FC<AnimatedNumberProps> = ({
   return (
     <span ref={containerRef} className={className}>
       {prefix}
-      {displayValue.toLocaleString()}
+      {effectiveDisplay.toLocaleString()}
       {suffix}
     </span>
   );
