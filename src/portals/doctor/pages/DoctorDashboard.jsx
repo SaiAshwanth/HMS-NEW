@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useDoctorStore } from '../stores/useDoctorStore';
@@ -11,29 +11,26 @@ import { AdmittedPatientsPage } from './AdmittedPatientsPage';
 import { MedicalRecordsPage } from './MedicalRecordsPage';
 import { ReportsPage } from './ReportsPage';
 import { ProfilePage } from './ProfilePage';
-import { AppointmentDetailsModal } from '../components/appointments/AppointmentDetailsModal';
-import { RescheduleModal } from '../components/appointments/RescheduleModal';
-import { PrescriptionFormModal } from '../components/prescriptions/PrescriptionFormModal';
-import { LabOrderModal } from '../components/consultation/LabOrderModal';
-import doctorBannerImg from '../assets/doctor_banner.jpg';
+import { StatCard } from '../components/common/StatCard';
+import { StatusBadge } from '../components/common/StatusBadge';
 import {
   CalendarDays,
   Clock,
+  BedDouble,
+  AlertTriangle,
   Stethoscope,
+  Pill,
   FileText,
+  Activity,
+  ArrowRight,
+  TrendingUp,
+  HeartPulse,
+  User,
   CheckCircle2,
   Calendar,
-  ChevronRight,
-  UserPlus,
-  TestTube2,
-  Image as ImageIcon,
-  MoreVertical,
-  Heart,
-  Users,
-  ShieldCheck,
-  ArrowUpRight,
-  ArrowDownRight,
   Sparkles,
+  ChevronRight,
+  Zap,
 } from 'lucide-react';
 
 export const DoctorDashboard = () => {
@@ -44,18 +41,11 @@ export const DoctorDashboard = () => {
     activeTab,
     setActiveTab,
     appointments,
+    admittedPatients,
+    notifications,
+    clinicalStats,
     startConsultationForPatient,
-    addToast,
   } = useDoctorStore();
-
-  // Modals state
-  const [selectedAppointmentForDetails, setSelectedAppointmentForDetails] = useState(null);
-  const [selectedAppointmentForReschedule, setSelectedAppointmentForReschedule] = useState(null);
-  const [isPrescriptionModalOpen, setIsPrescriptionModalOpen] = useState(false);
-  const [isLabOrderModalOpen, setIsLabOrderModalOpen] = useState(false);
-
-  // Appointments table filter tab
-  const [appointmentFilter, setAppointmentFilter] = useState('Today');
 
   // Sync tab with URL search parameter (?tab=...)
   useEffect(() => {
@@ -77,726 +67,376 @@ export const DoctorDashboard = () => {
 
   // Dashboard Overview Sub-Component
   const renderDashboardOverview = () => {
-    // Filter appointments according to selected tab
-    const filteredAppointments = appointments.filter((apt) => {
-      if (appointmentFilter === 'Today') return true;
-      if (appointmentFilter === 'Upcoming') return apt.status === 'Waiting' || apt.status === 'In Consultation';
-      if (appointmentFilter === 'Completed') return apt.status === 'Completed';
-      if (appointmentFilter === 'Cancelled') return apt.status === 'Cancelled';
-      return true;
-    });
+    const todayAppointments = appointments.filter(
+      (a) => a.appointmentDate === '2026-09-22'
+    );
+    const waitingOrInRoom = todayAppointments.filter(
+      (a) => a.status === 'Waiting' || a.status === 'In-Room'
+    );
+    const completedCount = todayAppointments.filter(
+      (a) => a.status === 'Completed'
+    ).length;
+    const criticalAlerts = notifications.filter(
+      (n) => !n.read && n.priority === 'critical'
+    );
 
-    // Recent 3 patients for the bottom cards
-    const recentPatients = [
-      {
-        id: 'p-00456',
-        name: 'Sneha Patel',
-        uhid: 'P-00456',
-        age: 32,
-        gender: 'F',
-        type: 'Follow-up',
-        time: '10:30 AM',
-        department: 'General Medicine',
-        avatar: 'https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&w=120&q=80',
-      },
-      {
-        id: 'p-00342',
-        name: 'Vikram Singh',
-        uhid: 'P-00342',
-        age: 45,
-        gender: 'M',
-        type: 'Consultation',
-        time: '10:00 AM',
-        department: 'Orthopedics',
-        avatar: 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?auto=format&fit=crop&w=120&q=80',
-      },
-      {
-        id: 'p-00217',
-        name: 'Ananya Reddy',
-        uhid: 'P-00217',
-        age: 28,
-        gender: 'F',
-        type: 'Follow-up',
-        time: '09:30 AM',
-        department: 'Cardiology',
-        avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=120&q=80',
-      },
-    ];
+    // Active in-room patient or next waiting
+    const currentPatient =
+      todayAppointments.find((a) => a.status === 'In-Room') ||
+      todayAppointments.find((a) => a.status === 'Waiting') ||
+      todayAppointments[0];
 
     return (
-      <div className="space-y-6 pb-12">
-        {/* Top Greeting Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            {/* Golden Sun Icon */}
-            <div className="w-12 h-12 rounded-2xl bg-amber-50 flex items-center justify-center shrink-0 shadow-xs border border-amber-100/80">
-              <span className="text-2xl select-none">☀️</span>
-            </div>
-            <div>
-              <h1 className="text-2xl sm:text-[28px] font-black tracking-tight text-[#0F172A]">
-                Good Morning, {activeDoctor.name || 'Dr. Priya Sharma'}
+      <div className="space-y-6">
+        {/* Welcome Doctor Banner */}
+        <div className="relative overflow-hidden bg-gradient-to-r from-[#0D2E24] via-[#123e31] to-[#0A241C] text-white rounded-3xl p-6 sm:p-8 shadow-xl shadow-[#0D2E24]/10 border border-teal-900/30">
+          <div className="absolute right-0 top-0 bottom-0 w-1/3 opacity-10 pointer-events-none flex items-center justify-end pr-8">
+            <Activity className="w-72 h-72 text-teal-300" />
+          </div>
+
+          <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div className="space-y-2">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-[#A7F3D0] text-xs font-bold uppercase tracking-widest backdrop-blur-xs border border-white/10">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                <span>Cardiology Clinic • Suite 302</span>
+              </div>
+
+              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
+                Good day, {activeDoctor.name}
               </h1>
-              <p className="text-xs text-[#64748B] font-medium mt-0.5">
-                Here's what's happening at your clinic today
-              </p>
-            </div>
-          </div>
 
-          {/* Right Date Badge */}
-          <div className="flex items-center gap-3 self-start sm:self-auto bg-white px-4 py-2 rounded-2xl border border-[#E5EDF6] shadow-xs">
-            <div className="w-8 h-8 rounded-xl bg-blue-50 flex items-center justify-center text-[#1E6BFF]">
-              <Calendar className="w-4 h-4" />
+              <p className="text-xs text-teal-100 max-w-xl leading-relaxed">
+                You have <span className="font-bold text-white">{waitingOrInRoom.length} patients</span> currently waiting in OPD queue and <span className="font-bold text-white">{admittedPatients.length} admitted inpatients</span> under your direct clinical care today.
+              </p>
             </div>
-            <div>
-              <p className="text-xs font-bold text-[#0F172A] leading-tight">
-                Monday, 22 September 2025
-              </p>
-              <p className="text-[11px] text-[#64748B] font-medium leading-tight">
-                Have a great day!
-              </p>
+
+            <div className="flex items-center gap-3 shrink-0">
+              <button
+                onClick={() => currentPatient && startConsultationForPatient(currentPatient.patientId)}
+                className="px-5 py-3 bg-[#A7F3D0] hover:bg-emerald-300 text-[#0D2E24] font-black text-xs uppercase tracking-wider rounded-2xl shadow-lg transition-all flex items-center gap-2"
+              >
+                <Stethoscope className="w-4 h-4" />
+                <span>Launch Consultation</span>
+              </button>
             </div>
           </div>
         </div>
 
-        {/* 4 Metric KPI Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
-          {/* Card 1: Today's Appointments */}
-          <motion.div
-            whileHover={{ y: -3 }}
-            className="bg-white rounded-2xl p-5 border border-[#E5EDF6] shadow-[0_4px_20px_rgba(0,0,0,0.02)] relative group transition-all"
-          >
-            <div className="flex items-center justify-between mb-3">
-              <div className="w-11 h-11 rounded-2xl bg-[#EEF4FF] text-[#1E6BFF] flex items-center justify-center shadow-xs">
-                <CalendarDays className="w-5 h-5" />
-              </div>
-              <button
-                onClick={() => handleTabChange('schedule')}
-                className="w-7 h-7 rounded-full bg-blue-50/70 hover:bg-blue-100 text-[#1E6BFF] flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-            <span className="text-xs font-semibold text-[#64748B] block">
-              Today's Appointments
-            </span>
-            <div className="flex items-baseline gap-2 mt-1 mb-2">
-              <span className="text-3xl font-black text-[#0F172A] tracking-tight">
-                12
-              </span>
-              <span className="text-xs font-semibold text-[#64748B]">
-                Appointments
-              </span>
-            </div>
-            <div className="flex items-center gap-1 text-xs font-bold text-[#10B981]">
-              <ArrowUpRight className="w-3.5 h-3.5" />
-              <span>20%</span>
-              <span className="text-[#64748B] font-normal text-[11px]">from yesterday</span>
-            </div>
-          </motion.div>
+        {/* 4 Primary KPI Overview Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <StatCard
+            title="Today's Appointments"
+            value={`${todayAppointments.length}`}
+            badgeText={`${completedCount} Done`}
+            badgeType="teal"
+            icon={CalendarDays}
+            subtitle={`${waitingOrInRoom.length} remaining in today's clinic`}
+            onClick={() => handleTabChange('schedule')}
+          />
 
-          {/* Card 2: Total Patients */}
-          <motion.div
-            whileHover={{ y: -3 }}
-            className="bg-white rounded-2xl p-5 border border-[#E5EDF6] shadow-[0_4px_20px_rgba(0,0,0,0.02)] relative group transition-all"
-          >
-            <div className="flex items-center justify-between mb-3">
-              <div className="w-11 h-11 rounded-2xl bg-[#E6F8F6] text-[#0D9488] flex items-center justify-center shadow-xs">
-                <Users className="w-5 h-5" />
-              </div>
-              <button
-                onClick={() => handleTabChange('emr')}
-                className="w-7 h-7 rounded-full bg-teal-50/70 hover:bg-teal-100 text-[#0D9488] flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-            <span className="text-xs font-semibold text-[#64748B] block">
-              Total Patients
-            </span>
-            <div className="flex items-baseline gap-2 mt-1 mb-2">
-              <span className="text-3xl font-black text-[#0F172A] tracking-tight">
-                248
-              </span>
-              <span className="text-xs font-semibold text-[#64748B]">
-                Patients
-              </span>
-            </div>
-            <div className="flex items-center gap-1 text-xs font-bold text-[#10B981]">
-              <ArrowUpRight className="w-3.5 h-3.5" />
-              <span>12%</span>
-              <span className="text-[#64748B] font-normal text-[11px]">from last week</span>
-            </div>
-          </motion.div>
+          <StatCard
+            title="Admitted Patients (IPD)"
+            value={`${admittedPatients.length}`}
+            badgeText="2 ICU / 2 Ward"
+            badgeType="indigo"
+            icon={BedDouble}
+            subtitle="Cardiac ICU, CCU & Step-down beds"
+            onClick={() => handleTabChange('ipd')}
+          />
 
-          {/* Card 3: Pending Consultations */}
-          <motion.div
-            whileHover={{ y: -3 }}
-            className="bg-white rounded-2xl p-5 border border-[#E5EDF6] shadow-[0_4px_20px_rgba(0,0,0,0.02)] relative group transition-all"
-          >
-            <div className="flex items-center justify-between mb-3">
-              <div className="w-11 h-11 rounded-2xl bg-[#F3EEFF] text-[#7C3AED] flex items-center justify-center shadow-xs">
-                <Stethoscope className="w-5 h-5" />
-              </div>
-              <button
-                onClick={() => handleTabChange('consultation')}
-                className="w-7 h-7 rounded-full bg-purple-50/70 hover:bg-purple-100 text-[#7C3AED] flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-            <span className="text-xs font-semibold text-[#64748B] block">
-              Pending Consultations
-            </span>
-            <div className="flex items-baseline gap-2 mt-1 mb-2">
-              <span className="text-3xl font-black text-[#0F172A] tracking-tight">
-                05
-              </span>
-              <span className="text-xs font-semibold text-[#64748B]">
-                Pending
-              </span>
-            </div>
-            <div className="flex items-center gap-1 text-xs font-bold text-[#EF4444]">
-              <ArrowDownRight className="w-3.5 h-3.5" />
-              <span>2%</span>
-              <span className="text-[#64748B] font-normal text-[11px]">from yesterday</span>
-            </div>
-          </motion.div>
+          <StatCard
+            title="Emergency Alerts"
+            value={`${criticalAlerts.length}`}
+            badgeText={criticalAlerts.length > 0 ? 'Code Blue / STEMI' : 'All Clear'}
+            badgeType={criticalAlerts.length > 0 ? 'rose' : 'teal'}
+            icon={AlertTriangle}
+            subtitle="Casualty trauma & critical lab notifications"
+            onClick={() => handleTabChange('consultation')}
+          />
 
-          {/* Card 4: Completed Consultations */}
-          <motion.div
-            whileHover={{ y: -3 }}
-            className="bg-white rounded-2xl p-5 border border-[#E5EDF6] shadow-[0_4px_20px_rgba(0,0,0,0.02)] relative group transition-all"
-          >
-            <div className="flex items-center justify-between mb-3">
-              <div className="w-11 h-11 rounded-2xl bg-[#ECFDF5] text-[#10B981] flex items-center justify-center shadow-xs">
-                <CheckCircle2 className="w-5 h-5" />
-              </div>
-              <button
-                onClick={() => handleTabChange('schedule')}
-                className="w-7 h-7 rounded-full bg-emerald-50/70 hover:bg-emerald-100 text-[#10B981] flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-            <span className="text-xs font-semibold text-[#64748B] block">
-              Completed Consultations
-            </span>
-            <div className="flex items-baseline gap-2 mt-1 mb-2">
-              <span className="text-3xl font-black text-[#0F172A] tracking-tight">
-                18
-              </span>
-              <span className="text-xs font-semibold text-[#64748B]">
-                Completed
-              </span>
-            </div>
-            <div className="flex items-center gap-1 text-xs font-bold text-[#10B981]">
-              <ArrowUpRight className="w-3.5 h-3.5" />
-              <span>15%</span>
-              <span className="text-[#64748B] font-normal text-[11px]">from yesterday</span>
-            </div>
-          </motion.div>
+          <StatCard
+            title="Clinical Volume"
+            value={`${clinicalStats.monthlyConsultations}`}
+            badgeText="+14% this month"
+            badgeType="amber"
+            icon={TrendingUp}
+            subtitle="98.4% patient satisfaction rating"
+            onClick={() => handleTabChange('reports')}
+          />
         </div>
 
-        {/* Main Content: 2-Column Split matching the MediCare HMS screenshot */}
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-          {/* Left Column (8 cols): Today's Appointments Table & Recent Patients */}
-          <div className="xl:col-span-8 space-y-6">
-            {/* Today's Appointments Table Card */}
-            <div className="bg-white rounded-3xl p-6 border border-[#E5EDF6] shadow-[0_4px_20px_rgba(0,0,0,0.02)]">
-              {/* Header with Title and Filter Tabs */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-gray-100">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-blue-50 flex items-center justify-center text-[#1E6BFF]">
-                    <CalendarDays className="w-4 h-4" />
+        {/* Quick Action Shortcuts Bar */}
+        <div className="bg-white rounded-2xl p-3 border border-gray-100 shadow-xs flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider px-2">
+            Quick Actions:
+          </span>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => handleTabChange('schedule')}
+              className="px-3 py-1.5 bg-gray-50 hover:bg-teal-50 hover:text-teal-800 text-gray-700 text-xs font-bold rounded-xl border border-gray-200 transition-colors flex items-center gap-1.5"
+            >
+              <CalendarDays className="w-3.5 h-3.5 text-teal-700" />
+              <span>View Roster</span>
+            </button>
+            <button
+              onClick={() => handleTabChange('prescriptions')}
+              className="px-3 py-1.5 bg-gray-50 hover:bg-teal-50 hover:text-teal-800 text-gray-700 text-xs font-bold rounded-xl border border-gray-200 transition-colors flex items-center gap-1.5"
+            >
+              <Pill className="w-3.5 h-3.5 text-teal-700" />
+              <span>Write Prescription</span>
+            </button>
+            <button
+              onClick={() => handleTabChange('ipd')}
+              className="px-3 py-1.5 bg-gray-50 hover:bg-teal-50 hover:text-teal-800 text-gray-700 text-xs font-bold rounded-xl border border-gray-200 transition-colors flex items-center gap-1.5"
+            >
+              <BedDouble className="w-3.5 h-3.5 text-teal-700" />
+              <span>Ward Round Notes</span>
+            </button>
+            <button
+              onClick={() => handleTabChange('emr')}
+              className="px-3 py-1.5 bg-gray-50 hover:bg-teal-50 hover:text-teal-800 text-gray-700 text-xs font-bold rounded-xl border border-gray-200 transition-colors flex items-center gap-1.5"
+            >
+              <FileText className="w-3.5 h-3.5 text-teal-700" />
+              <span>Search Patient EMR</span>
+            </button>
+            <button
+              onClick={() => handleTabChange('profile')}
+              className="px-3 py-1.5 bg-gray-50 hover:bg-teal-50 hover:text-teal-800 text-gray-700 text-xs font-bold rounded-xl border border-gray-200 transition-colors flex items-center gap-1.5"
+            >
+              <Clock className="w-3.5 h-3.5 text-teal-700" />
+              <span>Manage OPD Slots</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Main Dashboard Two-Column Layout */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          {/* Left Column (7 cols): Next In Room & Queue */}
+          <div className="lg:col-span-7 space-y-6">
+            {/* Active / Next In-Room Patient Focus Card */}
+            {currentPatient && (
+              <div className="bg-white rounded-3xl p-6 border border-teal-200 shadow-md ring-1 ring-teal-500/10 space-y-4">
+                <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-teal-600 animate-ping" />
+                    <h3 className="text-xs font-black uppercase tracking-wider text-teal-950">
+                      Next Consultation In Queue
+                    </h3>
                   </div>
-                  <h3 className="text-base font-extrabold text-[#0F172A]">
-                    Today's Appointments
+                  <span className="text-xs font-mono font-bold text-teal-800 bg-teal-50 px-2.5 py-0.5 rounded-lg border border-teal-200">
+                    Token #{currentPatient.tokenNumber}
+                  </span>
+                </div>
+
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h2 className="text-xl font-black text-gray-900">
+                      {currentPatient.patientName}
+                    </h2>
+                    <p className="text-xs text-gray-500 font-mono mt-0.5">
+                      {currentPatient.uhid} • {currentPatient.age}y / {currentPatient.gender} • Blood Group: <span className="font-bold text-rose-600">{currentPatient.bloodGroup}</span>
+                    </p>
+                  </div>
+                  <StatusBadge status={currentPatient.status} />
+                </div>
+
+                {/* Patient Complaints & Triage Vitals */}
+                <div className="p-3.5 bg-gray-50 rounded-2xl border border-gray-100 space-y-2 text-xs">
+                  <p className="text-gray-700 leading-relaxed italic">
+                    <span className="font-bold text-gray-900 not-italic">Chief Complaint: </span>
+                    "{currentPatient.chiefComplaints}"
+                  </p>
+
+                  <div className="grid grid-cols-4 gap-2 pt-2 border-t border-gray-200 text-center font-mono">
+                    <div>
+                      <span className="text-[10px] text-gray-400 uppercase font-sans font-bold block">BP</span>
+                      <span className="font-black text-gray-900">{currentPatient.vitals.bp}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-gray-400 uppercase font-sans font-bold block">Pulse</span>
+                      <span className="font-black text-gray-900">{currentPatient.vitals.pulse}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-gray-400 uppercase font-sans font-bold block">SpO2</span>
+                      <span className="font-black text-teal-800">{currentPatient.vitals.spo2}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-gray-400 uppercase font-sans font-bold block">Temp</span>
+                      <span className="font-black text-gray-900">{currentPatient.vitals.temp}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => startConsultationForPatient(currentPatient.patientId)}
+                  className="w-full py-3 bg-[#0D2E24] hover:bg-[#123e31] text-white font-bold rounded-2xl text-xs uppercase tracking-wider shadow-md transition-all flex items-center justify-center gap-2"
+                >
+                  <Stethoscope className="w-4 h-4 text-[#A7F3D0]" />
+                  <span>Start Consultation with {currentPatient.patientName.split(' ')[0]}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
+            {/* Today's Live Queue Overview */}
+            <div className="bg-white rounded-3xl p-6 border border-gray-100 shadow-xs space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+                <div className="flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-teal-700" />
+                  <h3 className="text-sm font-black text-gray-900">
+                    Today's OPD Queue Roster
                   </h3>
                 </div>
-
-                {/* Filter Tabs matching the screenshot pills */}
-                <div className="flex items-center gap-1.5 bg-[#F8FAFC] p-1 rounded-xl border border-[#E2E8F0] self-start sm:self-auto text-xs font-semibold">
-                  {['Today', 'Upcoming', 'Completed', 'Cancelled'].map((tab) => (
-                    <button
-                      key={tab}
-                      onClick={() => setAppointmentFilter(tab)}
-                      className={`px-3.5 py-1.5 rounded-lg transition-all cursor-pointer ${
-                        appointmentFilter === tab
-                          ? 'bg-[#1E6BFF] text-white shadow-xs font-bold'
-                          : 'text-[#64748B] hover:text-[#0F172A] hover:bg-white/80'
-                      }`}
-                    >
-                      {tab}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Table */}
-              <div className="overflow-x-auto mt-2">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="text-[#94A3B8] font-bold text-[11px] uppercase tracking-wider border-b border-gray-100">
-                      <th className="py-3 px-3">Patient</th>
-                      <th className="py-3 px-3">Patient ID</th>
-                      <th className="py-3 px-3">Time</th>
-                      <th className="py-3 px-3">Consultation Type</th>
-                      <th className="py-3 px-3">Department</th>
-                      <th className="py-3 px-3">Status</th>
-                      <th className="py-3 px-3 text-center">Action</th>
-                      <th className="py-3 px-2 text-right"></th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100/80">
-                    {filteredAppointments.map((apt) => {
-                      const isWaiting = apt.status === 'Waiting';
-                      const isInConsultation = apt.status === 'In Consultation' || apt.status === 'In-Room';
-                      const isCompleted = apt.status === 'Completed';
-                      const isCancelled = apt.status === 'Cancelled';
-
-                      return (
-                        <tr
-                          key={apt.id}
-                          className="hover:bg-[#F8FAFC]/80 transition-colors group"
-                        >
-                          {/* Patient Avatar + Name */}
-                          <td className="py-3 px-3">
-                            <div className="flex items-center gap-2.5">
-                              <img
-                                src={apt.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=80&q=80'}
-                                alt={apt.patientName}
-                                className="w-8 h-8 rounded-full object-cover border border-gray-200 shrink-0"
-                              />
-                              <span className="font-bold text-[#0F172A]">
-                                {apt.patientName}
-                              </span>
-                            </div>
-                          </td>
-
-                          {/* Patient ID */}
-                          <td className="py-3 px-3 font-medium text-[#64748B]">
-                            {apt.tokenNumber || apt.uhid}
-                          </td>
-
-                          {/* Time */}
-                          <td className="py-3 px-3 font-semibold text-[#0F172A]">
-                            {apt.slotTime || apt.appointmentTime}
-                          </td>
-
-                          {/* Consultation Type */}
-                          <td className="py-3 px-3 font-medium text-[#64748B]">
-                            {apt.type}
-                          </td>
-
-                          {/* Department */}
-                          <td className="py-3 px-3 font-medium text-[#64748B]">
-                            {apt.department || 'General Medicine'}
-                          </td>
-
-                          {/* Status Pill */}
-                          <td className="py-3 px-3">
-                            {isWaiting && (
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-600 border border-amber-200/80">
-                                <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                                Waiting
-                              </span>
-                            )}
-                            {isInConsultation && (
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-50 text-[#1E6BFF] border border-blue-200/80">
-                                <span className="w-1.5 h-1.5 rounded-full bg-[#1E6BFF] animate-pulse" />
-                                In Consultation
-                              </span>
-                            )}
-                            {isCompleted && (
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-[#10B981] border border-emerald-200/80">
-                                Completed
-                              </span>
-                            )}
-                            {isCancelled && (
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-600 border border-rose-200/80">
-                                Cancelled
-                              </span>
-                            )}
-                          </td>
-
-                          {/* Action Button */}
-                          <td className="py-3 px-3 text-center">
-                            {isWaiting || isInConsultation ? (
-                              <button
-                                onClick={() => startConsultationForPatient(apt.patientId)}
-                                className="inline-flex items-center gap-1 px-3.5 py-1.5 bg-[#1E6BFF] hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
-                              >
-                                <span>Start Consultation</span>
-                                <ChevronRight className="w-3.5 h-3.5" />
-                              </button>
-                            ) : (
-                              <button
-                                onClick={() => setSelectedAppointmentForDetails(apt)}
-                                className="inline-flex items-center px-3.5 py-1.5 bg-white hover:bg-gray-50 border border-[#E2E8F0] text-[#1E6BFF] rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer"
-                              >
-                                View Details
-                              </button>
-                            )}
-                          </td>
-
-                          {/* 3 Dots Menu */}
-                          <td className="py-3 px-2 text-right">
-                            <button
-                              onClick={() => setSelectedAppointmentForDetails(apt)}
-                              className="p-1 hover:bg-gray-100 rounded-lg text-gray-400 hover:text-gray-700 transition-colors cursor-pointer"
-                            >
-                              <MoreVertical className="w-4 h-4" />
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* Recent Patients Section */}
-            <div className="space-y-3.5">
-              <div className="flex items-center justify-between">
-                <h3 className="text-base font-extrabold text-[#0F172A]">
-                  Recent Patients
-                </h3>
                 <button
-                  onClick={() => handleTabChange('emr')}
-                  className="text-xs font-bold text-[#1E6BFF] hover:text-blue-800 flex items-center gap-1 cursor-pointer"
+                  onClick={() => handleTabChange('schedule')}
+                  className="text-xs font-bold text-teal-700 hover:text-teal-900 flex items-center gap-1"
                 >
-                  <span>View All</span>
+                  <span>Full Schedule</span>
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               </div>
 
-              {/* 3 Cards Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {recentPatients.map((patient) => (
+              <div className="space-y-2.5">
+                {todayAppointments.slice(0, 5).map((apt) => (
                   <div
-                    key={patient.id}
-                    onClick={() => startConsultationForPatient(patient.id)}
-                    className="bg-white rounded-2xl p-4 border border-[#E5EDF6] hover:border-[#1E6BFF]/40 shadow-[0_4px_20px_rgba(0,0,0,0.02)] hover:shadow-md transition-all cursor-pointer flex items-center justify-between gap-3 group"
+                    key={apt.id}
+                    className="p-3 bg-[#fafcfb] hover:bg-gray-50 rounded-2xl border border-gray-100 transition-colors flex items-center justify-between gap-3 text-xs"
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="relative shrink-0">
-                        <img
-                          src={patient.avatar}
-                          alt={patient.name}
-                          className="w-11 h-11 rounded-full object-cover border border-gray-200"
-                        />
-                        <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#10B981] border-2 border-white" />
-                      </div>
-                      <div className="min-w-0">
-                        <h4 className="font-extrabold text-xs text-[#0F172A] truncate group-hover:text-[#1E6BFF] transition-colors">
-                          {patient.name}
+                    <div className="flex items-center gap-3">
+                      <span className="w-8 h-8 rounded-xl bg-gray-100 flex items-center justify-center font-mono font-bold text-gray-700 text-xs">
+                        {apt.tokenNumber}
+                      </span>
+                      <div>
+                        <h4 className="font-bold text-gray-900">
+                          {apt.patientName}
                         </h4>
-                        <p className="text-[11px] text-[#64748B] font-medium">
-                          {patient.uhid} • {patient.age} yrs • {patient.gender}
+                        <p className="text-[11px] text-gray-400">
+                          {apt.slotTime} • {apt.type}
                         </p>
-                        <p className="text-[11px] text-[#1E6BFF] font-semibold mt-0.5">
-                          {patient.type} • {patient.time}
-                        </p>
-                        <span className="inline-block mt-1 px-2 py-0.5 rounded-md bg-[#EFF6FF] text-[#1E6BFF] text-[10px] font-bold">
-                          {patient.department}
-                        </span>
                       </div>
                     </div>
 
-                    <button className="w-7 h-7 rounded-full bg-blue-50 text-[#1E6BFF] group-hover:bg-[#1E6BFF] group-hover:text-white flex items-center justify-center transition-all shrink-0">
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <StatusBadge status={apt.status} size="xs" />
+                      <button
+                        onClick={() => startConsultationForPatient(apt.patientId)}
+                        className="p-1.5 hover:bg-teal-50 text-teal-700 rounded-lg transition-colors"
+                      >
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
             </div>
           </div>
 
-          {/* Right Column (4 cols): Promotional Banner, Quick Actions, Donut Chart, Quote */}
-          <div className="xl:col-span-4 space-y-6">
-            {/* Promotional Banner Card: "Your Health Our Priority" */}
-            <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#BAE6FD]/40 via-[#E0F2FE] to-[#D1FAE5]/40 border border-[#BAE6FD]/70 p-6 shadow-xs">
-              <div className="relative z-10 max-w-[65%] space-y-3">
-                <div className="w-8 h-8 rounded-full bg-[#10B981] text-white flex items-center justify-center shadow-sm">
-                  <Heart className="w-4 h-4 fill-current" />
-                </div>
-                <div>
-                  <h3 className="text-base font-black text-[#0F172A] leading-tight">
-                    Your Health Our Priority
+          {/* Right Column (5 cols): Admitted Inpatient Ticker & Nursing Notes */}
+          <div className="lg:col-span-5 space-y-6">
+            {/* Admitted Inpatient Vitals Watch */}
+            <div className="bg-white rounded-3xl p-6 border border-gray-100 shadow-xs space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+                <div className="flex items-center gap-2">
+                  <HeartPulse className="w-4 h-4 text-teal-700" />
+                  <h3 className="text-sm font-black text-gray-900">
+                    Admitted Inpatients Vitals Watch
                   </h3>
-                  <p className="text-xs text-[#64748B] font-medium mt-1 leading-relaxed">
-                    Advanced care. Better outcomes. Together.
-                  </p>
                 </div>
                 <button
-                  onClick={() => handleTabChange('reports')}
-                  className="px-3.5 py-1.5 bg-white hover:bg-gray-50 text-[#0F172A] text-xs font-bold rounded-full shadow-xs border border-gray-200/80 transition-all flex items-center gap-1.5 cursor-pointer"
+                  onClick={() => handleTabChange('ipd')}
+                  className="text-xs font-bold text-teal-700 hover:text-teal-900 flex items-center gap-1"
                 >
-                  <span>View Patient Insights</span>
+                  <span>All IPD Beds</span>
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               </div>
 
-              {/* 3D Doctor Illustration in Right Corner */}
-              <div className="absolute right-0 bottom-0 w-36 sm:w-40 pointer-events-none select-none">
-                <img
-                  src={doctorBannerImg}
-                  alt="Doctor Illustration"
-                  className="w-full h-auto object-contain drop-shadow-md"
-                />
+              <div className="space-y-3">
+                {admittedPatients.map((p) => {
+                  const isICU = p.room.includes('ICU') || p.room.includes('CCU');
+                  return (
+                    <div
+                      key={p.id}
+                      onClick={() => handleTabChange('ipd')}
+                      className="p-3.5 bg-gray-50/70 hover:bg-white rounded-2xl border border-gray-100 hover:border-teal-200 transition-all cursor-pointer space-y-2 text-xs"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`font-mono font-bold px-2 py-0.5 rounded-md text-[10px] ${
+                              isICU
+                                ? 'bg-rose-100 text-rose-800'
+                                : 'bg-sky-100 text-sky-800'
+                            }`}
+                          >
+                            {p.bedNumber}
+                          </span>
+                          <span className="font-bold text-gray-900">
+                            {p.patientName}
+                          </span>
+                        </div>
+                        <StatusBadge status={p.vitals.cmoGrade} size="xs" />
+                      </div>
+
+                      <p className="text-[11px] text-gray-500 truncate">
+                        {p.diagnosis}
+                      </p>
+
+                      <div className="flex items-center justify-between text-[11px] font-mono text-gray-600 pt-1 border-t border-gray-200/60">
+                        <span>HR: {p.vitals.hr}</span>
+                        <span>BP: {p.vitals.bp}</span>
+                        <span className="text-teal-800 font-bold">SpO2: {p.vitals.spo2}</span>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
-            {/* Quick Actions Card */}
-            <div className="bg-white rounded-3xl p-5 border border-[#E5EDF6] shadow-[0_4px_20px_rgba(0,0,0,0.02)] space-y-3">
-              <h3 className="text-sm font-extrabold text-[#0F172A] px-1">
-                Quick Actions
-              </h3>
-
-              <div className="space-y-1.5">
-                {/* Action 1: Add New Patient */}
-                <button
-                  onClick={() => {
-                    handleTabChange('consultation');
-                    addToast('Ready to register new patient for consultation.', 'info');
-                  }}
-                  className="w-full flex items-center justify-between p-2.5 rounded-2xl hover:bg-[#F8FAFC] transition-colors group cursor-pointer"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-[#EEF4FF] text-[#1E6BFF] flex items-center justify-center shadow-xs">
-                      <UserPlus className="w-4 h-4" />
-                    </div>
-                    <span className="text-xs font-bold text-[#0F172A] group-hover:text-[#1E6BFF] transition-colors">
-                      Add New Patient
-                    </span>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-gray-400 group-hover:text-[#1E6BFF] transition-colors" />
-                </button>
-
-                {/* Action 2: Create Prescription */}
-                <button
-                  onClick={() => setIsPrescriptionModalOpen(true)}
-                  className="w-full flex items-center justify-between p-2.5 rounded-2xl hover:bg-[#F8FAFC] transition-colors group cursor-pointer"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-[#E0F2FE] text-[#0284C7] flex items-center justify-center shadow-xs">
-                      <FileText className="w-4 h-4" />
-                    </div>
-                    <span className="text-xs font-bold text-[#0F172A] group-hover:text-[#0284C7] transition-colors">
-                      Create Prescription
-                    </span>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-gray-400 group-hover:text-[#0284C7] transition-colors" />
-                </button>
-
-                {/* Action 3: Order Lab Test */}
-                <button
-                  onClick={() => setIsLabOrderModalOpen(true)}
-                  className="w-full flex items-center justify-between p-2.5 rounded-2xl hover:bg-[#F8FAFC] transition-colors group cursor-pointer"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-[#F3EEFF] text-[#7C3AED] flex items-center justify-center shadow-xs">
-                      <TestTube2 className="w-4 h-4" />
-                    </div>
-                    <span className="text-xs font-bold text-[#0F172A] group-hover:text-[#7C3AED] transition-colors">
-                      Order Lab Test
-                    </span>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-gray-400 group-hover:text-[#7C3AED] transition-colors" />
-                </button>
-
-                {/* Action 4: Request Radiology */}
-                <button
-                  onClick={() => {
-                    handleTabChange('emr');
-                    addToast('Radiology orders & imaging viewer opened.', 'info');
-                  }}
-                  className="w-full flex items-center justify-between p-2.5 rounded-2xl hover:bg-[#F8FAFC] transition-colors group cursor-pointer"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-[#EEF2FF] text-[#4F46E5] flex items-center justify-center shadow-xs">
-                      <ImageIcon className="w-4 h-4" />
-                    </div>
-                    <span className="text-xs font-bold text-[#0F172A] group-hover:text-[#4F46E5] transition-colors">
-                      Request Radiology
-                    </span>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-gray-400 group-hover:text-[#4F46E5] transition-colors" />
-                </button>
-
-                {/* Action 5: View Schedule */}
-                <button
-                  onClick={() => handleTabChange('schedule')}
-                  className="w-full flex items-center justify-between p-2.5 rounded-2xl hover:bg-[#F8FAFC] transition-colors group cursor-pointer"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-[#EFF6FF] text-[#1E6BFF] flex items-center justify-center shadow-xs">
-                      <CalendarDays className="w-4 h-4" />
-                    </div>
-                    <span className="text-xs font-bold text-[#0F172A] group-hover:text-[#1E6BFF] transition-colors">
-                      View Schedule
-                    </span>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-gray-400 group-hover:text-[#1E6BFF] transition-colors" />
-                </button>
+            {/* Upcoming Cath Lab / OT block */}
+            <div className="bg-gradient-to-br from-purple-50 to-purple-100/50 rounded-3xl p-5 border border-purple-200 text-xs space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-purple-900 uppercase text-[10px] tracking-wider flex items-center gap-1.5">
+                  <Zap className="w-3.5 h-3.5 text-purple-700" />
+                  <span>Next Catheterization Block</span>
+                </span>
+                <span className="font-mono text-purple-800 font-bold">Tomorrow 2:00 PM</span>
               </div>
+              <h4 className="font-extrabold text-sm text-gray-900">
+                TAVI Valve Implantation — Hybrid OR-2
+              </h4>
+              <p className="text-[11px] text-gray-600">
+                Patient: Mr. Vikramaditya Sen (ICU-02). Cardiac Anesthesia team alerted.
+              </p>
             </div>
 
-            {/* Today's Overview Donut Chart Card */}
-            <div className="bg-white rounded-3xl p-5 border border-[#E5EDF6] shadow-[0_4px_20px_rgba(0,0,0,0.02)] space-y-4">
-              <h3 className="text-sm font-extrabold text-[#0F172A]">
-                Today's Overview
-              </h3>
-
-              <div className="flex items-center justify-between gap-4 pt-1">
-                {/* Donut Chart with SVG */}
-                <div className="relative w-32 h-32 flex items-center justify-center shrink-0">
-                  <svg className="w-full h-full -rotate-90" viewBox="0 0 36 36">
-                    {/* Background circle */}
-                    <path
-                      className="text-gray-100"
-                      strokeWidth="3.8"
-                      stroke="currentColor"
-                      fill="none"
-                      d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                    />
-                    {/* Completed arc: 18/29 = 62% */}
-                    <path
-                      className="text-[#10B981]"
-                      strokeDasharray="62, 100"
-                      strokeWidth="3.8"
-                      strokeLinecap="round"
-                      stroke="currentColor"
-                      fill="none"
-                      d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                    />
-                    {/* In Progress arc: 5/29 = 17% */}
-                    <path
-                      className="text-[#1E6BFF]"
-                      strokeDasharray="17, 100"
-                      strokeDashoffset="-63"
-                      strokeWidth="3.8"
-                      strokeLinecap="round"
-                      stroke="currentColor"
-                      fill="none"
-                      d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                    />
-                    {/* Pending arc: 5/29 = 17% */}
-                    <path
-                      className="text-[#F59E0B]"
-                      strokeDasharray="17, 100"
-                      strokeDashoffset="-81"
-                      strokeWidth="3.8"
-                      strokeLinecap="round"
-                      stroke="currentColor"
-                      fill="none"
-                      d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                    />
-                  </svg>
-
-                  {/* Center Text */}
-                  <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                    <span className="text-base font-black text-[#0F172A] tracking-tight">
-                      12/24
-                    </span>
-                    <span className="text-[9px] font-semibold text-[#64748B]">
-                      Appointments
-                    </span>
-                  </div>
+            {/* Nursing Station Handover */}
+            <div className="bg-white rounded-3xl p-5 border border-gray-100 shadow-xs space-y-3">
+              <h4 className="text-xs font-black uppercase text-gray-700 tracking-wider flex items-center gap-1.5">
+                <Activity className="w-3.5 h-3.5 text-teal-700" />
+                <span>Recent Nursing Shift Coordination</span>
+              </h4>
+              <div className="space-y-2 text-xs">
+                <div className="p-2.5 bg-gray-50 rounded-xl border border-gray-100">
+                  <p className="font-bold text-gray-800 text-[11px]">
+                    Sister Maria Teresa (Cardiac ICU):
+                  </p>
+                  <p className="text-gray-600 text-[11px] mt-0.5">
+                    "ICU-02 morning ECG uploaded. Rhythm remains normal sinus. Patient had mild sips of water."
+                  </p>
                 </div>
-
-                {/* Legend matching screenshot */}
-                <div className="space-y-2 text-xs flex-1">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-[#10B981]" />
-                      <span className="text-[#64748B] font-medium">Completed</span>
-                    </div>
-                    <span className="font-bold text-[#0F172A]">18</span>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-[#1E6BFF]" />
-                      <span className="text-[#64748B] font-medium">In Progress</span>
-                    </div>
-                    <span className="font-bold text-[#0F172A]">5</span>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-[#F59E0B]" />
-                      <span className="text-[#64748B] font-medium">Pending</span>
-                    </div>
-                    <span className="font-bold text-[#0F172A]">5</span>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-[#EF4444]" />
-                      <span className="text-[#64748B] font-medium">Cancelled</span>
-                    </div>
-                    <span className="font-bold text-[#0F172A]">1</span>
-                  </div>
+                <div className="p-2.5 bg-gray-50 rounded-xl border border-gray-100">
+                  <p className="font-bold text-gray-800 text-[11px]">
+                    Staff Nurse Kavita (Room 408):
+                  </p>
+                  <p className="text-gray-600 text-[11px] mt-0.5">
+                    "Post-stent 24h telemetry uneventful. Blood sugar at 118 mg/dL."
+                  </p>
                 </div>
-              </div>
-            </div>
-
-            {/* Motivational Quote Card */}
-            <div className="bg-white rounded-3xl p-5 border border-[#E5EDF6] shadow-[0_4px_20px_rgba(0,0,0,0.02)] flex items-start gap-3.5">
-              <div className="w-10 h-10 rounded-2xl bg-[#E0F2FE] text-[#0284C7] flex items-center justify-center shrink-0 shadow-2xs">
-                <Heart className="w-5 h-5 fill-current" />
-              </div>
-              <div className="space-y-1">
-                <p className="text-xs text-[#475569] font-medium italic leading-relaxed">
-                  "Small steps in patient care lead to big changes in lives."
-                </p>
-                <p className="text-[10px] font-bold text-[#94A3B8]">
-                  — MediCare HMS
-                </p>
               </div>
             </div>
           </div>
         </div>
-
-        {/* Modal: View Details */}
-        {selectedAppointmentForDetails && (
-          <AppointmentDetailsModal
-            appointment={selectedAppointmentForDetails}
-            onClose={() => setSelectedAppointmentForDetails(null)}
-            onReschedule={(apt) => {
-              setSelectedAppointmentForDetails(null);
-              setSelectedAppointmentForReschedule(apt);
-            }}
-          />
-        )}
-
-        {/* Modal: Reschedule */}
-        {selectedAppointmentForReschedule && (
-          <RescheduleModal
-            appointment={selectedAppointmentForReschedule}
-            onClose={() => setSelectedAppointmentForReschedule(null)}
-          />
-        )}
-
-        {/* Modal: Prescription Creator */}
-        {isPrescriptionModalOpen && (
-          <PrescriptionFormModal
-            onClose={() => setIsPrescriptionModalOpen(false)}
-          />
-        )}
-
-        {/* Modal: Lab Order */}
-        {isLabOrderModalOpen && (
-          <LabOrderModal
-            onClose={() => setIsLabOrderModalOpen(false)}
-            onSave={(tests, priority, notes) => {
-              addToast(`Diagnostic order placed for ${tests.length} test(s).`, 'success');
-              setIsLabOrderModalOpen(false);
-            }}
-          />
-        )}
       </div>
     );
   };
