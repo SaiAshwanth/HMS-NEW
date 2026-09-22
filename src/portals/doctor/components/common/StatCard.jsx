@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'framer-motion';
 
 export const StatCard = ({
   title,
@@ -25,9 +26,11 @@ export const StatCard = ({
   };
 
   return (
-    <div
+    <motion.div
+      whileHover={{ y: -3, transition: { duration: 0.2, ease: 'easeOut' } }}
+      whileTap={onClick ? { scale: 0.98 } : undefined}
       onClick={onClick}
-      className={`bg-white rounded-2xl p-5 border border-gray-100 shadow-[0_4px_20px_rgb(0,0,0,0.03)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] hover:border-teal-200/60 transition-all duration-200 ${
+      className={`bg-white rounded-2xl p-5 border border-gray-100 shadow-[0_4px_20px_rgb(0,0,0,0.03)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] hover:border-teal-200/60 transition-colors ${
         onClick ? 'cursor-pointer' : ''
       } ${className}`}
     >
@@ -66,6 +69,6 @@ export const StatCard = ({
           {subtitle}
         </p>
       )}
-    </div>
+    </motion.div>
   );
 };

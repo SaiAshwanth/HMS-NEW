@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useDoctorStore } from '../stores/useDoctorStore';
 import { DoctorLayout } from '../components/layout/DoctorLayout';
 import { DoctorLogin } from './DoctorLogin';
@@ -442,14 +443,24 @@ export const DoctorDashboard = () => {
 
   return (
     <DoctorLayout>
-      {activeTab === 'dashboard' && renderDashboardOverview()}
-      {activeTab === 'schedule' && <SchedulePage />}
-      {activeTab === 'consultation' && <ConsultationPage />}
-      {activeTab === 'prescriptions' && <PrescriptionsPage />}
-      {activeTab === 'ipd' && <AdmittedPatientsPage />}
-      {activeTab === 'emr' && <MedicalRecordsPage />}
-      {activeTab === 'reports' && <ReportsPage />}
-      {activeTab === 'profile' && <ProfilePage />}
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={activeTab}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.2, ease: 'easeOut' }}
+        >
+          {activeTab === 'dashboard' && renderDashboardOverview()}
+          {activeTab === 'schedule' && <SchedulePage />}
+          {activeTab === 'consultation' && <ConsultationPage />}
+          {activeTab === 'prescriptions' && <PrescriptionsPage />}
+          {activeTab === 'ipd' && <AdmittedPatientsPage />}
+          {activeTab === 'emr' && <MedicalRecordsPage />}
+          {activeTab === 'reports' && <ReportsPage />}
+          {activeTab === 'profile' && <ProfilePage />}
+        </motion.div>
+      </AnimatePresence>
     </DoctorLayout>
   );
 };

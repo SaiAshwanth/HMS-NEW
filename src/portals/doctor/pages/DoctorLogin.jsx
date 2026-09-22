@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useDoctorStore } from '../stores/useDoctorStore';
 import { Link } from 'react-router-dom';
 import {
@@ -74,12 +75,20 @@ export const DoctorLogin = () => {
         </h1>
       </div>
 
-      <div className="relative z-10 w-full max-w-md">
+      <motion.div
+        initial={{ opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.35, ease: 'easeOut' }}
+        className="relative z-10 w-full max-w-md"
+      >
         {/* Header Branding */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-3xl bg-[#0D2E24] text-[#A7F3D0] shadow-xl shadow-[#0D2E24]/15 mb-4">
+          <motion.div
+            whileHover={{ scale: 1.05, rotate: 3 }}
+            className="inline-flex items-center justify-center w-14 h-14 rounded-3xl bg-[#0D2E24] text-[#A7F3D0] shadow-xl shadow-[#0D2E24]/15 mb-4"
+          >
             <Activity className="w-8 h-8" />
-          </div>
+          </motion.div>
 
           <div className="inline-block px-3 py-1 rounded-full border border-teal-200 bg-teal-50 text-teal-800 text-[11px] font-bold uppercase tracking-widest mb-2">
             Physician & Consultant Workstation
@@ -104,20 +113,26 @@ export const DoctorLogin = () => {
                 <p className="text-[10px] text-teal-700">Pre-configured demo credential</p>
               </div>
             </div>
-            <button
+            <motion.button
+              whileHover={{ scale: 1.04 }}
+              whileTap={{ scale: 0.96 }}
               type="button"
               onClick={handleQuickDemo}
-              className="text-[11px] font-bold bg-teal-700 hover:bg-teal-800 text-white px-3 py-1.5 rounded-xl shadow-xs transition-colors"
+              className="text-[11px] font-bold bg-teal-700 hover:bg-teal-800 text-white px-3 py-1.5 rounded-xl shadow-xs transition-colors cursor-pointer"
             >
               1-Click Login
-            </button>
+            </motion.button>
           </div>
 
           {errorMessage && (
-            <div className="mb-4 p-3 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-xl flex items-center gap-2">
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="mb-4 p-3 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-xl flex items-center gap-2"
+            >
               <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
               <span>{errorMessage}</span>
-            </div>
+            </motion.div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -148,7 +163,7 @@ export const DoctorLogin = () => {
                 <button
                   type="button"
                   onClick={() => setIsForgotModalOpen(true)}
-                  className="text-[11px] font-bold text-teal-700 hover:text-teal-900"
+                  className="text-[11px] font-bold text-teal-700 hover:text-teal-900 cursor-pointer"
                 >
                   Forgot password?
                 </button>
@@ -166,7 +181,7 @@ export const DoctorLogin = () => {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -174,7 +189,9 @@ export const DoctorLogin = () => {
             </div>
 
             {/* Submit Button */}
-            <button
+            <motion.button
+              whileHover={{ scale: 1.01 }}
+              whileTap={{ scale: 0.98 }}
               type="submit"
               disabled={isLoading}
               className="w-full mt-2 bg-[#0D2E24] hover:bg-[#123e31] text-white font-bold py-3 px-4 rounded-xl text-xs uppercase tracking-wider shadow-md shadow-[#0D2E24]/20 transition-all flex items-center justify-center gap-2 disabled:opacity-70 cursor-pointer"
@@ -190,7 +207,7 @@ export const DoctorLogin = () => {
                   <ArrowRight className="w-4 h-4 text-[#A7F3D0]" />
                 </>
               )}
-            </button>
+            </motion.button>
           </form>
 
           {/* Security footnote */}
@@ -211,58 +228,71 @@ export const DoctorLogin = () => {
             ← Switch to Patient / Staff Portal
           </Link>
         </div>
-      </div>
+      </motion.div>
 
       {/* Forgot Password Modal */}
-      {isForgotModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            onClick={() => setIsForgotModalOpen(false)}
-            className="fixed inset-0 bg-gray-900/50 backdrop-blur-xs"
-          />
-          <div className="relative w-full max-w-sm bg-white rounded-3xl shadow-2xl p-6 z-10 border border-gray-100">
-            <h3 className="text-base font-extrabold text-gray-900 mb-1">
-              Reset Physician Credentials
-            </h3>
-            <p className="text-xs text-gray-500 mb-4">
-              Enter your registered hospital email. A secure 6-digit OTP verification code will be dispatched.
-            </p>
+      <AnimatePresence>
+        {isForgotModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsForgotModalOpen(false)}
+              className="fixed inset-0 bg-gray-900/50 backdrop-blur-xs"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.94, y: 16 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.94, y: 16 }}
+              transition={{ type: 'spring', damping: 26, stiffness: 320 }}
+              className="relative w-full max-w-sm bg-white rounded-3xl shadow-2xl p-6 z-10 border border-gray-100"
+            >
+              <h3 className="text-base font-extrabold text-gray-900 mb-1">
+                Reset Physician Credentials
+              </h3>
+              <p className="text-xs text-gray-500 mb-4">
+                Enter your registered hospital email. A secure 6-digit OTP verification code will be dispatched.
+              </p>
 
-            {forgotSuccess ? (
-              <div className="p-4 bg-emerald-50 text-emerald-800 rounded-2xl text-xs font-bold text-center border border-emerald-200">
-                <CheckCircle2 className="w-6 h-6 text-emerald-600 mx-auto mb-1.5" />
-                Password reset token sent to your email!
-              </div>
-            ) : (
-              <form onSubmit={handleForgotSubmit} className="space-y-3">
-                <input
-                  type="email"
-                  required
-                  value={forgotEmail}
-                  onChange={(e) => setForgotEmail(e.target.value)}
-                  placeholder="doctor.name@lunarhospitals.com"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs focus:ring-2 focus:ring-teal-700"
-                />
-                <div className="flex gap-2 justify-end pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsForgotModalOpen(false)}
-                    className="px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-100 rounded-xl font-semibold"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-4 py-1.5 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-xl shadow-xs"
-                  >
-                    Send OTP Token
-                  </button>
+              {forgotSuccess ? (
+                <div className="p-4 bg-emerald-50 text-emerald-800 rounded-2xl text-xs font-bold text-center border border-emerald-200">
+                  <CheckCircle2 className="w-6 h-6 text-emerald-600 mx-auto mb-1.5" />
+                  Password reset token sent to your email!
                 </div>
-              </form>
-            )}
+              ) : (
+                <form onSubmit={handleForgotSubmit} className="space-y-3">
+                  <input
+                    type="email"
+                    required
+                    value={forgotEmail}
+                    onChange={(e) => setForgotEmail(e.target.value)}
+                    placeholder="doctor.name@lunarhospitals.com"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs focus:ring-2 focus:ring-teal-700"
+                  />
+                  <div className="flex gap-2 justify-end pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsForgotModalOpen(false)}
+                      className="px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-100 rounded-xl font-semibold cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <motion.button
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.98 }}
+                      type="submit"
+                      className="px-4 py-1.5 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer"
+                    >
+                      Send OTP Token
+                    </motion.button>
+                  </div>
+                </form>
+              )}
+            </motion.div>
           </div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
     </div>
   );
 };

@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useDoctorStore } from '../../stores/useDoctorStore';
 import { StatusBadge } from '../common/StatusBadge';
 import {
@@ -25,13 +26,24 @@ export const AppointmentDetailsModal = ({ appointment, onClose, onReschedule }) 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div
-        onClick={onClose}
-        className="fixed inset-0 bg-gray-900/40 backdrop-blur-xs transition-opacity"
-      />
+    <AnimatePresence>
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+          onClick={onClose}
+          className="fixed inset-0 bg-gray-900/40 backdrop-blur-xs"
+        />
 
-      <div className="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-gray-100 p-6 z-10 max-h-[90vh] overflow-y-auto">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.94, y: 16 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          exit={{ opacity: 0, scale: 0.94, y: 16 }}
+          transition={{ type: 'spring', damping: 26, stiffness: 320 }}
+          className="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-gray-100 p-6 z-10 max-h-[90vh] overflow-y-auto"
+        >
         {/* Header */}
         <div className="flex items-start justify-between pb-4 border-b border-gray-100">
           <div className="flex items-center gap-3.5">
@@ -163,14 +175,15 @@ export const AppointmentDetailsModal = ({ appointment, onClose, onReschedule }) 
             </button>
             <button
               onClick={handleStartConsultation}
-              className="px-5 py-2 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-xl shadow-sm transition-colors flex items-center gap-1.5"
+              className="px-5 py-2 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-xl shadow-sm transition-colors flex items-center gap-1.5 cursor-pointer"
             >
               <Stethoscope className="w-3.5 h-3.5" />
               <span>Launch Consultation</span>
             </button>
           </div>
         </div>
+        </motion.div>
       </div>
-    </div>
+    </AnimatePresence>
   );
 };

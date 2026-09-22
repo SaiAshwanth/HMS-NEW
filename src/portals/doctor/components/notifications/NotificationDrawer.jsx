@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useDoctorStore } from '../../stores/useDoctorStore';
 import {
   Bell,
@@ -71,15 +72,26 @@ export const NotificationDrawer = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      {/* Backdrop */}
-      <div
-        onClick={() => setNotificationDrawerOpen(false)}
-        className="fixed inset-0 bg-gray-900/40 backdrop-blur-sm transition-opacity"
-      />
+    <AnimatePresence>
+      <div className="fixed inset-0 z-50 flex justify-end">
+        {/* Backdrop */}
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+          onClick={() => setNotificationDrawerOpen(false)}
+          className="fixed inset-0 bg-gray-900/40 backdrop-blur-xs"
+        />
 
-      {/* Drawer Panel */}
-      <div className="relative w-full max-w-md bg-white h-full shadow-2xl flex flex-col z-10 animate-in slide-in-from-right duration-300">
+        {/* Drawer Panel */}
+        <motion.div
+          initial={{ x: '100%' }}
+          animate={{ x: 0 }}
+          exit={{ x: '100%' }}
+          transition={{ type: 'spring', damping: 28, stiffness: 300 }}
+          className="relative w-full max-w-md bg-white h-full shadow-2xl flex flex-col z-10"
+        >
         {/* Header */}
         <div className="p-5 border-b border-gray-100 flex items-center justify-between bg-[#fafcfb]">
           <div className="flex items-center gap-2.5">
@@ -220,7 +232,8 @@ export const NotificationDrawer = () => {
             Emergency Hotline: <span className="font-mono font-bold text-rose-600">Ext 2222 (Code Blue)</span>
           </p>
         </div>
+        </motion.div>
       </div>
-    </div>
+    </AnimatePresence>
   );
 };
