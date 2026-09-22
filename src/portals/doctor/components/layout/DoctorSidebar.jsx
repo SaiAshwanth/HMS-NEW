@@ -1,0 +1,209 @@
+import React from 'react';
+import { useDoctorStore } from '../../stores/useDoctorStore';
+import { Link } from 'react-router-dom';
+import {
+  LayoutDashboard,
+  CalendarDays,
+  Stethoscope,
+  Pill,
+  BedDouble,
+  FileText,
+  BarChart3,
+  UserCheck,
+  LogOut,
+  ExternalLink,
+  ChevronRight,
+  Shield,
+  Activity,
+} from 'lucide-react';
+
+export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
+  const {
+    activeTab,
+    setActiveTab,
+    activeDoctor,
+    appointments,
+    admittedPatients,
+    notifications,
+    logout,
+  } = useDoctorStore();
+
+  const todayAppointments = appointments.filter((a) => a.appointmentDate === '2026-09-22');
+  const inRoomApt = appointments.find((a) => a.status === 'In-Room');
+  const unreadAlerts = notifications.filter((n) => !n.read && n.priority === 'critical').length;
+
+  const navItems = [
+    {
+      id: 'dashboard',
+      label: 'Dashboard',
+      icon: LayoutDashboard,
+      badge: null,
+    },
+    {
+      id: 'schedule',
+      label: 'My Schedule',
+      icon: CalendarDays,
+      badge: todayAppointments.length,
+      badgeColor: 'bg-teal-50 text-teal-800 border-teal-200',
+    },
+    {
+      id: 'consultation',
+      label: 'Consultation',
+      icon: Stethoscope,
+      badge: inRoomApt ? 'In Room' : null,
+      badgeColor: 'bg-emerald-100 text-emerald-800 border-emerald-300 animate-pulse font-bold',
+    },
+    {
+      id: 'prescriptions',
+      label: 'Prescriptions',
+      icon: Pill,
+      badge: null,
+    },
+    {
+      id: 'ipd',
+      label: 'Admitted (IPD)',
+      icon: BedDouble,
+      badge: admittedPatients.length,
+      badgeColor: 'bg-sky-50 text-sky-800 border-sky-200',
+    },
+    {
+      id: 'emr',
+      label: 'Medical Records',
+      icon: FileText,
+      badge: null,
+    },
+    {
+      id: 'reports',
+      label: 'Reports & Analytics',
+      icon: BarChart3,
+      badge: null,
+    },
+    {
+      id: 'profile',
+      label: 'Profile & Slots',
+      icon: UserCheck,
+      badge: null,
+    },
+  ];
+
+  const handleNavClick = (id) => {
+    setActiveTab(id);
+    if (setIsMobileOpen) setIsMobileOpen(false);
+  };
+
+  return (
+    <aside className="h-full flex flex-col justify-between bg-white border-r border-gray-100/90 select-none">
+      {/* Top Section */}
+      <div>
+        {/* Brand Header */}
+        <div className="p-5 border-b border-gray-100 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-[#0D2E24] flex items-center justify-center text-[#A7F3D0] shadow-md shadow-[#0D2E24]/20">
+              <Activity className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-1.5">
+                <span className="font-black text-gray-900 tracking-tight text-base font-mono">
+                  LUNAR
+                </span>
+                <span className="text-[10px] font-black uppercase tracking-widest bg-teal-50 text-teal-800 px-1.5 py-0.5 rounded border border-teal-200">
+                  DOCTOR
+                </span>
+              </div>
+              <p className="text-[11px] text-gray-400 font-medium">
+                Clinical Workstation v4.2
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Doctor Summary Card */}
+        <div className="p-4 mx-3 mt-3 rounded-2xl bg-gradient-to-br from-[#fafcfb] to-[#f4f8f6] border border-teal-100/60">
+          <div className="flex items-center gap-3">
+            <img
+              src={activeDoctor.avatar}
+              alt={activeDoctor.name}
+              className="w-11 h-11 rounded-xl object-cover border border-teal-200 shadow-sm"
+            />
+            <div className="min-w-0 flex-1">
+              <h4 className="font-extrabold text-xs text-gray-900 truncate">
+                {activeDoctor.name}
+              </h4>
+              <p className="text-[11px] text-teal-700 font-medium truncate">
+                {activeDoctor.department}
+              </p>
+              <div className="flex items-center gap-1.5 mt-1">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
+                <span className="text-[10px] font-semibold text-emerald-800">
+                  {activeDoctor.status}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Navigation Items */}
+        <nav className="p-3 space-y-1 mt-2">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => handleNavClick(item.id)}
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 ${
+                  isActive
+                    ? 'bg-[#0D2E24] text-white shadow-md shadow-[#0D2E24]/20'
+                    : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <Icon
+                    className={`w-4 h-4 ${
+                      isActive ? 'text-[#A7F3D0]' : 'text-gray-400'
+                    }`}
+                  />
+                  <span>{item.label}</span>
+                </div>
+
+                {item.badge && (
+                  <span
+                    className={`text-[10px] px-2 py-0.5 rounded-full border font-bold ${
+                      isActive
+                        ? 'bg-teal-700/80 text-white border-teal-600'
+                        : item.badgeColor
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+
+      {/* Bottom Section */}
+      <div className="p-4 border-t border-gray-100 space-y-2 bg-[#fcfdfd]">
+        <Link
+          to="/"
+          className="flex items-center justify-between w-full px-3.5 py-2 text-xs font-semibold text-gray-500 hover:text-gray-900 hover:bg-gray-100 rounded-xl transition-colors"
+        >
+          <div className="flex items-center gap-2.5">
+            <ExternalLink className="w-4 h-4 text-gray-400" />
+            <span>Lunar Public Website</span>
+          </div>
+          <ChevronRight className="w-3.5 h-3.5 text-gray-400" />
+        </Link>
+
+        <button
+          onClick={logout}
+          className="flex items-center gap-2.5 w-full px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50 rounded-xl transition-colors"
+        >
+          <LogOut className="w-4 h-4 text-rose-600" />
+          <span>Sign Out</span>
+        </button>
+      </div>
+    </aside>
+  );
+};

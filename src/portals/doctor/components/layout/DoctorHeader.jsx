@@ -1,0 +1,249 @@
+import React, { useState, useEffect } from 'react';
+import { useDoctorStore } from '../../stores/useDoctorStore';
+import {
+  Menu,
+  Search,
+  Bell,
+  AlertTriangle,
+  Clock,
+  Calendar,
+  CheckCircle2,
+  ChevronDown,
+  User,
+  Plus,
+  Stethoscope,
+  Activity,
+} from 'lucide-react';
+
+export const DoctorHeader = ({ onMobileMenuToggle }) => {
+  const {
+    activeDoctor,
+    doctorStatus,
+    setDoctorStatus,
+    notifications,
+    toggleNotificationDrawer,
+    searchQuery,
+    setSearchQuery,
+    activeTab,
+    setActiveTab,
+    startConsultationForPatient,
+    appointments,
+    logout,
+  } = useDoctorStore();
+
+  const [currentTime, setCurrentTime] = useState('');
+  const [isStatusMenuOpen, setIsStatusMenuOpen] = useState(false);
+  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const updateTime = () => {
+      const now = new Date();
+      setCurrentTime(
+        now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      );
+    };
+    updateTime();
+    const interval = setInterval(updateTime, 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const unreadCount = notifications.filter((n) => !n.read).length;
+  const criticalCount = notifications.filter((n) => !n.read && n.priority === 'critical').length;
+
+  const statusOptions = [
+    { label: 'Available (OPD)', color: 'bg-emerald-500', text: 'text-emerald-700' },
+    { label: 'In Consultation', color: 'bg-amber-500', text: 'text-amber-700' },
+    { label: 'On Inpatient Rounds', color: 'bg-sky-500', text: 'text-sky-700' },
+    { label: 'In OT / Emergency', color: 'bg-rose-500', text: 'text-rose-700' },
+  ];
+
+  const handleStartNextConsultation = () => {
+    const waitingApt = appointments.find((a) => a.status === 'Waiting' || a.status === 'In-Room');
+    if (waitingApt) {
+      startConsultationForPatient(waitingApt.patientId);
+    } else {
+      setActiveTab('consultation');
+    }
+  };
+
+  return (
+    <header className="h-16 bg-white border-b border-gray-100 px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-30">
+      {/* Left: Mobile Toggle & Global Search */}
+      <div className="flex items-center gap-3 flex-1 max-w-xl">
+        <button
+          onClick={onMobileMenuToggle}
+          className="lg:hidden p-2 rounded-xl text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition-colors"
+        >
+          <Menu className="w-5 h-5" />
+        </button>
+
+        <div className="relative w-full max-w-md hidden sm:block">
+          <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search patient by UHID, Name, or Phone (e.g. LH-2026)..."
+            className="w-full pl-9 pr-4 py-2 bg-gray-50/80 border border-gray-200/80 rounded-xl text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-teal-700 focus:bg-white transition-all"
+          />
+        </div>
+      </div>
+
+      {/* Right Controls */}
+      <div className="flex items-center gap-2 sm:gap-3">
+        {/* Live Clock & Hospital Date */}
+        <div className="hidden xl:flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-gray-50 border border-gray-100 text-xs text-gray-600 font-mono">
+          <Clock className="w-3.5 h-3.5 text-teal-700" />
+          <span>{currentTime || '10:30:00 AM'}</span>
+          <span className="text-gray-300">|</span>
+          <Calendar className="w-3.5 h-3.5 text-gray-400" />
+          <span>Tue, 22 Sep 2026</span>
+        </div>
+
+        {/* Doctor Status Selector */}
+        <div className="relative">
+          <button
+            onClick={() => setIsStatusMenuOpen(!isStatusMenuOpen)}
+            className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-xs font-bold text-gray-800 transition-colors"
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${
+                doctorStatus.includes('Available')
+                  ? 'bg-emerald-500'
+                  : doctorStatus.includes('Consultation')
+                  ? 'bg-amber-500'
+                  : doctorStatus.includes('OT')
+                  ? 'bg-rose-500'
+                  : 'bg-sky-500'
+              }`}
+            />
+            <span className="hidden md:inline">{doctorStatus}</span>
+            <ChevronDown className="w-3.5 h-3.5 text-gray-400" />
+          </button>
+
+          {isStatusMenuOpen && (
+            <div className="absolute right-0 mt-1.5 w-52 bg-white rounded-xl shadow-xl border border-gray-100 py-1.5 z-40">
+              <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                Change Clinical Duty Status
+              </div>
+              {statusOptions.map((opt) => (
+                <button
+                  key={opt.label}
+                  onClick={() => {
+                    setDoctorStatus(opt.label);
+                    setIsStatusMenuOpen(false);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-teal-50/60 hover:text-teal-900 transition-colors text-left"
+                >
+                  <span className={`w-2 h-2 rounded-full ${opt.color}`} />
+                  <span>{opt.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Start Next Patient CTA */}
+        <button
+          onClick={handleStartNextConsultation}
+          className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold shadow-sm transition-all"
+        >
+          <Stethoscope className="w-3.5 h-3.5" />
+          <span>Next Patient</span>
+        </button>
+
+        {/* Emergency Alert Indicator & Notification Bell */}
+        <button
+          onClick={toggleNotificationDrawer}
+          className={`relative p-2 rounded-xl border transition-all ${
+            criticalCount > 0
+              ? 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100 animate-pulse'
+              : 'border-gray-200 bg-white hover:bg-gray-50 text-gray-600'
+          }`}
+          title="Clinical Notifications & Emergency Alerts"
+        >
+          {criticalCount > 0 ? (
+            <AlertTriangle className="w-4 h-4 text-rose-600" />
+          ) : (
+            <Bell className="w-4 h-4" />
+          )}
+
+          {unreadCount > 0 && (
+            <span
+              className={`absolute -top-1 -right-1 text-[10px] font-black px-1.5 py-0.2 rounded-full text-white ${
+                criticalCount > 0 ? 'bg-rose-600' : 'bg-teal-700'
+              }`}
+            >
+              {unreadCount}
+            </span>
+          )}
+        </button>
+
+        {/* Profile Dropdown */}
+        <div className="relative">
+          <button
+            onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
+            className="flex items-center gap-2 p-1 pl-1.5 pr-2 rounded-xl hover:bg-gray-100 transition-colors"
+          >
+            <img
+              src={activeDoctor.avatar}
+              alt={activeDoctor.name}
+              className="w-7 h-7 rounded-lg object-cover border border-gray-200"
+            />
+            <span className="hidden lg:inline text-xs font-bold text-gray-800">
+              {activeDoctor.name.split(' ')[1]}
+            </span>
+            <ChevronDown className="w-3 h-3 text-gray-400" />
+          </button>
+
+          {isProfileMenuOpen && (
+            <div className="absolute right-0 mt-1.5 w-56 bg-white rounded-xl shadow-xl border border-gray-100 py-2 z-40">
+              <div className="px-4 py-2 border-b border-gray-100">
+                <p className="text-xs font-bold text-gray-900 truncate">
+                  {activeDoctor.name}
+                </p>
+                <p className="text-[11px] text-gray-500 truncate">
+                  {activeDoctor.registrationNumber}
+                </p>
+              </div>
+
+              <button
+                onClick={() => {
+                  setActiveTab('profile');
+                  setIsProfileMenuOpen(false);
+                }}
+                className="w-full flex items-center gap-2 px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors text-left"
+              >
+                <User className="w-3.5 h-3.5 text-gray-400" />
+                <span>My Profile & Slots</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  setActiveTab('schedule');
+                  setIsProfileMenuOpen(false);
+                }}
+                className="w-full flex items-center gap-2 px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors text-left"
+              >
+                <Calendar className="w-3.5 h-3.5 text-gray-400" />
+                <span>Today's Roster</span>
+              </button>
+
+              <div className="my-1 border-t border-gray-100" />
+
+              <button
+                onClick={() => {
+                  setIsProfileMenuOpen(false);
+                  logout();
+                }}
+                className="w-full flex items-center gap-2 px-4 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50 transition-colors text-left"
+              >
+                <span>Sign Out</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </header>
+  );
+};
