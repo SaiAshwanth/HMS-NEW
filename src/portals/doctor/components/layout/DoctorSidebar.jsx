@@ -4,16 +4,19 @@ import { Link } from 'react-router-dom';
 import {
   LayoutDashboard,
   CalendarDays,
+  Users,
   Stethoscope,
-  Pill,
-  BedDouble,
   FileText,
-  BarChart3,
-  UserCheck,
+  TestTube2,
+  Image as ImageIcon,
+  CalendarClock,
+  Bell,
+  MessageSquare,
+  User,
+  Settings,
   LogOut,
-  ExternalLink,
   ChevronRight,
-  Shield,
+  Heart,
   Activity,
 } from 'lucide-react';
 
@@ -22,15 +25,11 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
     activeTab,
     setActiveTab,
     activeDoctor,
-    appointments,
-    admittedPatients,
     notifications,
     logout,
   } = useDoctorStore();
 
-  const todayAppointments = appointments.filter((a) => a.appointmentDate === '2026-09-22');
-  const inRoomApt = appointments.find((a) => a.status === 'In-Room');
-  const unreadAlerts = notifications.filter((n) => !n.read && n.priority === 'critical').length;
+  const unreadAlerts = notifications.filter((n) => !n.read).length || 3;
 
   const navItems = [
     {
@@ -41,168 +40,237 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
     },
     {
       id: 'schedule',
-      label: 'My Schedule',
+      label: 'Appointments',
       icon: CalendarDays,
-      badge: todayAppointments.length,
-      badgeColor: 'bg-teal-50 text-teal-800 border-teal-200',
+      badge: null,
+    },
+    {
+      id: 'emr',
+      label: 'Patients',
+      icon: Users,
+      hasChevron: true,
+      badge: null,
     },
     {
       id: 'consultation',
       label: 'Consultation',
       icon: Stethoscope,
-      badge: inRoomApt ? 'In Room' : null,
-      badgeColor: 'bg-emerald-100 text-emerald-800 border-emerald-300 animate-pulse font-bold',
+      hasChevron: true,
+      badge: null,
     },
     {
       id: 'prescriptions',
       label: 'Prescriptions',
-      icon: Pill,
-      badge: null,
-    },
-    {
-      id: 'ipd',
-      label: 'Admitted (IPD)',
-      icon: BedDouble,
-      badge: admittedPatients.length,
-      badgeColor: 'bg-sky-50 text-sky-800 border-sky-200',
-    },
-    {
-      id: 'emr',
-      label: 'Medical Records',
       icon: FileText,
       badge: null,
     },
     {
-      id: 'reports',
-      label: 'Reports & Analytics',
-      icon: BarChart3,
+      id: 'lab_reports',
+      label: 'Lab Reports',
+      icon: TestTube2,
       badge: null,
+      mappedTab: 'emr',
+    },
+    {
+      id: 'radiology',
+      label: 'Radiology',
+      icon: ImageIcon,
+      badge: null,
+      mappedTab: 'emr',
+    },
+    {
+      id: 'schedule_cal',
+      label: 'Schedule',
+      icon: CalendarClock,
+      badge: null,
+      mappedTab: 'schedule',
+    },
+    {
+      id: 'notifications',
+      label: 'Notifications',
+      icon: Bell,
+      badge: 3,
+      badgeColor: 'bg-rose-500 text-white font-bold',
+      isAction: 'notification_drawer',
+    },
+    {
+      id: 'messages',
+      label: 'Messages',
+      icon: MessageSquare,
+      badge: 2,
+      badgeColor: 'bg-rose-500 text-white font-bold',
     },
     {
       id: 'profile',
-      label: 'Profile & Slots',
-      icon: UserCheck,
+      label: 'Profile',
+      icon: User,
       badge: null,
+    },
+    {
+      id: 'settings',
+      label: 'Settings',
+      icon: Settings,
+      badge: null,
+      mappedTab: 'profile',
     },
   ];
 
-  const handleNavClick = (id) => {
-    setActiveTab(id);
+  const handleNavClick = (item) => {
+    if (item.isAction === 'notification_drawer') {
+      useDoctorStore.getState().toggleNotificationDrawer();
+      if (setIsMobileOpen) setIsMobileOpen(false);
+      return;
+    }
+    const targetTab = item.mappedTab || item.id;
+    setActiveTab(targetTab);
     if (setIsMobileOpen) setIsMobileOpen(false);
   };
 
   return (
-    <aside className="h-full flex flex-col justify-between bg-white border-r border-gray-100/90 select-none">
-      {/* Top Section */}
+    <aside className="h-full flex flex-col justify-between bg-gradient-to-b from-[#091530] via-[#081229] to-[#040A18] text-white select-none overflow-y-auto border-r border-[#132247]/50">
+      {/* Top Header & Navigation */}
       <div>
-        {/* Brand Header */}
-        <div className="p-5 border-b border-gray-100 flex items-center justify-between">
+        {/* Brand Logo Header */}
+        <div className="p-5 pb-4 border-b border-white/5">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-[#0D2E24] flex items-center justify-center text-[#A7F3D0] shadow-md shadow-[#0D2E24]/20">
-              <Activity className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#00D2FF] to-[#0072FF] p-0.5 flex items-center justify-center shadow-lg shadow-cyan-500/25">
+              <div className="w-full h-full bg-[#081736] rounded-[14px] flex items-center justify-center">
+                <Activity className="w-5 h-5 text-[#38BDF8]" />
+              </div>
             </div>
             <div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-black text-gray-900 tracking-tight text-base font-mono">
-                  LUNAR
-                </span>
-                <span className="text-[10px] font-black uppercase tracking-widest bg-teal-50 text-teal-800 px-1.5 py-0.5 rounded border border-teal-200">
-                  DOCTOR
-                </span>
+              <h1 className="font-extrabold text-base tracking-tight text-white flex items-center gap-1.5">
+                MediCare <span className="text-[#38BDF8] font-bold">HMS</span>
+              </h1>
+              <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#112349]/90 border border-[#1E3A70] text-[9px] font-bold text-[#38BDF8] mt-0.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] animate-pulse" />
+                <span>Hospital Core v4.8 • Online</span>
               </div>
-              <p className="text-[11px] text-gray-400 font-medium">
-                Clinical Workstation v4.2
-              </p>
             </div>
           </div>
         </div>
 
-        {/* Doctor Summary Card */}
-        <div className="p-4 mx-3 mt-3 rounded-2xl bg-gradient-to-br from-[#fafcfb] to-[#f4f8f6] border border-teal-100/60">
-          <div className="flex items-center gap-3">
-            <img
-              src={activeDoctor.avatar}
-              alt={activeDoctor.name}
-              className="w-11 h-11 rounded-xl object-cover border border-teal-200 shadow-sm"
-            />
-            <div className="min-w-0 flex-1">
-              <h4 className="font-extrabold text-xs text-gray-900 truncate">
-                {activeDoctor.name}
+        {/* Doctor Mini Profile Card */}
+        <div
+          onClick={() => setActiveTab('profile')}
+          className="mx-3.5 my-3.5 p-3 rounded-2xl bg-[#0D1C3D]/80 hover:bg-[#122550] border border-[#1E3668]/60 transition-all cursor-pointer flex items-center justify-between group"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="relative shrink-0">
+              <img
+                src={activeDoctor.avatar || 'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=120&q=80'}
+                alt={activeDoctor.name}
+                className="w-10 h-10 rounded-full object-cover border-2 border-white/20 shadow-xs"
+              />
+              <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#10B981] border-2 border-[#091530]" />
+            </div>
+            <div className="min-w-0">
+              <h4 className="font-bold text-xs text-white truncate group-hover:text-[#38BDF8] transition-colors">
+                {activeDoctor.name || 'Dr. Priya Sharma'}
               </h4>
-              <p className="text-[11px] text-teal-700 font-medium truncate">
-                {activeDoctor.department}
+              <p className="text-[10px] text-gray-400 truncate">
+                {activeDoctor.department?.includes('General') ? 'General Physician' : activeDoctor.department || 'General Physician'}
               </p>
-              <div className="flex items-center gap-1.5 mt-1">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-                <span className="text-[10px] font-semibold text-emerald-800">
-                  {activeDoctor.status}
-                </span>
+              <div className="flex items-center gap-1 mt-0.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
+                <span className="text-[9px] font-semibold text-[#10B981]">Online</span>
               </div>
             </div>
           </div>
+          <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-white transition-colors shrink-0" />
         </div>
 
         {/* Navigation Items */}
-        <nav className="p-3 space-y-1 mt-2">
+        <nav className="px-3 space-y-1">
           {navItems.map((item) => {
             const Icon = item.icon;
-            const isActive = activeTab === item.id;
+            const targetTab = item.mappedTab || item.id;
+            const isActive =
+              item.id === 'dashboard'
+                ? activeTab === 'dashboard'
+                : activeTab === targetTab;
+
             return (
               <button
                 key={item.id}
-                onClick={() => handleNavClick(item.id)}
-                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 ${
+                onClick={() => handleNavClick(item)}
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all duration-150 cursor-pointer ${
                   isActive
-                    ? 'bg-[#0D2E24] text-white shadow-md shadow-[#0D2E24]/20'
-                    : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+                    ? 'bg-gradient-to-r from-[#1A68FF] to-[#2563EB] text-white font-bold shadow-lg shadow-blue-600/30'
+                    : 'text-gray-300 hover:text-white hover:bg-white/5'
                 }`}
               >
                 <div className="flex items-center gap-3">
                   <Icon
                     className={`w-4 h-4 ${
-                      isActive ? 'text-[#A7F3D0]' : 'text-gray-400'
+                      isActive ? 'text-white' : 'text-gray-400'
                     }`}
                   />
-                  <span>{item.label}</span>
+                  <span className="tracking-wide">{item.label}</span>
                 </div>
 
-                {item.badge && (
-                  <span
-                    className={`text-[10px] px-2 py-0.5 rounded-full border font-bold ${
-                      isActive
-                        ? 'bg-teal-700/80 text-white border-teal-600'
-                        : item.badgeColor
-                    }`}
-                  >
-                    {item.badge}
-                  </span>
-                )}
+                <div className="flex items-center gap-1.5">
+                  {item.badge && (
+                    <span
+                      className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                        item.badgeColor || 'bg-rose-500 text-white'
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                  {item.hasChevron && !isActive && (
+                    <ChevronRight className="w-3.5 h-3.5 text-gray-500" />
+                  )}
+                </div>
               </button>
             );
           })}
+
+          {/* Logout Button */}
+          <button
+            onClick={logout}
+            className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-gray-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors mt-2 cursor-pointer"
+          >
+            <LogOut className="w-4 h-4 text-gray-400 hover:text-rose-400" />
+            <span>Logout</span>
+          </button>
         </nav>
       </div>
 
-      {/* Bottom Section */}
-      <div className="p-4 border-t border-gray-100 space-y-2 bg-[#fcfdfd]">
-        <Link
-          to="/"
-          className="flex items-center justify-between w-full px-3.5 py-2 text-xs font-semibold text-gray-500 hover:text-gray-900 hover:bg-gray-100 rounded-xl transition-colors"
-        >
-          <div className="flex items-center gap-2.5">
-            <ExternalLink className="w-4 h-4 text-gray-400" />
-            <span>Lunar Public Website</span>
+      {/* Bottom Heartbeat Graphic & Brand Slogan */}
+      <div className="p-4 pt-3 mt-4 relative overflow-hidden border-t border-white/5">
+        <div className="flex items-center gap-3 relative z-10">
+          <div className="w-9 h-9 rounded-xl bg-[#0F2850] border border-[#1E4280] flex items-center justify-center text-[#38BDF8] shrink-0 shadow-xs shadow-cyan-500/10">
+            <Heart className="w-4 h-4 text-[#38BDF8]" />
           </div>
-          <ChevronRight className="w-3.5 h-3.5 text-gray-400" />
-        </Link>
+          <div>
+            <p className="text-xs font-bold text-white leading-tight">
+              Better Care
+            </p>
+            <p className="text-[11px] font-medium text-[#38BDF8] leading-tight">
+              Healthier Tomorrow
+            </p>
+          </div>
+        </div>
 
-        <button
-          onClick={logout}
-          className="flex items-center gap-2.5 w-full px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50 rounded-xl transition-colors"
-        >
-          <LogOut className="w-4 h-4 text-rose-600" />
-          <span>Sign Out</span>
-        </button>
+        {/* Ambient ECG Heartbeat Wave SVG */}
+        <div className="absolute -bottom-1 left-0 right-0 h-10 opacity-30 pointer-events-none overflow-hidden">
+          <svg
+            viewBox="0 0 300 60"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            className="w-full h-full text-[#38BDF8]"
+          >
+            <path
+              d="M0 30 L60 30 L70 20 L80 45 L90 5 L100 50 L110 30 L160 30 L170 25 L180 35 L190 30 L300 30"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </div>
       </div>
     </aside>
   );

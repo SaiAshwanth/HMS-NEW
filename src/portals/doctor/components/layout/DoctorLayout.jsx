@@ -16,7 +16,7 @@ export const DoctorLayout = ({ children }) => {
   );
 
   return (
-    <div className="min-h-screen bg-[#f8fcfb] flex font-sans text-gray-900 antialiased overflow-x-hidden">
+    <div className="min-h-screen bg-[#F3F6FA] flex font-sans text-gray-900 antialiased overflow-x-hidden">
       {/* Desktop Sidebar */}
       <div className="hidden lg:block w-64 shrink-0 h-screen sticky top-0 z-40">
         <DoctorSidebar />

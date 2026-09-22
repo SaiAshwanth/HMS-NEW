@@ -67,8 +67,8 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
   };
 
   return (
-    <header className="h-16 bg-white border-b border-gray-100 px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-30">
-      {/* Left: Mobile Toggle & Global Search */}
+    <header className="h-20 bg-white/90 backdrop-blur-md border-b border-[#E5EDF6] px-4 sm:px-8 flex items-center justify-between gap-4 sticky top-0 z-30 select-none">
+      {/* Left: Mobile Toggle & Global Search Bar */}
       <div className="flex items-center gap-3 flex-1 max-w-xl">
         <button
           onClick={onMobileMenuToggle}
@@ -77,133 +77,95 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
           <Menu className="w-5 h-5" />
         </button>
 
-        <div className="relative w-full max-w-md hidden sm:block">
-          <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+        <div className="relative w-full max-w-lg hidden sm:block">
+          <Search className="w-4 h-4 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search patient by UHID, Name, or Phone (e.g. LH-2026)..."
-            className="w-full pl-9 pr-4 py-2 bg-gray-50/80 border border-gray-200/80 rounded-xl text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-teal-700 focus:bg-white transition-all"
+            placeholder="Search patients, appointments, or ID..."
+            className="w-full pl-10 pr-20 py-2.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl text-xs text-gray-800 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1E6BFF]/30 focus:border-[#1E6BFF] focus:bg-white transition-all shadow-xs"
           />
+          <div className="absolute right-3.5 top-1/2 -translate-y-1/2 flex items-center gap-1 pointer-events-none">
+            <kbd className="text-[10px] font-bold text-gray-400 bg-white border border-gray-200 px-1.5 py-0.5 rounded-md font-mono shadow-2xs">
+              Ctrl + K
+            </kbd>
+          </div>
         </div>
       </div>
 
-      {/* Right Controls */}
-      <div className="flex items-center gap-2 sm:gap-3">
-        {/* Live Clock & Hospital Date */}
-        <div className="hidden xl:flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-gray-50 border border-gray-100 text-xs text-gray-600 font-mono">
-          <Clock className="w-3.5 h-3.5 text-teal-700" />
-          <span>{currentTime || '10:30:00 AM'}</span>
-          <span className="text-gray-300">|</span>
-          <Calendar className="w-3.5 h-3.5 text-gray-400" />
-          <span>Tue, 22 Sep 2026</span>
-        </div>
-
-        {/* Doctor Status Selector */}
-        <div className="relative">
-          <button
-            onClick={() => setIsStatusMenuOpen(!isStatusMenuOpen)}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-xs font-bold text-gray-800 transition-colors"
-          >
-            <span
-              className={`w-2 h-2 rounded-full ${
-                doctorStatus.includes('Available')
-                  ? 'bg-emerald-500'
-                  : doctorStatus.includes('Consultation')
-                  ? 'bg-amber-500'
-                  : doctorStatus.includes('OT')
-                  ? 'bg-rose-500'
-                  : 'bg-sky-500'
-              }`}
-            />
-            <span className="hidden md:inline">{doctorStatus}</span>
-            <ChevronDown className="w-3.5 h-3.5 text-gray-400" />
-          </button>
-
-          {isStatusMenuOpen && (
-            <div className="absolute right-0 mt-1.5 w-52 bg-white rounded-xl shadow-xl border border-gray-100 py-1.5 z-40">
-              <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                Change Clinical Duty Status
-              </div>
-              {statusOptions.map((opt) => (
-                <button
-                  key={opt.label}
-                  onClick={() => {
-                    setDoctorStatus(opt.label);
-                    setIsStatusMenuOpen(false);
-                  }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-teal-50/60 hover:text-teal-900 transition-colors text-left"
-                >
-                  <span className={`w-2 h-2 rounded-full ${opt.color}`} />
-                  <span>{opt.label}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Start Next Patient CTA */}
-        <button
-          onClick={handleStartNextConsultation}
-          className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold shadow-sm transition-all"
-        >
-          <Stethoscope className="w-3.5 h-3.5" />
-          <span>Next Patient</span>
-        </button>
-
-        {/* Emergency Alert Indicator & Notification Bell */}
+      {/* Right Controls: Notifications, Messages, and Doctor Profile Pill */}
+      <div className="flex items-center gap-3 sm:gap-4">
+        {/* Notification Bell with red count 3 */}
         <button
           onClick={toggleNotificationDrawer}
-          className={`relative p-2 rounded-xl border transition-all ${
-            criticalCount > 0
-              ? 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100 animate-pulse'
-              : 'border-gray-200 bg-white hover:bg-gray-50 text-gray-600'
-          }`}
-          title="Clinical Notifications & Emergency Alerts"
+          className="relative p-2.5 rounded-full bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#E2E8F0] text-gray-600 hover:text-[#0F172A] transition-all cursor-pointer shadow-xs"
+          title="Notifications"
         >
-          {criticalCount > 0 ? (
-            <AlertTriangle className="w-4 h-4 text-rose-600" />
-          ) : (
-            <Bell className="w-4 h-4" />
-          )}
-
-          {unreadCount > 0 && (
-            <span
-              className={`absolute -top-1 -right-1 text-[10px] font-black px-1.5 py-0.2 rounded-full text-white ${
-                criticalCount > 0 ? 'bg-rose-600' : 'bg-teal-700'
-              }`}
-            >
-              {unreadCount}
-            </span>
-          )}
+          <Bell className="w-4 h-4" />
+          <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center shadow-xs">
+            3
+          </span>
         </button>
 
-        {/* Profile Dropdown */}
+        {/* Messages Icon with red count 2 */}
+        <button
+          onClick={toggleNotificationDrawer}
+          className="relative p-2.5 rounded-full bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#E2E8F0] text-gray-600 hover:text-[#0F172A] transition-all cursor-pointer shadow-xs"
+          title="Messages"
+        >
+          <svg
+            className="w-4 h-4 text-gray-600"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth="2"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"
+            />
+          </svg>
+          <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center shadow-xs">
+            2
+          </span>
+        </button>
+
+        {/* Doctor Profile Pill */}
         <div className="relative">
           <button
             onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
-            className="flex items-center gap-2 p-1 pl-1.5 pr-2 rounded-xl hover:bg-gray-100 transition-colors"
+            className="flex items-center gap-2.5 py-1 px-1.5 sm:px-2 rounded-full hover:bg-gray-100/80 transition-colors cursor-pointer"
           >
-            <img
-              src={activeDoctor.avatar}
-              alt={activeDoctor.name}
-              className="w-7 h-7 rounded-lg object-cover border border-gray-200"
-            />
-            <span className="hidden lg:inline text-xs font-bold text-gray-800">
-              {activeDoctor.name.split(' ')[1]}
-            </span>
-            <ChevronDown className="w-3 h-3 text-gray-400" />
+            <div className="relative">
+              <img
+                src={activeDoctor.avatar || 'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=120&q=80'}
+                alt={activeDoctor.name}
+                className="w-9 h-9 rounded-full object-cover border border-gray-200 shadow-xs"
+              />
+              <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#10B981] border-2 border-white" />
+            </div>
+            <div className="hidden md:block text-left pr-1">
+              <span className="block text-xs font-bold text-[#0F172A] leading-tight">
+                {activeDoctor.name || 'Dr. Priya Sharma'}
+              </span>
+              <span className="text-[10px] font-semibold text-[#10B981] leading-tight flex items-center gap-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
+                Online
+              </span>
+            </div>
+            <ChevronDown className="w-3.5 h-3.5 text-gray-400" />
           </button>
 
           {isProfileMenuOpen && (
-            <div className="absolute right-0 mt-1.5 w-56 bg-white rounded-xl shadow-xl border border-gray-100 py-2 z-40">
+            <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-xl border border-gray-100 py-2 z-40">
               <div className="px-4 py-2 border-b border-gray-100">
                 <p className="text-xs font-bold text-gray-900 truncate">
-                  {activeDoctor.name}
+                  {activeDoctor.name || 'Dr. Priya Sharma'}
                 </p>
                 <p className="text-[11px] text-gray-500 truncate">
-                  {activeDoctor.registrationNumber}
+                  {activeDoctor.department || 'General Physician'}
                 </p>
               </div>
 
@@ -212,7 +174,7 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
                   setActiveTab('profile');
                   setIsProfileMenuOpen(false);
                 }}
-                className="w-full flex items-center gap-2 px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors text-left"
+                className="w-full flex items-center gap-2 px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors text-left cursor-pointer"
               >
                 <User className="w-3.5 h-3.5 text-gray-400" />
                 <span>My Profile & Slots</span>
@@ -223,10 +185,10 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
                   setActiveTab('schedule');
                   setIsProfileMenuOpen(false);
                 }}
-                className="w-full flex items-center gap-2 px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors text-left"
+                className="w-full flex items-center gap-2 px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors text-left cursor-pointer"
               >
                 <Calendar className="w-3.5 h-3.5 text-gray-400" />
-                <span>Today's Roster</span>
+                <span>Today's Appointments</span>
               </button>
 
               <div className="my-1 border-t border-gray-100" />
@@ -236,7 +198,7 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
                   setIsProfileMenuOpen(false);
                   logout();
                 }}
-                className="w-full flex items-center gap-2 px-4 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50 transition-colors text-left"
+                className="w-full flex items-center gap-2 px-4 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50 transition-colors text-left cursor-pointer"
               >
                 <span>Sign Out</span>
               </button>
