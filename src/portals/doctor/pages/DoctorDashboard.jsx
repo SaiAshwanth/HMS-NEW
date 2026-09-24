@@ -52,6 +52,18 @@ export const DoctorDashboard = () => {
     startConsultationForPatient,
   } = useDoctorStore();
 
+  const [highlightedKpiIndex, setHighlightedKpiIndex] = useState(0);
+  const [isKpiPaused, setIsKpiPaused] = useState(false);
+
+  // Automatically cycle highlight across the 4 KPI overview cards every 3 seconds
+  useEffect(() => {
+    if (isKpiPaused) return;
+    const interval = setInterval(() => {
+      setHighlightedKpiIndex((prev) => (prev + 1) % 4);
+    }, 3000);
+    return () => clearInterval(interval);
+  }, [isKpiPaused]);
+
   // Sync tab with URL search parameter (?tab=...)
   useEffect(() => {
     const tabParam = searchParams.get('tab');
@@ -176,6 +188,12 @@ export const DoctorDashboard = () => {
             icon={CalendarDays}
             subtitle={`${waitingOrInRoom.length} remaining in today's clinic`}
             onClick={() => handleTabChange('schedule')}
+            isHighlighted={highlightedKpiIndex === 0}
+            onMouseEnter={() => {
+              setIsKpiPaused(true);
+              setHighlightedKpiIndex(0);
+            }}
+            onMouseLeave={() => setIsKpiPaused(false)}
           />
 
           <StatCard
@@ -186,6 +204,12 @@ export const DoctorDashboard = () => {
             icon={BedDouble}
             subtitle="Cardiac ICU, CCU & Step-down beds"
             onClick={() => handleTabChange('ipd')}
+            isHighlighted={highlightedKpiIndex === 1}
+            onMouseEnter={() => {
+              setIsKpiPaused(true);
+              setHighlightedKpiIndex(1);
+            }}
+            onMouseLeave={() => setIsKpiPaused(false)}
           />
 
           <StatCard
@@ -196,6 +220,12 @@ export const DoctorDashboard = () => {
             icon={AlertTriangle}
             subtitle="Casualty trauma & critical lab notifications"
             onClick={() => handleTabChange('consultation')}
+            isHighlighted={highlightedKpiIndex === 2}
+            onMouseEnter={() => {
+              setIsKpiPaused(true);
+              setHighlightedKpiIndex(2);
+            }}
+            onMouseLeave={() => setIsKpiPaused(false)}
           />
 
           <StatCard
@@ -206,7 +236,49 @@ export const DoctorDashboard = () => {
             icon={TrendingUp}
             subtitle="98.4% patient satisfaction rating"
             onClick={() => handleTabChange('reports')}
+            isHighlighted={highlightedKpiIndex === 3}
+            onMouseEnter={() => {
+              setIsKpiPaused(true);
+              setHighlightedKpiIndex(3);
+            }}
+            onMouseLeave={() => setIsKpiPaused(false)}
           />
+        </div>
+
+        {/* KPI Auto-Highlight Telemetry Indicator */}
+        <div className="flex items-center justify-between px-2 -mt-2">
+          <div className="flex items-center gap-2">
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+            </span>
+            <span className="text-[11px] font-bold text-slate-400 tracking-wide">
+              Live Clinical Telemetry • Auto-Highlight Active
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {[
+              { id: 0, label: "Today's Appointments" },
+              { id: 1, label: 'Admitted Patients' },
+              { id: 2, label: 'Emergency Alerts' },
+              { id: 3, label: 'Clinical Volume' },
+            ].map((card) => (
+              <button
+                key={card.id}
+                onClick={() => {
+                  setHighlightedKpiIndex(card.id);
+                  setIsKpiPaused(true);
+                }}
+                className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+                  highlightedKpiIndex === card.id
+                    ? 'w-6 bg-[#0D2E24]'
+                    : 'w-2 bg-slate-200 hover:bg-slate-300'
+                }`}
+                title={`Focus: ${card.label}`}
+              />
+            ))}
+          </div>
         </div>
 
         {/* Quick Action Shortcuts Bar */}
