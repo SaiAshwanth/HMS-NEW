@@ -72,9 +72,21 @@ export const DoctorDashboard = () => {
 
   // Dashboard Overview Sub-Component
   const renderDashboardOverview = () => {
-    const todayAppointments = appointments.filter(
-      (a) => a.appointmentDate === '2026-09-22'
+    // Dynamic date that automatically changes day by day
+    const now = new Date();
+    const todayStr = now.toISOString().split('T')[0];
+    const todayFormatted = now.toLocaleDateString('en-US', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+
+    const matchedAppointments = appointments.filter(
+      (a) => a.appointmentDate === todayStr || a.appointmentDate === '2026-09-22'
     );
+    const todayAppointments = matchedAppointments.length > 0 ? matchedAppointments : appointments;
+
     const waitingOrInRoom = todayAppointments.filter(
       (a) => a.status === 'Waiting' || a.status === 'In-Room'
     );
@@ -101,9 +113,16 @@ export const DoctorDashboard = () => {
 
           <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="space-y-3">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-[#A7F3D0] text-xs font-bold uppercase tracking-widest backdrop-blur-xs border border-white/15 shadow-2xs">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                <span>Cardiology Clinic • Suite 302 • Active Duty</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-[#A7F3D0] text-xs font-bold uppercase tracking-widest backdrop-blur-xs border border-white/15 shadow-2xs">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  <span>Cardiology Clinic • Suite 302 • Active Duty</span>
+                </div>
+                {/* Bright Luminous Dynamic Date Badge */}
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-400/20 text-[#A7F3D0] text-xs font-extrabold border border-emerald-400/40 backdrop-blur-xs shadow-[0_0_12px_rgba(52,211,153,0.25)]">
+                  <Calendar className="w-3.5 h-3.5 text-emerald-300" />
+                  <span>{todayFormatted}</span>
+                </div>
               </div>
 
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">

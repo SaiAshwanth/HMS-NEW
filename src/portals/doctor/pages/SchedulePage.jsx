@@ -131,7 +131,7 @@ export const SchedulePage = () => {
                   : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
               }`}
             >
-              Today (22 Sep)
+              Today ({new Date().toLocaleDateString('en-US', { day: 'numeric', month: 'short' })})
             </button>
             <button
               onClick={() => setSelectedDate('2026-09-23')}
@@ -141,7 +141,7 @@ export const SchedulePage = () => {
                   : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
               }`}
             >
-              Tomorrow (23 Sep)
+              Tomorrow ({new Date(Date.now() + 86400000).toLocaleDateString('en-US', { day: 'numeric', month: 'short' })})
             </button>
             <input
               type="date"

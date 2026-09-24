@@ -32,18 +32,28 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
   } = useDoctorStore();
 
   const [currentTime, setCurrentTime] = useState('');
+  const [currentDate, setCurrentDate] = useState('');
   const [isStatusMenuOpen, setIsStatusMenuOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
 
   useEffect(() => {
-    const updateTime = () => {
+    const updateDateTime = () => {
       const now = new Date();
       setCurrentTime(
         now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
       );
+      // Automatically updates dynamically day by day
+      setCurrentDate(
+        now.toLocaleDateString('en-US', {
+          weekday: 'short',
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        })
+      );
     };
-    updateTime();
-    const interval = setInterval(updateTime, 1000);
+    updateDateTime();
+    const interval = setInterval(updateDateTime, 1000);
     return () => clearInterval(interval);
   }, []);
 
@@ -91,13 +101,25 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
 
       {/* Right Controls */}
       <div className="flex items-center gap-2 sm:gap-3">
-        {/* Live Clock & Hospital Date */}
-        <div className="hidden xl:flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-slate-50/80 border border-slate-200/70 text-xs text-slate-700 font-mono shadow-2xs">
-          <Clock className="w-3.5 h-3.5 text-teal-700" />
-          <span>{currentTime || '10:30:00 AM'}</span>
-          <span className="text-slate-300">|</span>
-          <Calendar className="w-3.5 h-3.5 text-slate-400" />
-          <span>Tue, 22 Sep 2026</span>
+        {/* Live Clock & Hospital Date (Dynamic Day-by-Day with Bright Glowing Clinical Look) */}
+        <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-teal-500/15 to-cyan-500/10 border-2 border-emerald-400/50 shadow-[0_0_15px_rgba(16,185,129,0.18)] backdrop-blur-sm transition-all hover:border-emerald-500">
+          <div className="flex items-center gap-1.5 text-xs font-mono font-black text-slate-900">
+            <span className="relative flex h-2.5 w-2.5">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+            </span>
+            <Clock className="w-3.5 h-3.5 text-emerald-600 animate-pulse" />
+            <span className="tracking-tight">{currentTime || '10:30:00 AM'}</span>
+          </div>
+
+          <span className="text-emerald-400/80 font-black">|</span>
+
+          <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-xl bg-white/95 border border-emerald-300/80 shadow-xs">
+            <Calendar className="w-3.5 h-3.5 text-emerald-600" />
+            <span className="text-xs font-black text-emerald-950 font-sans tracking-tight">
+              {currentDate || 'Today'}
+            </span>
+          </div>
         </div>
 
         {/* Doctor Status Selector */}
