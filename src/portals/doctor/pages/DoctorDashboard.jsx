@@ -55,14 +55,21 @@ export const DoctorDashboard = () => {
   // Sync tab with URL search parameter (?tab=...)
   useEffect(() => {
     const tabParam = searchParams.get('tab');
-    if (tabParam && tabParam !== activeTab) {
-      setActiveTab(tabParam);
+    if (tabParam) {
+      if (tabParam !== activeTab) {
+        setActiveTab(tabParam);
+      }
+    } else {
+      if (activeTab !== 'dashboard') {
+        setActiveTab('dashboard');
+      }
     }
-  }, [searchParams, activeTab, setActiveTab]);
+  }, [searchParams]);
 
   const handleTabChange = (newTab) => {
     setActiveTab(newTab);
     setSearchParams({ tab: newTab });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   // If unauthenticated, show Doctor Login

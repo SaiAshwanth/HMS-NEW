@@ -1,6 +1,6 @@
 import React from 'react';
 import { useDoctorStore } from '../../stores/useDoctorStore';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   LayoutDashboard,
   CalendarDays,
@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 
 export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
+  const [searchParams, setSearchParams] = useSearchParams();
   const {
     activeTab,
     setActiveTab,
@@ -88,6 +89,8 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
 
   const handleNavClick = (id) => {
     setActiveTab(id);
+    setSearchParams({ tab: id });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
     if (setIsMobileOpen) setIsMobileOpen(false);
   };
 

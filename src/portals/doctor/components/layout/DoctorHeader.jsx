@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useDoctorStore } from '../../stores/useDoctorStore';
 import {
   Menu,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 
 export const DoctorHeader = ({ onMobileMenuToggle }) => {
+  const [searchParams, setSearchParams] = useSearchParams();
   const {
     activeDoctor,
     doctorStatus,
@@ -67,12 +69,18 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
     { label: 'In OT / Emergency', color: 'bg-rose-500', text: 'text-rose-700' },
   ];
 
+  const handleNavigateTab = (tab) => {
+    setActiveTab(tab);
+    setSearchParams({ tab });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleStartNextConsultation = () => {
     const waitingApt = appointments.find((a) => a.status === 'Waiting' || a.status === 'In-Room');
     if (waitingApt) {
       startConsultationForPatient(waitingApt.patientId);
     } else {
-      setActiveTab('consultation');
+      handleNavigateTab('consultation');
     }
   };
 
@@ -227,10 +235,10 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
 
               <button
                 onClick={() => {
-                  setActiveTab('profile');
+                  handleNavigateTab('profile');
                   setIsProfileMenuOpen(false);
                 }}
-                className="w-full flex items-center gap-2 px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors text-left"
+                className="w-full flex items-center gap-2 px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors text-left cursor-pointer"
               >
                 <User className="w-3.5 h-3.5 text-gray-400" />
                 <span>My Profile & Slots</span>
@@ -238,10 +246,10 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
 
               <button
                 onClick={() => {
-                  setActiveTab('schedule');
+                  handleNavigateTab('schedule');
                   setIsProfileMenuOpen(false);
                 }}
-                className="w-full flex items-center gap-2 px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors text-left"
+                className="w-full flex items-center gap-2 px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors text-left cursor-pointer"
               >
                 <Calendar className="w-3.5 h-3.5 text-gray-400" />
                 <span>Today's Roster</span>
