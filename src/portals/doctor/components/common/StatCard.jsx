@@ -1,5 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
+import { AnimatedCounter } from './AnimatedCounter';
 
 export const StatCard = ({
   title,
@@ -51,7 +52,7 @@ export const StatCard = ({
 
       <div className="flex items-baseline gap-2 mb-2">
         <span className="text-3xl font-black text-slate-900 tracking-tight font-mono">
-          {value}
+          <AnimatedCounter value={value} />
         </span>
         {badgeText && (
           <span

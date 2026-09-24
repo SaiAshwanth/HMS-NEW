@@ -13,6 +13,7 @@ import { ReportsPage } from './ReportsPage';
 import { ProfilePage } from './ProfilePage';
 import { StatCard } from '../components/common/StatCard';
 import { StatusBadge } from '../components/common/StatusBadge';
+import { AnimatedCounter } from '../components/common/AnimatedCounter';
 import {
   CalendarDays,
   Clock,
@@ -31,6 +32,10 @@ import {
   Sparkles,
   ChevronRight,
   Zap,
+  BarChart3,
+  Award,
+  Users,
+  Heart,
 } from 'lucide-react';
 
 export const DoctorDashboard = () => {
@@ -109,16 +114,16 @@ export const DoctorDashboard = () => {
                 You have <span className="font-bold text-white">{waitingOrInRoom.length} patients</span> currently waiting in OPD queue and <span className="font-bold text-white">{admittedPatients.length} admitted inpatients</span> under your direct clinical care today.
               </p>
 
-              {/* Quick status summary chips */}
+              {/* Quick status summary chips with Automated Count-Up */}
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <span className="px-2.5 py-1 rounded-lg bg-black/20 text-[#A7F3D0] text-[11px] font-semibold border border-white/10">
-                  Queue: <strong className="text-white">{waitingOrInRoom.length}</strong> Waiting
+                  Queue: <strong className="text-white"><AnimatedCounter value={waitingOrInRoom.length} /></strong> Waiting
                 </span>
                 <span className="px-2.5 py-1 rounded-lg bg-black/20 text-[#A7F3D0] text-[11px] font-semibold border border-white/10">
-                  Inpatients: <strong className="text-white">{admittedPatients.length}</strong> Under Care
+                  Inpatients: <strong className="text-white"><AnimatedCounter value={admittedPatients.length} /></strong> Under Care
                 </span>
                 <span className="px-2.5 py-1 rounded-lg bg-black/20 text-[#A7F3D0] text-[11px] font-semibold border border-white/10">
-                  Completed: <strong className="text-white">{completedCount}</strong> Consulted
+                  Completed: <strong className="text-white"><AnimatedCounter value={completedCount} /></strong> Consulted
                 </span>
               </div>
             </div>
@@ -447,6 +452,199 @@ export const DoctorDashboard = () => {
                     "Post-stent 24h telemetry uneventful. Blood sugar at 118 mg/dL."
                   </p>
                 </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Clinical Reports & Performance Analytics (Scroll-Triggered Animated Counters) */}
+        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-teal-50 flex items-center justify-center text-teal-800 border border-teal-100 shadow-2xs">
+                <BarChart3 className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-base font-black text-slate-900 tracking-tight">
+                    Clinical Reports & Performance Analytics
+                  </h3>
+                  <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+                    Live Audit Sync
+                  </span>
+                </div>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Automated physician efficiency, workload distribution, and patient satisfaction ratings
+                </p>
+              </div>
+            </div>
+
+            <button
+              onClick={() => handleTabChange('reports')}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-50 hover:bg-teal-50 text-teal-800 hover:text-teal-950 text-xs font-bold rounded-xl border border-slate-200/80 transition-all cursor-pointer shadow-2xs self-start sm:self-auto"
+            >
+              <span>View Full Analytics Report</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {/* 4 Performance Metric Cards with Automated Count-Up on Scroll */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="p-4 bg-slate-50/70 rounded-2xl border border-slate-200/70 space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                  Monthly Load
+                </span>
+                <Users className="w-4 h-4 text-teal-700" />
+              </div>
+              <div className="text-2xl font-black text-slate-900 tracking-tight font-mono">
+                <AnimatedCounter value={clinicalStats.monthlyConsultations} />
+              </div>
+              <p className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1">
+                <TrendingUp className="w-3 h-3" />
+                <span>+14% vs previous month</span>
+              </p>
+            </div>
+
+            <div className="p-4 bg-slate-50/70 rounded-2xl border border-slate-200/70 space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                  Avg Consult Time
+                </span>
+                <Clock className="w-4 h-4 text-indigo-700" />
+              </div>
+              <div className="text-2xl font-black text-slate-900 tracking-tight font-mono">
+                <AnimatedCounter value={`${clinicalStats.averageConsultationTimeMins}m`} />
+              </div>
+              <p className="text-[11px] text-indigo-700 font-semibold">
+                Target: 15–20 mins per patient
+              </p>
+            </div>
+
+            <div className="p-4 bg-slate-50/70 rounded-2xl border border-slate-200/70 space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                  Satisfaction Score
+                </span>
+                <Heart className="w-4 h-4 text-rose-600" />
+              </div>
+              <div className="text-2xl font-black text-slate-900 tracking-tight font-mono">
+                <AnimatedCounter value={`${clinicalStats.patientSatisfactionPercent}%`} />
+              </div>
+              <p className="text-[11px] text-teal-800 font-semibold flex items-center gap-1">
+                <Award className="w-3 h-3 text-teal-700" />
+                <span>Top 2% Hospital benchmark</span>
+              </p>
+            </div>
+
+            <div className="p-4 bg-slate-50/70 rounded-2xl border border-slate-200/70 space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                  EMR Audit Quality
+                </span>
+                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+              </div>
+              <div className="text-2xl font-black text-slate-900 tracking-tight font-mono">
+                <AnimatedCounter value={`${clinicalStats.completionRatePercent}%`} />
+              </div>
+              <p className="text-[11px] text-slate-500 font-medium">
+                4 cancellations / 342 scheduled
+              </p>
+            </div>
+          </div>
+
+          {/* Workload Progress Stack & Top Diagnoses with Scroll-Triggered Growth */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-2">
+            {/* Workload Breakdown */}
+            <div className="p-4 sm:p-5 bg-slate-50/50 rounded-2xl border border-slate-200/70 space-y-4">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-black uppercase text-slate-700 tracking-wider">
+                  Department Workload Distribution
+                </h4>
+                <span className="text-[11px] font-mono text-slate-500 font-bold">
+                  Total: <AnimatedCounter value={clinicalStats.monthlyConsultations} /> Cases
+                </span>
+              </div>
+
+              {/* Stacked Animated Progress Bar */}
+              <div className="h-3.5 w-full rounded-full bg-slate-200/70 overflow-hidden flex shadow-2xs">
+                <motion.div
+                  initial={{ width: 0 }}
+                  whileInView={{ width: '72%' }}
+                  viewport={{ once: false }}
+                  transition={{ duration: 1.1, ease: 'easeOut' }}
+                  className="bg-teal-700 h-full"
+                  title="OPD Clinic: 72%"
+                />
+                <motion.div
+                  initial={{ width: 0 }}
+                  whileInView={{ width: '19%' }}
+                  viewport={{ once: false }}
+                  transition={{ duration: 1.1, delay: 0.1, ease: 'easeOut' }}
+                  className="bg-sky-500 h-full"
+                  title="IPD Rounds: 19%"
+                />
+                <motion.div
+                  initial={{ width: 0 }}
+                  whileInView={{ width: '9%' }}
+                  viewport={{ once: false }}
+                  transition={{ duration: 1.1, delay: 0.2, ease: 'easeOut' }}
+                  className="bg-rose-500 h-full"
+                  title="Casualty / STEMI: 9%"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 text-[11px] pt-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-teal-700 shrink-0" />
+                  <span className="font-semibold text-slate-700 truncate">
+                    OPD (<AnimatedCounter value="72%" />)
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-sky-500 shrink-0" />
+                  <span className="font-semibold text-slate-700 truncate">
+                    IPD (<AnimatedCounter value="19%" />)
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" />
+                  <span className="font-semibold text-slate-700 truncate">
+                    Casualty (<AnimatedCounter value="9%" />)
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Top 3 Diagnoses Progress */}
+            <div className="p-4 sm:p-5 bg-slate-50/50 rounded-2xl border border-slate-200/70 space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-black uppercase text-slate-700 tracking-wider">
+                  Top 3 Clinical Diagnoses (ICD-10)
+                </h4>
+                <span className="text-[11px] font-bold text-teal-800">High Volume</span>
+              </div>
+
+              <div className="space-y-3">
+                {clinicalStats.topDiagnoses.slice(0, 3).map((diag, idx) => (
+                  <div key={idx} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-slate-800 truncate pr-2">{diag.name}</span>
+                      <span className="font-mono text-slate-500 font-semibold shrink-0">
+                        <AnimatedCounter value={diag.count} /> pts (<AnimatedCounter value={`${diag.percent}%`} />)
+                      </span>
+                    </div>
+                    <div className="h-2 w-full rounded-full bg-slate-200/70 overflow-hidden">
+                      <motion.div
+                        initial={{ width: 0 }}
+                        whileInView={{ width: `${diag.percent}%` }}
+                        viewport={{ once: false }}
+                        transition={{ duration: 1, delay: idx * 0.1, ease: 'easeOut' }}
+                        className="h-full bg-teal-700 rounded-full"
+                      />
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
