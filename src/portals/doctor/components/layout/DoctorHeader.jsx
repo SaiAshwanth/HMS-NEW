@@ -101,22 +101,18 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
 
       {/* Right Controls */}
       <div className="flex items-center gap-2 sm:gap-3">
-        {/* Live Clock & Hospital Date (Dynamic Day-by-Day with Bright Glowing Clinical Look) */}
-        <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-teal-500/15 to-cyan-500/10 border-2 border-emerald-400/50 shadow-[0_0_15px_rgba(16,185,129,0.18)] backdrop-blur-sm transition-all hover:border-emerald-500">
-          <div className="flex items-center gap-1.5 text-xs font-mono font-black text-slate-900">
-            <span className="relative flex h-2.5 w-2.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
-            </span>
-            <Clock className="w-3.5 h-3.5 text-emerald-600 animate-pulse" />
+        {/* Live Clock & Hospital Date (Clean Monochrome Black Theme) */}
+        <div className="hidden lg:flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-white border border-slate-200/90 shadow-2xs text-xs">
+          <div className="flex items-center gap-1.5 text-black font-black font-mono">
+            <Clock className="w-3.5 h-3.5 text-black" />
             <span className="tracking-tight">{currentTime || '10:30:00 AM'}</span>
           </div>
 
-          <span className="text-emerald-400/80 font-black">|</span>
+          <span className="text-slate-300 font-bold">|</span>
 
-          <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-xl bg-white/95 border border-emerald-300/80 shadow-xs">
-            <Calendar className="w-3.5 h-3.5 text-emerald-600" />
-            <span className="text-xs font-black text-emerald-950 font-sans tracking-tight">
+          <div className="flex items-center gap-1.5 text-black font-black font-sans">
+            <Calendar className="w-3.5 h-3.5 text-black" />
+            <span className="tracking-tight">
               {currentDate || 'Today'}
             </span>
           </div>
