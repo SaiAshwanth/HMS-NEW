@@ -26,6 +26,7 @@ import PatientDashboard from '../portals/patient/pages/PatientDashboard';
 import DoctorDashboard from '../portals/doctor/pages/DoctorDashboard';
 import StaffDashboard from '../portals/staff/pages/StaffDashboard';
 import PharmacistDashboard from '../portals/pharmacist/pages/PharmacistDashboard';
+import AdminDashboard from '../portals/admin/pages/AdminDashboard';
 import SuperAdminDashboard from '../portals/superadmin/pages/SuperAdminDashboard';
 
 // Scroll Helper Component
@@ -58,7 +59,9 @@ export function App() {
           <Route path="/portal/doctor" element={<DoctorDashboard />} />
           <Route path="/portal/staff" element={<StaffDashboard />} />
           <Route path="/portal/pharmacist" element={<PharmacistDashboard />} />
+          <Route path="/portal/admin" element={<AdminDashboard />} />
           <Route path="/portal/super_admin" element={<SuperAdminDashboard />} />
+
 
           {/* 2. Public Layout Routes (Includes Header, Footer, and Overlays) */}
           <Route
