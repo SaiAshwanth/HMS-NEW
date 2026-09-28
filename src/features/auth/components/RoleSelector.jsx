@@ -5,6 +5,7 @@ const roles = [
   { id: 'doctor', label: 'DOCTOR' },
   { id: 'staff', label: 'STAFF' },
   { id: 'pharmacist', label: 'PHARMACIST' },
+  { id: 'admin', label: 'ADMIN' },
   { id: 'super_admin', label: 'SUPER ADMIN' }
 ];
 
