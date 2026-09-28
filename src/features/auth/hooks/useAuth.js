@@ -12,8 +12,13 @@ export const useAuth = () => {
     try {
       const response = await authService.login(email, password, role);
       setUser(response.user);
-      // In a real app, you would save the token to localStorage/context here
-      console.log(response.message);
+      
+      // Store the token so the axios interceptor can attach it to future requests[cite: 13, 14]
+      sessionStorage.setItem('authToken', response.token);
+      if (response.refreshToken) {
+        sessionStorage.setItem('refreshToken', response.refreshToken);
+      }
+      
       return response;
     } catch (err) {
       setError(err.message || 'An error occurred during login');
@@ -25,6 +30,8 @@ export const useAuth = () => {
 
   const logout = () => {
     setUser(null);
+    sessionStorage.removeItem('authToken');
+    sessionStorage.removeItem('refreshToken');
   };
 
   return { login, logout, isLoading, error, user };
