@@ -14,7 +14,7 @@ const LoginForm = ({ onSubmit, isLoading }) => {
   return (
     // Reduced container padding from p-8 to p-7
     <form onSubmit={handleSubmit} className="w-full max-w-2xl mx-auto bg-white p-7 rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-gray-100">
-      
+
       {/* Reduced bottom margin from mb-6 to mb-5 */}
       <div className="mb-5 border-b border-gray-100 pb-4 flex justify-between items-center">
         <h2 className="text-xl font-extrabold text-gray-900 tracking-tight uppercase">
@@ -28,7 +28,7 @@ const LoginForm = ({ onSubmit, isLoading }) => {
 
       {/* Reduced bottom margin from mb-6 to mb-5 */}
       <div className="mb-5">
-         <RoleSelector selectedRole={role} onRoleChange={setRole} />
+        <RoleSelector selectedRole={role} onRoleChange={setRole} />
       </div>
 
       {/* Reduced gap from gap-5 to gap-4 and bottom margin to mb-6 */}

@@ -19,7 +19,7 @@ export const Footer: React.FC = () => {
       <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-96 bg-cyan-950/10 blur-[140px] pointer-events-none" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        
+
         {/* Top Header CTA Row */}
         <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between pb-8 border-b border-white/10 gap-8">
           <div className="max-w-2xl">
@@ -53,7 +53,7 @@ export const Footer: React.FC = () => {
 
         {/* Footer Navigation Columns */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10 py-16">
-          
+
           {/* Column 1: Hospital Info */}
           <div className="space-y-4">
             <h4 className="text-xs font-mono-numbers text-cyan-400 tracking-wider uppercase font-semibold">

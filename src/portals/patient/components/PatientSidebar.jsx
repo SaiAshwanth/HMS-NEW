@@ -1,0 +1,412 @@
+/**
+ * PatientSidebar.jsx — Light Aesthetic Sidebar (matching Landing Page)
+ * Framer Motion animated active indicator, teal nav highlights, slide-over mobile drawer.
+ */
+import React, { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { usePatient } from '../context/PatientContext';
+import { Link } from 'react-router-dom';
+import {
+  LayoutDashboard, CalendarPlus, CalendarCheck,
+  FileSpreadsheet, CreditCard, User, LogOut, Home,
+  Activity, Menu, X, Sparkles, ShieldCheck, Phone,
+} from 'lucide-react';
+
+const TEAL = '#0D9488';
+const CYAN = '#0891B2';
+
+const navItems = [
+  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, accent: TEAL },
+  { id: 'book', label: 'Book Appointment', icon: CalendarPlus, accent: CYAN },
+  { id: 'appointments', label: 'My Appointments', icon: CalendarCheck, accent: TEAL },
+  { id: 'reports', label: 'Medical Records', icon: FileSpreadsheet, accent: CYAN },
+  { id: 'payments', label: 'Billing', icon: CreditCard, accent: '#0284C7' },
+  { id: 'profile', label: 'Profile', icon: User, accent: TEAL },
+];
+
+// ── NavItem ────────────────────────────────────────────────────────────────────
+const NavItem = ({ item, isActive, onClick, badge }) => {
+  const Icon = item.icon;
+  return (
+    <motion.button
+      onClick={() => onClick(item.id)}
+      whileHover={{ x: 3 }}
+      whileTap={{ scale: 0.97 }}
+      transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+      style={{
+        position: 'relative',
+        width: '100%',
+        display: 'flex',
+        alignItems: 'center',
+        gap: 11,
+        padding: '10px 14px',
+        borderRadius: 12,
+        border: 'none',
+        cursor: 'pointer',
+        fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
+        fontSize: 13,
+        fontWeight: isActive ? 700 : 500,
+        textAlign: 'left',
+        background: isActive ? '#F0FDFA' : 'transparent',
+        color: isActive ? TEAL : '#475569',
+        transition: 'color 0.18s ease, background 0.18s ease',
+        outline: 'none',
+      }}
+      aria-current={isActive ? 'page' : undefined}
+    >
+      {/* Active left border */}
+      <AnimatePresence>
+        {isActive && (
+          <motion.div
+            layoutId="nav-active-bar"
+            initial={{ opacity: 0, scaleY: 0 }}
+            animate={{ opacity: 1, scaleY: 1 }}
+            exit={{ opacity: 0, scaleY: 0 }}
+            transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}
+            style={{
+              position: 'absolute',
+              left: 0, top: '50%', transform: 'translateY(-50%)',
+              width: 3.5, height: '64%', borderRadius: 4,
+              background: `linear-gradient(180deg, ${TEAL}, ${CYAN})`,
+              boxShadow: `0 0 8px rgba(13,148,136,0.35)`,
+            }}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Icon */}
+      <div style={{
+        width: 32, height: 32, borderRadius: 8, flexShrink: 0,
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        background: isActive ? '#CCFBF1' : '#F1F5F9',
+        border: `1px solid ${isActive ? 'rgba(13,148,136,0.3)' : '#E2E8F0'}`,
+        transition: 'all 0.18s ease',
+      }}>
+        <Icon size={15} color={isActive ? TEAL : '#64748B'} />
+      </div>
+
+      <span style={{ flex: 1 }}>{item.label}</span>
+
+      {/* Badge */}
+      {badge != null && (
+        <span style={{
+          minWidth: 18, height: 18, padding: '0 5px', borderRadius: 9,
+          background: '#0D9488', color: '#fff',
+          fontSize: 10, fontWeight: 700, fontFamily: 'monospace',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+        }}>
+          {badge}
+        </span>
+      )}
+    </motion.button>
+  );
+};
+
+// ── Sidebar Health Tip ─────────────────────────────────────────────────────────
+const HEALTH_TIPS = [
+  { tip: 'Drink 8 glasses of water daily to stay hydrated and energised.', icon: '💧' },
+  { tip: 'A 30-min walk every day reduces heart disease risk by 35%.', icon: '🚶' },
+  { tip: 'Sleep 7–8 hours per night for optimal immune function.', icon: '😴' },
+  { tip: 'Regular check-ups catch 80% of conditions before symptoms appear.', icon: '🩺' },
+];
+
+const SidebarHealthTip = () => {
+  const [idx, setIdx] = useState(0);
+  const [visible, setVisible] = useState(true);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setVisible(false);
+      setTimeout(() => {
+        setIdx((i) => (i + 1) % HEALTH_TIPS.length);
+        setVisible(true);
+      }, 350);
+    }, 4000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const tip = HEALTH_TIPS[idx];
+
+  return (
+    <div style={{
+      borderRadius: 12, border: '1px solid #E0F2FE',
+      background: 'linear-gradient(135deg, #F0FDFA 0%, #E0F2FE 100%)',
+      padding: '11px 12px',
+      overflow: 'hidden',
+    }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 7 }}>
+        <Sparkles size={11} color={TEAL} />
+        <span style={{ fontSize: 9, fontFamily: 'monospace', fontWeight: 700, color: TEAL, textTransform: 'uppercase', letterSpacing: '0.13em' }}>
+          Health Tip
+        </span>
+      </div>
+      <motion.div
+        key={idx}
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: visible ? 1 : 0, y: visible ? 0 : -6 }}
+        transition={{ duration: 0.3, ease: 'easeInOut' }}
+        style={{ fontSize: 11, color: '#0F4C3A', lineHeight: 1.55, fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif", fontWeight: 500 }}
+      >
+        <span style={{ marginRight: 5 }}>{tip.icon}</span>{tip.tip}
+      </motion.div>
+      {/* Progress dots */}
+      <div style={{ display: 'flex', gap: 4, marginTop: 9 }}>
+        {HEALTH_TIPS.map((_, i) => (
+          <div key={i} style={{
+            width: i === idx ? 16 : 5, height: 4, borderRadius: 3,
+            background: i === idx ? TEAL : '#B2E0DA',
+            transition: 'width 0.35s ease, background 0.35s ease',
+          }} />
+        ))}
+      </div>
+    </div>
+  );
+};
+
+// ── Sidebar Content ────────────────────────────────────────────────────────────
+const SidebarContent = ({ onClose }) => {
+  const { activeTab, setActiveTab, invoices, logoutUser } = usePatient();
+  const pendingCount = invoices.filter((i) => i.status === 'Pending').length;
+
+  const handleNav = (id) => {
+    setActiveTab(id);
+    if (onClose) onClose();
+  };
+
+  return (
+    <div style={{
+      display: 'flex', flexDirection: 'column', height: '100%',
+      fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
+    }}>
+      {/* Brand */}
+      <div style={{
+        display: 'flex', alignItems: 'center', gap: 10, padding: '20px 18px 18px',
+        borderBottom: '1px solid #F1F5F9',
+      }}>
+        <motion.div
+          className="portal-float-slow portal-pulse-glow"
+          animate={{ boxShadow: ['0 0 0 0 rgba(13,148,136,0.3)', '0 0 0 6px rgba(13,148,136,0)', '0 0 0 0 rgba(13,148,136,0.3)'] }}
+          transition={{ duration: 2.5, repeat: Infinity, ease: 'easeInOut' }}
+          style={{
+            width: 36, height: 36, borderRadius: 10, flexShrink: 0,
+            background: 'linear-gradient(135deg, #0D9488, #0891B2)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            boxShadow: '0 2px 8px rgba(13,148,136,0.25)',
+          }}
+        >
+          <Activity size={18} color="#fff" strokeWidth={2.2} />
+        </motion.div>
+        <div>
+          <div style={{ fontSize: 14, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em', lineHeight: 1 }}>
+            LUNAR<span style={{ color: TEAL }}>HEALTH</span>
+          </div>
+          <div style={{ fontSize: 9, fontFamily: 'monospace', letterSpacing: '0.15em', color: '#64748B', textTransform: 'uppercase', marginTop: 3, fontWeight: 600 }}>
+            Patient Portal
+          </div>
+        </div>
+        {onClose && (
+          <button onClick={onClose} style={{ marginLeft: 'auto', background: 'none', border: 'none', cursor: 'pointer', color: '#64748B', padding: 4 }}>
+            <X size={16} />
+          </button>
+        )}
+      </div>
+
+      {/* Status pill */}
+      <div style={{ padding: '10px 18px', display: 'flex', alignItems: 'center', gap: 6 }}>
+        <motion.div
+          animate={{ opacity: [1, 0.4, 1] }}
+          transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
+          style={{ width: 6, height: 6, borderRadius: '50%', background: TEAL, flexShrink: 0 }}
+        />
+        <span style={{ fontSize: 9.5, fontFamily: 'monospace', letterSpacing: '0.15em', color: '#64748B', textTransform: 'uppercase', fontWeight: 600 }}>
+          Advanced Care
+        </span>
+      </div>
+
+      {/* Nav */}
+      <nav style={{ flex: 1, padding: '4px 10px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 3 }}
+        aria-label="Patient portal navigation">
+        {navItems.map((item) => (
+          <NavItem
+            key={item.id}
+            item={item}
+            isActive={activeTab === item.id}
+            onClick={handleNav}
+            badge={item.id === 'payments' && pendingCount > 0 ? pendingCount : undefined}
+          />
+        ))}
+      </nav>
+
+      {/* ── Promo / Ad Block ── */}
+      <div style={{ padding: '0 10px 10px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+
+        {/* Health Tip Card */}
+        <SidebarHealthTip />
+
+        {/* Hospital Promo Banner */}
+        <motion.div
+          whileHover={{ scale: 1.02 }}
+          transition={{ type: 'spring', stiffness: 380, damping: 26 }}
+          style={{
+            borderRadius: 14,
+            background: 'linear-gradient(135deg, #0D9488 0%, #0891B2 100%)',
+            padding: '14px 14px 12px',
+            position: 'relative',
+            overflow: 'hidden',
+            cursor: 'pointer',
+            boxShadow: '0 4px 14px rgba(13,148,136,0.28)',
+          }}
+        >
+          {/* Decorative circles */}
+          <div style={{ position: 'absolute', top: -18, right: -18, width: 70, height: 70, borderRadius: '50%', background: 'rgba(255,255,255,0.08)' }} />
+          <div style={{ position: 'absolute', bottom: -10, right: 20, width: 40, height: 40, borderRadius: '50%', background: 'rgba(255,255,255,0.06)' }} />
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 8 }}>
+            <div style={{ width: 26, height: 26, borderRadius: 8, background: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <ShieldCheck size={13} color="#fff" />
+            </div>
+            <span style={{ fontSize: 9, fontFamily: 'monospace', fontWeight: 700, color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', letterSpacing: '0.14em' }}>Free This Month</span>
+          </div>
+
+          <div style={{ fontSize: 13, fontWeight: 800, color: '#fff', lineHeight: 1.3, marginBottom: 5 }}>
+            Annual Health
+            <br />Checkup Package
+          </div>
+          <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.78)', fontFamily: 'monospace', marginBottom: 10, lineHeight: 1.4 }}>
+            Full body screening + lab reports included
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ flex: 1, height: 28, borderRadius: 8, background: 'rgba(255,255,255,0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}>
+              <Phone size={11} color="#fff" />
+              <span style={{ fontSize: 10, fontWeight: 700, color: '#fff', fontFamily: 'monospace' }}>Book Now</span>
+            </div>
+          </div>
+        </motion.div>
+      </div>
+
+      {/* Bottom */}
+      <div style={{ padding: '14px 10px', borderTop: '1px solid #F1F5F9', display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <Link
+          to="/"
+          style={{
+            display: 'flex', alignItems: 'center', gap: 10, padding: '9px 14px',
+            borderRadius: 10, fontSize: 12.5, fontWeight: 600, color: '#64748B',
+            textDecoration: 'none', transition: 'all 0.15s ease',
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.color = '#0F172A';
+            e.currentTarget.style.background = '#F8FAFC';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.color = '#64748B';
+            e.currentTarget.style.background = 'transparent';
+          }}
+        >
+          <Home size={15} />
+          <span>Hospital Website</span>
+        </Link>
+        <button
+          onClick={logoutUser}
+          style={{
+            display: 'flex', alignItems: 'center', gap: 10, padding: '9px 14px',
+            borderRadius: 10, fontSize: 12.5, fontWeight: 600, color: '#E11D48',
+            background: 'none', border: 'none', cursor: 'pointer', width: '100%', textAlign: 'left',
+            transition: 'all 0.15s ease',
+          }}
+          onMouseEnter={(e) => { e.currentTarget.style.background = '#FFF1F2'; }}
+          onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+        >
+          <LogOut size={15} />
+          <span>Sign Out</span>
+        </button>
+        <div style={{ fontSize: 8, fontFamily: 'monospace', color: '#94A3B8', textAlign: 'center', letterSpacing: '0.18em', textTransform: 'uppercase', paddingTop: 8, fontWeight: 600 }}>
+          PEOPLE · SCIENCE · HEALTH
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ── PatientSidebar ─────────────────────────────────────────────────────────────
+const PatientSidebar = () => {
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const sidebarStyle = {
+    width: 240,
+    background: '#FFFFFF',
+    borderRight: '1px solid #E2E8F0',
+    boxShadow: '1px 0 10px rgba(15,23,42,0.03)',
+    position: 'relative',
+    flexShrink: 0,
+    zIndex: 20,
+    overflowY: 'visible',
+  };
+
+  return (
+    <>
+      {/* ── Desktop sidebar ── */}
+      <aside
+        className="portal-desktop-sidebar hidden lg:block"
+        style={sidebarStyle}
+        aria-label="Portal sidebar navigation"
+      >
+        <SidebarContent />
+      </aside>
+
+      {/* ── Mobile: hamburger trigger ── */}
+      <button
+        className="mobile-hamburger-btn lg:hidden"
+        onClick={() => setMobileOpen(true)}
+        aria-label="Open navigation menu"
+        aria-expanded={mobileOpen}
+        style={{
+          position: 'fixed', top: 14, left: 14, zIndex: 60,
+          width: 40, height: 40, borderRadius: 10,
+          background: '#FFFFFF',
+          border: '1px solid #E2E8F0',
+          boxShadow: '0 2px 8px rgba(15,23,42,0.08)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          cursor: 'pointer', color: '#0F172A',
+        }}
+      >
+        <Menu size={18} />
+      </button>
+
+      {/* ── Mobile slide-over drawer ── */}
+      <AnimatePresence>
+        {mobileOpen && (
+          <>
+            {/* Backdrop */}
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setMobileOpen(false)}
+              style={{
+                position: 'fixed', inset: 0, zIndex: 50,
+                background: 'rgba(15,23,42,0.3)', backdropFilter: 'blur(3px)',
+              }}
+            />
+            {/* Drawer */}
+            <motion.aside
+              initial={{ x: -250 }}
+              animate={{ x: 0 }}
+              exit={{ x: -250 }}
+              transition={{ type: 'spring', stiffness: 340, damping: 30 }}
+              style={{
+                ...sidebarStyle,
+                position: 'fixed', top: 0, left: 0,
+                zIndex: 55, width: 250,
+              }}
+            >
+              <SidebarContent onClose={() => setMobileOpen(false)} />
+            </motion.aside>
+          </>
+        )}
+      </AnimatePresence>
+    </>
+  );
+};
+
+export default PatientSidebar;
