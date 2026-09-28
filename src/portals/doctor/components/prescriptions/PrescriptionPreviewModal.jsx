@@ -80,7 +80,7 @@ export const PrescriptionPreviewModal = ({ prescription, onClose }) => {
             {/* Hospital Header */}
             <div className="flex items-start justify-between border-b-2 border-teal-800 pb-5">
               <div className="flex items-center gap-3.5">
-                <div className="w-12 h-12 rounded-2xl bg-[#0D2E24] flex items-center justify-center text-[#A7F3D0]">
+                <div className="w-12 h-12 rounded-2xl bg-teal-800 flex items-center justify-center text-teal-200">
                   <Activity className="w-7 h-7" />
                 </div>
                 <div>

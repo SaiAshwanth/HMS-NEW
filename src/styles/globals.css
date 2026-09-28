@@ -278,3 +278,22 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* 3D Perspective & Clinical Animation Utilities */
+@keyframes barShimmer {
+  0% { transform: translateX(-150%) skewX(-15deg); }
+  100% { transform: translateX(250%) skewX(-15deg); }
+}
+
+@keyframes pulseGlow3D {
+  0%, 100% { opacity: 0.7; transform: scale(1); filter: drop-shadow(0 0 4px currentColor); }
+  50% { opacity: 1; transform: scale(1.15); filter: drop-shadow(0 0 10px currentColor); }
+}
+
+.animate-bar-shimmer {
+  animation: barShimmer 2.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.animate-pulse-glow-3d {
+  animation: pulseGlow3D 2s ease-in-out infinite;
+}

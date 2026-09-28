@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import RoleSelector from './RoleSelector';
 
 const LoginForm = ({ onSubmit, isLoading }) => {
@@ -30,6 +31,22 @@ const LoginForm = ({ onSubmit, isLoading }) => {
       <div className="mb-5">
          <RoleSelector selectedRole={role} onRoleChange={setRole} />
       </div>
+
+      {role === 'doctor' && (
+        <div className="mb-5 p-3.5 bg-teal-50/70 border border-teal-200/80 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-teal-600 animate-pulse shrink-0" />
+            <span className="text-teal-950 font-semibold">Physician & Consultant Workstation</span>
+          </div>
+          <Link
+            to="/portal/doctor/login"
+            className="text-teal-800 hover:text-teal-950 font-bold underline decoration-teal-400 flex items-center gap-1 cursor-pointer shrink-0"
+          >
+            <span>Open Dedicated Doctor Login (1-Click Demo)</span>
+            <span>→</span>
+          </Link>
+        </div>
+      )}
 
       {/* Reduced gap from gap-5 to gap-4 and bottom margin to mb-6 */}
       <div className="grid grid-cols-1 gap-4 mb-6">

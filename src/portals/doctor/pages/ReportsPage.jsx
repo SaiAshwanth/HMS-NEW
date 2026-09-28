@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { useDoctorStore } from '../stores/useDoctorStore';
 import { StatCard } from '../components/common/StatCard';
 import { AnimatedCounter } from '../components/common/AnimatedCounter';
+import { ClinicalDiagnosesCard } from '../components/reports/ClinicalDiagnosesCard';
 import {
   BarChart3,
   TrendingUp,
@@ -186,37 +187,8 @@ export const ReportsPage = () => {
           </div>
         </div>
 
-        {/* Top 5 Diagnoses Case-Mix */}
-        <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
-          <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
-            <h3 className="text-sm font-black text-slate-900">
-              Most Frequent Clinical Diagnoses (ICD-10)
-            </h3>
-            <span className="text-xs text-slate-400">Cardiology Institute</span>
-          </div>
-
-          <div className="space-y-3.5">
-            {clinicalStats.topDiagnoses.map((diag, idx) => (
-              <div key={idx} className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-slate-800">{diag.name}</span>
-                  <span className="font-mono text-slate-500 font-semibold">
-                    <AnimatedCounter value={diag.count} /> patients (<AnimatedCounter value={`${diag.percent}%`} />)
-                  </span>
-                </div>
-                <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
-                  <motion.div
-                    initial={{ width: 0 }}
-                    whileInView={{ width: `${diag.percent}%` }}
-                    viewport={{ once: false }}
-                    transition={{ duration: 1, delay: idx * 0.08, ease: 'easeOut' }}
-                    className="h-full bg-teal-700 rounded-full"
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        {/* Top 5 Diagnoses Case-Mix with 3D Counting Board and Modified 3D Bars */}
+        <ClinicalDiagnosesCard clinicalStats={clinicalStats} />
       </div>
     </div>
   );

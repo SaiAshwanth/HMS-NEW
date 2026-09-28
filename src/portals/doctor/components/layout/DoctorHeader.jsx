@@ -172,9 +172,9 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
         {/* Start Next Patient CTA */}
         <button
           onClick={handleStartNextConsultation}
-          className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#0D2E24] to-[#154638] hover:from-[#123e31] hover:to-[#1a5544] text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
+          className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
         >
-          <Stethoscope className="w-3.5 h-3.5 text-[#A7F3D0]" />
+          <Stethoscope className="w-3.5 h-3.5 text-teal-200" />
           <span>Next Patient</span>
         </button>
 

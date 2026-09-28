@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useDoctorStore } from '../stores/useDoctorStore';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Lock,
   Mail,
@@ -14,10 +14,19 @@ import {
   AlertCircle,
   Activity,
   UserCheck,
+  Zap,
 } from 'lucide-react';
 
 export const DoctorLogin = () => {
-  const { login, resetPassword } = useDoctorStore();
+  const { login, resetPassword, isAuthenticated } = useDoctorStore();
+  const navigate = useNavigate();
+
+  // If already authenticated, directly navigate to doctor portal
+  useEffect(() => {
+    if (isAuthenticated) {
+      navigate('/portal/doctor');
+    }
+  }, [isAuthenticated, navigate]);
 
   const [emailOrPhone, setEmailOrPhone] = useState('dr.arjun@lunarhospitals.com');
   const [password, setPassword] = useState('LunarDoc2026!');
@@ -41,17 +50,13 @@ export const DoctorLogin = () => {
     setTimeout(() => {
       setIsLoading(false);
       login(emailOrPhone, password);
+      navigate('/portal/doctor');
     }, 600);
   };
 
   const handleQuickDemo = () => {
-    setEmailOrPhone('dr.arjun@lunarhospitals.com');
-    setPassword('LunarDoc2026!');
-    setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
-      login('dr.arjun@lunarhospitals.com', 'LunarDoc2026!');
-    }, 400);
+    login('dr.arjun@lunarhospitals.com', 'LunarDoc2026!');
+    navigate('/portal/doctor');
   };
 
   const handleForgotSubmit = (e) => {
@@ -85,7 +90,7 @@ export const DoctorLogin = () => {
         <div className="text-center mb-8">
           <motion.div
             whileHover={{ scale: 1.05, rotate: 3 }}
-            className="inline-flex items-center justify-center w-14 h-14 rounded-3xl bg-[#0D2E24] text-[#A7F3D0] shadow-xl shadow-[#0D2E24]/15 mb-4"
+            className="inline-flex items-center justify-center w-14 h-14 rounded-3xl bg-teal-800 text-teal-200 shadow-md shadow-teal-900/15 mb-4"
           >
             <Activity className="w-8 h-8" />
           </motion.div>
@@ -104,23 +109,26 @@ export const DoctorLogin = () => {
 
         {/* Login Card */}
         <div className="bg-white p-7 sm:p-8 rounded-3xl shadow-[0_12px_40px_rgb(0,0,0,0.06)] border border-gray-100">
-          {/* Quick Demo One-Click Fill */}
-          <div className="mb-5 p-3 bg-teal-50/60 border border-teal-200/80 rounded-2xl flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <UserCheck className="w-4 h-4 text-teal-700" />
+          {/* Quick Demo One-Click Direct Access */}
+          <div className="mb-6 p-4 bg-gradient-to-r from-teal-50 via-emerald-50 to-teal-50 border border-teal-200/90 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3 shadow-xs">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-teal-800 text-teal-200 flex items-center justify-center shrink-0">
+                <Stethoscope className="w-5 h-5" />
+              </div>
               <div>
-                <p className="text-[11px] font-bold text-teal-950">Dr. Arjun Mehra (Cardiology)</p>
-                <p className="text-[10px] text-teal-700">Pre-configured demo credential</p>
+                <p className="text-xs font-black text-teal-950">Dr. Arjun Mehra (Cardiology)</p>
+                <p className="text-[10px] text-teal-700">Immediate Direct Access • No Password Needed</p>
               </div>
             </div>
             <motion.button
-              whileHover={{ scale: 1.04 }}
-              whileTap={{ scale: 0.96 }}
+              whileHover={{ scale: 1.03 }}
+              whileTap={{ scale: 0.97 }}
               type="button"
               onClick={handleQuickDemo}
-              className="text-[11px] font-bold bg-teal-700 hover:bg-teal-800 text-white px-3 py-1.5 rounded-xl shadow-xs transition-colors cursor-pointer"
+              className="w-full sm:w-auto text-xs font-black bg-teal-800 hover:bg-teal-900 text-white px-4 py-2.5 rounded-xl shadow-sm transition-all cursor-pointer flex items-center justify-center gap-1.5"
             >
-              1-Click Login
+              <span>Instant Enter Portal</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </motion.button>
           </div>
 
@@ -194,7 +202,7 @@ export const DoctorLogin = () => {
               whileTap={{ scale: 0.98 }}
               type="submit"
               disabled={isLoading}
-              className="w-full mt-2 bg-[#0D2E24] hover:bg-[#123e31] text-white font-bold py-3 px-4 rounded-xl text-xs uppercase tracking-wider shadow-md shadow-[#0D2E24]/20 transition-all flex items-center justify-center gap-2 disabled:opacity-70 cursor-pointer"
+              className="w-full mt-2 bg-teal-800 hover:bg-teal-900 text-white font-bold py-3 px-4 rounded-xl text-xs uppercase tracking-wider shadow-md shadow-teal-900/10 transition-all flex items-center justify-center gap-2 disabled:opacity-70 cursor-pointer"
             >
               {isLoading ? (
                 <>
@@ -204,7 +212,7 @@ export const DoctorLogin = () => {
               ) : (
                 <>
                   <span>Access Clinical Workstation</span>
-                  <ArrowRight className="w-4 h-4 text-[#A7F3D0]" />
+                  <ArrowRight className="w-4 h-4 text-teal-200" />
                 </>
               )}
             </motion.button>

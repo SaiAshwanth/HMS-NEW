@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { AnimatedCounter } from './AnimatedCounter';
+import { ArrowUpRight, Activity, Radio, Sparkles } from 'lucide-react';
 
 export const StatCard = ({
   title,
@@ -8,149 +9,232 @@ export const StatCard = ({
   subtitle,
   icon: Icon,
   badgeText,
-  badgeType = 'teal', // 'teal', 'amber', 'rose', 'indigo'
+  badgeType = 'teal', // 'teal', 'indigo', 'rose', 'amber'
   onClick,
   isHighlighted = false,
   onMouseEnter,
   onMouseLeave,
   className = '',
 }) => {
-  const badgeStyles = {
-    teal: 'bg-emerald-50 text-emerald-800 border-emerald-200/80',
-    amber: 'bg-amber-50 text-amber-800 border-amber-200/80',
-    rose: 'bg-rose-50 text-rose-800 border-rose-200/80',
-    indigo: 'bg-indigo-50 text-indigo-800 border-indigo-200/80',
-  };
+  const [isHovered, setIsHovered] = useState(false);
 
-  const iconStyles = {
-    teal: 'bg-teal-50/80 text-teal-700 border-teal-100 shadow-2xs',
-    amber: 'bg-amber-50/80 text-amber-700 border-amber-100 shadow-2xs',
-    rose: 'bg-rose-50/80 text-rose-700 border-rose-100 shadow-2xs',
-    indigo: 'bg-indigo-50/80 text-indigo-700 border-indigo-100 shadow-2xs',
-  };
-
-  const highlightTheming = {
+  // Futuristic theme configurations: glowing accents, telemetry wave colors, and HUD gradients
+  const themeConfig = {
     teal: {
-      border: 'border-emerald-500 ring-2 ring-emerald-500/30',
-      shadow: 'shadow-[0_16px_36px_-6px_rgba(16,185,129,0.22)]',
-      bg: 'bg-gradient-to-b from-emerald-50/70 via-white to-white',
-      topBar: 'bg-gradient-to-r from-emerald-400 via-teal-400 to-emerald-500',
-      dot: 'bg-emerald-500',
-      ping: 'bg-emerald-400',
-      iconGlow: 'bg-emerald-100 text-emerald-800 border-emerald-300 shadow-sm scale-105',
+      accentColor: 'text-teal-700',
+      badgeBg: 'bg-emerald-500/10 text-emerald-800 border-emerald-500/30',
+      iconBox: 'bg-emerald-50 text-teal-800 border-teal-200/80 shadow-[0_0_15px_rgba(20,184,166,0.15)]',
+      highlightBorder: 'border-emerald-500/80 ring-2 ring-emerald-500/25',
+      glowShadow: 'shadow-[0_12px_36px_-6px_rgba(16,185,129,0.25),0_0_0_1px_rgba(16,185,129,0.2)]',
+      gradientBg: 'from-emerald-50/50 via-white to-white',
+      topScanline: 'from-emerald-400 via-teal-300 to-emerald-500',
+      dotColor: 'bg-emerald-500',
+      pingColor: 'bg-emerald-400',
+      waveStroke: '#10b981',
+      ambientGlow: 'rgba(16, 185, 129, 0.12)',
+      tagLabel: 'OPD // ACTIVE',
     },
     indigo: {
-      border: 'border-indigo-500 ring-2 ring-indigo-500/30',
-      shadow: 'shadow-[0_16px_36px_-6px_rgba(99,102,241,0.22)]',
-      bg: 'bg-gradient-to-b from-indigo-50/70 via-white to-white',
-      topBar: 'bg-gradient-to-r from-indigo-400 via-sky-400 to-indigo-500',
-      dot: 'bg-indigo-500',
-      ping: 'bg-indigo-400',
-      iconGlow: 'bg-indigo-100 text-indigo-800 border-indigo-300 shadow-sm scale-105',
+      accentColor: 'text-indigo-700',
+      badgeBg: 'bg-indigo-500/10 text-indigo-800 border-indigo-500/30',
+      iconBox: 'bg-indigo-50 text-indigo-800 border-indigo-200/80 shadow-[0_0_15px_rgba(99,102,241,0.15)]',
+      highlightBorder: 'border-indigo-500/80 ring-2 ring-indigo-500/25',
+      glowShadow: 'shadow-[0_12px_36px_-6px_rgba(99,102,241,0.25),0_0_0_1px_rgba(99,102,241,0.2)]',
+      gradientBg: 'from-indigo-50/50 via-white to-white',
+      topScanline: 'from-indigo-400 via-sky-300 to-indigo-500',
+      dotColor: 'bg-indigo-500',
+      pingColor: 'bg-indigo-400',
+      waveStroke: '#6366f1',
+      ambientGlow: 'rgba(99, 102, 241, 0.12)',
+      tagLabel: 'IPD // BEDS',
     },
     rose: {
-      border: 'border-rose-500 ring-2 ring-rose-500/30',
-      shadow: 'shadow-[0_16px_36px_-6px_rgba(244,63,94,0.22)]',
-      bg: 'bg-gradient-to-b from-rose-50/70 via-white to-white',
-      topBar: 'bg-gradient-to-r from-rose-400 via-red-400 to-rose-500',
-      dot: 'bg-rose-500',
-      ping: 'bg-rose-400',
-      iconGlow: 'bg-rose-100 text-rose-800 border-rose-300 shadow-sm scale-105',
+      accentColor: 'text-rose-700',
+      badgeBg: 'bg-rose-500/10 text-rose-800 border-rose-500/30',
+      iconBox: 'bg-rose-50 text-rose-800 border-rose-200/80 shadow-[0_0_15px_rgba(244,63,94,0.18)]',
+      highlightBorder: 'border-rose-500/80 ring-2 ring-rose-500/25',
+      glowShadow: 'shadow-[0_12px_36px_-6px_rgba(244,63,94,0.25),0_0_0_1px_rgba(244,63,94,0.2)]',
+      gradientBg: 'from-rose-50/50 via-white to-white',
+      topScanline: 'from-rose-500 via-red-400 to-orange-400',
+      dotColor: 'bg-rose-500',
+      pingColor: 'bg-rose-400',
+      waveStroke: '#f43f5e',
+      ambientGlow: 'rgba(244, 63, 94, 0.14)',
+      tagLabel: 'TRAUMA // ALERT',
     },
     amber: {
-      border: 'border-amber-500 ring-2 ring-amber-500/30',
-      shadow: 'shadow-[0_16px_36px_-6px_rgba(245,158,11,0.22)]',
-      bg: 'bg-gradient-to-b from-amber-50/70 via-white to-white',
-      topBar: 'bg-gradient-to-r from-amber-400 via-orange-400 to-amber-500',
-      dot: 'bg-amber-500',
-      ping: 'bg-amber-400',
-      iconGlow: 'bg-amber-100 text-amber-800 border-amber-300 shadow-sm scale-105',
+      accentColor: 'text-amber-700',
+      badgeBg: 'bg-amber-500/10 text-amber-800 border-amber-500/30',
+      iconBox: 'bg-amber-50 text-amber-800 border-amber-200/80 shadow-[0_0_15px_rgba(245,158,11,0.15)]',
+      highlightBorder: 'border-amber-500/80 ring-2 ring-amber-500/25',
+      glowShadow: 'shadow-[0_12px_36px_-6px_rgba(245,158,11,0.25),0_0_0_1px_rgba(245,158,11,0.2)]',
+      gradientBg: 'from-amber-50/50 via-white to-white',
+      topScanline: 'from-amber-400 via-yellow-300 to-amber-500',
+      dotColor: 'bg-amber-500',
+      pingColor: 'bg-amber-400',
+      waveStroke: '#f59e0b',
+      ambientGlow: 'rgba(245, 158, 11, 0.12)',
+      tagLabel: 'METRICS // LIVE',
     },
   };
 
-  const hl = highlightTheming[badgeType] || highlightTheming.teal;
+  const theme = themeConfig[badgeType] || themeConfig.teal;
+  const activeHighlight = isHighlighted || isHovered;
 
   return (
     <motion.div
       animate={{
-        y: isHighlighted ? -5 : 0,
-        scale: isHighlighted ? 1.02 : 1,
+        y: activeHighlight ? -6 : 0,
+        scale: activeHighlight ? 1.02 : 1,
       }}
-      transition={{ duration: 0.35, ease: 'easeOut' }}
-      whileHover={{ y: -5, scale: 1.02, transition: { duration: 0.2 } }}
+      transition={{ type: 'spring', stiffness: 350, damping: 25 }}
       whileTap={onClick ? { scale: 0.98 } : undefined}
       onClick={onClick}
-      onMouseEnter={onMouseEnter}
-      onMouseLeave={onMouseLeave}
-      className={`relative overflow-hidden rounded-2xl p-5 border transition-all duration-300 ${
-        isHighlighted
-          ? `${hl.border} ${hl.shadow} ${hl.bg}`
-          : 'bg-white border-slate-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.04),0_6px_16px_rgba(0,0,0,0.02)] hover:shadow-[0_8px_30px_rgba(0,0,0,0.06)] hover:border-slate-300'
+      onMouseEnter={(e) => {
+        setIsHovered(true);
+        if (onMouseEnter) onMouseEnter(e);
+      }}
+      onMouseLeave={(e) => {
+        setIsHovered(false);
+        if (onMouseLeave) onMouseLeave(e);
+      }}
+      className={`group relative overflow-hidden rounded-3xl p-5 sm:p-6 transition-all duration-300 select-none ${
+        activeHighlight
+          ? `${theme.highlightBorder} ${theme.glowShadow} bg-gradient-to-b ${theme.gradientBg}`
+          : 'bg-white/95 backdrop-blur-md border border-slate-200/80 shadow-[0_4px_20px_rgba(0,0,0,0.03)] hover:border-slate-300'
       } ${onClick ? 'cursor-pointer' : ''} ${className}`}
     >
-      {/* Top Highlight Accent Bar */}
-      {isHighlighted && (
+      {/* 1. Futuristic Ambient Mesh Background Glow */}
+      <div
+        className="pointer-events-none absolute -top-16 -right-16 w-36 h-36 rounded-full blur-2xl transition-opacity duration-500"
+        style={{
+          background: theme.ambientGlow,
+          opacity: activeHighlight ? 0.9 : 0.35,
+        }}
+      />
+
+      {/* 2. Futuristic Top Holographic Scanner Light Bar */}
+      {activeHighlight && (
         <motion.div
-          layoutId="highlightBar"
-          initial={{ opacity: 0, scaleX: 0 }}
-          animate={{ opacity: 1, scaleX: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.4 }}
-          className={`absolute top-0 left-0 right-0 h-1.5 ${hl.topBar}`}
+          initial={{ scaleX: 0, opacity: 0 }}
+          animate={{ scaleX: 1, opacity: 1 }}
+          exit={{ scaleX: 0, opacity: 0 }}
+          transition={{ duration: 0.35, ease: 'easeOut' }}
+          className={`absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r ${theme.topScanline}`}
         />
       )}
 
-      <div className="flex items-start justify-between mb-3">
-        <div className="flex items-center gap-2">
-          {isHighlighted && (
-            <span className="flex h-2 w-2 relative">
-              <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${hl.ping} opacity-75`}></span>
-              <span className={`relative inline-flex rounded-full h-2 w-2 ${hl.dot}`}></span>
+      {/* 3. Subtle Cyber Micro-Grid Pattern in background */}
+      <div 
+        className="pointer-events-none absolute inset-0 opacity-[0.025] bg-[radial-gradient(#0f172a_1px,transparent_1px)] [background-size:12px_12px]" 
+      />
+
+      {/* 4. Futuristic Animated ECG / Telemetry Heartbeat Waveform */}
+      <div className="pointer-events-none absolute bottom-0 right-0 left-0 h-12 overflow-hidden opacity-25 group-hover:opacity-60 transition-opacity duration-300">
+        <svg
+          viewBox="0 0 300 50"
+          className="w-full h-full preserve-3d"
+          fill="none"
+          preserveAspectRatio="none"
+        >
+          <motion.path
+            d="M0,25 L45,25 L55,10 L65,40 L75,18 L85,32 L95,25 L160,25 L170,8 L180,44 L190,16 L200,34 L210,25 L300,25"
+            stroke={theme.waveStroke}
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            initial={{ pathLength: 0.8, opacity: 0.5 }}
+            animate={{
+              strokeDashoffset: activeHighlight ? [0, -100] : [0, -50],
+            }}
+            transition={{
+              repeat: Infinity,
+              duration: activeHighlight ? 2 : 4,
+              ease: 'linear',
+            }}
+            strokeDasharray="6 4"
+          />
+        </svg>
+      </div>
+
+      {/* 5. Header: Micro Status HUD + Title & Floating Cyber Icon */}
+      <div className="relative z-10 flex items-start justify-between gap-3 mb-3">
+        <div className="space-y-1">
+          {/* Futuristic Micro-Telemetry Label */}
+          <div className="flex items-center gap-1.5">
+            <span className="relative flex h-2 w-2">
+              <span
+                className={`animate-ping absolute inline-flex h-full w-full rounded-full ${theme.pingColor} ${
+                  activeHighlight ? 'opacity-100' : 'opacity-40'
+                }`}
+              />
+              <span className={`relative inline-flex rounded-full h-2 w-2 ${theme.dotColor}`} />
             </span>
-          )}
-          <span
-            className={`text-xs font-bold uppercase tracking-wider transition-colors duration-200 ${
-              isHighlighted ? 'text-slate-900 font-extrabold' : 'text-slate-500'
-            }`}
-          >
+            <span className="font-mono text-[9px] font-black tracking-widest text-slate-400 uppercase">
+              {theme.tagLabel}
+            </span>
+          </div>
+
+          {/* Main Title */}
+          <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 group-hover:text-slate-900 transition-colors">
             {title}
-          </span>
+          </h4>
         </div>
+
+        {/* Cyber Icon Box */}
         {Icon && (
-          <div
-            className={`w-10 h-10 rounded-xl flex items-center justify-center border transition-all duration-300 ${
-              isHighlighted ? hl.iconGlow : (iconStyles[badgeType] || iconStyles.teal)
-            }`}
+          <motion.div
+            whileHover={{ rotate: 8, scale: 1.1 }}
+            transition={{ type: 'spring', stiffness: 400, damping: 15 }}
+            className={`w-11 h-11 rounded-2xl flex items-center justify-center border transition-all duration-300 shrink-0 ${theme.iconBox}`}
           >
             <Icon className="w-5 h-5" />
-          </div>
+          </motion.div>
         )}
       </div>
 
-      <div className="flex items-baseline gap-2 mb-2">
-        <span
-          className={`text-3xl font-black tracking-tight font-mono transition-colors duration-200 ${
-            isHighlighted ? 'text-slate-950' : 'text-slate-900'
-          }`}
-        >
+      {/* 6. Metric Hero Value & Futuristic Status Badge */}
+      <div className="relative z-10 flex items-baseline gap-2.5 mb-2.5">
+        <span className="text-3xl sm:text-4xl font-black tracking-tight font-mono text-slate-900 drop-shadow-[0_2px_8px_rgba(0,0,0,0.05)]">
           <AnimatedCounter value={value} />
         </span>
+
         {badgeText && (
-          <span
-            className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border transition-all duration-200 ${
-              badgeStyles[badgeType] || badgeStyles.teal
-            }`}
+          <motion.span
+            animate={activeHighlight ? { scale: [1, 1.05, 1] } : {}}
+            transition={{ duration: 1.5, repeat: Infinity }}
+            className={`inline-flex items-center gap-1 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full border shadow-2xs ${theme.badgeBg}`}
           >
-            {badgeText}
-          </span>
+            <span className={`w-1.5 h-1.5 rounded-full ${theme.dotColor}`} />
+            <span>{badgeText}</span>
+          </motion.span>
         )}
       </div>
 
-      {subtitle && (
-        <p className="text-xs text-slate-500 flex items-center gap-1.5">
+      {/* 7. Subtitle & Interactive Explore Prompt */}
+      <div className="relative z-10 flex items-center justify-between gap-2 text-xs pt-1">
+        <p className="text-slate-500 font-medium text-[11px] sm:text-xs leading-snug line-clamp-1">
           {subtitle}
         </p>
-      )}
+
+        {onClick && (
+          <motion.div
+            animate={{
+              x: activeHighlight ? 0 : -4,
+              opacity: activeHighlight ? 1 : 0.35,
+            }}
+            transition={{ duration: 0.2 }}
+            className="flex items-center gap-0.5 text-[10px] font-bold text-slate-700 shrink-0"
+          >
+            <span className="hidden sm:inline">Open</span>
+            <ArrowUpRight className="w-3.5 h-3.5" />
+          </motion.div>
+        )}
+      </div>
+
+      {/* 8. Corner High-Tech Accent Brackets (Faint Cyber Aesthetic) */}
+      <div className="pointer-events-none absolute bottom-2 left-2 w-2 h-2 border-b-2 border-l-2 border-slate-300/40 rounded-bl-sm" />
+      <div className="pointer-events-none absolute bottom-2 right-2 w-2 h-2 border-b-2 border-r-2 border-slate-300/40 rounded-br-sm" />
     </motion.div>
   );
 };

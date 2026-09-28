@@ -34,9 +34,9 @@ export const LabReportViewerModal = ({ report, patientName, uhid, onClose }) => 
           className="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-gray-200 z-10 my-8 overflow-hidden"
         >
           {/* Header */}
-          <div className="p-5 bg-[#0D2E24] text-white flex items-center justify-between">
+          <div className="p-5 bg-teal-800 text-white flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center text-[#A7F3D0]">
+              <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center text-teal-200">
                 {isImaging ? <ImageIcon className="w-5 h-5" /> : <TestTube2 className="w-5 h-5" />}
               </div>
               <div>

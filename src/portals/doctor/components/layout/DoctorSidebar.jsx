@@ -4,8 +4,6 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
   LayoutDashboard,
   CalendarDays,
-  Stethoscope,
-  Pill,
   BedDouble,
   FileText,
   BarChart3,
@@ -30,7 +28,6 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
   } = useDoctorStore();
 
   const todayAppointments = appointments.filter((a) => a.appointmentDate === '2026-09-22');
-  const inRoomApt = appointments.find((a) => a.status === 'In-Room');
   const unreadAlerts = notifications.filter((n) => !n.read && n.priority === 'critical').length;
 
   const navItems = [
@@ -42,23 +39,10 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
     },
     {
       id: 'schedule',
-      label: 'My Schedule',
+      label: 'Schedule & Reminders',
       icon: CalendarDays,
       badge: todayAppointments.length,
       badgeColor: 'bg-teal-50 text-teal-800 border-teal-200',
-    },
-    {
-      id: 'consultation',
-      label: 'Consultation',
-      icon: Stethoscope,
-      badge: inRoomApt ? 'In Room' : null,
-      badgeColor: 'bg-emerald-100 text-emerald-800 border-emerald-300 animate-pulse font-bold',
-    },
-    {
-      id: 'prescriptions',
-      label: 'Prescriptions',
-      icon: Pill,
-      badge: null,
     },
     {
       id: 'ipd',
@@ -101,7 +85,7 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
         {/* Brand Header */}
         <div className="p-5 border-b border-slate-100 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#0D2E24] to-[#154638] flex items-center justify-center text-[#A7F3D0] shadow-md shadow-[#0D2E24]/15">
+            <div className="w-10 h-10 rounded-2xl bg-teal-800 flex items-center justify-center text-teal-200 shadow-sm shadow-teal-900/10">
               <Activity className="w-5 h-5" />
             </div>
             <div>
@@ -159,14 +143,14 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
                 onClick={() => handleNavClick(item.id)}
                 className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer ${
                   isActive
-                    ? 'bg-[#0D2E24] text-white shadow-sm shadow-[#0D2E24]/20'
+                    ? 'bg-teal-800 text-white shadow-sm shadow-teal-900/10'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
                 }`}
               >
                 <div className="flex items-center gap-3">
                   <Icon
                     className={`w-4 h-4 ${
-                      isActive ? 'text-[#A7F3D0]' : 'text-slate-400'
+                      isActive ? 'text-teal-200' : 'text-slate-400'
                     }`}
                   />
                   <span>{item.label}</span>

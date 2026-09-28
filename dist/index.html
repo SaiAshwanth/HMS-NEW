@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en" class="dark scroll-smooth">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="LUNAR Hospitals — Institute of Advanced Multispeciality Care. Combining specialist expertise, intelligent diagnostics, and human-centered medicine." />
+    <title>LUNAR HOSPITALS | Institute of Advanced Multispeciality Care</title>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Global Fail-Safe Error Catcher -->
+    <script>
+      window.addEventListener('error', function(e) {
+        console.error('LUNAR Workstation initialization message:', e);
+        var errBox = document.getElementById('runtime-error-banner');
+        if (!errBox && document.body) {
+          errBox = document.createElement('div');
+          errBox.id = 'runtime-error-banner';
+          errBox.style = 'position:fixed;bottom:20px;left:20px;right:20px;max-width:520px;margin:0 auto;background:#0f172a;border:1px solid #0f766e;border-radius:18px;padding:16px 20px;color:#e2e8f0;font-family:sans-serif;box-shadow:0 25px 50px -12px rgba(0,0,0,0.7);z-index:99999;font-size:12px;';
+          errBox.innerHTML = '<div style="font-weight:700;margin-bottom:6px;color:#2dd4bf;display:flex;align-items:center;gap:8px;">' +
+            '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#2dd4bf;"></span> LUNAR Workstation Status</div>' +
+            '<div style="color:#94a3b8;margin-bottom:12px;font-size:11px;line-height:1.4;">' + (e.message || 'Module evaluation notice') + '</div>' +
+            '<div style="display:flex;gap:10px;flex-wrap:wrap;">' +
+            '<a href="/portal/doctor" style="background:#0f766e;color:#fff;padding:8px 14px;border-radius:10px;text-decoration:none;font-weight:700;font-size:11px;">Open Doctor Portal</a>' +
+            '<a href="/doctor-portal.html" style="background:#1e293b;border:1px solid #334155;color:#cbd5e1;padding:8px 14px;border-radius:10px;text-decoration:none;font-weight:600;font-size:11px;">Standalone Real-Time HTML</a>' +
+            '<button onclick="location.reload()" style="background:transparent;border:1px solid #475569;color:#94a3b8;padding:8px 14px;border-radius:10px;cursor:pointer;font-size:11px;">Reload</button>' +
+            '</div>';
+          document.body.appendChild(errBox);
+        }
+      });
+    </script>
+    <script type="module" crossorigin src="/assets/index-BLdByzDE.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/rolldown-runtime-CbXtAM7H.js">
+    <link rel="modulepreload" crossorigin href="/assets/vendor-icons-CrGx8J5p.js">
+    <link rel="modulepreload" crossorigin href="/assets/vendor-react-core-IiDeZ4d-.js">
+    <link rel="modulepreload" crossorigin href="/assets/vendor-motion-4XQ_QlMV.js">
+    <link rel="modulepreload" crossorigin href="/assets/vendor-three-CWUaMXf5.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-Br47OA5P.css">
+  </head>
+  <body class="bg-[#06080F] text-slate-100 font-sans antialiased selection:bg-cyan-500/30 selection:text-cyan-200 overflow-x-hidden">
+    <div id="root">
+      <div id="initial-loader" style="min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #06080F; color: #e2e8f0; font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; text-align: center; padding: 24px;">
+        <div style="width: 58px; height: 58px; border-radius: 18px; background: rgba(13, 148, 136, 0.15); border: 1px solid rgba(45, 212, 191, 0.35); display: flex; align-items: center; justify-content: center; margin-bottom: 20px; box-shadow: 0 0 30px rgba(20, 184, 166, 0.25);">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#2dd4bf" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/>
+            <path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/>
+            <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/>
+            <path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>
+          </svg>
+        </div>
+        <div style="font-size: 11px; font-weight: 700; letter-spacing: 0.18em; color: #2dd4bf; text-transform: uppercase; margin-bottom: 8px;">
+          LUNAR HOSPITALS
+        </div>
+        <h1 style="font-size: 22px; font-weight: 800; color: #ffffff; margin: 0 0 10px 0; letter-spacing: -0.02em;">
+          Initializing Clinical Workstation...
+        </h1>
+        <p style="font-size: 13px; color: #94a3b8; max-width: 440px; line-height: 1.5; margin: 0 0 24px 0;">
+          Connecting secure telemetry and portals. If this takes longer than expected, select your destination below:
+        </p>
+        <div style="display: flex; gap: 12px; flex-wrap: wrap; justify-content: center;">
+          <a href="/portal/doctor" style="padding: 10px 20px; background: #0f766e; color: #ffffff; text-decoration: none; border-radius: 12px; font-size: 12px; font-weight: 700; box-shadow: 0 4px 14px rgba(15, 118, 110, 0.4);">
+            Open Doctor Portal
+          </a>
+          <a href="/doctor-portal.html" style="padding: 10px 20px; background: #1e293b; color: #e2e8f0; text-decoration: none; border-radius: 12px; font-size: 12px; font-weight: 600; border: 1px solid #334155;">
+            Standalone Token Portal (Offline)
+          </a>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
