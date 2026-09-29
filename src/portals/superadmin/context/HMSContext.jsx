@@ -1,0 +1,594 @@
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import {
+  initialPatients,
+  initialDoctors,
+  initialWardBeds,
+  initialAppointments,
+  initialRolesConfig,
+  initialHospitalUsers,
+  initialPharmacyItems,
+  initialAuditLogs,
+  HOSPITAL_DEPARTMENTS
+} from '../data/mockData.js';
+
+const HMSContext = createContext(undefined);
+
+export const HMSProvider = ({ children }) => {
+  const [patients, setPatients] = useState(() => {
+    try {
+      const saved = localStorage.getItem('lunar_patients_v2');
+      return saved ? JSON.parse(saved) : initialPatients;
+    } catch {
+      return initialPatients;
+    }
+  });
+
+  const [doctors, setDoctors] = useState(() => {
+    try {
+      const saved = localStorage.getItem('lunar_doctors_v2');
+      return saved ? JSON.parse(saved) : initialDoctors;
+    } catch {
+      return initialDoctors;
+    }
+  });
+
+  const [wardBeds, setWardBeds] = useState(() => {
+    try {
+      const saved = localStorage.getItem('lunar_beds_v2');
+      return saved ? JSON.parse(saved) : initialWardBeds;
+    } catch {
+      return initialWardBeds;
+    }
+  });
+
+  const [appointments, setAppointments] = useState(() => {
+    try {
+      const saved = localStorage.getItem('lunar_appointments_v2');
+      return saved ? JSON.parse(saved) : initialAppointments;
+    } catch {
+      return initialAppointments;
+    }
+  });
+
+  const [rolesConfig, setRolesConfig] = useState(() => {
+    try {
+      const saved = localStorage.getItem('lunar_roles_v2');
+      return saved ? JSON.parse(saved) : initialRolesConfig;
+    } catch {
+      return initialRolesConfig;
+    }
+  });
+
+  const [hospitalUsers, setHospitalUsers] = useState(() => {
+    try {
+      const saved = localStorage.getItem('lunar_users_v2');
+      return saved ? JSON.parse(saved) : initialHospitalUsers;
+    } catch {
+      return initialHospitalUsers;
+    }
+  });
+
+  const [pharmacyItems] = useState(() => {
+    try {
+      const saved = localStorage.getItem('lunar_pharmacy_v2');
+      return saved ? JSON.parse(saved) : initialPharmacyItems;
+    } catch {
+      return initialPharmacyItems;
+    }
+  });
+
+  const [auditLogs, setAuditLogs] = useState(() => {
+    try {
+      const saved = localStorage.getItem('lunar_audit_logs_v2');
+      return saved ? JSON.parse(saved) : initialAuditLogs;
+    } catch {
+      return initialAuditLogs;
+    }
+  });
+
+  const [activePortal, setActivePortal] = useState('superadmin');
+  const [activeModule, setActiveModule] = useState('dashboard');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const [isPatientModalOpen, setIsPatientModalOpen] = useState(false);
+  const [isDoctorModalOpen, setIsDoctorModalOpen] = useState(false);
+  const [selectedPatientForDetail, setSelectedPatientForDetail] = useState(null);
+  const [selectedDoctorForDetail, setSelectedDoctorForDetail] = useState(null);
+
+  const [toast, setToast] = useState(null);
+
+  // Sync to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem('lunar_patients_v2', JSON.stringify(patients));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [patients]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('lunar_doctors_v2', JSON.stringify(doctors));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [doctors]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('lunar_beds_v2', JSON.stringify(wardBeds));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [wardBeds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('lunar_appointments_v2', JSON.stringify(appointments));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [appointments]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('lunar_roles_v2', JSON.stringify(rolesConfig));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [rolesConfig]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('lunar_users_v2', JSON.stringify(hospitalUsers));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [hospitalUsers]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('lunar_audit_logs_v2', JSON.stringify(auditLogs));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [auditLogs]);
+
+  // Indian Rupee (₹) formatter helper
+  const formatINR = (amount) => {
+    return new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency: 'INR',
+      maximumFractionDigits: 0,
+    }).format(amount || 0);
+  };
+
+  const showToast = (title, message, type = 'success') => {
+    const id = Date.now().toString();
+    setToast({ id, title, message, type });
+    setTimeout(() => {
+      setToast((prev) => (prev?.id === id ? null : prev));
+    }, 4500);
+  };
+
+  const dismissToast = () => setToast(null);
+
+  const logAudit = (category, action, details) => {
+    const newLog = {
+      id: `log-${Date.now()}`,
+      timestamp: new Date().toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+      actor: activePortal === 'superadmin' ? 'Super Administrator (Lunar)' : `${activePortal.toUpperCase()} User`,
+      role: activePortal,
+      action,
+      details,
+      category,
+    };
+    setAuditLogs((prev) => [newLog, ...prev]);
+  };
+
+  // Patient Registration
+  const registerPatient = (patientData) => {
+    const serial = Math.floor(1000 + Math.random() * 9000);
+    const newMRN = `LH-MRN-2026-${serial}`;
+    const newId = `pat-${Date.now()}`;
+    const nowStr = new Date().toLocaleString('en-IN', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+
+    const newPatient = {
+      ...patientData,
+      id: newId,
+      mrn: newMRN,
+      registeredAt: nowStr,
+    };
+
+    setPatients((prev) => [newPatient, ...prev]);
+
+    if (patientData.admissionType === 'Inpatient' && patientData.wardBed) {
+      setWardBeds((prev) =>
+        prev.map((bed) => {
+          if (bed.bedNumber === patientData.wardBed || `${bed.ward} - ${bed.bedNumber}` === patientData.wardBed) {
+            return {
+              ...bed,
+              status: 'Occupied',
+              patientId: newId,
+              patientName: patientData.name,
+              admittedAt: nowStr,
+            };
+          }
+          return bed;
+        })
+      );
+    }
+
+    logAudit(
+      'Patient',
+      'Patient Registered at Lunar Hospitals',
+      `Registered ${newPatient.name} (${newMRN}) with attendant ${newPatient.relative?.name} (${newPatient.relative?.relationship}, ${newPatient.relative?.phone}). Blood Group: ${newPatient.bloodGroup || 'Not specified'}`
+    );
+
+    showToast(
+      'Patient Registered Successfully',
+      `${newPatient.name} assigned Medical Record ID ${newMRN}. Accompanying attendant: ${newPatient.relative?.name} (${newPatient.relative?.relationship})`,
+      'success'
+    );
+
+    return newPatient;
+  };
+
+  const updatePatient = (id, updates) => {
+    setPatients((prev) =>
+      prev.map((p) => {
+        if (p.id === id) {
+          const updated = { ...p, ...updates };
+          logAudit('Patient', 'Patient Record Updated', `Updated clinical info for ${p.name} (${p.mrn}) at Lunar Hospitals`);
+          return updated;
+        }
+        return p;
+      })
+    );
+    showToast('Record Updated', 'Patient details updated in Lunar Hospitals database.', 'info');
+  };
+
+  const dischargePatient = (id) => {
+    const patient = patients.find((p) => p.id === id);
+    if (!patient) return;
+
+    setPatients((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, status: 'Discharged', wardBed: undefined } : p))
+    );
+
+    setWardBeds((prev) =>
+      prev.map((bed) =>
+        bed.patientId === id ? { ...bed, status: 'Cleaning', patientId: undefined, patientName: undefined } : bed
+      )
+    );
+
+    logAudit('Patient', 'Patient Discharged', `Discharged ${patient.name} (${patient.mrn}) from ${patient.department}`);
+    showToast('Patient Discharged', `${patient.name} successfully discharged. Assigned bed marked for cleaning.`, 'info');
+  };
+
+  // Doctor Registration
+  const registerDoctor = (doctorData) => {
+    const codeNum = Math.floor(8030 + Math.random() * 500);
+    const docCode = `LH-DOC-${codeNum}`;
+    const newId = `doc-${Date.now()}`;
+    const today = new Date().toISOString().split('T')[0];
+
+    const newDoctor = {
+      ...doctorData,
+      id: newId,
+      doctorCode: docCode,
+      joinedDate: today,
+      patientsCountToday: 0,
+    };
+
+    setDoctors((prev) => [newDoctor, ...prev]);
+
+    logAudit(
+      'Doctor',
+      'Doctor Registered at Lunar Hospitals',
+      `Registered ${newDoctor.name} (${docCode}) in ${newDoctor.specialty}. ${newDoctor.experience} yrs exp, ${newDoctor.qualification}. Contact: ${newDoctor.phone}`
+    );
+
+    showToast(
+      'Doctor Registered Successfully',
+      `${newDoctor.name} added to Lunar Hospitals ${newDoctor.specialty} roster (${docCode}) with room ${newDoctor.roomNumber}.`,
+      'success'
+    );
+
+    return newDoctor;
+  };
+
+  const updateDoctor = (id, updates) => {
+    setDoctors((prev) =>
+      prev.map((d) => {
+        if (d.id === id) {
+          const updated = { ...d, ...updates };
+          logAudit('Doctor', 'Doctor Roster Updated', `Updated schedule and details for ${d.name} (${d.doctorCode})`);
+          return updated;
+        }
+        return d;
+      })
+    );
+    showToast('Doctor Updated', 'Doctor credentials and consultation fees updated.', 'info');
+  };
+
+  const deleteDoctor = (id) => {
+    const doctor = doctors.find((d) => d.id === id);
+    if (!doctor) return;
+    setDoctors((prev) => prev.filter((d) => d.id !== id));
+    logAudit('Doctor', 'Doctor Removed', `Deactivated ${doctor.name} (${doctor.doctorCode}) from Lunar Hospitals roster`);
+    showToast('Doctor Deactivated', `${doctor.name} removed from active roster.`, 'warning');
+  };
+
+  // Ward & Bed Actions
+  const allocateBed = (bedId, patientId) => {
+    const patient = patients.find((p) => p.id === patientId);
+    if (!patient) return;
+
+    setWardBeds((prev) =>
+      prev.map((bed) => {
+        if (bed.id === bedId) {
+          return {
+            ...bed,
+            status: 'Occupied',
+            patientId,
+            patientName: patient.name,
+            admittedAt: new Date().toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+          };
+        }
+        return bed;
+      })
+    );
+
+    const targetBed = wardBeds.find((b) => b.id === bedId);
+    const bedLabel = targetBed ? `${targetBed.ward} - ${targetBed.bedNumber}` : 'Bed';
+
+    setPatients((prev) =>
+      prev.map((p) => (p.id === patientId ? { ...p, status: 'Admitted', wardBed: bedLabel } : p))
+    );
+
+    logAudit('Ward', 'Bed Allocated', `Allocated ${bedLabel} to patient ${patient.name} (${patient.mrn})`);
+    showToast('Bed Allocated', `${patient.name} assigned to ${bedLabel}.`, 'success');
+  };
+
+  const releaseBed = (bedId) => {
+    const targetBed = wardBeds.find((b) => b.id === bedId);
+    if (!targetBed) return;
+
+    if (targetBed.patientId) {
+      setPatients((prev) =>
+        prev.map((p) => (p.id === targetBed.patientId ? { ...p, wardBed: undefined } : p))
+      );
+    }
+
+    setWardBeds((prev) =>
+      prev.map((bed) => (bed.id === bedId ? { ...bed, status: 'Available', patientId: undefined, patientName: undefined, admittedAt: undefined } : bed))
+    );
+
+    logAudit('Ward', 'Bed Released', `Released ${targetBed.ward} - ${targetBed.bedNumber} into available pool`);
+    showToast('Bed Released', `${targetBed.ward} - ${targetBed.bedNumber} is now available.`, 'info');
+  };
+
+  const updateBedStatus = (bedId, status) => {
+    setWardBeds((prev) =>
+      prev.map((bed) => (bed.id === bedId ? { ...bed, status } : bed))
+    );
+  };
+
+  // Appointment Actions
+  const scheduleAppointment = (aptData) => {
+    const aptNum = `LH-APT-${Math.floor(9200 + Math.random() * 800)}`;
+    const token = appointments.filter((a) => a.doctorId === aptData.doctorId && a.date === aptData.date).length + 1;
+    const newApt = {
+      ...aptData,
+      id: `apt-${Date.now()}`,
+      appointmentNumber: aptNum,
+      tokenNumber: token,
+    };
+    setAppointments((prev) => [newApt, ...prev]);
+    logAudit('Clinical', 'OPD Appointment Booked', `Booked Token #${token} (${aptNum}) for ${newApt.patientName} with ${newApt.doctorName}`);
+    showToast('Appointment Scheduled', `Token #${token} issued for ${newApt.patientName} with ${newApt.doctorName}.`, 'success');
+  };
+
+  const updateAppointmentStatus = (id, status) => {
+    setAppointments((prev) =>
+      prev.map((apt) => (apt.id === id ? { ...apt, status } : apt))
+    );
+  };
+
+  // Enhanced Roles & Department Access Actions
+  const createRole = (newRole) => {
+    setRolesConfig((prev) => [...prev, newRole]);
+    logAudit('RBAC', 'Custom Role Created', `Created custom role '${newRole.roleName}' (${newRole.roleKey}) with department access mappings`);
+    showToast('Role Created', `Role '${newRole.roleName}' has been configured and is available for user assignment.`, 'success');
+  };
+
+  const updateRole = (roleKey, updates) => {
+    setRolesConfig((prev) =>
+      prev.map((r) => (r.roleKey === roleKey ? { ...r, ...updates } : r))
+    );
+    logAudit('RBAC', 'Role Definition Updated', `Modified configuration for role '${roleKey}'`);
+    showToast('Role Updated', `Configuration updated for ${roleKey}.`, 'info');
+  };
+
+  const deleteRole = (roleKey) => {
+    const role = rolesConfig.find((r) => r.roleKey === roleKey);
+    if (!role) return false;
+    if (role.isSystemRole || roleKey === 'superadmin') {
+      showToast('Action Denied', 'System core roles cannot be deleted.', 'error');
+      return false;
+    }
+    setRolesConfig((prev) => prev.filter((r) => r.roleKey !== roleKey));
+    logAudit('RBAC', 'Role Deleted', `Removed role '${role.roleName}' (${roleKey}) from Lunar Hospitals system`);
+    showToast('Role Deleted', `Role ${role.roleName} deleted.`, 'warning');
+    return true;
+  };
+
+  const updateRolePermission = (roleKey, permissionKey, value) => {
+    setRolesConfig((prev) =>
+      prev.map((role) => {
+        if (role.roleKey === roleKey) {
+          return {
+            ...role,
+            permissions: {
+              ...role.permissions,
+              [permissionKey]: value,
+            },
+          };
+        }
+        return role;
+      })
+    );
+    logAudit('RBAC', 'Permission Policy Modified', `Modified '${permissionKey}' to ${value} for role '${roleKey}'`);
+    showToast('Permissions Updated', `Access permission updated for ${roleKey}.`, 'info');
+  };
+
+  const updateDepartmentAccess = (roleKey, department, accessLevel) => {
+    setRolesConfig((prev) =>
+      prev.map((role) => {
+        if (role.roleKey === roleKey) {
+          return {
+            ...role,
+            departmentAccess: {
+              ...role.departmentAccess,
+              [department]: accessLevel,
+            },
+          };
+        }
+        return role;
+      })
+    );
+    logAudit('RBAC', 'Department Access Mapped', `Mapped department '${department}' to level '${accessLevel}' for role '${roleKey}'`);
+    showToast('Department Access Updated', `${roleKey} mapped to '${accessLevel}' in ${department}.`, 'info');
+  };
+
+  const bulkUpdateDepartmentAccess = (roleKey, accessLevel) => {
+    setRolesConfig((prev) =>
+      prev.map((role) => {
+        if (role.roleKey === roleKey) {
+          const updatedDepts = {};
+          HOSPITAL_DEPARTMENTS.forEach((dept) => {
+            updatedDepts[dept] = accessLevel;
+          });
+          return {
+            ...role,
+            departmentAccess: updatedDepts,
+          };
+        }
+        return role;
+      })
+    );
+    logAudit('RBAC', 'Bulk Department Access Updated', `Applied '${accessLevel}' across all departments for role '${roleKey}'`);
+    showToast('Department Mapping Updated', `All departments set to '${accessLevel}' for ${roleKey}.`, 'info');
+  };
+
+  // Hospital Personnel Management
+  const assignUserRole = (userId, newRoleKey, assignedDepartments) => {
+    setHospitalUsers((prev) =>
+      prev.map((u) => {
+        if (u.id === userId) {
+          return {
+            ...u,
+            roleKey: newRoleKey,
+            assignedDepartments,
+          };
+        }
+        return u;
+      })
+    );
+
+    const user = hospitalUsers.find((u) => u.id === userId);
+    logAudit('RBAC', 'User Role & Department Reassigned', `Reassigned user ${user?.name} (${user?.employeeCode}) to role '${newRoleKey}' with departments: ${assignedDepartments.join(', ')}`);
+    showToast('Personnel Mapping Updated', `${user?.name} reassigned to ${newRoleKey} with department scope.`, 'success');
+  };
+
+  const addUser = (userData) => {
+    const newUser = {
+      ...userData,
+      id: `user-${Date.now()}`,
+    };
+    setHospitalUsers((prev) => [...prev, newUser]);
+    logAudit('RBAC', 'Hospital Staff Added', `Added ${newUser.name} as ${newUser.roleKey}`);
+    showToast('Staff Added', `${newUser.name} added to Lunar Hospitals directory.`, 'success');
+  };
+
+  const resetToDefaultData = () => {
+    setPatients(initialPatients);
+    setDoctors(initialDoctors);
+    setWardBeds(initialWardBeds);
+    setAppointments(initialAppointments);
+    setRolesConfig(initialRolesConfig);
+    setHospitalUsers(initialHospitalUsers);
+    setAuditLogs(initialAuditLogs);
+    showToast('Reset Complete', 'Lunar Hospitals dataset restored to baseline.', 'info');
+  };
+
+  return (
+    <HMSContext.Provider
+      value={{
+        patients,
+        doctors,
+        wardBeds,
+        appointments,
+        rolesConfig,
+        hospitalUsers,
+        pharmacyItems,
+        auditLogs,
+        activePortal,
+        setActivePortal,
+        activeModule,
+        setActiveModule,
+        searchQuery,
+        setSearchQuery,
+        isPatientModalOpen,
+        setIsPatientModalOpen,
+        isDoctorModalOpen,
+        setIsDoctorModalOpen,
+        selectedPatientForDetail,
+        setSelectedPatientForDetail,
+        selectedDoctorForDetail,
+        setSelectedDoctorForDetail,
+        toast,
+        showToast,
+        dismissToast,
+        registerPatient,
+        updatePatient,
+        dischargePatient,
+        registerDoctor,
+        updateDoctor,
+        deleteDoctor,
+        allocateBed,
+        releaseBed,
+        updateBedStatus,
+        scheduleAppointment,
+        updateAppointmentStatus,
+        createRole,
+        updateRole,
+        deleteRole,
+        updateRolePermission,
+        updateDepartmentAccess,
+        bulkUpdateDepartmentAccess,
+        assignUserRole,
+        addUser,
+        formatINR,
+        resetToDefaultData,
+      }}
+    >
+      {children}
+    </HMSContext.Provider>
+  );
+};
+
+export const useHMS = () => {
+  const context = useContext(HMSContext);
+  if (!context) {
+    throw new Error('useHMS must be used within an HMSProvider');
+  }
+  return context;
+};

@@ -1,36 +1,106 @@
-import React, { useState } from 'react';
-import Sidebar from '../components/Sidebar';
-import Header from '../components/Header';
-import DashboardOverview from '../components/DashboardOverview';
-import ModulePlaceholder from '../components/ModulePlaceholder';
+import React from 'react';
+import { HMSProvider, useHMS } from '../context/HMSContext.jsx';
+import { Header } from '../components/Header.jsx';
+import { Sidebar } from '../components/Sidebar.jsx';
+import { DashboardOverview } from '../components/DashboardOverview.jsx';
+import { PatientManagementView } from '../components/PatientManagementView.jsx';
+import { DoctorManagementView } from '../components/DoctorManagementView.jsx';
+import { RolesManagementView } from '../components/RolesManagementView.jsx';
+import { WardBedManagementView } from '../components/WardBedManagementView.jsx';
+import { AppointmentsView } from '../components/AppointmentsView.jsx';
+import { PharmacyView } from '../components/PharmacyView.jsx';
+import { AuditLogsView } from '../components/AuditLogsView.jsx';
+import { ModulePlaceholder } from '../components/ModulePlaceholder.jsx';
+import { PatientRegistrationModal } from '../components/PatientRegistrationModal.jsx';
+import { DoctorRegistrationModal } from '../components/DoctorRegistrationModal.jsx';
+import { PatientDetailModal } from '../components/PatientDetailModal.jsx';
+import { DoctorDetailModal } from '../components/DoctorDetailModal.jsx';
+import { CheckCircle2, AlertTriangle, Info, X } from 'lucide-react';
 
-export default function SuperAdminDashboard() {
-  // State to manage which module is currently visible
-  const [activeModule, setActiveModule] = useState('dashboard');
+const SuperAdminDashboardContent = () => {
+  const { activeModule, toast, dismissToast } = useHMS();
 
-  // Function to conditionally render the main content area
-  const renderContent = () => {
+  const renderActiveModule = () => {
     switch (activeModule) {
       case 'dashboard':
-        // return <DashboardOverview />;
-      // Fallback for all other sidebar items
+        return <DashboardOverview />;
+      case 'patients':
+        return <PatientManagementView />;
+      case 'doctors':
+        return <DoctorManagementView />;
+      case 'roles':
+        return <RolesManagementView />;
+      case 'beds':
+        return <WardBedManagementView />;
+      case 'appointments':
+        return <AppointmentsView />;
+      case 'pharmacy':
+        return <PharmacyView />;
+      case 'audit':
+        return <AuditLogsView />;
       default:
-        return <ModulePlaceholder title={activeModule} />;
+        return <ModulePlaceholder title={`Module: ${activeModule}`} />;
     }
   };
 
   return (
-    <div className="flex h-screen bg-slate-50 font-sans text-slate-800 text-sm">
-      {/* <Sidebar activeModule={activeModule} setActiveModule={setActiveModule} /> */}
-      
-      <main className="flex-1 flex flex-col h-screen overflow-hidden">
-        {/* <Header /> */}
-        
-        {/* Dynamic Content Area */}
-        <div className="flex-1 overflow-y-auto p-5 lg:p-6">
-          {renderContent()}
+    <div className="flex h-screen w-screen overflow-hidden bg-slate-100 text-slate-900">
+      {/* Super Admin Navigation Sidebar */}
+      <Sidebar />
+
+      {/* Main Workspace Frame */}
+      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
+        {/* Top Header */}
+        <Header />
+
+        {/* Scrollable Viewport Canvas */}
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+          <div className="max-w-7xl mx-auto space-y-6">
+            {renderActiveModule()}
+          </div>
+        </main>
+      </div>
+
+      {/* Primary Modals */}
+      <PatientRegistrationModal />
+      <DoctorRegistrationModal />
+      <PatientDetailModal />
+      <DoctorDetailModal />
+
+      {/* Toast Alert Feedback */}
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-50 animate-in fade-in slide-in-from-bottom-5 duration-200">
+          <div className="flex items-start gap-3 p-4 bg-slate-900 text-white rounded-xl shadow-2xl border border-slate-800 max-w-md">
+            {toast.type === 'success' ? (
+              <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+            ) : toast.type === 'warning' ? (
+              <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+            ) : (
+              <Info className="w-5 h-5 text-teal-400 shrink-0 mt-0.5" />
+            )}
+            <div className="flex-1 min-w-0">
+              <h4 className="text-xs font-bold text-white">{toast.title}</h4>
+              <p className="text-[11px] text-slate-300 mt-0.5 leading-relaxed">{toast.message}</p>
+            </div>
+            <button
+              onClick={dismissToast}
+              className="p-1 text-slate-400 hover:text-white rounded-md transition-colors"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
-      </main>
+      )}
     </div>
   );
-}
+};
+
+export const SuperAdminDashboard = () => {
+  return (
+    <HMSProvider>
+      <SuperAdminDashboardContent />
+    </HMSProvider>
+  );
+};
+
+export default SuperAdminDashboard;
