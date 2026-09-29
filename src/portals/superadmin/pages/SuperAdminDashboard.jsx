@@ -1,19 +1,36 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
+import React, { useState } from 'react';
+import Sidebar from '../components/Sidebar';
+import Header from '../components/Header';
+import DashboardOverview from '../components/DashboardOverview';
+import ModulePlaceholder from '../components/ModulePlaceholder';
 
-const SuperAdminDashboard = () => {
+export default function SuperAdminDashboard() {
+  // State to manage which module is currently visible
+  const [activeModule, setActiveModule] = useState('dashboard');
+
+  // Function to conditionally render the main content area
+  const renderContent = () => {
+    switch (activeModule) {
+      case 'dashboard':
+      // return <DashboardOverview />;
+      // Fallback for all other sidebar items
+      default:
+        return <ModulePlaceholder title={activeModule} />;
+    }
+  };
+
   return (
-    <div className="min-h-screen bg-[#f8fcfb] flex flex-col items-center justify-center p-4">
-      <div className="bg-white p-8 rounded-3xl shadow-sm border border-gray-100 text-center max-w-lg w-full">
-        <span className="bg-teal-50 text-teal-800 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider">Super Admin Portal</span>
-        <h1 className="text-3xl font-black text-gray-900 mt-4 mb-2">System Administration</h1>
-        <p className="text-gray-500 mb-6 text-sm">Manage hospital branches, doctor credentials, user access roles, and system telemetry.</p>
-        <Link to="/" className="inline-block bg-teal-700 hover:bg-teal-800 text-white font-bold py-2.5 px-6 rounded-full text-xs uppercase tracking-wide transition-colors">
-          Back to Home
-        </Link>
-      </div>
+    <div className="flex h-screen bg-slate-50 font-sans text-slate-800 text-sm">
+      {/* <Sidebar activeModule={activeModule} setActiveModule={setActiveModule} /> */}
+
+      <main className="flex-1 flex flex-col h-screen overflow-hidden">
+        {/* <Header /> */}
+
+        {/* Dynamic Content Area */}
+        <div className="flex-1 overflow-y-auto p-5 lg:p-6">
+          {renderContent()}
+        </div>
+      </main>
     </div>
   );
-};
-
-export default SuperAdminDashboard;
+}
