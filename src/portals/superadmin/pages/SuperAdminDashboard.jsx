@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { HMSProvider, useHMS } from '../context/HMSContext.jsx';
 import { Header } from '../components/Header.jsx';
 import { Sidebar } from '../components/Sidebar.jsx';
@@ -19,6 +20,22 @@ import { CheckCircle2, AlertTriangle, Info, X } from 'lucide-react';
 
 const SuperAdminDashboardContent = () => {
   const { activeModule, toast, dismissToast } = useHMS();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const token = sessionStorage.getItem('authToken');
+    const raw = sessionStorage.getItem('authUser');
+    let userRole = null;
+    try {
+      userRole = raw ? JSON.parse(raw)?.role : null;
+    } catch {}
+
+    if (!token) {
+      navigate('/login', { replace: true });
+    } else if (userRole && userRole !== 'super_admin' && userRole !== 'superadmin') {
+      navigate(`/portal/${userRole}`, { replace: true });
+    }
+  }, [navigate]);
 
   const renderActiveModule = () => {
     switch (activeModule) {

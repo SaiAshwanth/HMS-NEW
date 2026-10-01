@@ -36,8 +36,7 @@ export const RolesManagementView = () => {
     bulkUpdateDepartmentAccess,
     hospitalUsers,
     assignUserRole,
-    addUser,
-    setActivePortal
+    addUser
   } = useHMS();
 
   const [activeTab, setActiveTab] = useState('permissions');
@@ -334,16 +333,9 @@ export const RolesManagementView = () => {
                   </p>
 
                   <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setActivePortal(role.roleKey);
-                      }}
-                      className="text-teal-700 hover:text-teal-800 font-semibold flex items-center gap-1"
-                    >
-                      <span>Simulate Portal</span>
-                      <ArrowRight className="w-3 h-3" />
-                    </button>
+                    <span className="text-[11px] font-medium text-slate-500">
+                      {role.isSystemRole ? 'System Core Role' : 'Custom Defined'}
+                    </span>
 
                     {!role.isSystemRole && role.roleKey !== 'superadmin' && (
                       <button

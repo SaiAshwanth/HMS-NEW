@@ -10,6 +10,7 @@ import {
   initialAuditLogs,
   HOSPITAL_DEPARTMENTS
 } from '../data/mockData.js';
+import { getUserDisplayName, formatRoleLabel } from '../../../utils/format.jsx';
 
 const HMSContext = createContext(undefined);
 
@@ -174,11 +175,21 @@ export const HMSProvider = ({ children }) => {
   const dismissToast = () => setToast(null);
 
   const logAudit = (category, action, details) => {
+    let currentUser = null;
+    try {
+      const savedUser = sessionStorage.getItem('authUser');
+      currentUser = savedUser ? JSON.parse(savedUser) : null;
+    } catch {
+      currentUser = null;
+    }
+    const actorName = getUserDisplayName(currentUser);
+    const roleLabel = formatRoleLabel(currentUser?.role);
+
     const newLog = {
       id: `log-${Date.now()}`,
       timestamp: new Date().toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
-      actor: activePortal === 'superadmin' ? 'Super Administrator (Lunar)' : `${activePortal.toUpperCase()} User`,
-      role: activePortal,
+      actor: `${actorName} (${roleLabel})`,
+      role: currentUser?.role || 'super_admin',
       action,
       details,
       category,

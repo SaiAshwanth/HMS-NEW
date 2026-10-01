@@ -189,13 +189,14 @@ export const authService = {
             message: json.data.Message
           };
         } else {
-          throw new Error(json.data?.Message || 'Superadmin login failed');
+          throw new Error(json.data?.Message || json.message || 'Superadmin login failed');
         }
       } catch (error) {
         if (error.response?.status === 500) {
-           throw new Error('Something went wrong. Please try again.');
+          throw new Error('Something went wrong. Please try again.');
         }
-        throw new Error(error.response?.data?.Message || error.message);
+        const serverMessage = error.response?.data?.Message || error.response?.data?.message || error.response?.data?.errors?.[0]?.message || error.message;
+        throw new Error(serverMessage || 'Superadmin login failed');
       }
     } 
     
