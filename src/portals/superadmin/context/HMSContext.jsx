@@ -12,8 +12,20 @@ import {
   initialAuditLogs,
   HOSPITAL_DEPARTMENTS
 } from '../data/mockData.js';
+import { getUserDisplayName, formatRoleLabel } from '../../../utils/format.jsx';
 
 const HMSContext = createContext(undefined);
+
+// Maps the CareSphere API's { success, message, errors: [{field, message}] } envelope into
+// a display message plus a field->message map for inline form errors (422 validation).
+const extractApiError = (error, fallbackMessage) => {
+  const message = error.response?.data?.message || error.message || fallbackMessage;
+  const fieldErrors = {};
+  (error.response?.data?.errors || []).forEach((e) => {
+    if (e?.field) fieldErrors[e.field] = e.message;
+  });
+  return { message, fieldErrors };
+};
 
 export const HMSProvider = ({ children }) => {
   const [patients, setPatients] = useState(() => {
@@ -194,11 +206,21 @@ export const HMSProvider = ({ children }) => {
   const dismissToast = () => setToast(null);
 
   const logAudit = (category, action, details) => {
+    let currentUser = null;
+    try {
+      const savedUser = sessionStorage.getItem('authUser');
+      currentUser = savedUser ? JSON.parse(savedUser) : null;
+    } catch {
+      currentUser = null;
+    }
+    const actorName = getUserDisplayName(currentUser);
+    const roleLabel = formatRoleLabel(currentUser?.role);
+
     const newLog = {
       id: `log-${Date.now()}`,
       timestamp: new Date().toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
-      actor: activePortal === 'superadmin' ? 'Super Administrator (Lunar)' : `${activePortal.toUpperCase()} User`,
-      role: activePortal,
+      actor: `${actorName} (${roleLabel})`,
+      role: currentUser?.role || 'super_admin',
       action,
       details,
       category,
@@ -206,30 +228,26 @@ export const HMSProvider = ({ children }) => {
     setAuditLogs((prev) => [newLog, ...prev]);
   };
 
-  // Patient Registration (creates the real login account via backend, then mirrors it into local records)
+  // Patient Registration. The API only accepts { username, email, password } for the account
+  // (POST /patient-auth/register, no profile endpoint exists) — everything else the admin fills
+  // in (DOB, address, relative, clinical notes, etc.) is Lunar-only and stored locally.
   const registerPatient = async (patientData) => {
-    const { username, password, ...profileData } = patientData;
+    const { username, email, password, ...profileData } = patientData;
 
+    let accountUserId;
     try {
       const response = await axiosInstance.post('/api/v1/patient-auth/register', {
         username: username.trim(),
+        email: email.trim(),
         password,
-        name: profileData.name,
-        phone: profileData.phone,
-        email: profileData.email,
-        gender: profileData.gender,
-        dob: profileData.dob,
       });
-
-      const json = response.data;
-      const ok = json.success || json.data?.StatusCode === 200 || response.status === 201;
-      if (!ok) {
-        throw new Error(json.data?.Message || json.message || 'Patient registration failed');
-      }
+      accountUserId = response.data?.data?.UserId;
     } catch (error) {
-      const serverMessage = error.response?.data?.Message || error.response?.data?.message || error.message;
-      showToast('Patient Registration Failed', serverMessage || 'Could not create patient login account.', 'error');
-      throw new Error(serverMessage || 'Patient registration failed');
+      const { message, fieldErrors } = extractApiError(error, 'Could not create patient login account.');
+      showToast('Patient Registration Failed', message, 'error');
+      const err = new Error(message);
+      err.fieldErrors = fieldErrors;
+      throw err;
     }
 
     const serial = Math.floor(1000 + Math.random() * 9000);
@@ -246,6 +264,8 @@ export const HMSProvider = ({ children }) => {
     const newPatient = {
       ...profileData,
       username: username.trim(),
+      email: email.trim(),
+      userId: accountUserId,
       id: newId,
       mrn: newMRN,
       registeredAt: nowStr,
@@ -317,29 +337,43 @@ export const HMSProvider = ({ children }) => {
     showToast('Patient Discharged', `${patient.name} successfully discharged. Assigned bed marked for cleaning.`, 'info');
   };
 
-  // Doctor Registration (creates the real login account via backend, then mirrors it into local records)
+  // Doctor Registration: two real API calls. (1) POST /doctor-auth/register creates the login
+  // account from { username, email, password } and returns a UserId. (2) POST /doctor-profiles
+  // (SuperAdmin-only) saves the clinical profile against that UserId. Everything else the admin
+  // fills in (fee, room, OPD days/timings, license, status) has no backend field and stays local.
   const registerDoctor = async (doctorData) => {
-    const { username, password, ...profileData } = doctorData;
+    const { username, email, password, firstName, lastName, phone, specialty, qualification, experience, ...localExtras } = doctorData;
 
+    let accountUserId;
     try {
       const response = await axiosInstance.post('/api/v1/doctor-auth/register', {
         username: username.trim(),
+        email: email.trim(),
         password,
-        name: profileData.name,
-        phone: profileData.phone,
-        email: profileData.email,
-        specialty: profileData.specialty,
       });
-
-      const json = response.data;
-      const ok = json.success || json.data?.StatusCode === 200 || response.status === 201;
-      if (!ok) {
-        throw new Error(json.data?.Message || json.message || 'Doctor registration failed');
-      }
+      accountUserId = response.data?.data?.UserId;
     } catch (error) {
-      const serverMessage = error.response?.data?.Message || error.response?.data?.message || error.message;
-      showToast('Doctor Registration Failed', serverMessage || 'Could not create doctor login account.', 'error');
-      throw new Error(serverMessage || 'Doctor registration failed');
+      const { message, fieldErrors } = extractApiError(error, 'Could not create doctor login account.');
+      showToast('Doctor Registration Failed', message, 'error');
+      const err = new Error(message);
+      err.fieldErrors = fieldErrors;
+      throw err;
+    }
+
+    try {
+      await axiosInstance.post('/api/v1/doctor-profiles', {
+        userId: accountUserId ?? null,
+        firstName: firstName.trim(),
+        lastName: lastName?.trim() || undefined,
+        phone: phone.trim(),
+        email: email.trim(),
+        qualificationDegree: qualification?.trim() || undefined,
+        specialization: specialty || undefined,
+        yearsOfExperience: Number.isFinite(experience) ? experience : undefined,
+      });
+    } catch (error) {
+      const { message } = extractApiError(error, 'Could not save doctor profile details.');
+      showToast('Doctor Profile Save Failed', `Login account was created, but profile details failed to save: ${message}`, 'warning');
     }
 
     const codeNum = Math.floor(8030 + Math.random() * 500);
@@ -348,8 +382,16 @@ export const HMSProvider = ({ children }) => {
     const today = new Date().toISOString().split('T')[0];
 
     const newDoctor = {
-      ...profileData,
+      ...localExtras,
+      firstName,
+      lastName,
+      specialty,
+      qualification,
+      experience,
+      phone: phone.trim(),
+      email: email.trim(),
       username: username.trim(),
+      userId: accountUserId,
       id: newId,
       doctorCode: docCode,
       joinedDate: today,
@@ -395,29 +437,26 @@ export const HMSProvider = ({ children }) => {
     showToast('Doctor Deactivated', `${doctor.name} removed from active roster.`, 'warning');
   };
 
-  // Pharmacist Registration (creates the real login account via backend, then mirrors it into local records)
+  // Pharmacist Registration. The API only accepts { username, email, password } for the
+  // account (POST /pharmacist-auth/register) — there is no pharmacist profile endpoint, so
+  // phone and shift timings have nowhere to go on the backend and stay Lunar-local.
   const registerPharmacist = async (pharmacistData) => {
-    const { username, password, ...profileData } = pharmacistData;
+    const { username, email, password, ...profileData } = pharmacistData;
 
+    let accountUserId;
     try {
       const response = await axiosInstance.post('/api/v1/pharmacist-auth/register', {
         username: username.trim(),
+        email: email.trim(),
         password,
-        name: profileData.name,
-        phone: profileData.phone,
-        email: profileData.email,
-        shiftTimings: profileData.shiftTimings,
       });
-
-      const json = response.data;
-      const ok = json.success || json.data?.StatusCode === 200 || response.status === 201;
-      if (!ok) {
-        throw new Error(json.data?.Message || json.message || 'Pharmacist registration failed');
-      }
+      accountUserId = response.data?.data?.UserId;
     } catch (error) {
-      const serverMessage = error.response?.data?.Message || error.response?.data?.message || error.message;
-      showToast('Pharmacist Registration Failed', serverMessage || 'Could not create pharmacist login account.', 'error');
-      throw new Error(serverMessage || 'Pharmacist registration failed');
+      const { message, fieldErrors } = extractApiError(error, 'Could not create pharmacist login account.');
+      showToast('Pharmacist Registration Failed', message, 'error');
+      const err = new Error(message);
+      err.fieldErrors = fieldErrors;
+      throw err;
     }
 
     const codeNum = Math.floor(5010 + Math.random() * 500);
@@ -428,6 +467,8 @@ export const HMSProvider = ({ children }) => {
     const newPharmacist = {
       ...profileData,
       username: username.trim(),
+      email: email.trim(),
+      userId: accountUserId,
       id: newId,
       pharmacistCode,
       joinedDate: today,

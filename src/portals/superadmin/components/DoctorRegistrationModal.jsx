@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
 import { HOSPITAL_DEPARTMENTS } from '../data/mockData.js';
+import { PhoneInput } from './PhoneInput.jsx';
+import { TimeRangePicker } from './TimeRangePicker.jsx';
 
 export const DoctorRegistrationModal = () => {
   const {
@@ -23,11 +25,12 @@ export const DoctorRegistrationModal = () => {
   } = useHMS();
 
   // Form states
-  const [name, setName] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [specialty, setSpecialty] = useState('Cardiology');
   const [experience, setExperience] = useState(10);
   const [qualification, setQualification] = useState('');
-  const [phone, setPhone] = useState('+91 ');
+  const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
 
   // Additional Indian HMS properties
@@ -64,12 +67,12 @@ export const DoctorRegistrationModal = () => {
     e.preventDefault();
     const newErrors = {};
 
-    if (!name.trim()) newErrors.name = 'Doctor name is required';
+    if (!firstName.trim()) newErrors.firstName = 'First name is required';
     if (!qualification.trim()) newErrors.qualification = 'Medical qualification is required';
-    if (!phone.trim() || phone.trim() === '+91') newErrors.phone = 'Valid Indian phone (+91) is required';
+    if (phone.length !== 10) newErrors.phone = 'Enter a valid 10-digit mobile number';
     if (!email.trim()) newErrors.email = 'Official email is required';
     if (experience < 0) newErrors.experience = 'Experience cannot be negative';
-    if (!username.trim()) newErrors.username = 'Login username is required';
+    if (username.trim().length < 3 || username.trim().length > 50) newErrors.username = 'Username must be 3-50 characters';
     if (!password || password.length < 6) newErrors.password = 'Password must be at least 6 characters';
     if (confirmPassword !== password) newErrors.confirmPassword = 'Passwords do not match';
 
@@ -78,16 +81,16 @@ export const DoctorRegistrationModal = () => {
       return;
     }
 
-    const formattedName = name.startsWith('Dr.') ? name.trim() : `Dr. ${name.trim()}`;
-
     setIsSubmitting(true);
     try {
       await registerDoctor({
-        name: formattedName,
+        name: `Dr. ${firstName.trim()}${lastName.trim() ? ` ${lastName.trim()}` : ''}`,
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
         specialty,
         experience: Number(experience),
         qualification: qualification.trim(),
-        phone: phone.trim(),
+        phone: `+91 ${phone}`,
         email: email.trim(),
         consultationFee: Number(consultationFee),
         availableDays: selectedDays,
@@ -100,8 +103,9 @@ export const DoctorRegistrationModal = () => {
       });
 
       setIsDoctorModalOpen(false);
-    } catch {
-      // registerDoctor already surfaced a toast; keep the modal open so the admin can retry.
+    } catch (err) {
+      // registerDoctor already surfaced a toast; map any field-level (422) errors onto the form.
+      if (err.fieldErrors) setErrors((prev) => ({ ...prev, ...err.fieldErrors }));
     } finally {
       setIsSubmitting(false);
     }
@@ -145,22 +149,37 @@ export const DoctorRegistrationModal = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Doctor Full Name <span className="text-rose-500">*</span>
+                  First Name <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Dr. K. Radhakrishnan"
-                  value={name}
+                  maxLength={50}
+                  placeholder="e.g. Radhakrishnan"
+                  value={firstName}
                   onChange={(e) => {
-                    setName(e.target.value);
-                    if (errors.name) setErrors((prev) => ({ ...prev, name: '' }));
+                    setFirstName(e.target.value);
+                    if (errors.firstName) setErrors((prev) => ({ ...prev, firstName: '' }));
                   }}
                   className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.name ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                    errors.firstName ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
                   }`}
                 />
-                {errors.name && <p className="text-[11px] text-rose-500 mt-1">{errors.name}</p>}
+                {errors.firstName && <p className="text-[11px] text-rose-500 mt-1">{errors.firstName}</p>}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Last Name <span className="text-slate-400 font-normal">(Optional)</span>
+                </label>
+                <input
+                  type="text"
+                  maxLength={50}
+                  placeholder="e.g. K."
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                />
               </div>
 
               <div>
@@ -220,18 +239,13 @@ export const DoctorRegistrationModal = () => {
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Phone Number (+91) <span className="text-rose-500">*</span>
                 </label>
-                <input
-                  type="tel"
-                  required
-                  placeholder="+91 98450 12345"
+                <PhoneInput
                   value={phone}
-                  onChange={(e) => {
-                    setPhone(e.target.value);
+                  onChange={(digits) => {
+                    setPhone(digits);
                     if (errors.phone) setErrors((prev) => ({ ...prev, phone: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-mono ${
-                    errors.phone ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  error={errors.phone}
                 />
                 {errors.phone && <p className="text-[11px] text-rose-500 mt-1">{errors.phone}</p>}
               </div>
@@ -243,6 +257,7 @@ export const DoctorRegistrationModal = () => {
                 <input
                   type="email"
                   required
+                  maxLength={150}
                   placeholder="doctor.name@lunarhospitals.in"
                   value={email}
                   onChange={(e) => {
@@ -339,17 +354,11 @@ export const DoctorRegistrationModal = () => {
                 </div>
               </div>
 
-              <div>
+              <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   OPD Timings Slot
                 </label>
-                <input
-                  type="text"
-                  placeholder="09:00 AM - 02:00 PM"
-                  value={opdTimings}
-                  onChange={(e) => setOpdTimings(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
-                />
+                <TimeRangePicker value={opdTimings} onChange={setOpdTimings} />
               </div>
 
               <div className="sm:col-span-3">
@@ -384,6 +393,8 @@ export const DoctorRegistrationModal = () => {
                 <input
                   type="text"
                   required
+                  minLength={3}
+                  maxLength={50}
                   placeholder="e.g. radhakrishnan.k"
                   value={username}
                   onChange={(e) => {

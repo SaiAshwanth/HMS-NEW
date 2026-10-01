@@ -1,5 +1,3 @@
-
-
 import React, { useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
 import { PageContainer } from '../components/layout/PageContainer';
@@ -28,6 +26,7 @@ import StaffDashboard from '../portals/staff/pages/StaffDashboard';
 import PharmacistDashboard from '../portals/pharmacist/pages/PharmacistDashboard';
 import AdminDashboard from '../portals/admin/pages/AdminDashboard';
 import SuperAdminDashboard from '../portals/superadmin/pages/SuperAdminDashboard';
+import { ProtectedRoute } from '../components/auth/ProtectedRoute';
 
 // Scroll Helper Component
 function ScrollToHash() {
@@ -54,13 +53,63 @@ export function App() {
       <Router>
         <ScrollToHash />
         <Routes>
-          {/* 1. Portal Routes (Standalone: NO Header or Footer) */}
-          <Route path="/portal/patient" element={<PatientDashboard />} />
-          <Route path="/portal/doctor" element={<DoctorDashboard />} />
-          <Route path="/portal/staff" element={<StaffDashboard />} />
-          <Route path="/portal/pharmacist" element={<PharmacistDashboard />} />
-          <Route path="/portal/admin" element={<AdminDashboard />} />
-          <Route path="/portal/super_admin" element={<SuperAdminDashboard />} />
+          {/* 1. Portal Routes (Protected & Standalone: NO Header or Footer) */}
+          <Route
+            path="/portal/patient"
+            element={
+              <ProtectedRoute allowedRole="patient">
+                <PatientDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/portal/doctor"
+            element={
+              <ProtectedRoute allowedRole="doctor">
+                <DoctorDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/portal/staff"
+            element={
+              <ProtectedRoute allowedRole="staff">
+                <StaffDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/portal/pharmacist"
+            element={
+              <ProtectedRoute allowedRole="pharmacist">
+                <PharmacistDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/portal/admin"
+            element={
+              <ProtectedRoute allowedRole="admin">
+                <AdminDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/portal/super_admin"
+            element={
+              <ProtectedRoute allowedRoles={['super_admin', 'superadmin']}>
+                <SuperAdminDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/portal/superadmin"
+            element={
+              <ProtectedRoute allowedRoles={['super_admin', 'superadmin']}>
+                <SuperAdminDashboard />
+              </ProtectedRoute>
+            }
+          />
 
 
           {/* 2. Public Layout Routes (Includes Header, Footer, and Overlays) */}

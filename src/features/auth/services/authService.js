@@ -189,13 +189,14 @@ export const authService = {
             message: json.data.Message
           };
         } else {
-          throw new Error(json.data?.Message || 'Superadmin login failed');
+          throw new Error(json.data?.Message || json.message || 'Superadmin login failed');
         }
       } catch (error) {
         if (error.response?.status === 500) {
-           throw new Error('Something went wrong. Please try again.');
+          throw new Error('Something went wrong. Please try again.');
         }
-        throw new Error(error.response?.data?.Message || error.message);
+        const serverMessage = error.response?.data?.Message || error.response?.data?.message || error.response?.data?.errors?.[0]?.message || error.message;
+        throw new Error(serverMessage || 'Superadmin login failed');
       }
     } 
     
@@ -266,16 +267,17 @@ export const authService = {
         
         const json = response.data;
         const token = json.data?.token || json.data?.accessToken;
-        
-        if ((json.success || json.data?.StatusCode === 200) && token) {
+        const rawUser = json.data?.user || json.data?.pharmacist || json.data;
+
+        if ((json.success || rawUser?.StatusCode === 200) && token) {
           return {
-            user: { ...(json.data?.pharmacist || json.data), role }, 
+            user: { ...rawUser, role },
             token: token,
             refreshToken: json.data?.refreshToken,
-            message: json.data?.Message || json.message
+            message: rawUser?.Message || json.message
           };
         } else {
-           throw new Error(json.data?.Message || json.message || 'Invalid username/email or password');
+           throw new Error(rawUser?.Message || json.message || 'Invalid username/email or password');
         }
       } catch (error) {
         if (error.response?.status === 500) {
@@ -296,16 +298,17 @@ export const authService = {
         
         const json = response.data;
         const token = json.data?.token || json.data?.accessToken;
-        
-        if ((json.success || json.data?.StatusCode === 200) && token) {
+        const rawUser = json.data?.user || json.data?.doctor || json.data;
+
+        if ((json.success || rawUser?.StatusCode === 200) && token) {
           return {
-            user: { ...(json.data?.doctor || json.data), role }, 
+            user: { ...rawUser, role },
             token: token,
             refreshToken: json.data?.refreshToken,
-            message: json.data?.Message || json.message
+            message: rawUser?.Message || json.message
           };
         } else {
-           throw new Error(json.data?.Message || json.message || 'Invalid username/email or password');
+           throw new Error(rawUser?.Message || json.message || 'Invalid username/email or password');
         }
       } catch (error) {
         if (error.response?.status === 500) {
@@ -326,16 +329,17 @@ export const authService = {
         
         const json = response.data;
         const token = json.data?.token || json.data?.accessToken;
-        
-        if ((json.success || json.data?.StatusCode === 200) && token) {
+        const rawUser = json.data?.user || json.data?.patient || json.data;
+
+        if ((json.success || rawUser?.StatusCode === 200) && token) {
           return {
-            user: { ...(json.data?.patient || json.data), role }, 
+            user: { ...rawUser, role },
             token: token,
             refreshToken: json.data?.refreshToken,
-            message: json.data?.Message || json.message
+            message: rawUser?.Message || json.message
           };
         } else {
-           throw new Error(json.data?.Message || json.message || 'Invalid username/email or password');
+           throw new Error(rawUser?.Message || json.message || 'Invalid username/email or password');
         }
       } catch (error) {
         if (error.response?.status === 500) {

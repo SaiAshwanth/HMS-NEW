@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { X, Pill, CheckCircle2 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
+import { PhoneInput } from './PhoneInput.jsx';
+import { TimeRangePicker } from './TimeRangePicker.jsx';
 
 export const PharmacistRegistrationModal = () => {
   const {
@@ -11,7 +13,7 @@ export const PharmacistRegistrationModal = () => {
 
   // Form states
   const [name, setName] = useState('');
-  const [phone, setPhone] = useState('+91 ');
+  const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [shiftTimings, setShiftTimings] = useState('09:00 AM - 05:00 PM');
 
@@ -30,9 +32,10 @@ export const PharmacistRegistrationModal = () => {
     const newErrors = {};
 
     if (!name.trim()) newErrors.name = 'Pharmacist name is required';
-    if (!phone.trim() || phone.trim() === '+91') newErrors.phone = 'Valid Indian phone (+91) is required';
+    if (phone.length !== 10) newErrors.phone = 'Enter a valid 10-digit mobile number';
     if (!shiftTimings.trim()) newErrors.shiftTimings = 'Shift timings are required';
-    if (!username.trim()) newErrors.username = 'Login username is required';
+    if (username.trim().length < 3 || username.trim().length > 50) newErrors.username = 'Username must be 3-50 characters';
+    if (!email.trim()) newErrors.email = 'Login email is required';
     if (!password || password.length < 6) newErrors.password = 'Password must be at least 6 characters';
     if (confirmPassword !== password) newErrors.confirmPassword = 'Passwords do not match';
 
@@ -45,16 +48,17 @@ export const PharmacistRegistrationModal = () => {
     try {
       await registerPharmacist({
         name: name.trim(),
-        phone: phone.trim(),
-        email: email.trim() || undefined,
+        phone: `+91 ${phone}`,
+        email: email.trim(),
         shiftTimings: shiftTimings.trim(),
         username: username.trim(),
         password,
       });
 
       setIsPharmacistModalOpen(false);
-    } catch {
-      // registerPharmacist already surfaced a toast; keep the modal open so the admin can retry.
+    } catch (err) {
+      // registerPharmacist already surfaced a toast; map any field-level (422) errors onto the form.
+      if (err.fieldErrors) setErrors((prev) => ({ ...prev, ...err.fieldErrors }));
     } finally {
       setIsSubmitting(false);
     }
@@ -120,52 +124,43 @@ export const PharmacistRegistrationModal = () => {
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Phone Number (+91) <span className="text-rose-500">*</span>
                 </label>
-                <input
-                  type="tel"
-                  required
-                  placeholder="+91 98450 12345"
+                <PhoneInput
                   value={phone}
-                  onChange={(e) => {
-                    setPhone(e.target.value);
+                  onChange={(digits) => {
+                    setPhone(digits);
                     if (errors.phone) setErrors((prev) => ({ ...prev, phone: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-mono ${
-                    errors.phone ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  error={errors.phone}
                 />
                 {errors.phone && <p className="text-[11px] text-rose-500 mt-1">{errors.phone}</p>}
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Email Address <span className="text-slate-400 font-normal">(Optional)</span>
+                  Email Address <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="email"
+                  required
+                  maxLength={150}
                   placeholder="pharmacist@lunarhospitals.in"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (errors.email) setErrors((prev) => ({ ...prev, email: '' }));
+                  }}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                    errors.email ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  }`}
                 />
+                {errors.email && <p className="text-[11px] text-rose-500 mt-1">{errors.email}</p>}
               </div>
 
               <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Shift Timings <span className="text-rose-500">*</span>
                 </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. 09:00 AM - 05:00 PM"
-                  value={shiftTimings}
-                  onChange={(e) => {
-                    setShiftTimings(e.target.value);
-                    if (errors.shiftTimings) setErrors((prev) => ({ ...prev, shiftTimings: '' }));
-                  }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.shiftTimings ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                  }`}
-                />
+                <TimeRangePicker value={shiftTimings} onChange={setShiftTimings} />
                 {errors.shiftTimings && <p className="text-[11px] text-rose-500 mt-1">{errors.shiftTimings}</p>}
               </div>
             </div>
@@ -188,6 +183,8 @@ export const PharmacistRegistrationModal = () => {
                 <input
                   type="text"
                   required
+                  minLength={3}
+                  maxLength={50}
                   placeholder="e.g. anjali.nair"
                   value={username}
                   onChange={(e) => {

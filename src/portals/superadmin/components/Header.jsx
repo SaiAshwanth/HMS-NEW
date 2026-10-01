@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Search,
   Bell,
@@ -8,14 +9,15 @@ import {
   ChevronDown,
   Sparkles,
   CheckCircle2,
-  Pill
+  Pill,
+  LogOut,
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
+import { useAuth } from '../../../features/auth/hooks/useAuth';
+import { getUserDisplayName, formatRoleLabel, getUserInitials } from '../../../utils/format.jsx';
 
 export const Header = () => {
   const {
-    activePortal,
-    setActivePortal,
     searchQuery,
     setSearchQuery,
     setIsPatientModalOpen,
@@ -24,19 +26,20 @@ export const Header = () => {
     auditLogs
   } = useHMS();
 
-  const [showRoleDropdown, setShowRoleDropdown] = useState(false);
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+
+  const handleLogout = () => {
+    logout();
+    navigate('/login', { replace: true });
+  };
+
+  const [showProfileDropdown, setShowProfileDropdown] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
 
-  const portals = [
-    { id: 'superadmin', label: 'Super Admin', roleDesc: 'Complete Governance & Master Access', badge: 'Active' },
-    { id: 'admin', label: 'Hospital Admin', roleDesc: 'Operations & Department Admin', badge: 'Admin' },
-    { id: 'doctor', label: 'Doctor / Physician', roleDesc: 'OPD Consultations & Clinical Orders', badge: 'Clinical' },
-    { id: 'patient', label: 'Patient Portal', roleDesc: 'Self-Service & Lab Records', badge: 'Patient' },
-    { id: 'pharmacist', label: 'Pharmacist', roleDesc: 'Drug Dispensing & Stock Ledger', badge: 'Pharmacy' },
-    { id: 'staff', label: 'Nursing Staff', roleDesc: 'Vitals & Bed Status Handoff', badge: 'Ward' },
-  ];
-
-  const currentPortalConfig = portals.find((p) => p.id === activePortal) || portals[0];
+  const displayName = getUserDisplayName(user);
+  const displayRole = formatRoleLabel(user?.role);
+  const initials = getUserInitials(displayName);
 
   return (
     <header className="sticky top-0 z-30 flex h-16 w-full items-center justify-between gap-6 border-b border-slate-200 bg-white px-4 md:px-6">
@@ -128,62 +131,73 @@ export const Header = () => {
           )}
         </div>
 
-        {/* Role Switcher */}
+        {/* Top Header Logged-in User Profile Section (Role switcher removed) */}
         <div className="relative">
           <button
-            onClick={() => setShowRoleDropdown(!showRoleDropdown)}
+            onClick={() => setShowProfileDropdown(!showProfileDropdown)}
             className="flex items-center gap-2.5 pl-2.5 pr-2 py-1 bg-slate-900 text-white hover:bg-slate-800 rounded-lg transition-colors shadow-xs"
+            aria-label="User Profile Menu"
           >
             <div className="w-6 h-6 rounded-md bg-teal-600 flex items-center justify-center font-bold text-xs text-white">
-              LH
+              {initials}
             </div>
             <div className="text-left hidden md:block">
               <div className="text-xs font-semibold leading-tight flex items-center gap-1">
-                {currentPortalConfig.label}
+                {displayName}
                 <ShieldCheck className="w-3 h-3 text-teal-400" />
               </div>
-              <div className="text-[10px] text-slate-300 leading-tight">Role Switcher</div>
+              <div className="text-[10px] text-slate-300 leading-tight">{displayRole}</div>
             </div>
             <ChevronDown className="w-3.5 h-3.5 text-slate-300" />
           </button>
 
-          {showRoleDropdown && (
-            <div className="absolute right-0 mt-2 w-72 bg-white rounded-xl shadow-xl border border-slate-200 p-2 z-50">
-              <div className="px-2 py-1.5 text-[11px] font-semibold text-slate-600 uppercase tracking-wider border-b border-slate-100 mb-1">
-                Switch Portal Perspective
+          {showProfileDropdown && (
+            <div className="absolute right-0 mt-2 w-72 bg-white rounded-xl shadow-xl border border-slate-200 p-3 z-50">
+              <div className="flex items-center gap-3 pb-3 border-b border-slate-100">
+                <div className="w-10 h-10 rounded-lg bg-teal-600 flex items-center justify-center font-bold text-sm text-white shrink-0">
+                  {initials}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-xs font-bold text-slate-900 truncate">{displayName}</div>
+                  <div className="text-[11px] text-teal-700 font-semibold truncate">{displayRole}</div>
+                  {user?.email && (
+                    <div className="text-[10px] text-slate-400 truncate mt-0.5">{user.email}</div>
+                  )}
+                </div>
               </div>
-              <div className="space-y-1">
-                {portals.map((p) => {
-                  const isActive = activePortal === p.id;
-                  return (
-                    <button
-                      key={p.id}
-                      onClick={() => {
-                        setActivePortal(p.id);
-                        setShowRoleDropdown(false);
-                      }}
-                      className={`w-full flex items-start gap-2.5 p-2 rounded-lg text-left transition-colors ${
-                        isActive ? 'bg-teal-50 text-teal-900 font-medium border border-teal-100' : 'hover:bg-slate-50 text-slate-700'
-                      }`}
-                    >
-                      <div className="flex-1">
-                        <div className="text-xs flex items-center justify-between">
-                          <span className="font-semibold">{p.label}</span>
-                          {isActive && <CheckCircle2 className="w-3.5 h-3.5 text-teal-600" />}
-                        </div>
-                        <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-1">{p.roleDesc}</p>
-                      </div>
-                    </button>
-                  );
-                })}
+
+              <div className="py-2.5 text-[11px] text-slate-500 leading-relaxed border-b border-slate-100">
+                Logged in with authenticated <span className="font-semibold text-slate-700">{displayRole}</span> permissions at Lunar Hospitals.
               </div>
-              <div className="mt-2 pt-2 border-t border-slate-100 px-2 text-[10px] text-slate-500">
-                You are currently signed in as Super Administrator with root permissions at Lunar Hospitals.
+
+              <div className="pt-2">
+                <button
+                  onClick={handleLogout}
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-colors text-xs font-semibold cursor-pointer"
+                >
+                  <div className="flex items-center gap-2">
+                    <LogOut className="w-3.5 h-3.5 text-rose-600" />
+                    <span>Logout</span>
+                  </div>
+                  <span className="text-[10px] text-rose-400 font-normal">End Session</span>
+                </button>
               </div>
             </div>
           )}
         </div>
+
+        {/* Visible Logout Option in Portal Header */}
+        <button
+          onClick={handleLogout}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100 hover:border-rose-300 transition-colors shadow-xs cursor-pointer"
+          title="Logout from Portal"
+        >
+          <LogOut className="w-3.5 h-3.5 text-rose-600" />
+          <span className="hidden sm:inline">Logout</span>
+        </button>
       </div>
     </header>
   );
 };
+
+export default Header;

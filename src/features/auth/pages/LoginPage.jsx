@@ -77,7 +77,7 @@ const LoginPage = () => {
       await login(credentials.email, credentials.password, credentials.role);
       
       // Dynamically navigate to the respective role portal path
-      navigate(`/portal/${credentials.role}`);
+      navigate(`/portal/${credentials.role}`, { replace: true });
       
     } catch (err) {
       console.error(err);

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
 import { HOSPITAL_DEPARTMENTS } from '../data/mockData.js';
+import { PhoneInput } from './PhoneInput.jsx';
 
 export const PatientRegistrationModal = () => {
   const {
@@ -27,7 +28,7 @@ export const PatientRegistrationModal = () => {
 
   // Form State
   const [name, setName] = useState('');
-  const [phone, setPhone] = useState('+91 ');
+  const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [gender, setGender] = useState('Male');
   const [dob, setDob] = useState('1990-01-01');
@@ -36,14 +37,12 @@ export const PatientRegistrationModal = () => {
   // Relative / Attendant person coming with patient (Crucial user requirement)
   const [relativeName, setRelativeName] = useState('');
   const [relativeRelation, setRelativeRelation] = useState('Spouse');
-  const [relativePhone, setRelativePhone] = useState('+91 ');
+  const [relativePhone, setRelativePhone] = useState('');
 
   // Blood group (Optional to fill as requested by user)
   const [bloodGroup, setBloodGroup] = useState('');
 
-  // Emergency contact & Clinical
-  const [emergencyName, setEmergencyName] = useState('');
-  const [emergencyPhone, setEmergencyPhone] = useState('+91 ');
+  // Clinical
   const [department, setDepartment] = useState('General Internal Medicine');
   const [assignedDoctorId, setAssignedDoctorId] = useState('');
   const [admissionType, setAdmissionType] = useState('OPD');
@@ -77,12 +76,13 @@ export const PatientRegistrationModal = () => {
     const newErrors = {};
 
     if (!name.trim()) newErrors.name = 'Patient full name is required';
-    if (!phone.trim() || phone.trim() === '+91') newErrors.phone = 'Valid Indian contact phone (+91) is required';
+    if (phone.length !== 10) newErrors.phone = 'Enter a valid 10-digit mobile number';
     if (!dob) newErrors.dob = 'Date of birth is required';
     if (!relativeName.trim()) newErrors.relativeName = 'Accompanying relative / attendant name is required';
-    if (!relativePhone.trim() || relativePhone.trim() === '+91') newErrors.relativePhone = 'Relative contact number (+91) is required';
+    if (relativePhone.length !== 10) newErrors.relativePhone = 'Enter a valid 10-digit mobile number';
     if (!chiefComplaint.trim()) newErrors.chiefComplaint = 'Chief clinical complaint is required';
-    if (!username.trim()) newErrors.username = 'Login username is required';
+    if (username.trim().length < 3 || username.trim().length > 50) newErrors.username = 'Username must be 3-50 characters';
+    if (!email.trim()) newErrors.email = 'Login email is required';
     if (!password || password.length < 6) newErrors.password = 'Password must be at least 6 characters';
     if (confirmPassword !== password) newErrors.confirmPassword = 'Passwords do not match';
 
@@ -97,8 +97,8 @@ export const PatientRegistrationModal = () => {
     try {
       await registerPatient({
         name: name.trim(),
-        phone: phone.trim(),
-        email: email.trim() || undefined,
+        phone: `+91 ${phone}`,
+        email: email.trim(),
         gender,
         dob,
         age: calculateAge(dob),
@@ -106,12 +106,12 @@ export const PatientRegistrationModal = () => {
         relative: {
           name: relativeName.trim(),
           relationship: relativeRelation,
-          phone: relativePhone.trim(),
+          phone: `+91 ${relativePhone}`,
         },
         bloodGroup: bloodGroup ? bloodGroup : undefined, // Optional!
         emergencyContact: {
-          name: emergencyName.trim() || relativeName.trim(),
-          phone: emergencyPhone.trim() || relativePhone.trim(),
+          name: relativeName.trim(),
+          phone: `+91 ${relativePhone}`,
         },
         department,
         assignedDoctorId: assignedDoctor?.id,
@@ -127,8 +127,9 @@ export const PatientRegistrationModal = () => {
       });
 
       setIsPatientModalOpen(false);
-    } catch {
-      // registerPatient already surfaced a toast; keep the modal open so the admin can retry.
+    } catch (err) {
+      // registerPatient already surfaced a toast; map any field-level (422) errors onto the form.
+      if (err.fieldErrors) setErrors((prev) => ({ ...prev, ...err.fieldErrors }));
     } finally {
       setIsSubmitting(false);
     }
@@ -227,28 +228,36 @@ export const PatientRegistrationModal = () => {
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Contact Phone Number (+91) <span className="text-rose-500">*</span>
                 </label>
-                <input
-                  type="tel"
-                  required
-                  placeholder="+91 98765 43210"
+                <PhoneInput
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 font-mono"
+                  onChange={(digits) => {
+                    setPhone(digits);
+                    if (errors.phone) setErrors((prev) => ({ ...prev, phone: '' }));
+                  }}
+                  error={errors.phone}
                 />
                 {errors.phone && <p className="text-[11px] text-rose-500 mt-1">{errors.phone}</p>}
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Email Address <span className="text-slate-400 font-normal">(Optional)</span>
+                  Email Address <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="email"
+                  required
+                  maxLength={150}
                   placeholder="patient@gmail.com"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (errors.email) setErrors((prev) => ({ ...prev, email: '' }));
+                  }}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                    errors.email ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  }`}
                 />
+                {errors.email && <p className="text-[11px] text-rose-500 mt-1">{errors.email}</p>}
               </div>
 
               <div className="sm:col-span-3">
@@ -320,13 +329,14 @@ export const PatientRegistrationModal = () => {
                 <label className="block text-xs font-semibold text-slate-800 mb-1">
                   Relative Phone (+91) <span className="text-rose-500">*</span>
                 </label>
-                <input
-                  type="tel"
-                  required
-                  placeholder="+91 98765 43211"
+                <PhoneInput
                   value={relativePhone}
-                  onChange={(e) => setRelativePhone(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 font-mono"
+                  onChange={(digits) => {
+                    setRelativePhone(digits);
+                    if (errors.relativePhone) setErrors((prev) => ({ ...prev, relativePhone: '' }));
+                  }}
+                  error={errors.relativePhone}
+                  bgClassName="bg-white"
                 />
                 {errors.relativePhone && <p className="text-[11px] text-rose-500 mt-1">{errors.relativePhone}</p>}
               </div>
@@ -488,6 +498,8 @@ export const PatientRegistrationModal = () => {
                 <input
                   type="text"
                   required
+                  minLength={3}
+                  maxLength={50}
                   placeholder="e.g. ramesh.sharma"
                   value={username}
                   onChange={(e) => {
