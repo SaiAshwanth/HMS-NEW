@@ -2,7 +2,7 @@ import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { LogOut } from 'lucide-react';
 import { useAuth } from '../../../features/auth/hooks/useAuth';
-import { getUserDisplayName, formatRoleLabel, getUserInitials } from '../../../utils/format.jsx';
+import { getUserDisplayName, formatRoleLabel, getUserInitials, getUserEmail } from '../../../utils/format.jsx';
 
 const DoctorDashboard = () => {
   const { user, logout } = useAuth();
@@ -35,7 +35,7 @@ const DoctorDashboard = () => {
             <div className="min-w-0">
               <div className="text-sm font-bold text-slate-900 truncate">{displayName}</div>
               <div className="text-xs text-teal-700 font-semibold truncate">{displayRole}</div>
-              {user?.email && <div className="text-[11px] text-slate-400 truncate">{user.email}</div>}
+              {getUserEmail(user) && <div className="text-[11px] text-slate-400 truncate">{getUserEmail(user)}</div>}
             </div>
           </div>
           <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">

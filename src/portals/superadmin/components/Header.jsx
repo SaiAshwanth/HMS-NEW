@@ -8,9 +8,9 @@ import {
   ShieldCheck,
   ChevronDown,
   Sparkles,
-  LogOut,
   CheckCircle2,
-  Pill
+  Pill,
+  LogOut,
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
 import { useAuth } from '../../../features/auth/hooks/useAuth';
