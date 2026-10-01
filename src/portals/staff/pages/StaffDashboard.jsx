@@ -56,6 +56,49 @@ const StaffDashboard = () => {
           </button>
         </div>
       </div>
+
+      <StaffProfileModal open={profileOpen} onClose={() => setProfileOpen(false)} />
+      <StaffHelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
+      <StaffAlertsModal open={alertsOpen} onClose={() => setAlertsOpen(false)} alerts={alerts} onDismiss={dismissAlert} />
+
+      <PatientFormModal
+        open={qaPatientOpen}
+        onClose={() => setQaPatientOpen(false)}
+        onSubmit={(patient) => {
+          setPatients((prev) => [patient, ...prev]);
+          addActivity(`Patient ${patient.name} registered under ${patient.department}.`, 'registration');
+          setQaPatientOpen(false);
+        }}
+      />
+      <AppointmentFormModal
+        open={qaAppointmentOpen}
+        onClose={() => setQaAppointmentOpen(false)}
+        patients={patients}
+        onSubmit={(appointment) => {
+          setAppointments((prev) => [appointment, ...prev]);
+          addActivity(`New appointment created for ${appointment.patient} at ${appointment.time}.`, 'checkin');
+          setQaAppointmentOpen(false);
+        }}
+      />
+      <TaskFormModal
+        open={qaTaskOpen}
+        onClose={() => setQaTaskOpen(false)}
+        onSubmit={(task) => {
+          setTasks((prev) => [task, ...prev]);
+          addActivity(`Task "${task.title}" created for ${task.department}.`, 'task');
+          setQaTaskOpen(false);
+        }}
+      />
+      <AdmissionFormModal
+        open={qaAdmissionOpen}
+        onClose={() => setQaAdmissionOpen(false)}
+        patients={patients}
+        onSubmit={(admission) => {
+          setAdmissions((prev) => [admission, ...prev]);
+          addActivity(`Admission created for ${admission.patient} — ${admission.room}.`, 'admission');
+          setQaAdmissionOpen(false);
+        }}
+      />
     </div>
   );
 };

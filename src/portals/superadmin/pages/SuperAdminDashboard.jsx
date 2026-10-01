@@ -14,6 +14,7 @@ import { AuditLogsView } from '../components/AuditLogsView.jsx';
 import { ModulePlaceholder } from '../components/ModulePlaceholder.jsx';
 import { PatientRegistrationModal } from '../components/PatientRegistrationModal.jsx';
 import { DoctorRegistrationModal } from '../components/DoctorRegistrationModal.jsx';
+import { PharmacistRegistrationModal } from '../components/PharmacistRegistrationModal.jsx';
 import { PatientDetailModal } from '../components/PatientDetailModal.jsx';
 import { DoctorDetailModal } from '../components/DoctorDetailModal.jsx';
 import { CheckCircle2, AlertTriangle, Info, X } from 'lucide-react';
@@ -81,6 +82,7 @@ const SuperAdminDashboardContent = () => {
       {/* Primary Modals */}
       <PatientRegistrationModal />
       <DoctorRegistrationModal />
+      <PharmacistRegistrationModal />
       <PatientDetailModal />
       <DoctorDetailModal />
 

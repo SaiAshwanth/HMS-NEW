@@ -38,7 +38,13 @@ export const DoctorRegistrationModal = () => {
   const [selectedDays, setSelectedDays] = useState(['Mon', 'Tue', 'Wed', 'Thu', 'Fri']);
   const [status, setStatus] = useState('On Duty');
 
+  // Doctor portal login credentials
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+
   const [errors, setErrors] = useState({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (!isDoctorModalOpen) return null;
 
@@ -54,7 +60,7 @@ export const DoctorRegistrationModal = () => {
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const newErrors = {};
 
@@ -63,6 +69,9 @@ export const DoctorRegistrationModal = () => {
     if (!phone.trim() || phone.trim() === '+91') newErrors.phone = 'Valid Indian phone (+91) is required';
     if (!email.trim()) newErrors.email = 'Official email is required';
     if (experience < 0) newErrors.experience = 'Experience cannot be negative';
+    if (!username.trim()) newErrors.username = 'Login username is required';
+    if (!password || password.length < 6) newErrors.password = 'Password must be at least 6 characters';
+    if (confirmPassword !== password) newErrors.confirmPassword = 'Passwords do not match';
 
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
@@ -71,22 +80,31 @@ export const DoctorRegistrationModal = () => {
 
     const formattedName = name.startsWith('Dr.') ? name.trim() : `Dr. ${name.trim()}`;
 
-    registerDoctor({
-      name: formattedName,
-      specialty,
-      experience: Number(experience),
-      qualification: qualification.trim(),
-      phone: phone.trim(),
-      email: email.trim(),
-      consultationFee: Number(consultationFee),
-      availableDays: selectedDays,
-      opdTimings,
-      roomNumber: roomNumber.trim(),
-      status,
-      licenseNumber: licenseNumber.trim() || `KMC/${Math.floor(10000 + Math.random() * 90000)}/2016`,
-    });
+    setIsSubmitting(true);
+    try {
+      await registerDoctor({
+        name: formattedName,
+        specialty,
+        experience: Number(experience),
+        qualification: qualification.trim(),
+        phone: phone.trim(),
+        email: email.trim(),
+        consultationFee: Number(consultationFee),
+        availableDays: selectedDays,
+        opdTimings,
+        roomNumber: roomNumber.trim(),
+        status,
+        licenseNumber: licenseNumber.trim() || `KMC/${Math.floor(10000 + Math.random() * 90000)}/2016`,
+        username: username.trim(),
+        password,
+      });
 
-    setIsDoctorModalOpen(false);
+      setIsDoctorModalOpen(false);
+    } catch {
+      // registerDoctor already surfaced a toast; keep the modal open so the admin can retry.
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -349,21 +367,98 @@ export const DoctorRegistrationModal = () => {
             </div>
           </div>
 
+          {/* Section 3: Doctor Portal Login Credentials */}
+          <div className="p-4 bg-slate-900/[0.03] rounded-xl border border-slate-200">
+            <div className="flex items-center gap-2 pb-2 mb-3 border-b border-slate-200">
+              <span className="text-xs font-bold text-teal-800 uppercase tracking-wider flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-teal-600"></span>
+                Doctor Portal Login Credentials
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Username <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. radhakrishnan.k"
+                  value={username}
+                  onChange={(e) => {
+                    setUsername(e.target.value);
+                    if (errors.username) setErrors((prev) => ({ ...prev, username: '' }));
+                  }}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                    errors.username ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  }`}
+                />
+                {errors.username && <p className="text-[11px] text-rose-500 mt-1">{errors.username}</p>}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Password <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="password"
+                  required
+                  placeholder="Min. 6 characters"
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (errors.password) setErrors((prev) => ({ ...prev, password: '' }));
+                  }}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                    errors.password ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  }`}
+                />
+                {errors.password && <p className="text-[11px] text-rose-500 mt-1">{errors.password}</p>}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Confirm Password <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="password"
+                  required
+                  placeholder="Re-enter password"
+                  value={confirmPassword}
+                  onChange={(e) => {
+                    setConfirmPassword(e.target.value);
+                    if (errors.confirmPassword) setErrors((prev) => ({ ...prev, confirmPassword: '' }));
+                  }}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                    errors.confirmPassword ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  }`}
+                />
+                {errors.confirmPassword && <p className="text-[11px] text-rose-500 mt-1">{errors.confirmPassword}</p>}
+              </div>
+            </div>
+            <p className="text-[10px] text-slate-500 mt-2">
+              These credentials create the doctor's login for the doctor portal (same username/password they'll use at /login).
+            </p>
+          </div>
+
           {/* Action Buttons */}
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
             <button
               type="button"
               onClick={() => setIsDoctorModalOpen(false)}
-              className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+              disabled={isSubmitting}
+              className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="inline-flex items-center gap-2 px-5 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm"
+              disabled={isSubmitting}
+              className="inline-flex items-center gap-2 px-5 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50"
             >
               <CheckCircle2 className="w-4 h-4" />
-              Register Doctor at Lunar Hospitals
+              {isSubmitting ? 'Registering...' : 'Register Doctor at Lunar Hospitals'}
             </button>
           </div>
         </form>
