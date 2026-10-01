@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 // 1. Define your global Base URL here
-const BASE_URL = 'http://10.10.10.82:5000';
+const BASE_URL = 'http://192.168.0.113:5000';
 
 // 2. Create the Axios instance
 const axiosInstance = axios.create({
@@ -16,12 +16,12 @@ axiosInstance.interceptors.request.use(
   (config) => {
     // Retrieve the token from sessionStorage
     const token = sessionStorage.getItem('authToken');
-    
+
     // If token exists, attach it to the Authorization header[cite: 13, 14]
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
-    
+
     return config;
   },
   (error) => {

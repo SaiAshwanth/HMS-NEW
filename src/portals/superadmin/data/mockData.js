@@ -122,6 +122,8 @@ export const initialDoctors = [
   }
 ];
 
+export const initialPharmacists = [];
+
 export const initialPatients = [
   {
     id: 'pat-1',

@@ -1,7 +1,9 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import axiosInstance from '../../../axios/axios';
 import {
   initialPatients,
   initialDoctors,
+  initialPharmacists,
   initialWardBeds,
   initialAppointments,
   initialRolesConfig,
@@ -29,6 +31,15 @@ export const HMSProvider = ({ children }) => {
       return saved ? JSON.parse(saved) : initialDoctors;
     } catch {
       return initialDoctors;
+    }
+  });
+
+  const [pharmacists, setPharmacists] = useState(() => {
+    try {
+      const saved = localStorage.getItem('lunar_pharmacists_v2');
+      return saved ? JSON.parse(saved) : initialPharmacists;
+    } catch {
+      return initialPharmacists;
     }
   });
 
@@ -92,6 +103,7 @@ export const HMSProvider = ({ children }) => {
 
   const [isPatientModalOpen, setIsPatientModalOpen] = useState(false);
   const [isDoctorModalOpen, setIsDoctorModalOpen] = useState(false);
+  const [isPharmacistModalOpen, setIsPharmacistModalOpen] = useState(false);
   const [selectedPatientForDetail, setSelectedPatientForDetail] = useState(null);
   const [selectedDoctorForDetail, setSelectedDoctorForDetail] = useState(null);
 
@@ -113,6 +125,14 @@ export const HMSProvider = ({ children }) => {
       console.error(e);
     }
   }, [doctors]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('lunar_pharmacists_v2', JSON.stringify(pharmacists));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [pharmacists]);
 
   useEffect(() => {
     try {
@@ -186,8 +206,32 @@ export const HMSProvider = ({ children }) => {
     setAuditLogs((prev) => [newLog, ...prev]);
   };
 
-  // Patient Registration
-  const registerPatient = (patientData) => {
+  // Patient Registration (creates the real login account via backend, then mirrors it into local records)
+  const registerPatient = async (patientData) => {
+    const { username, password, ...profileData } = patientData;
+
+    try {
+      const response = await axiosInstance.post('/api/v1/patient-auth/register', {
+        username: username.trim(),
+        password,
+        name: profileData.name,
+        phone: profileData.phone,
+        email: profileData.email,
+        gender: profileData.gender,
+        dob: profileData.dob,
+      });
+
+      const json = response.data;
+      const ok = json.success || json.data?.StatusCode === 200 || response.status === 201;
+      if (!ok) {
+        throw new Error(json.data?.Message || json.message || 'Patient registration failed');
+      }
+    } catch (error) {
+      const serverMessage = error.response?.data?.Message || error.response?.data?.message || error.message;
+      showToast('Patient Registration Failed', serverMessage || 'Could not create patient login account.', 'error');
+      throw new Error(serverMessage || 'Patient registration failed');
+    }
+
     const serial = Math.floor(1000 + Math.random() * 9000);
     const newMRN = `LH-MRN-2026-${serial}`;
     const newId = `pat-${Date.now()}`;
@@ -200,7 +244,8 @@ export const HMSProvider = ({ children }) => {
     });
 
     const newPatient = {
-      ...patientData,
+      ...profileData,
+      username: username.trim(),
       id: newId,
       mrn: newMRN,
       registeredAt: nowStr,
@@ -208,15 +253,15 @@ export const HMSProvider = ({ children }) => {
 
     setPatients((prev) => [newPatient, ...prev]);
 
-    if (patientData.admissionType === 'Inpatient' && patientData.wardBed) {
+    if (profileData.admissionType === 'Inpatient' && profileData.wardBed) {
       setWardBeds((prev) =>
         prev.map((bed) => {
-          if (bed.bedNumber === patientData.wardBed || `${bed.ward} - ${bed.bedNumber}` === patientData.wardBed) {
+          if (bed.bedNumber === profileData.wardBed || `${bed.ward} - ${bed.bedNumber}` === profileData.wardBed) {
             return {
               ...bed,
               status: 'Occupied',
               patientId: newId,
-              patientName: patientData.name,
+              patientName: profileData.name,
               admittedAt: nowStr,
             };
           }
@@ -228,12 +273,12 @@ export const HMSProvider = ({ children }) => {
     logAudit(
       'Patient',
       'Patient Registered at Lunar Hospitals',
-      `Registered ${newPatient.name} (${newMRN}) with attendant ${newPatient.relative?.name} (${newPatient.relative?.relationship}, ${newPatient.relative?.phone}). Blood Group: ${newPatient.bloodGroup || 'Not specified'}`
+      `Registered ${newPatient.name} (${newMRN}) with login username '${newPatient.username}' and attendant ${newPatient.relative?.name} (${newPatient.relative?.relationship}, ${newPatient.relative?.phone}). Blood Group: ${newPatient.bloodGroup || 'Not specified'}`
     );
 
     showToast(
       'Patient Registered Successfully',
-      `${newPatient.name} assigned Medical Record ID ${newMRN}. Accompanying attendant: ${newPatient.relative?.name} (${newPatient.relative?.relationship})`,
+      `${newPatient.name} assigned Medical Record ID ${newMRN} with portal login '${newPatient.username}'.`,
       'success'
     );
 
@@ -272,15 +317,39 @@ export const HMSProvider = ({ children }) => {
     showToast('Patient Discharged', `${patient.name} successfully discharged. Assigned bed marked for cleaning.`, 'info');
   };
 
-  // Doctor Registration
-  const registerDoctor = (doctorData) => {
+  // Doctor Registration (creates the real login account via backend, then mirrors it into local records)
+  const registerDoctor = async (doctorData) => {
+    const { username, password, ...profileData } = doctorData;
+
+    try {
+      const response = await axiosInstance.post('/api/v1/doctor-auth/register', {
+        username: username.trim(),
+        password,
+        name: profileData.name,
+        phone: profileData.phone,
+        email: profileData.email,
+        specialty: profileData.specialty,
+      });
+
+      const json = response.data;
+      const ok = json.success || json.data?.StatusCode === 200 || response.status === 201;
+      if (!ok) {
+        throw new Error(json.data?.Message || json.message || 'Doctor registration failed');
+      }
+    } catch (error) {
+      const serverMessage = error.response?.data?.Message || error.response?.data?.message || error.message;
+      showToast('Doctor Registration Failed', serverMessage || 'Could not create doctor login account.', 'error');
+      throw new Error(serverMessage || 'Doctor registration failed');
+    }
+
     const codeNum = Math.floor(8030 + Math.random() * 500);
     const docCode = `LH-DOC-${codeNum}`;
     const newId = `doc-${Date.now()}`;
     const today = new Date().toISOString().split('T')[0];
 
     const newDoctor = {
-      ...doctorData,
+      ...profileData,
+      username: username.trim(),
       id: newId,
       doctorCode: docCode,
       joinedDate: today,
@@ -292,12 +361,12 @@ export const HMSProvider = ({ children }) => {
     logAudit(
       'Doctor',
       'Doctor Registered at Lunar Hospitals',
-      `Registered ${newDoctor.name} (${docCode}) in ${newDoctor.specialty}. ${newDoctor.experience} yrs exp, ${newDoctor.qualification}. Contact: ${newDoctor.phone}`
+      `Registered ${newDoctor.name} (${docCode}) in ${newDoctor.specialty} with login username '${newDoctor.username}'. ${newDoctor.experience} yrs exp, ${newDoctor.qualification}. Contact: ${newDoctor.phone}`
     );
 
     showToast(
       'Doctor Registered Successfully',
-      `${newDoctor.name} added to Lunar Hospitals ${newDoctor.specialty} roster (${docCode}) with room ${newDoctor.roomNumber}.`,
+      `${newDoctor.name} added to Lunar Hospitals ${newDoctor.specialty} roster (${docCode}) with portal login '${newDoctor.username}'.`,
       'success'
     );
 
@@ -324,6 +393,61 @@ export const HMSProvider = ({ children }) => {
     setDoctors((prev) => prev.filter((d) => d.id !== id));
     logAudit('Doctor', 'Doctor Removed', `Deactivated ${doctor.name} (${doctor.doctorCode}) from Lunar Hospitals roster`);
     showToast('Doctor Deactivated', `${doctor.name} removed from active roster.`, 'warning');
+  };
+
+  // Pharmacist Registration (creates the real login account via backend, then mirrors it into local records)
+  const registerPharmacist = async (pharmacistData) => {
+    const { username, password, ...profileData } = pharmacistData;
+
+    try {
+      const response = await axiosInstance.post('/api/v1/pharmacist-auth/register', {
+        username: username.trim(),
+        password,
+        name: profileData.name,
+        phone: profileData.phone,
+        email: profileData.email,
+        shiftTimings: profileData.shiftTimings,
+      });
+
+      const json = response.data;
+      const ok = json.success || json.data?.StatusCode === 200 || response.status === 201;
+      if (!ok) {
+        throw new Error(json.data?.Message || json.message || 'Pharmacist registration failed');
+      }
+    } catch (error) {
+      const serverMessage = error.response?.data?.Message || error.response?.data?.message || error.message;
+      showToast('Pharmacist Registration Failed', serverMessage || 'Could not create pharmacist login account.', 'error');
+      throw new Error(serverMessage || 'Pharmacist registration failed');
+    }
+
+    const codeNum = Math.floor(5010 + Math.random() * 500);
+    const pharmacistCode = `LH-PHM-${codeNum}`;
+    const newId = `phm-${Date.now()}`;
+    const today = new Date().toISOString().split('T')[0];
+
+    const newPharmacist = {
+      ...profileData,
+      username: username.trim(),
+      id: newId,
+      pharmacistCode,
+      joinedDate: today,
+    };
+
+    setPharmacists((prev) => [newPharmacist, ...prev]);
+
+    logAudit(
+      'Pharmacist',
+      'Pharmacist Registered at Lunar Hospitals',
+      `Registered ${newPharmacist.name} (${pharmacistCode}) with login username '${newPharmacist.username}'. Shift: ${newPharmacist.shiftTimings}. Contact: ${newPharmacist.phone}`
+    );
+
+    showToast(
+      'Pharmacist Registered Successfully',
+      `${newPharmacist.name} added to Lunar Hospitals Pharmacy roster (${pharmacistCode}) with portal login '${newPharmacist.username}'.`,
+      'success'
+    );
+
+    return newPharmacist;
   };
 
   // Ward & Bed Actions
@@ -521,6 +645,7 @@ export const HMSProvider = ({ children }) => {
   const resetToDefaultData = () => {
     setPatients(initialPatients);
     setDoctors(initialDoctors);
+    setPharmacists(initialPharmacists);
     setWardBeds(initialWardBeds);
     setAppointments(initialAppointments);
     setRolesConfig(initialRolesConfig);
@@ -534,6 +659,7 @@ export const HMSProvider = ({ children }) => {
       value={{
         patients,
         doctors,
+        pharmacists,
         wardBeds,
         appointments,
         rolesConfig,
@@ -550,6 +676,8 @@ export const HMSProvider = ({ children }) => {
         setIsPatientModalOpen,
         isDoctorModalOpen,
         setIsDoctorModalOpen,
+        isPharmacistModalOpen,
+        setIsPharmacistModalOpen,
         selectedPatientForDetail,
         setSelectedPatientForDetail,
         selectedDoctorForDetail,
@@ -563,6 +691,7 @@ export const HMSProvider = ({ children }) => {
         registerDoctor,
         updateDoctor,
         deleteDoctor,
+        registerPharmacist,
         allocateBed,
         releaseBed,
         updateBedStatus,

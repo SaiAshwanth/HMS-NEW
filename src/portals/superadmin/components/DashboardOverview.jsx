@@ -14,7 +14,8 @@ import {
   Building2,
   Clock,
   Sparkles,
-  Users2
+  Users2,
+  Pill
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
 
@@ -27,6 +28,7 @@ export const DashboardOverview = () => {
     auditLogs,
     setIsPatientModalOpen,
     setIsDoctorModalOpen,
+    setIsPharmacistModalOpen,
     setSelectedPatientForDetail,
     setSelectedDoctorForDetail,
     setActiveModule,
@@ -87,6 +89,13 @@ export const DashboardOverview = () => {
             >
               <Stethoscope className="w-4 h-4 text-teal-400" />
               <span>Register Doctor</span>
+            </button>
+            <button
+              onClick={() => setIsPharmacistModalOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-slate-800/90 hover:bg-slate-700 border border-slate-700 rounded-xl transition-all shadow-sm active:scale-98"
+            >
+              <Pill className="w-4 h-4 text-teal-400" />
+              <span>Register Pharmacist</span>
             </button>
           </div>
         </div>

@@ -52,7 +52,13 @@ export const PatientRegistrationModal = () => {
   const [allergies, setAllergies] = useState('');
   const [medicalNotes, setMedicalNotes] = useState('');
 
+  // Patient portal login credentials
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+
   const [errors, setErrors] = useState({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (!isPatientModalOpen) return null;
 
@@ -66,7 +72,7 @@ export const PatientRegistrationModal = () => {
 
   const availableBeds = wardBeds.filter((b) => b.status === 'Available');
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const newErrors = {};
 
@@ -76,6 +82,9 @@ export const PatientRegistrationModal = () => {
     if (!relativeName.trim()) newErrors.relativeName = 'Accompanying relative / attendant name is required';
     if (!relativePhone.trim() || relativePhone.trim() === '+91') newErrors.relativePhone = 'Relative contact number (+91) is required';
     if (!chiefComplaint.trim()) newErrors.chiefComplaint = 'Chief clinical complaint is required';
+    if (!username.trim()) newErrors.username = 'Login username is required';
+    if (!password || password.length < 6) newErrors.password = 'Password must be at least 6 characters';
+    if (confirmPassword !== password) newErrors.confirmPassword = 'Passwords do not match';
 
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
@@ -84,36 +93,45 @@ export const PatientRegistrationModal = () => {
 
     const assignedDoctor = doctors.find((d) => d.id === assignedDoctorId);
 
-    registerPatient({
-      name: name.trim(),
-      phone: phone.trim(),
-      email: email.trim() || undefined,
-      gender,
-      dob,
-      age: calculateAge(dob),
-      address: address.trim() || 'Address not documented',
-      relative: {
-        name: relativeName.trim(),
-        relationship: relativeRelation,
-        phone: relativePhone.trim(),
-      },
-      bloodGroup: bloodGroup ? bloodGroup : undefined, // Optional!
-      emergencyContact: {
-        name: emergencyName.trim() || relativeName.trim(),
-        phone: emergencyPhone.trim() || relativePhone.trim(),
-      },
-      department,
-      assignedDoctorId: assignedDoctor?.id,
-      assignedDoctorName: assignedDoctor?.name,
-      admissionType,
-      wardBed: admissionType === 'Inpatient' ? selectedBed : undefined,
-      status: admissionType === 'Inpatient' ? 'Admitted' : admissionType === 'Emergency' ? 'Critical' : 'Active OPD',
-      chiefComplaint: chiefComplaint.trim(),
-      allergies: allergies.trim() || 'No known drug allergies (NKDA)',
-      medicalNotes: medicalNotes.trim() || undefined,
-    });
+    setIsSubmitting(true);
+    try {
+      await registerPatient({
+        name: name.trim(),
+        phone: phone.trim(),
+        email: email.trim() || undefined,
+        gender,
+        dob,
+        age: calculateAge(dob),
+        address: address.trim() || 'Address not documented',
+        relative: {
+          name: relativeName.trim(),
+          relationship: relativeRelation,
+          phone: relativePhone.trim(),
+        },
+        bloodGroup: bloodGroup ? bloodGroup : undefined, // Optional!
+        emergencyContact: {
+          name: emergencyName.trim() || relativeName.trim(),
+          phone: emergencyPhone.trim() || relativePhone.trim(),
+        },
+        department,
+        assignedDoctorId: assignedDoctor?.id,
+        assignedDoctorName: assignedDoctor?.name,
+        admissionType,
+        wardBed: admissionType === 'Inpatient' ? selectedBed : undefined,
+        status: admissionType === 'Inpatient' ? 'Admitted' : admissionType === 'Emergency' ? 'Critical' : 'Active OPD',
+        chiefComplaint: chiefComplaint.trim(),
+        allergies: allergies.trim() || 'No known drug allergies (NKDA)',
+        medicalNotes: medicalNotes.trim() || undefined,
+        username: username.trim(),
+        password,
+      });
 
-    setIsPatientModalOpen(false);
+      setIsPatientModalOpen(false);
+    } catch {
+      // registerPatient already surfaced a toast; keep the modal open so the admin can retry.
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -453,21 +471,98 @@ export const PatientRegistrationModal = () => {
             </div>
           </div>
 
+          {/* Section 4: Patient Portal Login Credentials */}
+          <div className="p-4 bg-slate-900/[0.03] rounded-xl border border-slate-200">
+            <div className="flex items-center gap-2 pb-2 mb-3 border-b border-slate-200">
+              <ShieldAlert className="w-4 h-4 text-teal-700" />
+              <span className="text-xs font-bold text-teal-900 uppercase tracking-wider">
+                4. Patient Portal Login Credentials
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Username <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. ramesh.sharma"
+                  value={username}
+                  onChange={(e) => {
+                    setUsername(e.target.value);
+                    if (errors.username) setErrors((prev) => ({ ...prev, username: '' }));
+                  }}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                    errors.username ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  }`}
+                />
+                {errors.username && <p className="text-[11px] text-rose-500 mt-1">{errors.username}</p>}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Password <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="password"
+                  required
+                  placeholder="Min. 6 characters"
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (errors.password) setErrors((prev) => ({ ...prev, password: '' }));
+                  }}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                    errors.password ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  }`}
+                />
+                {errors.password && <p className="text-[11px] text-rose-500 mt-1">{errors.password}</p>}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Confirm Password <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="password"
+                  required
+                  placeholder="Re-enter password"
+                  value={confirmPassword}
+                  onChange={(e) => {
+                    setConfirmPassword(e.target.value);
+                    if (errors.confirmPassword) setErrors((prev) => ({ ...prev, confirmPassword: '' }));
+                  }}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                    errors.confirmPassword ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  }`}
+                />
+                {errors.confirmPassword && <p className="text-[11px] text-rose-500 mt-1">{errors.confirmPassword}</p>}
+              </div>
+            </div>
+            <p className="text-[10px] text-slate-500 mt-2">
+              These credentials create the patient's login for the patient portal (same username/password they'll use at /login).
+            </p>
+          </div>
+
           {/* Action Buttons */}
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
             <button
               type="button"
               onClick={() => setIsPatientModalOpen(false)}
-              className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+              disabled={isSubmitting}
+              className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="inline-flex items-center gap-2 px-5 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm"
+              disabled={isSubmitting}
+              className="inline-flex items-center gap-2 px-5 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50"
             >
               <CheckCircle2 className="w-4 h-4" />
-              Register Patient at Lunar Hospitals
+              {isSubmitting ? 'Registering...' : 'Register Patient at Lunar Hospitals'}
             </button>
           </div>
         </form>
