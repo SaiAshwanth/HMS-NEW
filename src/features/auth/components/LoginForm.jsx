@@ -52,16 +52,16 @@ const LoginForm = ({ onSubmit, isLoading }) => {
       <div className="grid grid-cols-1 gap-4 mb-6">
         <div>
           <label className="block text-xs font-bold text-gray-700 mb-1.5 uppercase tracking-wider">
-            Email Address *
+            Username or Email *
           </label>
           <input
-            type="email"
+            type="text"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             // Reduced padding y from py-3 to py-2.5
             className="w-full px-4 py-2.5 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-teal-700 focus:border-transparent transition-all text-gray-900 placeholder:text-gray-400"
-            placeholder="Enter your registered email"
+            placeholder="Enter your username or registered email"
           />
         </div>
 

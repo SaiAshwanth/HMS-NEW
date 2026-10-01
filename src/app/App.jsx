@@ -1,10 +1,13 @@
 
 
+<<<<<<< HEAD
 
 
 
 
 
+=======
+>>>>>>> 98c9a8612ae0604cc74700fc69336ee9e2aaaf6a
 import React, { useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
 import { PageContainer } from '../components/layout/PageContainer';
@@ -32,6 +35,7 @@ import DoctorDashboard from '../portals/doctor/pages/DoctorDashboard';
 import { DoctorLogin } from '../portals/doctor/pages/DoctorLogin';
 import StaffDashboard from '../portals/staff/pages/StaffDashboard';
 import PharmacistDashboard from '../portals/pharmacist/pages/PharmacistDashboard';
+import AdminDashboard from '../portals/admin/pages/AdminDashboard';
 import SuperAdminDashboard from '../portals/superadmin/pages/SuperAdminDashboard';
 
 // Scroll Helper Component
@@ -70,7 +74,9 @@ export function App() {
           <Route path="/doctor/login" element={<DoctorLogin />} />
           <Route path="/portal/staff" element={<StaffDashboard />} />
           <Route path="/portal/pharmacist" element={<PharmacistDashboard />} />
+          <Route path="/portal/admin" element={<AdminDashboard />} />
           <Route path="/portal/super_admin" element={<SuperAdminDashboard />} />
+
 
           {/* 2. Public Layout Routes (Includes Header, Footer, and Overlays) */}
           <Route
