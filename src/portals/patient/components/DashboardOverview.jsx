@@ -715,7 +715,7 @@ const DashboardOverview = () => {
             >
               <QuickAction icon={Calendar} label="Book Appointment" sublabel="See specialists" color={TEAL} onClick={() => setActiveTab('book')} />
               <QuickAction icon={FileText} label="Medical Records" sublabel="Lab & reports" color={CYAN} onClick={() => setActiveTab('reports')} />
-              <QuickAction icon={Heart} label="Prescriptions" sublabel="Active meds" color={GREEN} onClick={() => setActiveTab('profile')} />
+              <QuickAction icon={Heart} label="Prescriptions" sublabel="Active meds" color={GREEN} onClick={() => setActiveTab('prescriptions')} />
               <QuickAction icon={Activity} label="Lab Reports" sublabel="Latest results" color={AMBER} onClick={() => setActiveTab('reports')} />
               <QuickAction icon={Stethoscope} label="Contact Doctor" sublabel="Message / Call" color={TEAL} onClick={() => setActiveTab('appointments')} />
               <QuickAction icon={CreditCard} label="Pay Bills" sublabel={pendingInvoices.length > 0 ? `${pendingInvoices.length} pending` : 'All clear'} color={pendingInvoices.length > 0 ? ROSE : GREEN} onClick={() => setActiveTab('payments')} />

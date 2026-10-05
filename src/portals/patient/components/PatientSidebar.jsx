@@ -10,6 +10,7 @@ import {
   LayoutDashboard, CalendarPlus, CalendarCheck,
   FileSpreadsheet, CreditCard, User, LogOut, Home,
   Activity, Menu, X, Sparkles, ShieldCheck, Phone,
+  Pill,
 } from 'lucide-react';
 
 const TEAL = '#0D9488';
@@ -19,6 +20,7 @@ const navItems = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, accent: TEAL },
   { id: 'book', label: 'Book Appointment', icon: CalendarPlus, accent: CYAN },
   { id: 'appointments', label: 'My Appointments', icon: CalendarCheck, accent: TEAL },
+  { id: 'prescriptions', label: 'Prescriptions', icon: Pill, accent: '#10B981' },
   { id: 'reports', label: 'Medical Records', icon: FileSpreadsheet, accent: CYAN },
   { id: 'payments', label: 'Billing', icon: CreditCard, accent: '#0284C7' },
   { id: 'profile', label: 'Profile', icon: User, accent: TEAL },

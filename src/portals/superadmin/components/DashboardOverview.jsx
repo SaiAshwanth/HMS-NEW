@@ -19,7 +19,7 @@ const recentActivity = [
   { log: 'LOGOUT by Dr. Techy', time: '03:11 PM', type: 'user' },
 ];
 
-export default function DashboardOverview() {
+export default function DashboardOverview({ onOpenPatientRegister }) {
   return (
     <div className="space-y-5">
       {/* Top Row Widgets */}
@@ -71,7 +71,10 @@ export default function DashboardOverview() {
           <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5 flex-1">
             <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4">Quick Actions</h3>
             <div className="grid grid-cols-2 gap-3">
-              <button className="flex flex-col items-center justify-center p-3 rounded-lg border border-teal-100 bg-teal-50 hover:bg-teal-100/70 transition-colors">
+              <button 
+                onClick={onOpenPatientRegister}
+                className="flex flex-col items-center justify-center p-3 rounded-lg border border-teal-100 bg-teal-50 hover:bg-teal-100/70 transition-colors cursor-pointer"
+              >
                 <Plus className="text-teal-600 mb-2" size={18}/>
                 <span className="text-xs font-medium text-teal-800">Add Patient</span>
               </button>

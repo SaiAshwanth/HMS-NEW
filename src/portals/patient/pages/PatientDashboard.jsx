@@ -19,10 +19,11 @@ import MyAppointments from '../components/MyAppointments';
 import ViewReports from '../components/ViewReports';
 import Payments from '../components/Payments';
 import ProfileHistory from '../components/ProfileHistory';
+import PrescriptionsModule from '../components/PrescriptionsModule';
 import AtmosphericBackground from '../components/AtmosphericBackground';
 import {
   LayoutDashboard, CalendarPlus, CalendarCheck,
-  FileSpreadsheet, CreditCard, User,
+  FileSpreadsheet, CreditCard, User, Pill,
 } from 'lucide-react';
 
 const TEAL = '#0D9488';
@@ -34,12 +35,13 @@ const pageVariants = {
 };
 
 const mobileNavItems = [
-  { id: 'dashboard',    label: 'Overview',  icon: LayoutDashboard },
-  { id: 'book',         label: 'Book',      icon: CalendarPlus },
-  { id: 'appointments', label: 'Visits',    icon: CalendarCheck },
-  { id: 'reports',      label: 'Records',   icon: FileSpreadsheet },
-  { id: 'payments',     label: 'Billing',   icon: CreditCard },
-  { id: 'profile',      label: 'Profile',   icon: User },
+  { id: 'dashboard',     label: 'Overview',  icon: LayoutDashboard },
+  { id: 'book',          label: 'Book',      icon: CalendarPlus },
+  { id: 'appointments',  label: 'Visits',    icon: CalendarCheck },
+  { id: 'prescriptions', label: 'Rx Meds',   icon: Pill },
+  { id: 'reports',       label: 'Records',   icon: FileSpreadsheet },
+  { id: 'payments',      label: 'Billing',   icon: CreditCard },
+  { id: 'profile',       label: 'Profile',   icon: User },
 ];
 
 // ── Mobile Bottom Navigation Bar ─────────────────────────────────────────────
@@ -146,12 +148,13 @@ const PatientPortalContent = () => {
   if (activeTab === 'login' || !isAuthenticated) return <PatientLogin />;
 
   const views = {
-    dashboard:    <DashboardOverview />,
-    book:         <BookAppointment />,
-    appointments: <MyAppointments />,
-    reports:      <ViewReports />,
-    payments:     <Payments />,
-    profile:      <ProfileHistory />,
+    dashboard:     <DashboardOverview />,
+    book:          <BookAppointment />,
+    appointments:  <MyAppointments />,
+    prescriptions: <PrescriptionsModule />,
+    reports:       <ViewReports />,
+    payments:      <Payments />,
+    profile:       <ProfileHistory />,
   };
 
   const view = views[activeTab] || views.dashboard;

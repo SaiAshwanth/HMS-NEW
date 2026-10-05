@@ -276,14 +276,174 @@ const initialNotifications = [
   }
 ];
 
+const initialPrescriptions = [
+  {
+    id: 'RX-2026-0042',
+    source: 'Lunar Hospitals',
+    type: 'hospital',
+    doctorName: 'Dr. Marcus Vance',
+    doctorSpecialty: 'Senior Interventional Cardiologist',
+    doctorDepartment: 'Cardiology',
+    doctorAvatar: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&w=400&q=80',
+    date: '2026-09-12',
+    validUntil: '2026-12-12',
+    prescriptionNumber: 'LH-RX-98234',
+    diagnosis: 'Essential Hypertension & Mild Hyperlipidemia',
+    status: 'Active',
+    advice: 'Low sodium diet (< 2g/day), 30 minutes daily brisk walking. Schedule follow-up lipid test in 8 weeks.',
+    pharmacyStatus: 'Dispensed (Central Pharmacy)',
+    medications: [
+      {
+        id: 'med-1',
+        name: 'Atorvastatin (Lipitor)',
+        dosage: '20 mg',
+        form: 'Tablet',
+        frequency: 'Once Daily',
+        timing: 'Night (After Dinner)',
+        duration: '90 Days',
+        instructions: 'Take after evening meal with full glass of water. Avoid grapefruit juice.',
+        refillsLeft: 2,
+        isActive: true
+      },
+      {
+        id: 'med-2',
+        name: 'Telmisartan (Micardis)',
+        dosage: '40 mg',
+        form: 'Tablet',
+        frequency: 'Once Daily',
+        timing: 'Morning (Before Breakfast)',
+        duration: '90 Days',
+        instructions: 'Take at the same time each morning. Monitor BP bi-weekly.',
+        refillsLeft: 2,
+        isActive: true
+      }
+    ]
+  },
+  {
+    id: 'RX-2026-0038',
+    source: 'Lunar Hospitals',
+    type: 'hospital',
+    doctorName: 'Dr. James Sterling',
+    doctorSpecialty: 'Internal Medicine Lead',
+    doctorDepartment: 'General Medicine',
+    doctorAvatar: 'https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?auto=format&fit=crop&w=400&q=80',
+    date: '2026-08-14',
+    validUntil: '2026-08-28',
+    prescriptionNumber: 'LH-RX-84190',
+    diagnosis: 'Upper Respiratory Tract Infection (Post-Recovery)',
+    status: 'Completed',
+    advice: 'Warm saline gargle twice daily, adequate hydration, avoid chilled beverages.',
+    pharmacyStatus: 'Completed',
+    medications: [
+      {
+        id: 'med-3',
+        name: 'Amoxicillin & Clavulanate (Augmentin)',
+        dosage: '625 mg',
+        form: 'Tablet',
+        frequency: 'Twice Daily',
+        timing: 'Morning & Night (After Food)',
+        duration: '5 Days (Completed)',
+        instructions: 'Complete full 5-day antibiotic course.',
+        refillsLeft: 0,
+        isActive: false
+      },
+      {
+        id: 'med-4',
+        name: 'Levocetirizine',
+        dosage: '5 mg',
+        form: 'Tablet',
+        frequency: 'Once Daily',
+        timing: 'Night (Bedtime)',
+        duration: '5 Days',
+        instructions: 'Take if allergic rhinitis symptoms occur.',
+        refillsLeft: 0,
+        isActive: false
+      }
+    ]
+  },
+  {
+    id: 'RX-2026-0029',
+    source: 'Lunar Hospitals',
+    type: 'hospital',
+    doctorName: 'Dr. Elena Rostova',
+    doctorSpecialty: 'Cosmetic & Clinical Dermatologist',
+    doctorDepartment: 'Dermatology',
+    doctorAvatar: 'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=400&q=80',
+    date: '2026-07-10',
+    validUntil: '2026-10-10',
+    prescriptionNumber: 'LH-RX-72018',
+    diagnosis: 'Mild Contact Dermatitis & Xerosis',
+    status: 'Active',
+    advice: 'Use fragrance-free cleanser, apply moisturizer within 3 minutes of bathing.',
+    pharmacyStatus: 'Dispensed',
+    medications: [
+      {
+        id: 'med-5',
+        name: 'Hydrocortisone 1% Topical Cream',
+        dosage: 'Thin layer',
+        form: 'Topical Cream',
+        frequency: 'Twice Daily',
+        timing: 'Morning & Evening',
+        duration: '14 Days',
+        instructions: 'Apply gently to affected skin after cleansing.',
+        refillsLeft: 1,
+        isActive: true
+      }
+    ]
+  },
+  {
+    id: 'RX-PREV-0012',
+    source: 'Patient Added (External)',
+    type: 'patient',
+    doctorName: 'Dr. V. K. Nambiar',
+    clinicOrHospital: 'Apollo Specialty Clinic, Bengaluru',
+    date: '2025-11-20',
+    validUntil: 'Historical Reference',
+    prescriptionNumber: 'PREV-AP-5412',
+    diagnosis: 'Seasonal Bronchial Allergy / Cold Flare-up',
+    status: 'Historical Record',
+    advice: 'Avoid abrupt exposure to cold weather or dust.',
+    patientNotes: 'Previous prescription from 2025 winter for managing respiratory sensitivity.',
+    attachmentName: 'Prescription_Apollo_Nov2025.pdf',
+    attachmentSize: '1.8 MB',
+    medications: [
+      {
+        id: 'med-6',
+        name: 'Montelukast Sodium (Montair LC)',
+        dosage: '10 mg',
+        form: 'Tablet',
+        frequency: 'Once Daily',
+        timing: 'Night',
+        duration: '30 Days',
+        instructions: 'Take at night during seasonal changes.',
+        refillsLeft: 0,
+        isActive: false
+      },
+      {
+        id: 'med-7',
+        name: 'Budesonide Inhaler (Budecort 200)',
+        dosage: '200 mcg',
+        form: 'Inhaler / MDI',
+        frequency: 'Twice Daily (SOS)',
+        timing: 'Morning & Night',
+        duration: 'As needed',
+        instructions: 'Rinse mouth thoroughly with water after inhalation.',
+        refillsLeft: 0,
+        isActive: true
+      }
+    ]
+  }
+];
+
 export const PatientProvider = ({ children }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(true); // Default logged-in for smooth navigation
-  const [activeTab, setActiveTab] = useState('dashboard'); // 'dashboard', 'book', 'appointments', 'reports', 'payments', 'profile', 'login', 'register'
+  const [activeTab, setActiveTab] = useState('dashboard'); // 'dashboard', 'book', 'appointments', 'reports', 'prescriptions', 'payments', 'profile', 'login', 'register'
   const [patient, setPatient] = useState(initialPatientProfile);
   const [doctors] = useState(initialDoctors);
   const [appointments, setAppointments] = useState(initialAppointments);
   const [reports] = useState(initialReports);
   const [invoices, setInvoices] = useState(initialInvoices);
+  const [prescriptions, setPrescriptions] = useState(initialPrescriptions);
   const [notifications, setNotifications] = useState(initialNotifications);
   const [selectedDoctorForBooking, setSelectedDoctorForBooking] = useState(null);
 
@@ -363,6 +523,46 @@ export const PatientProvider = ({ children }) => {
     }
   };
 
+  const addPrescription = (newPrescription) => {
+    const created = {
+      id: `RX-PREV-${Math.floor(1000 + Math.random() * 9000)}`,
+      source: 'Patient Added (External)',
+      type: 'patient',
+      status: 'Patient Record',
+      prescriptionNumber: `EXT-RX-${Math.floor(10000 + Math.random() * 90000)}`,
+      ...newPrescription
+    };
+    setPrescriptions([created, ...prescriptions]);
+
+    // Add confirmation notification
+    const newNotif = {
+      id: `notif-${Date.now()}`,
+      title: 'Previous Prescription Added',
+      message: `Prescription from ${newPrescription.doctorName || newPrescription.clinicOrHospital || 'External Physician'} has been saved to your records.`,
+      time: 'Just now',
+      read: false,
+      type: 'report'
+    };
+    setNotifications([newNotif, ...notifications]);
+    return created;
+  };
+
+  const deletePrescription = (prescriptionId) => {
+    setPrescriptions(prescriptions.filter(p => p.id !== prescriptionId));
+  };
+
+  const toggleMedicationActive = (prescriptionId, medId) => {
+    setPrescriptions(prescriptions.map(p => {
+      if (p.id === prescriptionId) {
+        return {
+          ...p,
+          medications: p.medications.map(m => m.id === medId ? { ...m, isActive: !m.isActive } : m)
+        };
+      }
+      return p;
+    }));
+  };
+
   const markAllNotificationsRead = () => {
     setNotifications(notifications.map(n => ({ ...n, read: true })));
   };
@@ -387,6 +587,7 @@ export const PatientProvider = ({ children }) => {
       appointments,
       reports,
       invoices,
+      prescriptions,
       notifications,
       selectedDoctorForBooking,
       setSelectedDoctorForBooking,
@@ -397,6 +598,9 @@ export const PatientProvider = ({ children }) => {
       cancelAppointment,
       rescheduleAppointment,
       payInvoice,
+      addPrescription,
+      deletePrescription,
+      toggleMedicationActive,
       markAllNotificationsRead,
       updateProfile,
       startBookingWithDoctor
@@ -413,3 +617,4 @@ export const usePatient = () => {
   }
   return context;
 };
+
