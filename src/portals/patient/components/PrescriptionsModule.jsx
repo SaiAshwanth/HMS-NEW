@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePatient } from '../context/PatientContext';
@@ -7,7 +7,7 @@ import {
   FileText, ShieldCheck, CheckCircle2, AlertCircle,
   Pill, Stethoscope, Download, Printer, Trash2,
   ExternalLink, ChevronRight, X, Sparkles, Building2,
-  CheckCircle, ArrowRight, Upload, Info, RefreshCw, Home
+  CheckCircle, ArrowRight, Upload, Info, RefreshCw, Home, FileCheck
 } from 'lucide-react';
 
 const TEAL = '#0D9488';
@@ -26,6 +26,73 @@ const PrescriptionsModule = () => {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [selectedRxForSlip, setSelectedRxForSlip] = useState(null);
   const [showRefillSuccess, setShowRefillSuccess] = useState(null);
+
+  // Hidden File Input Ref & Selected File State
+  const fileInputRef = useRef(null);
+  const [selectedPrescriptionFile, setSelectedPrescriptionFile] = useState(null);
+
+  // Handle System File Explorer Selection
+  const handleFileSelect = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Validate allowed file formats: PDF, JPG, JPEG, PNG
+    const allowedExtensions = ['pdf', 'jpg', 'jpeg', 'png'];
+    const fileExt = file.name.split('.').pop().toLowerCase();
+    if (!allowedExtensions.includes(fileExt)) {
+      alert('Please select a valid prescription file format (PDF, JPG, JPEG, or PNG).');
+      return;
+    }
+
+    const fileObj = {
+      name: file.name,
+      size: (file.size / (1024 * 1024) >= 1)
+        ? (file.size / (1024 * 1024)).toFixed(2) + ' MB'
+        : (file.size / 1024).toFixed(1) + ' KB',
+      type: file.type || fileExt.toUpperCase(),
+      ext: fileExt.toUpperCase(),
+      uploadedAt: new Date().toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      }),
+      url: URL.createObjectURL(file),
+      file: file
+    };
+
+    setSelectedPrescriptionFile(fileObj);
+
+    // Save as external prescription in patient history
+    addPrescription({
+      doctorName: 'External Medical Practitioner',
+      clinicOrHospital: 'Previous Health Center / Patient Upload',
+      date: new Date().toISOString().split('T')[0],
+      diagnosis: 'Previous Prescription Document',
+      patientNotes: `Uploaded previous medical prescription file: ${file.name}`,
+      attachmentName: file.name,
+      attachmentSize: fileObj.size,
+      attachmentUrl: fileObj.url,
+      medications: [
+        {
+          id: `med-${Date.now()}`,
+          name: 'Prescription Medication Course',
+          dosage: 'Refer attached document',
+          form: fileExt === 'pdf' ? 'PDF Document' : 'Prescription Scan',
+          frequency: 'As prescribed',
+          timing: 'As per doctor guidance',
+          duration: 'Document Record',
+          instructions: `Document: ${file.name}`,
+          isActive: true,
+        }
+      ],
+      validUntil: 'Historical Record',
+    });
+
+    // Reset input so same file can be selected again if needed
+    e.target.value = '';
+  };
 
   // New Prescription Form State for Patient
   const [formData, setFormData] = useState({
@@ -222,10 +289,20 @@ const PrescriptionsModule = () => {
               <span>Back to Home</span>
             </button>
 
+            {/* Hidden File Input for Direct Upload */}
+            <input
+              type="file"
+              ref={fileInputRef}
+              onChange={handleFileSelect}
+              accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+              className="hidden"
+            />
+
             <motion.button
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
-              onClick={() => setIsAddModalOpen(true)}
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
               className="px-5 py-3 rounded-xl text-white font-bold text-xs uppercase tracking-wider flex items-center gap-2 shadow-md cursor-pointer transition-all"
               style={{ background: `linear-gradient(135deg, ${TEAL}, ${TEAL_DARK})` }}
             >
@@ -234,6 +311,75 @@ const PrescriptionsModule = () => {
             </motion.button>
           </div>
         </div>
+
+        {/* ── SELECTED / UPLOADED FILE DISPLAY BANNER ── */}
+        <AnimatePresence>
+          {selectedPrescriptionFile && (
+            <motion.div
+              initial={{ opacity: 0, y: -10, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="mt-6 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-teal-50/90 via-emerald-50/50 to-teal-50/30 border-2 border-teal-500/40 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="w-12 h-12 rounded-2xl bg-teal-600 text-white flex items-center justify-center shrink-0 shadow-md">
+                  {selectedPrescriptionFile.ext === 'PDF' ? (
+                    <FileText className="w-6 h-6" />
+                  ) : (
+                    <Upload className="w-6 h-6" />
+                  )}
+                </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-bold text-teal-800 bg-teal-100/90 px-2.5 py-0.5 rounded-full font-mono uppercase tracking-wider flex items-center gap-1 border border-teal-200">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-teal-700" /> Selected File
+                    </span>
+                    <span className="text-[11px] font-mono text-slate-500 font-semibold">
+                      {selectedPrescriptionFile.size} · {selectedPrescriptionFile.ext}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 mt-1">
+                    <span className="text-xs font-mono font-bold text-slate-400 uppercase">Selected File Name:</span>
+                    <h4 className="text-sm sm:text-base font-extrabold text-teal-950 break-all font-mono">
+                      {selectedPrescriptionFile.name}
+                    </h4>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Uploaded on {selectedPrescriptionFile.uploadedAt} · Stored in your medical records
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 self-end sm:self-center">
+                {selectedPrescriptionFile.url && (
+                  <a
+                    href={selectedPrescriptionFile.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" /> View File
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5 text-teal-600" /> Replace
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedPrescriptionFile(null)}
+                  className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-white/80 transition-colors cursor-pointer"
+                  title="Dismiss banner"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* ── STATS ROW ── */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 mt-6 pt-6 border-t border-slate-100">
@@ -396,7 +542,8 @@ const PrescriptionsModule = () => {
               No medical prescriptions match your active filters or search criteria.
             </p>
             <button
-              onClick={() => setIsAddModalOpen(true)}
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
               className="mt-4 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs uppercase tracking-wide inline-flex items-center gap-2 cursor-pointer transition-colors"
             >
               <Plus className="w-3.5 h-3.5" /> Add Previous Prescription
@@ -903,6 +1050,7 @@ const PrescriptionsModule = () => {
                       <p className="text-[11px] text-slate-400 mt-0.5">PDF, PNG, JPEG up to 10MB</p>
                       <input
                         type="file"
+                        accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
                         onChange={(e) => {
                           if (e.target.files?.[0]) {
                             setFormData({ ...formData, attachmentName: e.target.files[0].name });
