@@ -120,11 +120,11 @@ export const Header = () => {
           {/* Center Navigation + Search & Book Appointment */}
           <div className="hidden lg:flex items-center gap-4 xl:gap-6">
             <nav className="flex items-center gap-4 xl:gap-6 text-xs font-sans tracking-wide font-medium text-slate-700">
-              <Link to="/#hero" className="text-slate-900 font-bold border-b-2 border-teal-700 pb-0.5">Home</Link>
-              <Link to="/#visit-reimagined" className="hover:text-teal-700 transition-colors">About</Link>
-              <Link to="/#specialists" className="hover:text-teal-700 transition-colors">Specialities</Link>
+              <Link to="/#hero" className="hover:text-teal-700 transition-colors">Home</Link>
+              <Link to="/#about" className="hover:text-teal-700 transition-colors">About</Link>
               <Link to="/#doctors" className="hover:text-teal-700 transition-colors">Our Doctors</Link>
-              <Link to="/#at-a-glance" className="hover:text-teal-700 transition-colors">Patient Care</Link>
+              <Link to="/#facilities" className="hover:text-teal-700 transition-colors">Facilities</Link>
+              <Link to="/#patient-care" className="hover:text-teal-700 transition-colors">Patient Care</Link>
             </nav>
 
             {/* Divider right after Patient Care */}
