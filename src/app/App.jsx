@@ -112,46 +112,46 @@ export function App() {
           />
 
 
-          {/* 2. Public Layout Routes (Includes Header, Footer, and Overlays) */}
-          <Route
-            path="*"
-            element={
-              <PageContainer>
-                <ScrollProgressBar />
-                <Header />
-                <MobileNavigation />
-                <CommandPalette />
-                <AppointmentModal />
-                <AIDoctorBot />
+        {/* 2. Public Layout Routes (Includes Header, Footer, and Overlays) */}
+        <Route
+          path="*"
+          element={
+            <PageContainer>
+              <ScrollProgressBar />
+              <Header />
+              <MobileNavigation />
+              <CommandPalette />
+              <AppointmentModal />
+              <AIDoctorBot />
 
-                <Routes>
-                  <Route 
-                    path="/" 
-                    element={
-                      <main>
-                        <HeroSection />
-                        <MarqueeTicker speed={30}/>
-                        <HospitalOverviewSection />
-                        <DoctorsPreviewSection />
-                        <PatientStoriesSection />
-                        <FacilitiesSection />
-                        <CampusSection />
-                        <MarqueeTicker direction="right" speed={35}/>
-                        <VisitReimaginedSection />
-                        <AppointmentSection />
-                      </main>
-                    } 
-                  />
-                  <Route path="/login" element={<LoginPage />} />
-                </Routes>
+              <Routes>
+                <Route
+                  path="/"
+                  element={
+                    <main>
+                      <HeroSection />
+                      <MarqueeTicker speed={30} />
+                      <HospitalOverviewSection />
+                      <DoctorsPreviewSection />
+                      <PatientStoriesSection />
+                      <FacilitiesSection />
+                      <CampusSection />
+                      <MarqueeTicker direction="right" speed={35} />
+                      <VisitReimaginedSection />
+                      <AppointmentSection />
+                    </main>
+                  }
+                />
+                <Route path="/login" element={<LoginPage />} />
+              </Routes>
 
-                <Footer />
-              </PageContainer>
-            }
-          />
-        </Routes>
-      </Router>
-    );
+              <Footer />
+            </PageContainer>
+          }
+        />
+      </Routes>
+    </Router>
+  );
 }
 
 export default App;

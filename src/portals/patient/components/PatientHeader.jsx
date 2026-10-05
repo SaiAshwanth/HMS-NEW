@@ -1,0 +1,390 @@
+/**
+ * PatientHeader.jsx — Light Aesthetic Header (matching Landing Page)
+ * Real-time clock, animated notification panel, profile dropdown, quick book CTA.
+ */
+import React, { useState, useEffect, useRef } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { usePatient } from '../context/PatientContext';
+import { Link } from 'react-router-dom';
+import {
+  Bell, LogOut, CheckCheck, FileText, Calendar,
+  CreditCard, Shield, ChevronDown, User, Clock, Home,
+} from 'lucide-react';
+
+const TEAL = '#0D9488';
+const CYAN = '#0891B2';
+
+const dropdownVariants = {
+  hidden: { opacity: 0, y: -8, scale: 0.96 },
+  visible: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.2, ease: [0.4, 0, 0.2, 1] } },
+  exit:   { opacity: 0, y: -6, scale: 0.97, transition: { duration: 0.14 } },
+};
+
+const tabTitles = {
+  dashboard:     'Patient Overview',
+  book:          'Book Consultation',
+  appointments:  'My Appointments',
+  prescriptions: 'Prescriptions & Meds',
+  reports:       'Medical Records',
+  payments:      'Billing & Invoices',
+  profile:       'Patient Profile',
+};
+
+// ── Real-time clock ────────────────────────────────────────────────────────────
+const LiveClock = () => {
+  const [time, setTime] = useState(new Date());
+  useEffect(() => {
+    const id = setInterval(() => setTime(new Date()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const hh = time.getHours().toString().padStart(2, '0');
+  const mm = time.getMinutes().toString().padStart(2, '0');
+  const ss = time.getSeconds().toString().padStart(2, '0');
+  return (
+    <div style={{
+      display: 'flex', alignItems: 'center', gap: 5,
+      fontFamily: 'monospace', fontSize: 11.5, letterSpacing: '0.12em',
+      color: '#64748B', fontWeight: 600,
+    }}>
+      <Clock size={12} color="#0D9488" />
+      <span>{hh}:{mm}<span style={{ opacity: 0.6 }}>:{ss}</span></span>
+    </div>
+  );
+};
+
+// ── PatientHeader ──────────────────────────────────────────────────────────────
+const PatientHeader = () => {
+  const { patient, notifications, markAllNotificationsRead, logoutUser, activeTab, setActiveTab } = usePatient();
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const notifRef = useRef(null);
+  const profileRef = useRef(null);
+
+  const unread = notifications.filter((n) => !n.read).length;
+
+  // Close dropdowns on outside click
+  useEffect(() => {
+    const handler = (e) => {
+      if (notifRef.current && !notifRef.current.contains(e.target)) setNotifOpen(false);
+      if (profileRef.current && !profileRef.current.contains(e.target)) setProfileOpen(false);
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
+
+  const notifIconStyle = (type) => {
+    if (type === 'appointment') return { color: CYAN, bg: '#E0F2FE' };
+    if (type === 'report') return { color: TEAL, bg: '#CCFBF1' };
+    return { color: '#0284C7', bg: '#F0F9FF' };
+  };
+
+  return (
+    <motion.header
+      initial={{ opacity: 0, y: -8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
+      className="patient-header-bar"
+      style={{
+        position: 'sticky', top: 0, zIndex: 30,
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        padding: '0 16px',
+        height: 62,
+        background: 'rgba(255,255,255,0.95)',
+        backdropFilter: 'blur(16px)',
+        WebkitBackdropFilter: 'blur(16px)',
+        borderBottom: '1px solid #E2E8F0',
+        boxShadow: '0 1px 3px rgba(15,23,42,0.04)',
+        fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
+      }}
+    >
+      {/* ── Left: breadcrumb ── */}
+      <div className="patient-header-left" style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+        <div
+          style={{
+            width: 32, height: 32, borderRadius: 8, flexShrink: 0,
+            background: '#F0FDFA', border: '1px solid #CCFBF1',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}
+        >
+          <Shield size={15} color={TEAL} />
+        </div>
+        <div>
+          <div style={{ fontSize: 9, fontFamily: 'monospace', letterSpacing: '0.16em', color: TEAL, textTransform: 'uppercase', lineHeight: 1, fontWeight: 700 }}>
+            Lunar Hospitals · Patient
+          </div>
+          <h2 style={{ fontSize: 14, fontWeight: 700, color: '#0F172A', margin: 0, lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '38vw' }}>
+            {tabTitles[activeTab] || 'Portal'}
+          </h2>
+        </div>
+      </div>
+
+      {/* ── Right: clock + actions ── */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+
+        {/* Clock */}
+        <div className="hidden md:flex">
+          <LiveClock />
+        </div>
+
+        {/* Back to Home Button (Opens Patient Dashboard) */}
+        {activeTab !== 'dashboard' && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('dashboard')}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '6px 13px',
+              borderRadius: 20,
+              fontSize: 11,
+              fontFamily: 'monospace',
+              fontWeight: 700,
+              textTransform: 'uppercase',
+              letterSpacing: '0.08em',
+              background: '#F0FDFA',
+              border: '1px solid #CCFBF1',
+              color: TEAL,
+              cursor: 'pointer',
+              transition: 'all 0.18s ease',
+              flexShrink: 0,
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = TEAL;
+              e.currentTarget.style.color = '#FFFFFF';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = '#F0FDFA';
+              e.currentTarget.style.color = TEAL;
+            }}
+          >
+            <Home size={13} />
+            <span>Back to Home</span>
+          </button>
+        )}
+
+        {/* Quick book */}
+        <motion.button
+          whileHover={{ scale: 1.03 }}
+          whileTap={{ scale: 0.97 }}
+          onClick={() => setActiveTab('book')}
+          className="hidden md:flex"
+          style={{
+            alignItems: 'center', gap: 6, padding: '7px 14px',
+            borderRadius: 20, fontSize: 11,
+            fontFamily: 'monospace', fontWeight: 700,
+            textTransform: 'uppercase', letterSpacing: '0.12em',
+            background: `linear-gradient(135deg, ${TEAL}, ${CYAN})`,
+            border: 'none', color: '#fff',
+            boxShadow: '0 2px 10px rgba(13,148,136,0.25)', cursor: 'pointer',
+          }}
+        >
+          <Calendar size={13} />
+          Book
+        </motion.button>
+
+        {/* Notifications */}
+        <div ref={notifRef} style={{ position: 'relative' }}>
+          <motion.button
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
+            onClick={() => { setNotifOpen((p) => !p); setProfileOpen(false); }}
+            aria-label={`Notifications${unread > 0 ? `, ${unread} unread` : ''}`}
+            aria-expanded={notifOpen}
+            style={{
+              position: 'relative', width: 36, height: 36, borderRadius: 10,
+              background: '#F8FAFC', border: '1px solid #E2E8F0',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              cursor: 'pointer', color: '#475569',
+            }}
+          >
+            <Bell size={16} />
+            <AnimatePresence>
+              {unread > 0 && (
+                <motion.span
+                  initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }}
+                  style={{
+                    position: 'absolute', top: -4, right: -4,
+                    width: 17, height: 17, borderRadius: '50%',
+                    background: '#0D9488', color: '#fff',
+                    fontSize: 9, fontWeight: 800, fontFamily: 'monospace',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    border: '2px solid #FFFFFF',
+                  }}
+                >
+                  {unread}
+                </motion.span>
+              )}
+            </AnimatePresence>
+          </motion.button>
+
+          <AnimatePresence>
+            {notifOpen && (
+              <motion.div
+                variants={dropdownVariants} initial="hidden" animate="visible" exit="exit"
+                style={{
+                  position: 'absolute', right: 0, top: 46, width: 320, maxWidth: 'calc(100vw - 24px)',
+                  background: '#FFFFFF',
+                  border: '1px solid #E2E8F0',
+                  borderRadius: 16, boxShadow: '0 12px 36px rgba(15,23,42,0.12)',
+                  overflow: 'hidden', zIndex: 60,
+                }}
+              >
+                <div style={{
+                  display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                  padding: '14px 16px', borderBottom: '1px solid #F1F5F9',
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                    <Bell size={14} color={TEAL} />
+                    <span style={{ fontSize: 11.5, fontFamily: 'monospace', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.12em', color: '#0F172A' }}>
+                      Notifications
+                    </span>
+                  </div>
+                  {unread > 0 && (
+                    <button
+                      onClick={markAllNotificationsRead}
+                      style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 10, fontFamily: 'monospace', fontWeight: 700, color: TEAL, background: 'none', border: 'none', cursor: 'pointer', textTransform: 'uppercase', letterSpacing: '0.08em' }}
+                    >
+                      <CheckCheck size={12} /> Mark all read
+                    </button>
+                  )}
+                </div>
+                <div style={{ maxHeight: 280, overflowY: 'auto' }}>
+                  {notifications.length === 0 ? (
+                    <p style={{ padding: 18, textAlign: 'center', fontSize: 12, color: '#94A3B8', fontFamily: 'monospace' }}>No new notifications</p>
+                  ) : (
+                    notifications.map((n, i) => {
+                      const { color, bg } = notifIconStyle(n.type);
+                      return (
+                        <motion.div
+                          key={n.id}
+                          initial={{ opacity: 0, x: -8 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          transition={{ delay: i * 0.05 }}
+                          style={{
+                            padding: '12px 16px',
+                            borderBottom: '1px solid #F8FAFC',
+                            background: n.read ? '#FFFFFF' : '#F0FDFA',
+                            display: 'flex', gap: 10, alignItems: 'flex-start',
+                          }}
+                        >
+                          <div style={{ width: 28, height: 28, borderRadius: 7, background: bg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                            {n.type === 'appointment' ? <Calendar size={13} color={color} /> : n.type === 'report' ? <FileText size={13} color={color} /> : <CreditCard size={13} color={color} />}
+                          </div>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6, marginBottom: 2 }}>
+                              <span style={{ fontSize: 12, fontWeight: 700, color: '#0F172A' }}>{n.title}</span>
+                              <span style={{ fontSize: 10, color: '#94A3B8', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{n.time}</span>
+                            </div>
+                            <p style={{ fontSize: 11, color: '#64748B', lineHeight: 1.4, margin: 0 }}>{n.message}</p>
+                          </div>
+                          {!n.read && <div style={{ width: 6, height: 6, borderRadius: '50%', background: TEAL, flexShrink: 0, marginTop: 4 }} />}
+                        </motion.div>
+                      );
+                    })
+                  )}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+
+        {/* Profile menu */}
+        <div ref={profileRef} style={{ position: 'relative' }}>
+          <motion.button
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
+            onClick={() => { setProfileOpen((p) => !p); setNotifOpen(false); }}
+            aria-label="Patient profile menu"
+            aria-expanded={profileOpen}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 8, padding: '4px 10px 4px 4px',
+              borderRadius: 20, cursor: 'pointer',
+              background: '#F8FAFC', border: '1px solid #E2E8F0',
+            }}
+          >
+            <div style={{
+              width: 30, height: 30, borderRadius: '50%', flexShrink: 0,
+              background: 'linear-gradient(135deg, #0D9488, #0891B2)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              fontSize: 12.5, fontWeight: 800, color: '#fff',
+            }}>
+              {patient.fullName?.charAt(0) || 'P'}
+            </div>
+            <div className="hidden lg:block" style={{ textAlign: 'left' }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: '#0F172A', lineHeight: 1 }}>{patient.fullName?.split(' ')[0]}</div>
+              <div style={{ fontSize: 9.5, color: '#64748B', fontFamily: 'monospace', marginTop: 2 }}>{patient.id}</div>
+            </div>
+            <ChevronDown size={13} color="#64748B" />
+          </motion.button>
+
+          <AnimatePresence>
+            {profileOpen && (
+              <motion.div
+                variants={dropdownVariants} initial="hidden" animate="visible" exit="exit"
+                style={{
+                  position: 'absolute', right: 0, top: 46, width: 220,
+                  background: '#FFFFFF',
+                  border: '1px solid #E2E8F0',
+                  borderRadius: 14, boxShadow: '0 12px 36px rgba(15,23,42,0.12)',
+                  overflow: 'hidden', zIndex: 60, padding: '6px',
+                }}
+              >
+                <div style={{ padding: '10px 12px', borderBottom: '1px solid #F1F5F9', marginBottom: 4 }}>
+                  <p style={{ fontSize: 12.5, fontWeight: 700, color: '#0F172A', margin: '0 0 2px' }}>{patient.fullName}</p>
+                  <p style={{ fontSize: 10.5, color: '#64748B', fontFamily: 'monospace', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{patient.email}</p>
+                </div>
+                {[
+                  { icon: User, label: 'View Profile', tab: 'profile' },
+                  { icon: FileText, label: 'Medical Records', tab: 'reports' },
+                  { icon: CreditCard, label: 'Billing', tab: 'payments' },
+                ].map(({ icon: Icon, label, tab }) => (
+                  <button key={tab} onClick={() => { setActiveTab(tab); setProfileOpen(false); }}
+                    style={{
+                      width: '100%', display: 'flex', alignItems: 'center', gap: 9,
+                      padding: '9px 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 500,
+                      color: '#475569', background: 'none', border: 'none',
+                      cursor: 'pointer', textAlign: 'left', transition: 'all 0.14s ease',
+                    }}
+                    onMouseEnter={(e) => { e.currentTarget.style.background = '#F8FAFC'; e.currentTarget.style.color = '#0F172A'; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.background = 'none'; e.currentTarget.style.color = '#475569'; }}
+                  >
+                    <Icon size={14} color="#0D9488" />
+                    {label}
+                  </button>
+                ))}
+                <div style={{ borderTop: '1px solid #F1F5F9', marginTop: 4, paddingTop: 4 }}>
+                  <button onClick={logoutUser}
+                    style={{
+                      width: '100%', display: 'flex', alignItems: 'center', gap: 9,
+                      padding: '9px 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 600,
+                      color: '#E11D48', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left',
+                      transition: 'all 0.14s ease',
+                    }}
+                    onMouseEnter={(e) => { e.currentTarget.style.background = '#FFF1F2'; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.background = 'none'; }}
+                  >
+                    <LogOut size={14} />
+                    Sign Out
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </div>
+      <style>{`
+        .patient-header-left {
+          padding-left: 48px;
+        }
+        @media (min-width: 1024px) {
+          .patient-header-left {
+            padding-left: 0 !important;
+          }
+        }
+      `}</style>
+    </motion.header>
+  );
+};
+
+export default PatientHeader;
