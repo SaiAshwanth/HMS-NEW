@@ -25,6 +25,7 @@ import DoctorDashboard from '../portals/doctor/pages/DoctorDashboard';
 import StaffDashboard from '../portals/staff/pages/StaffDashboard';
 import PharmacistDashboard from '../portals/pharmacist/pages/PharmacistDashboard';
 import AdminDashboard from '../portals/admin/pages/AdminDashboard';
+import PharmacistApp from '../portals/pharmacist/PharmacistApp';
 import SuperAdminDashboard from '../portals/superadmin/pages/SuperAdminDashboard';
 import { ProtectedRoute } from '../components/auth/ProtectedRoute';
 
@@ -78,14 +79,16 @@ export function App() {
               </ProtectedRoute>
             }
           />
-          <Route
+          {/* <Route
             path="/portal/pharmacist"
             element={
               <ProtectedRoute allowedRole="pharmacist">
                 <PharmacistDashboard />
               </ProtectedRoute>
             }
-          />
+          /> */}
+
+          <Route path="/portal/pharmacist/*" element={<PharmacistApp />} />
           <Route
             path="/portal/admin"
             element={

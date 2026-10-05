@@ -1,0 +1,90 @@
+import { daysAgo } from '../utils/date';
+
+export const patients = [
+  {
+    id: 'PT-1001',
+    name: 'Arvind Rao',
+    phone: '+91 98765 43210',
+    age: 54,
+    gender: 'Male',
+    allergies: ['Penicillin'],
+    dispensingHistory: [
+      { date: daysAgo(6), medicine: 'Vitamin D3 60000IU', qty: 0, rxId: 'RX-2031', note: 'Cancelled — not dispensed' },
+    ],
+    notes: 'Prefers evening collection slots. Diabetic — advise sugar-free formulations where possible.',
+  },
+  {
+    id: 'PT-1002',
+    name: 'Lakshmi Menon',
+    phone: '+91 98450 12987',
+    age: 61,
+    gender: 'Female',
+    allergies: [],
+    dispensingHistory: [],
+    notes: 'Recovering from knee replacement surgery.',
+  },
+  {
+    id: 'PT-1003',
+    name: 'Farhan Sheikh',
+    phone: '+91 90080 44567',
+    age: 38,
+    gender: 'Male',
+    allergies: [],
+    dispensingHistory: [{ date: daysAgo(1), medicine: 'Ceftriaxone 1g Injection', qty: 6, rxId: 'RX-2038' }],
+    notes: 'Inpatient — Emergency ward, bed 12.',
+  },
+  {
+    id: 'PT-1004',
+    name: 'Neha Joshi',
+    phone: '+91 99000 22314',
+    age: 45,
+    gender: 'Female',
+    allergies: ['Sulfa drugs'],
+    dispensingHistory: [{ date: daysAgo(5), medicine: 'Insulin Glargine 100IU/ml', qty: 1, rxId: 'RX-2032' }],
+    notes: 'Long-term insulin patient — counsel on cold-chain storage at home each refill.',
+  },
+  {
+    id: 'PT-1005',
+    name: 'Suresh Pillai',
+    phone: '+91 97010 88321',
+    age: 49,
+    gender: 'Male',
+    allergies: [],
+    dispensingHistory: [{ date: daysAgo(2), medicine: 'Omeprazole 20mg', qty: 14, rxId: 'RX-2036' }],
+    notes: '',
+  },
+  {
+    id: 'PT-1006',
+    name: 'Divya Krishnan',
+    phone: '+91 98220 55678',
+    age: 58,
+    gender: 'Female',
+    allergies: [],
+    dispensingHistory: [{ date: daysAgo(3), medicine: 'Amlodipine 5mg', qty: 30, rxId: 'RX-2035' }, { date: daysAgo(3), medicine: 'Atorvastatin 10mg', qty: 30, rxId: 'RX-2035' }],
+    notes: 'On routine 30-day cardiac refill cycle.',
+  },
+  {
+    id: 'PT-1007',
+    name: 'Ramesh Iyer',
+    phone: '+91 96380 90123',
+    age: 29,
+    gender: 'Male',
+    allergies: [],
+    dispensingHistory: [],
+    notes: '',
+  },
+  {
+    id: 'PT-1008',
+    name: 'Kavya Reddy',
+    phone: '+91 93460 67890',
+    age: 33,
+    gender: 'Female',
+    allergies: ['Sulfa drugs'],
+    dispensingHistory: [{ date: daysAgo(4), medicine: 'Salbutamol Inhaler 100mcg', qty: 1, rxId: 'RX-2033' }],
+    notes: 'Known asthmatic — keep rescue inhaler stock reserved when low.',
+  },
+];
+
+export function getPatientById(id) {
+  return patients.find((p) => p.id === id) || null;
+}
