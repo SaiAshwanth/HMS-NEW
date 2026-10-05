@@ -60,17 +60,7 @@ export const DoctorDashboard = () => {
     }
   }, [isAuthenticated, login]);
 
-  const [highlightedKpiIndex, setHighlightedKpiIndex] = useState(0);
-  const [isKpiPaused, setIsKpiPaused] = useState(false);
 
-  // Automatically cycle highlight across the 4 KPI overview cards every 3 seconds
-  useEffect(() => {
-    if (isKpiPaused) return;
-    const interval = setInterval(() => {
-      setHighlightedKpiIndex((prev) => (prev + 1) % 4);
-    }, 3000);
-    return () => clearInterval(interval);
-  }, [isKpiPaused]);
 
   // Sync tab with URL search parameter (?tab=...)
   useEffect(() => {
@@ -132,58 +122,84 @@ export const DoctorDashboard = () => {
 
     return (
       <div className="space-y-6">
-        {/* Welcome Doctor Banner - Clean, Decent, Matching Palette */}
-        <div className="relative overflow-hidden bg-white rounded-3xl p-6 sm:p-8 shadow-[0_4px_20px_rgba(0,0,0,0.03)] border border-slate-200/80">
-          {/* Subtle Decorative Ambient Icon */}
-          <div className="absolute right-0 top-0 bottom-0 w-1/3 opacity-[0.03] pointer-events-none flex items-center justify-end pr-8">
-            <Activity className="w-72 h-72 text-teal-900" />
-          </div>
-
-          <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+        {/* Welcome Doctor Banner - Clean, Professional Medical Dashboard */}
+        <div className="bg-white rounded-2xl p-6 sm:p-7 shadow-[0_1px_3px_rgba(0,0,0,0.03)] border border-slate-200/80">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="space-y-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-50 text-teal-800 text-xs font-bold uppercase tracking-widest border border-teal-200/80 shadow-2xs">
-                  <span className="w-2 h-2 rounded-full bg-teal-600 animate-pulse" />
-                  <span>Cardiology Clinic • Suite 302 • Active Duty</span>
-                </div>
-                {/* Clean Dynamic Date Badge */}
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold border border-slate-200 shadow-2xs">
-                  <Calendar className="w-3.5 h-3.5 text-slate-500" />
+              {/* Clean Top Metadata: Clinic Badge + Date */}
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-50 text-teal-800 text-xs font-semibold border border-teal-200/80">
+                  <span className="w-1.5 h-1.5 rounded-full bg-teal-600" />
+                  <span>Cardiology Clinic • Suite 302</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs text-slate-500 font-medium">
+                  <Calendar className="w-3.5 h-3.5 text-slate-400" />
                   <span>{todayFormatted}</span>
-                </div>
+                </span>
               </div>
 
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900">
-                Good day, {activeDoctor.name}
-              </h1>
+              {/* Title & Patient Context */}
+              <div>
+                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 font-sans">
+                  Good day, {activeDoctor.name}
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-xl leading-relaxed">
+                  You have <strong className="text-slate-800 font-semibold">{waitingOrInRoom.length} patients</strong> waiting in OPD queue and <strong className="text-slate-800 font-semibold">{admittedPatients.length} admitted inpatients</strong> under your care today.
+                </p>
+              </div>
 
-              <p className="text-xs text-slate-600 max-w-xl leading-relaxed">
-                You have <span className="font-bold text-teal-900">{waitingOrInRoom.length} patients</span> currently waiting in OPD queue and <span className="font-bold text-teal-900">{admittedPatients.length} admitted inpatients</span> under your direct clinical care today.
-              </p>
-
-              {/* Quick status summary chips with Automated Count-Up */}
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <span className="px-2.5 py-1 rounded-lg bg-slate-50 text-slate-600 text-[11px] font-semibold border border-slate-200/80 shadow-2xs">
-                  Queue: <strong className="text-slate-900"><AnimatedCounter value={waitingOrInRoom.length} /></strong> Waiting
-                </span>
-                <span className="px-2.5 py-1 rounded-lg bg-slate-50 text-slate-600 text-[11px] font-semibold border border-slate-200/80 shadow-2xs">
-                  Inpatients: <strong className="text-slate-900"><AnimatedCounter value={admittedPatients.length} /></strong> Under Care
-                </span>
-                <span className="px-2.5 py-1 rounded-lg bg-slate-50 text-slate-600 text-[11px] font-semibold border border-slate-200/80 shadow-2xs">
-                  Completed: <strong className="text-slate-900"><AnimatedCounter value={completedCount} /></strong> Consulted
-                </span>
+              {/* Quick Status Summary Chips */}
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-slate-50 text-slate-700 text-xs font-medium border border-slate-200/80">
+                  <span className="w-2 h-2 rounded-full bg-amber-500" />
+                  <span>Queue: <strong className="font-bold text-slate-900 font-mono"><AnimatedCounter value={waitingOrInRoom.length} /></strong> Waiting</span>
+                </div>
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-slate-50 text-slate-700 text-xs font-medium border border-slate-200/80">
+                  <span className="w-2 h-2 rounded-full bg-indigo-500" />
+                  <span>Inpatients: <strong className="font-bold text-slate-900 font-mono"><AnimatedCounter value={admittedPatients.length} /></strong> Under Care</span>
+                </div>
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-slate-50 text-slate-700 text-xs font-medium border border-slate-200/80">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  <span>Completed: <strong className="font-bold text-slate-900 font-mono"><AnimatedCounter value={completedCount} /></strong> Consulted</span>
+                </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-3 shrink-0">
+            {/* Launch Consultation CTA */}
+            <div className="flex flex-col items-start md:items-end gap-1.5 shrink-0">
               <button
                 onClick={() => currentPatient && startConsultationForPatient(currentPatient.patientId)}
-                className="px-5 py-3.5 bg-teal-800 hover:bg-teal-900 text-white font-bold text-xs uppercase tracking-wider rounded-2xl shadow-sm hover:shadow-md transition-all flex items-center gap-2 cursor-pointer"
+                className="px-5 py-3 bg-teal-800 hover:bg-teal-900 text-white font-semibold text-xs rounded-xl shadow-xs hover:shadow-md transition-all flex items-center gap-2 cursor-pointer active:scale-98"
               >
                 <Stethoscope className="w-4 h-4 text-teal-200" />
                 <span>Launch Consultation</span>
               </button>
+              {currentPatient && (
+                <span className="text-[11px] text-slate-400 font-medium px-1">
+                  Next: {currentPatient.patientName} ({currentPatient.status})
+                </span>
+              )}
             </div>
+          </div>
+        </div>
+
+        {/* Section Header: Department Census & Real-Time Metrics */}
+        <div className="flex items-center justify-between pt-1">
+          <div className="flex items-center gap-2.5">
+            <span className="w-2 h-2 rounded-full bg-teal-600 animate-pulse" />
+            <h2 className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-800">
+              Department Census & Real-Time Overview
+            </h2>
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200/80 font-mono">
+              Live Feed
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
+            <span className="hidden sm:inline text-slate-400">Cardiology Institute •</span>
+            <span className="font-mono text-[11px] font-semibold text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-lg border border-slate-200/70">
+              Shift Active
+            </span>
           </div>
         </div>
 
@@ -197,12 +213,6 @@ export const DoctorDashboard = () => {
             icon={CalendarDays}
             subtitle={`${waitingOrInRoom.length} remaining in today's clinic`}
             onClick={() => handleTabChange('schedule')}
-            isHighlighted={highlightedKpiIndex === 0}
-            onMouseEnter={() => {
-              setIsKpiPaused(true);
-              setHighlightedKpiIndex(0);
-            }}
-            onMouseLeave={() => setIsKpiPaused(false)}
           />
 
           <StatCard
@@ -213,12 +223,6 @@ export const DoctorDashboard = () => {
             icon={BedDouble}
             subtitle="Cardiac ICU, CCU & Step-down beds"
             onClick={() => handleTabChange('ipd')}
-            isHighlighted={highlightedKpiIndex === 1}
-            onMouseEnter={() => {
-              setIsKpiPaused(true);
-              setHighlightedKpiIndex(1);
-            }}
-            onMouseLeave={() => setIsKpiPaused(false)}
           />
 
           <StatCard
@@ -229,12 +233,6 @@ export const DoctorDashboard = () => {
             icon={AlertTriangle}
             subtitle="Casualty trauma & critical lab notifications"
             onClick={() => handleTabChange('consultation')}
-            isHighlighted={highlightedKpiIndex === 2}
-            onMouseEnter={() => {
-              setIsKpiPaused(true);
-              setHighlightedKpiIndex(2);
-            }}
-            onMouseLeave={() => setIsKpiPaused(false)}
           />
 
           <StatCard
@@ -245,49 +243,7 @@ export const DoctorDashboard = () => {
             icon={TrendingUp}
             subtitle="98.4% patient satisfaction rating"
             onClick={() => handleTabChange('reports')}
-            isHighlighted={highlightedKpiIndex === 3}
-            onMouseEnter={() => {
-              setIsKpiPaused(true);
-              setHighlightedKpiIndex(3);
-            }}
-            onMouseLeave={() => setIsKpiPaused(false)}
           />
-        </div>
-
-        {/* KPI Auto-Highlight Telemetry Indicator */}
-        <div className="flex items-center justify-between px-2 -mt-2">
-          <div className="flex items-center gap-2">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-            </span>
-            <span className="text-[11px] font-bold text-slate-400 tracking-wide">
-              Live Clinical Telemetry • Auto-Highlight Active
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            {[
-              { id: 0, label: "Today's Appointments" },
-              { id: 1, label: 'Admitted Patients' },
-              { id: 2, label: 'Emergency Alerts' },
-              { id: 3, label: 'Clinical Volume' },
-            ].map((card) => (
-              <button
-                key={card.id}
-                onClick={() => {
-                  setHighlightedKpiIndex(card.id);
-                  setIsKpiPaused(true);
-                }}
-                className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
-                  highlightedKpiIndex === card.id
-                    ? 'w-6 bg-teal-800'
-                    : 'w-2 bg-slate-200 hover:bg-slate-300'
-                }`}
-                title={`Focus: ${card.label}`}
-              />
-            ))}
-          </div>
         </div>
 
         {/* Quick Action Shortcuts Bar */}

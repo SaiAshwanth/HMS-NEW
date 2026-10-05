@@ -1,15 +1,11 @@
-
-
-<<<<<<< HEAD
-
-
-
-
-
-=======
->>>>>>> 98c9a8612ae0604cc74700fc69336ee9e2aaaf6a
 import React, { useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
+import {
+  BrowserRouter as Router,
+  Routes,
+  Route,
+  useLocation,
+} from 'react-router-dom';
+
 import { PageContainer } from '../components/layout/PageContainer';
 import { Header } from '../components/layout/Header';
 import { Footer } from '../components/layout/Footer';
@@ -19,6 +15,7 @@ import { AppointmentModal } from '../features/appointments/components/Appointmen
 import { AIDoctorBot } from '../components/layout/AIDoctorBot';
 import { ScrollProgressBar } from '../components/motion/ScrollProgressBar';
 import { MarqueeTicker } from '../components/motion/MarqueeTicker';
+
 import { HeroSection } from '../features/home/sections/Hero';
 import { HospitalOverviewSection } from '../features/home/sections/HospitalOverview';
 import { DoctorsPreviewSection } from '../features/doctors/pages/DoctorsPreview';
@@ -29,14 +26,13 @@ import { VisitReimaginedSection } from '../features/home/sections/VisitReimagine
 import { AppointmentSection } from '../features/appointments/pages/AppointmentSection';
 import LoginPage from '../features/auth/pages/LoginPage';
 
-// Import Portal Dashboards
+// Portal Dashboards
 import PatientDashboard from '../portals/patient/pages/PatientDashboard';
 import DoctorDashboard from '../portals/doctor/pages/DoctorDashboard';
 import { DoctorLogin } from '../portals/doctor/pages/DoctorLogin';
 import StaffDashboard from '../portals/staff/pages/StaffDashboard';
 import PharmacistDashboard from '../portals/pharmacist/pages/PharmacistDashboard';
 import AdminDashboard from '../portals/admin/pages/AdminDashboard';
-import SuperAdminDashboard from '../portals/superadmin/pages/SuperAdminDashboard';
 
 // Scroll Helper Component
 function ScrollToHash() {
@@ -46,6 +42,7 @@ function ScrollToHash() {
     if (hash) {
       setTimeout(() => {
         const element = document.getElementById(hash.replace('#', ''));
+
         if (element) {
           element.scrollIntoView({ behavior: 'smooth' });
         }
@@ -59,65 +56,70 @@ function ScrollToHash() {
 }
 
 export function App() {
-    return (
-      <Router>
-        <ScrollToHash />
-        <Routes>
-          {/* 1. Portal Routes (Standalone: NO Header or Footer) */}
-          <Route path="/portal/patient" element={<PatientDashboard />} />
-          <Route path="/portal/doctor" element={<DoctorDashboard />} />
-          <Route path="/portal/doctor/*" element={<DoctorDashboard />} />
-          <Route path="/portal/doctor/login" element={<DoctorLogin />} />
-          <Route path="/doctor" element={<DoctorDashboard />} />
-          <Route path="/doctor-portal" element={<DoctorDashboard />} />
-          <Route path="/portals/doctor" element={<DoctorDashboard />} />
-          <Route path="/doctor/login" element={<DoctorLogin />} />
-          <Route path="/portal/staff" element={<StaffDashboard />} />
-          <Route path="/portal/pharmacist" element={<PharmacistDashboard />} />
-          <Route path="/portal/admin" element={<AdminDashboard />} />
-          <Route path="/portal/super_admin" element={<SuperAdminDashboard />} />
+  return (
+    <Router>
+      <ScrollToHash />
 
+      <Routes>
+        {/* Portal Routes - Standalone: NO Header or Footer */}
+        <Route path="/portal/patient" element={<PatientDashboard />} />
 
-          {/* 2. Public Layout Routes (Includes Header, Footer, and Overlays) */}
-          <Route
-            path="*"
-            element={
-              <PageContainer>
-                <ScrollProgressBar />
-                <Header />
-                <MobileNavigation />
-                <CommandPalette />
-                <AppointmentModal />
-                <AIDoctorBot />
+        <Route path="/portal/doctor" element={<DoctorDashboard />} />
+        <Route path="/portal/doctor/*" element={<DoctorDashboard />} />
+        <Route path="/portal/doctor/login" element={<DoctorLogin />} />
+        <Route path="/doctor" element={<DoctorDashboard />} />
+        <Route path="/doctor-portal" element={<DoctorDashboard />} />
+        <Route path="/portals/doctor" element={<DoctorDashboard />} />
+        <Route path="/doctor/login" element={<DoctorLogin />} />
 
-                <Routes>
-                  <Route 
-                    path="/" 
-                    element={
-                      <main>
-                        <HeroSection />
-                        <MarqueeTicker speed={30}/>
-                        <HospitalOverviewSection />
-                        <DoctorsPreviewSection />
-                        <PatientStoriesSection />
-                        <FacilitiesSection />
-                        <CampusSection />
-                        <MarqueeTicker direction="right" speed={35}/>
-                        <VisitReimaginedSection />
-                        <AppointmentSection />
-                      </main>
-                    } 
-                  />
-                  <Route path="/login" element={<LoginPage />} />
-                </Routes>
+        <Route path="/portal/staff" element={<StaffDashboard />} />
+        <Route
+          path="/portal/pharmacist"
+          element={<PharmacistDashboard />}
+        />
+        <Route path="/portal/admin" element={<AdminDashboard />} />
 
-                <Footer />
-              </PageContainer>
-            }
-          />
-        </Routes>
-      </Router>
-    );
+        {/* Public Layout Routes */}
+        <Route
+          path="*"
+          element={
+            <PageContainer>
+              <ScrollProgressBar />
+              <Header />
+              <MobileNavigation />
+              <CommandPalette />
+              <AppointmentModal />
+              <AIDoctorBot />
+
+              <Routes>
+                <Route
+                  path="/"
+                  element={
+                    <main>
+                      <HeroSection />
+                      <MarqueeTicker speed={30} />
+                      <HospitalOverviewSection />
+                      <DoctorsPreviewSection />
+                      <PatientStoriesSection />
+                      <FacilitiesSection />
+                      <CampusSection />
+                      <MarqueeTicker direction="right" speed={35} />
+                      <VisitReimaginedSection />
+                      <AppointmentSection />
+                    </main>
+                  }
+                />
+
+                <Route path="/login" element={<LoginPage />} />
+              </Routes>
+
+              <Footer />
+            </PageContainer>
+          }
+        />
+      </Routes>
+    </Router>
+  );
 }
 
 export default App;

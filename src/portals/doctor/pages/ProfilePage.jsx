@@ -29,6 +29,7 @@ import { SchedulePage } from './SchedulePage';
 export const ProfilePage = () => {
   const {
     activeDoctor,
+    updateDoctorProfile,
     availability,
     updateWeeklySlot,
     addPlannedLeave,
@@ -51,6 +52,9 @@ export const ProfilePage = () => {
   const handleProfileSave = (e) => {
     e.preventDefault();
     setIsEditingProfile(false);
+    if (updateDoctorProfile) {
+      updateDoctorProfile(profileData);
+    }
     addToast('Doctor profile and clinical credentials updated.', 'success');
   };
 
@@ -158,6 +162,52 @@ export const ProfilePage = () => {
                   <span>•</span>
                   <span className="font-semibold text-emerald-800">18+ Yrs Experience</span>
                 </div>
+
+                {/* Doctor Direct Contact Badges: Phone & Email */}
+                {isEditingProfile ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3 pt-2 border-t border-slate-100">
+                    <div className="flex items-center gap-2">
+                      <Phone className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                      <input
+                        type="tel"
+                        value={profileData.phone || ''}
+                        onChange={(e) => setProfileData({ ...profileData, phone: e.target.value })}
+                        placeholder="+91 Phone Number"
+                        className="w-full px-2.5 py-1 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-teal-600 font-mono"
+                      />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Mail className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                      <input
+                        type="email"
+                        value={profileData.email || ''}
+                        onChange={(e) => setProfileData({ ...profileData, email: e.target.value })}
+                        placeholder="doctor@hospital.com"
+                        className="w-full px-2.5 py-1 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-teal-600"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2 mt-2.5">
+                    <a
+                      href={`tel:${profileData.phone}`}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-50 hover:bg-teal-50 text-slate-700 hover:text-teal-900 border border-slate-200/80 hover:border-teal-300 text-xs font-semibold transition-all group shadow-2xs"
+                      title="Call Direct Phone"
+                    >
+                      <Phone className="w-3.5 h-3.5 text-teal-600 group-hover:scale-110 transition-transform" />
+                      <span className="font-mono">{profileData.phone}</span>
+                    </a>
+
+                    <a
+                      href={`mailto:${profileData.email}`}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-50 hover:bg-teal-50 text-slate-700 hover:text-teal-900 border border-slate-200/80 hover:border-teal-300 text-xs font-semibold transition-all group shadow-2xs"
+                      title="Send Email"
+                    >
+                      <Mail className="w-3.5 h-3.5 text-teal-600 group-hover:scale-110 transition-transform" />
+                      <span>{profileData.email}</span>
+                    </a>
+                  </div>
+                )}
               </div>
             </div>
 

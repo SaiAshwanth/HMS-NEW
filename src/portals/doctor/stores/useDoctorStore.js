@@ -17,6 +17,8 @@ export const useDoctorStore = create((set, get) => ({
   doctorStatus: DEFAULT_DOCTOR.status,
 
   setDoctorStatus: (status) => set({ doctorStatus: status }),
+  updateDoctorProfile: (updates) =>
+    set((state) => ({ activeDoctor: { ...state.activeDoctor, ...updates } })),
 
   login: (email, password) => {
     set({ isAuthenticated: true, activeDoctor: DEFAULT_DOCTOR });
