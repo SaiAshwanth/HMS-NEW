@@ -278,3 +278,114 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* ==========================================================================
+   Pharmacist Portal — interaction polish
+   Everything below is scoped under `.pharmacy-portal` (the root wrapper in
+   PharmacyLayout.jsx) so it only ever affects the pharmacist portal and
+   cannot change the look of the public site or any other role's screens.
+   ========================================================================== */
+
+.pharmacy-portal {
+  --pp-ease: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Give every interactive element a smooth, consistent transition by default
+   so hover/focus/active states never "snap" — components still control
+   *what* changes (color, border, shadow…) via their own Tailwind classes,
+   this just makes sure the change animates. Explicit `transition-*` utility
+   classes on an element still win, this is only a fallback. */
+.pharmacy-portal button,
+.pharmacy-portal a,
+.pharmacy-portal input,
+.pharmacy-portal select,
+.pharmacy-portal textarea,
+.pharmacy-portal [role='button'] {
+  transition: background-color 0.18s var(--pp-ease), border-color 0.18s var(--pp-ease), color 0.18s var(--pp-ease),
+    box-shadow 0.2s var(--pp-ease), transform 0.15s var(--pp-ease), opacity 0.15s var(--pp-ease);
+}
+
+/* Reusable hover-lift for card-like surfaces (KPI cards, supplier/medicine
+   cards, document cards, alert rows). Kept to a very small translate so it
+   reads as "premium", not bouncy. */
+.pharmacy-portal .pp-hover-card {
+  transition: transform 0.2s var(--pp-ease), box-shadow 0.2s var(--pp-ease), border-color 0.2s var(--pp-ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .pharmacy-portal .pp-hover-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px -6px rgba(15, 23, 42, 0.12);
+  }
+}
+
+/* Icon nudge used inside nav items / action links on hover */
+.pharmacy-portal .pp-icon-shift {
+  transition: transform 0.18s var(--pp-ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .pharmacy-portal .group:hover .pp-icon-shift {
+    transform: translateX(2px);
+  }
+}
+
+/* Subtle press feedback for buttons — only on devices with a real pointer,
+   so it never sticks on touch. */
+@media (hover: hover) and (pointer: fine) {
+  .pharmacy-portal .pp-press:active {
+    transform: scale(0.97);
+  }
+}
+
+/* Small fade + scale-in for lightweight popovers (row action menus, header
+   dropdowns) that don't go through framer-motion like Modal/Drawer/Toast
+   already do — keeps them from just snapping into existence. */
+@keyframes pp-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.pharmacy-portal .pp-menu-in {
+  animation: pp-menu-in 0.14s var(--pp-ease);
+  transform-origin: top right;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pharmacy-portal .pp-menu-in {
+    animation: none;
+  }
+}
+
+/* Page transition: PharmacyLayout re-keys its <Outlet> wrapper on every
+   route change, which remounts this element and restarts the animation —
+   a single place that gives every pharmacist page the same subtle
+   fade + slide without touching each page file. */
+@keyframes pp-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.pharmacy-portal .pp-page-transition {
+  animation: pp-page-in 0.28s var(--pp-ease);
+}
+
+/* Respect reduced-motion preferences and keep everything usable on touch —
+   no transform-based hover effects, transitions shortened rather than
+   removed entirely so focus/active feedback still reads as a state change. */
+@media (prefers-reduced-motion: reduce) {
+  .pharmacy-portal .pp-page-transition {
+    animation: none;
+  }
+  .pharmacy-portal .pp-hover-card:hover,
+  .pharmacy-portal .pp-press:active {
+    transform: none;
+  }
+}
