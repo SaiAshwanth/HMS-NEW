@@ -12,7 +12,7 @@ export const useAuth = () => {
     try {
       const response = await authService.login(email, password, role);
       setUser(response.user);
-      // In a real app, you would save the token to localStorage/context here
+      sessionStorage.setItem('authToken', response.token);
       console.log(response.message);
       return response;
     } catch (err) {
@@ -25,6 +25,7 @@ export const useAuth = () => {
 
   const logout = () => {
     setUser(null);
+    sessionStorage.removeItem('authToken');
   };
 
   return { login, logout, isLoading, error, user };

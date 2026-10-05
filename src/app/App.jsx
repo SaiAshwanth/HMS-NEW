@@ -142,7 +142,7 @@ import LoginPage from '../features/auth/pages/LoginPage';
 import PatientDashboard from '../portals/patient/pages/PatientDashboard';
 import DoctorDashboard from '../portals/doctor/pages/DoctorDashboard';
 import StaffDashboard from '../portals/staff/pages/StaffDashboard';
-import PharmacistDashboard from '../portals/pharmacist/pages/PharmacistDashboard';
+import PharmacistApp from '../portals/pharmacist/PharmacistApp';
 import SuperAdminDashboard from '../portals/superadmin/pages/SuperAdminDashboard';
 
 // Scroll Helper Component
@@ -174,7 +174,7 @@ export function App() {
           <Route path="/portal/patient" element={<PatientDashboard />} />
           <Route path="/portal/doctor" element={<DoctorDashboard />} />
           <Route path="/portal/staff" element={<StaffDashboard />} />
-          <Route path="/portal/pharmacist" element={<PharmacistDashboard />} />
+          <Route path="/portal/pharmacist/*" element={<PharmacistApp />} />
           <Route path="/portal/super_admin" element={<SuperAdminDashboard />} />
 
           {/* 2. Public Layout Routes (Includes Header, Footer, and Overlays) */}
