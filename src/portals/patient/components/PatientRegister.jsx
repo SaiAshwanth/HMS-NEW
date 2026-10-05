@@ -1,8 +1,9 @@
 import React, { useState, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { usePatient } from '../context/PatientContext';
 import { 
   UserPlus, X, Users, HeartPulse, ShieldCheck, 
-  CheckCircle2, AlertCircle, CheckCircle, ArrowLeft 
+  CheckCircle2, AlertCircle, CheckCircle, ArrowLeft, Home
 } from 'lucide-react';
 
 const TEAL = '#0D9488';
@@ -180,14 +181,24 @@ const PatientRegister = ({ onClose }) => {
               </p>
             </div>
           </div>
-          <button 
-            type="button"
-            onClick={handleClose}
-            className="w-9 h-9 rounded-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800/80 transition-all cursor-pointer"
-            aria-label="Close Registration"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab('dashboard')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white text-xs font-semibold transition-all border border-slate-700 cursor-pointer"
+            >
+              <Home className="w-3.5 h-3.5 text-teal-400" />
+              <span>Back to Home</span>
+            </button>
+            <button 
+              type="button"
+              onClick={handleClose}
+              className="w-9 h-9 rounded-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800/80 transition-all cursor-pointer"
+              aria-label="Close Registration"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* ── FORM CONTENT ── */}
@@ -594,14 +605,24 @@ const PatientRegister = ({ onClose }) => {
           </div>
 
           {/* ── MODAL FOOTER BUTTONS ── */}
-          <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-end gap-3">
+          <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
             <button
               type="button"
-              onClick={handleClose}
-              className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm transition-colors cursor-pointer text-center"
+              onClick={() => setActiveTab('dashboard')}
+              className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 hover:text-teal-700 font-semibold text-xs transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
             >
-              Cancel
+              <Home className="w-3.5 h-3.5 text-teal-600" />
+              <span>Back to Home</span>
             </button>
+
+            <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
+              <button
+                type="button"
+                onClick={handleClose}
+                className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm transition-colors cursor-pointer text-center"
+              >
+                Cancel
+              </button>
 
             <button
               type="submit"
@@ -620,6 +641,7 @@ const PatientRegister = ({ onClose }) => {
                 </>
               )}
             </button>
+            </div>
           </div>
 
         </form>

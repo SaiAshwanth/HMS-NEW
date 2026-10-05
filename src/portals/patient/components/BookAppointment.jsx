@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { usePatient } from '../context/PatientContext';
-import { Clock, CheckCircle2, ArrowRight, ArrowLeft, Video, MapPin, Star, ShieldCheck, FileText } from 'lucide-react';
+import { Clock, CheckCircle2, ArrowRight, ArrowLeft, Video, MapPin, Star, ShieldCheck, FileText, Home } from 'lucide-react';
 
 const ff = "'Plus Jakarta Sans', system-ui, sans-serif";
 const PRIMARY = '#0D9488';
@@ -65,6 +66,18 @@ const BookAppointment = () => {
 
   return (
     <div className="max-w-4xl mx-auto space-y-6" style={{ fontFamily: ff }}>
+
+      {/* Top Action Bar */}
+      <div className="flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => setActiveTab('dashboard')}
+          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:text-teal-700 hover:border-teal-300 hover:bg-teal-50/50 text-xs font-bold font-mono uppercase tracking-wider transition-all shadow-2xs cursor-pointer"
+        >
+          <Home className="w-3.5 h-3.5 text-teal-600" />
+          <span>Back to Home</span>
+        </button>
+      </div>
 
       {/* Step Indicator */}
       <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-xs">

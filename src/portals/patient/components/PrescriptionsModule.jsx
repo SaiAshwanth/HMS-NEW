@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePatient } from '../context/PatientContext';
 import {
@@ -6,7 +7,7 @@ import {
   FileText, ShieldCheck, CheckCircle2, AlertCircle,
   Pill, Stethoscope, Download, Printer, Trash2,
   ExternalLink, ChevronRight, X, Sparkles, Building2,
-  CheckCircle, ArrowRight, Upload, Info, RefreshCw
+  CheckCircle, ArrowRight, Upload, Info, RefreshCw, Home
 } from 'lucide-react';
 
 const TEAL = '#0D9488';
@@ -18,7 +19,7 @@ const ff = "'Plus Jakarta Sans', system-ui, -apple-system, sans-serif";
 const ffMono = "'JetBrains Mono', 'Fira Code', monospace";
 
 const PrescriptionsModule = () => {
-  const { prescriptions = [], addPrescription, deletePrescription, toggleMedicationActive } = usePatient();
+  const { prescriptions = [], addPrescription, deletePrescription, toggleMedicationActive, setActiveTab } = usePatient();
 
   const [activeFilter, setActiveFilter] = useState('all'); // 'all', 'hospital', 'patient', 'active'
   const [searchQuery, setSearchQuery] = useState('');
@@ -210,8 +211,17 @@ const PrescriptionsModule = () => {
             </p>
           </div>
 
-          {/* Quick Action Button: Add Previous Prescription */}
-          <div className="flex items-center gap-3">
+          {/* Quick Action Buttons */}
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setActiveTab('dashboard')}
+              className="px-4 py-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 hover:text-teal-700 font-bold text-xs uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer"
+            >
+              <Home className="w-4 h-4 text-teal-600" />
+              <span>Back to Home</span>
+            </button>
+
             <motion.button
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}

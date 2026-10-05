@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { usePatient } from '../context/PatientContext';
-import { CheckCircle2, Clock, Download, X, ArrowRight, CreditCard } from 'lucide-react';
+import { CheckCircle2, Clock, Download, X, ArrowRight, CreditCard, Home } from 'lucide-react';
 
 const PRIMARY = '#0D9488';
 const PRIMARY_DARK = '#0F766E';
@@ -8,7 +9,7 @@ const ff = "'Plus Jakarta Sans', system-ui, sans-serif";
 
 
 const Payments = () => {
-  const { invoices, payInvoice } = usePatient();
+  const { invoices, payInvoice, setActiveTab } = usePatient();
   const [selectedInvoice, setSelectedInvoice] = useState(null);
   const [paymentMethod, setPaymentMethod] = useState('card');
   const [cardNumber, setCardNumber] = useState('4821 9910 2048 3192');
@@ -45,18 +46,31 @@ const Payments = () => {
     <div className="space-y-8" style={{ fontFamily: ff }}>
 
       {/* Header */}
-      <div>
-        <div className="flex items-center gap-2 mb-1">
-          <span className="text-[9px] font-mono tracking-[0.2em] font-bold uppercase" style={{ color: PRIMARY }}>
-            LUNAR HOSPITALS — PATIENT PORTAL
-          </span>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="text-[9px] font-mono tracking-[0.2em] font-bold uppercase" style={{ color: PRIMARY }}>
+              LUNAR HOSPITALS — PATIENT PORTAL
+            </span>
+          </div>
+          <h2 className="text-2xl font-extrabold uppercase tracking-tight" style={{ color: '#0F172A' }}>
+            BILLING &<br />PAYMENTS HUB
+          </h2>
+          <p className="text-sm text-slate-500 mt-0.5">
+            Pay outstanding hospital invoices securely or review tax receipts and insurance claims.
+          </p>
         </div>
-        <h2 className="text-2xl font-extrabold uppercase tracking-tight" style={{ color: '#0F172A' }}>
-          BILLING &<br />PAYMENTS HUB
-        </h2>
-        <p className="text-sm text-slate-500 mt-0.5">
-          Pay outstanding hospital invoices securely or review tax receipts and insurance claims.
-        </p>
+
+        <div>
+          <button
+            type="button"
+            onClick={() => setActiveTab('dashboard')}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:text-teal-700 hover:border-teal-300 hover:bg-teal-50/50 text-xs font-bold font-mono uppercase tracking-wider transition-all shadow-2xs cursor-pointer"
+          >
+            <Home className="w-3.5 h-3.5 text-teal-600" />
+            <span>Back to Home</span>
+          </button>
+        </div>
       </div>
 
       {/* Summary Row */}

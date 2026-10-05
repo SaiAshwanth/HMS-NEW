@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { usePatient } from '../context/PatientContext';
-import { Search, Download, Eye, FileSpreadsheet, X } from 'lucide-react';
+import { Search, Download, Eye, FileSpreadsheet, X, Home } from 'lucide-react';
 
 const PRIMARY = '#0D9488';
 const PRIMARY_DARK = '#0F766E';
@@ -8,7 +9,7 @@ const ff = "'Plus Jakarta Sans', system-ui, sans-serif";
 
 
 const ViewReports = () => {
-  const { reports } = usePatient();
+  const { reports, setActiveTab } = usePatient();
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedType, setSelectedType] = useState('All');
   const [selectedReport, setSelectedReport] = useState(null);
@@ -43,8 +44,17 @@ const ViewReports = () => {
           </p>
         </div>
 
-        {/* Search & Filter */}
+        {/* Search, Filter & Actions */}
         <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setActiveTab('dashboard')}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:text-teal-700 hover:border-teal-300 hover:bg-teal-50/50 text-xs font-bold font-mono uppercase tracking-wider transition-all shadow-2xs cursor-pointer"
+          >
+            <Home className="w-3.5 h-3.5 text-teal-600" />
+            <span>Back to Home</span>
+          </button>
+
           <div className="relative">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input

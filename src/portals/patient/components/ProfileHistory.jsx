@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { usePatient } from '../context/PatientContext';
-import { User, Heart, Shield, Save, CheckCircle2, Plus, Trash2 } from 'lucide-react';
+import { User, Heart, Shield, Save, CheckCircle2, Plus, Trash2, Home } from 'lucide-react';
 
 const PRIMARY = '#0D9488';
 const PRIMARY_DARK = '#0F766E';
@@ -36,7 +37,7 @@ const SectionCard = ({ icon: Icon, title, children }) => (
 );
 
 const ProfileHistory = () => {
-  const { patient, updateProfile } = usePatient();
+  const { patient, updateProfile, setActiveTab } = usePatient();
   const [formData, setFormData] = useState({
     fullName: patient?.fullName || '',
     email: patient?.email || '',
@@ -110,14 +111,25 @@ const ProfileHistory = () => {
           </p>
         </div>
 
-        {savedSuccess && (
-          <div
-            className="flex items-center gap-2 text-xs font-mono font-bold px-4 py-2 rounded-full border"
-            style={{ color: PRIMARY, background: `${PRIMARY}10`, borderColor: `${PRIMARY}30` }}
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setActiveTab('dashboard')}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:text-teal-700 hover:border-teal-300 hover:bg-teal-50/50 text-xs font-bold font-mono uppercase tracking-wider transition-all shadow-2xs cursor-pointer"
           >
-            <CheckCircle2 className="w-4 h-4" /> PROFILE UPDATED SUCCESSFULLY
-          </div>
-        )}
+            <Home className="w-3.5 h-3.5 text-teal-600" />
+            <span>Back to Home</span>
+          </button>
+
+          {savedSuccess && (
+            <div
+              className="flex items-center gap-2 text-xs font-mono font-bold px-4 py-2 rounded-full border"
+              style={{ color: PRIMARY, background: `${PRIMARY}10`, borderColor: `${PRIMARY}30` }}
+            >
+              <CheckCircle2 className="w-4 h-4" /> PROFILE UPDATED SUCCESSFULLY
+            </div>
+          )}
+        </div>
       </div>
 
       <form onSubmit={handleSave} className="space-y-6">

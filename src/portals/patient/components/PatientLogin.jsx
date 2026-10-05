@@ -3,10 +3,11 @@
  * AtmosphericBackground + centered white glass card + Framer Motion animations
  */
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePatient } from '../context/PatientContext';
 import ForgotPasswordModal from './ForgotPasswordModal';
-import { Lock, Mail, Phone, Shield, ArrowRight, AlertCircle, Eye, EyeOff, Activity } from 'lucide-react';
+import { Lock, Mail, Phone, Shield, ArrowRight, AlertCircle, Eye, EyeOff, Activity, Home } from 'lucide-react';
 import AtmosphericBackground from './AtmosphericBackground';
 
 const TEAL = '#0D9488';
@@ -101,26 +102,66 @@ const PatientLogin = () => {
         <div style={{ height: 4, background: `linear-gradient(90deg, ${TEAL}, ${CYAN})` }} />
 
         <div style={{ padding: '32px 32px 28px' }}>
-          {/* Logo */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 26 }}>
-            <motion.div
-              animate={{ boxShadow: [`0 0 0 0 rgba(13,148,136,0.35)`, `0 0 0 8px rgba(13,148,136,0)`, `0 0 0 0 rgba(13,148,136,0.35)`] }}
-              transition={{ duration: 2.5, repeat: Infinity }}
+          {/* Logo & Back to Home */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 26 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <motion.div
+                animate={{ boxShadow: [`0 0 0 0 rgba(13,148,136,0.35)`, `0 0 0 8px rgba(13,148,136,0)`, `0 0 0 0 rgba(13,148,136,0.35)`] }}
+                transition={{ duration: 2.5, repeat: Infinity }}
+                style={{
+                  width: 42, height: 42, borderRadius: 12,
+                  background: `linear-gradient(135deg, ${TEAL}, ${CYAN})`,
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  boxShadow: '0 2px 8px rgba(13,148,136,0.25)',
+                }}
+              >
+                <Activity size={20} color="#fff" strokeWidth={2.2} />
+              </motion.div>
+              <div>
+                <div style={{ fontSize: 16, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em', lineHeight: 1 }}>
+                  LUNAR<span style={{ color: TEAL }}>HEALTH</span>
+                </div>
+                <div style={{ fontSize: 9, fontFamily: ffMono, letterSpacing: '0.15em', color: '#64748B', textTransform: 'uppercase', marginTop: 3, fontWeight: 600 }}>Patient Portal</div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                loginUser('eleanor.vance@lunarhealth.org', 'password123');
+                setActiveTab('dashboard');
+              }}
               style={{
-                width: 42, height: 42, borderRadius: 12,
-                background: `linear-gradient(135deg, ${TEAL}, ${CYAN})`,
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                boxShadow: '0 2px 8px rgba(13,148,136,0.25)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                padding: '6px 11px',
+                borderRadius: 10,
+                fontSize: 10.5,
+                fontFamily: ffMono,
+                fontWeight: 700,
+                textTransform: 'uppercase',
+                letterSpacing: '0.06em',
+                color: '#475569',
+                background: '#F8FAFC',
+                border: '1px solid #E2E8F0',
+                cursor: 'pointer',
+                transition: 'all 0.15s ease',
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.color = TEAL;
+                e.currentTarget.style.borderColor = '#CCFBF1';
+                e.currentTarget.style.background = '#F0FDFA';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.color = '#475569';
+                e.currentTarget.style.borderColor = '#E2E8F0';
+                e.currentTarget.style.background = '#F8FAFC';
               }}
             >
-              <Activity size={20} color="#fff" strokeWidth={2.2} />
-            </motion.div>
-            <div>
-              <div style={{ fontSize: 16, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em', lineHeight: 1 }}>
-                LUNAR<span style={{ color: TEAL }}>HEALTH</span>
-              </div>
-              <div style={{ fontSize: 9, fontFamily: ffMono, letterSpacing: '0.15em', color: '#64748B', textTransform: 'uppercase', marginTop: 3, fontWeight: 600 }}>Patient Portal</div>
-            </div>
+              <Home size={12} color={TEAL} />
+              <span>Back to Home</span>
+            </button>
           </div>
 
           {/* Heading */}

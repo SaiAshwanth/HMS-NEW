@@ -5,9 +5,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePatient } from '../context/PatientContext';
+import { Link } from 'react-router-dom';
 import {
   Bell, LogOut, CheckCheck, FileText, Calendar,
-  CreditCard, Shield, ChevronDown, User, Clock,
+  CreditCard, Shield, ChevronDown, User, Clock, Home,
 } from 'lucide-react';
 
 const TEAL = '#0D9488';
@@ -20,12 +21,13 @@ const dropdownVariants = {
 };
 
 const tabTitles = {
-  dashboard:    'Patient Overview',
-  book:         'Book Consultation',
-  appointments: 'My Appointments',
-  reports:      'Medical Records',
-  payments:     'Billing & Invoices',
-  profile:      'Patient Profile',
+  dashboard:     'Patient Overview',
+  book:          'Book Consultation',
+  appointments:  'My Appointments',
+  prescriptions: 'Prescriptions & Meds',
+  reports:       'Medical Records',
+  payments:      'Billing & Invoices',
+  profile:       'Patient Profile',
 };
 
 // ── Real-time clock ────────────────────────────────────────────────────────────
@@ -123,6 +125,43 @@ const PatientHeader = () => {
         <div className="hidden md:flex">
           <LiveClock />
         </div>
+
+        {/* Back to Home Button (Opens Patient Dashboard) */}
+        {activeTab !== 'dashboard' && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('dashboard')}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '6px 13px',
+              borderRadius: 20,
+              fontSize: 11,
+              fontFamily: 'monospace',
+              fontWeight: 700,
+              textTransform: 'uppercase',
+              letterSpacing: '0.08em',
+              background: '#F0FDFA',
+              border: '1px solid #CCFBF1',
+              color: TEAL,
+              cursor: 'pointer',
+              transition: 'all 0.18s ease',
+              flexShrink: 0,
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = TEAL;
+              e.currentTarget.style.color = '#FFFFFF';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = '#F0FDFA';
+              e.currentTarget.style.color = TEAL;
+            }}
+          >
+            <Home size={13} />
+            <span>Back to Home</span>
+          </button>
+        )}
 
         {/* Quick book */}
         <motion.button

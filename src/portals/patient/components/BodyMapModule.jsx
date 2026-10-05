@@ -662,10 +662,23 @@ const SymptomPanel = ({ regionKey, existingData, onSave, onClose }) => {
   const [notes, setNotes] = useState(existingData?.notes || '');
   const panelRef = useRef(null);
 
-  // Trap focus inside panel for accessibility
+  // Sync state if region or existingData changes
+  useEffect(() => {
+    setSelectedSymptoms(existingData?.symptoms || []);
+    setNotes(existingData?.notes || '');
+  }, [regionKey, existingData]);
+
+  // Trap focus inside panel for accessibility & support Escape key to close
   useEffect(() => {
     panelRef.current?.focus();
-  }, []);
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        onClose?.();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
 
   const toggleSymptom = (symptom) => {
     setSelectedSymptoms((prev) =>
@@ -673,8 +686,16 @@ const SymptomPanel = ({ regionKey, existingData, onSave, onClose }) => {
     );
   };
 
-  const handleSave = () => {
+  const handleSave = (e) => {
+    e?.preventDefault();
+    e?.stopPropagation();
     onSave(regionKey, { symptoms: selectedSymptoms, notes });
+  };
+
+  const handleClose = (e) => {
+    e?.preventDefault();
+    e?.stopPropagation();
+    onClose?.();
   };
 
   if (!info) return null;
@@ -711,7 +732,8 @@ const SymptomPanel = ({ regionKey, existingData, onSave, onClose }) => {
           </div>
         </div>
         <button
-          onClick={onClose}
+          type="button"
+          onClick={handleClose}
           aria-label="Close symptom panel"
           style={{
             background: '#F1F5F9',
@@ -721,8 +743,12 @@ const SymptomPanel = ({ regionKey, existingData, onSave, onClose }) => {
             cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
+            justifyContent: 'center',
             color: '#64748b',
+            transition: 'all 0.15s ease',
           }}
+          onMouseEnter={(e) => { e.currentTarget.style.background = '#E2E8F0'; e.currentTarget.style.color = '#0F172A'; }}
+          onMouseLeave={(e) => { e.currentTarget.style.background = '#F1F5F9'; e.currentTarget.style.color = '#64748b'; }}
         >
           <X size={16} />
         </button>
@@ -739,6 +765,7 @@ const SymptomPanel = ({ regionKey, existingData, onSave, onClose }) => {
             return (
               <button
                 key={symptom}
+                type="button"
                 onClick={() => toggleSymptom(symptom)}
                 aria-pressed={active}
                 style={{
@@ -798,6 +825,7 @@ const SymptomPanel = ({ regionKey, existingData, onSave, onClose }) => {
       {/* Actions */}
       <div style={{ display: 'flex', gap: 8 }}>
         <button
+          type="button"
           onClick={handleSave}
           disabled={selectedSymptoms.length === 0}
           style={{
@@ -826,7 +854,8 @@ const SymptomPanel = ({ regionKey, existingData, onSave, onClose }) => {
           Save Region
         </button>
         <button
-          onClick={onClose}
+          type="button"
+          onClick={handleClose}
           style={{
             padding: '9px 14px',
             borderRadius: 10,
@@ -837,7 +866,10 @@ const SymptomPanel = ({ regionKey, existingData, onSave, onClose }) => {
             fontFamily: 'monospace',
             fontWeight: 600,
             cursor: 'pointer',
+            transition: 'all 0.15s ease',
           }}
+          onMouseEnter={(e) => { e.currentTarget.style.background = '#E2E8F0'; e.currentTarget.style.color = '#0F172A'; }}
+          onMouseLeave={(e) => { e.currentTarget.style.background = '#F1F5F9'; e.currentTarget.style.color = '#64748b'; }}
         >
           Cancel
         </button>
@@ -873,9 +905,12 @@ const TriageResultBanner = ({ result, onDismiss, onBookAppointment }) => (
         </div>
       </div>
       <button
-        onClick={onDismiss}
+        type="button"
+        onClick={(e) => { e.preventDefault(); e.stopPropagation(); onDismiss?.(); }}
         aria-label="Dismiss triage result"
-        style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94A3B8', padding: 4 }}
+        style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94A3B8', padding: 4, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 6 }}
+        onMouseEnter={(e) => (e.currentTarget.style.color = '#475569')}
+        onMouseLeave={(e) => (e.currentTarget.style.color = '#94A3B8')}
       >
         <X size={15} />
       </button>
@@ -1257,6 +1292,7 @@ const BodyMapModule = ({ onSubmit, onBookAppointment }) => {
             {/* Symptom Panel */}
             {activePanel && (
               <SymptomPanel
+                key={activePanel}
                 regionKey={activePanel}
                 existingData={regionData[activePanel]}
                 onSave={handlePanelSave}
