@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 // 1. Define your global Base URL here
-const BASE_URL = 'http://192.168.0.109:5000';
+const BASE_URL = 'http://192.168.0.168:5000';
 
 // 2. Create the Axios instance
 const axiosInstance = axios.create({
