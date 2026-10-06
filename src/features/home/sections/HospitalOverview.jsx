@@ -64,6 +64,7 @@ export const HospitalOverviewSection = () => {
     ];
     return (<section id="about" className="scroll-mt-20 py-10 sm:py-12 bg-gradient-to-b from-[#FAFBF8] via-[#F0FDFA] to-[#FAFBF8] text-slate-900 relative z-10 border-t border-teal-500/20 overflow-hidden">
       <div id="at-a-glance" className="scroll-mt-20 absolute -top-20"/>
+      <div id="overview" className="scroll-mt-20 absolute -top-20"/>
       {/* Background Horizontal Kinetic Scrolling Text */}
       <ScrollBackgroundText text="LUNAR HOSPITALS • HEALTHCARE ENGINEERING" direction="left" topOffset="top-10"/>
 
