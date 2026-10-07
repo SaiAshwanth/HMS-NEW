@@ -29,4 +29,21 @@ axiosInstance.interceptors.request.use(
   }
 );
 
+// 4. Response Interceptor: a 401 means the token is missing/expired/invalid — clear the
+// session and send the user back to login (per API guide: "on 401, send the user back to login").
+axiosInstance.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401 && typeof window !== 'undefined') {
+      sessionStorage.removeItem('authToken');
+      sessionStorage.removeItem('refreshToken');
+      sessionStorage.removeItem('authUser');
+      if (window.location.pathname !== '/login') {
+        window.location.href = '/login';
+      }
+    }
+    return Promise.reject(error);
+  }
+);
+
 export default axiosInstance;
