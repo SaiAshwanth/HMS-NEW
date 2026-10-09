@@ -203,21 +203,40 @@ export const authService = {
     // 2. ADMIN LOGIN
     else if (role === 'admin') { 
       try {
-        const response = await axiosInstance.post('/api/v1/auth/admin-login', {
-          usernameOrEmail: usernameOrEmail.trim(),
-          password
-        });
+        let response;
+        try {
+          response = await axiosInstance.post('/api/v1/auth/admin-login', {
+            usernameOrEmail: usernameOrEmail.trim(),
+            password
+          });
+        } catch (postErr) {
+          if (postErr.response?.status === 404) {
+            response = await axiosInstance.post('/auth/admin-login', {
+              usernameOrEmail: usernameOrEmail.trim(),
+              password
+            });
+          } else {
+            throw postErr;
+          }
+        }
         
         const json = response.data;
+        const statusCode = json.data?.StatusCode ?? json.StatusCode ?? (json.success ? 200 : 401);
+        const token = json.data?.token || json.token;
         
-        if (json.data && json.data.StatusCode === 200 && json.data.token) {
+        if (statusCode === 200 && token) {
           return {
-            user: { username: json.data.Username, email: json.data.Email, role },
-            token: json.data.token,
-            message: json.data.Message || json.message
+            user: { 
+              username: json.data?.Username || json.Username || usernameOrEmail.trim(), 
+              email: json.data?.Email || json.Email, 
+              roleName: json.data?.RoleName || json.RoleName || 'Admin',
+              role 
+            },
+            token: token,
+            message: json.data?.Message || json.message
           };
         } else {
-          throw new Error(json.data?.Message || json.message || 'Invalid username/email or password');
+          throw new Error(json.data?.Message || json.Message || json.message || 'Invalid username/email or password');
         }
       } catch (error) {
         if (error.response?.status === 500) {

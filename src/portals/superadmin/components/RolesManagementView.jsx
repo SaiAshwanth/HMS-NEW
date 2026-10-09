@@ -278,88 +278,90 @@ export const RolesManagementView = () => {
 
       {/* TAB 1: PERMISSIONS MATRIX */}
       {activeTab === 'permissions' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:h-[calc(100vh-16.5rem)] lg:min-h-[550px]">
           {/* Left Column: Roles Selector */}
-          <div className="space-y-3">
-            <div className="text-xs font-bold uppercase tracking-wider text-slate-500 px-1 flex items-center justify-between">
+          <div className="flex flex-col h-full">
+            <div className="text-xs font-bold uppercase tracking-wider text-slate-500 px-1 pb-3 flex items-center justify-between shrink-0">
               <span>Configured Roles ({rolesConfig.length})</span>
               <span className="text-[11px] text-teal-700 font-normal">Click to configure</span>
             </div>
 
-            {rolesConfig.map((role) => {
-              const isSelected = selectedRoleKey === role.roleKey;
-              const grantedCount = Object.values(role.permissions).filter(Boolean).length;
-              const totalPerms = Object.keys(role.permissions).length;
+            <div className="space-y-3">
+              {rolesConfig.map((role) => {
+                const isSelected = selectedRoleKey === role.roleKey;
+                const grantedCount = Object.values(role.permissions).filter(Boolean).length;
+                const totalPerms = Object.keys(role.permissions).length;
 
-              return (
-                <div
-                  key={role.id}
-                  onClick={() => setSelectedRoleKey(role.roleKey)}
-                  className={`p-4 rounded-xl border transition-all cursor-pointer ${
-                    isSelected
-                      ? 'bg-teal-50/60 border-teal-500 shadow-xs ring-1 ring-teal-500/20'
-                      : 'bg-white border-slate-200 hover:border-slate-300'
-                  }`}
-                >
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <div
-                        className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold ${
-                          isSelected ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-700'
-                        }`}
-                      >
-                        <Shield className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <h4 className="text-xs font-bold text-slate-900">{role.roleName}</h4>
-                          {role.isSystemRole && (
-                            <span className="text-[9px] bg-slate-100 text-slate-600 px-1 rounded">System</span>
-                          )}
+                return (
+                  <div
+                    key={role.id}
+                    onClick={() => setSelectedRoleKey(role.roleKey)}
+                    className={`p-4 rounded-xl border transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-teal-50/60 border-teal-500 shadow-xs ring-1 ring-teal-500/20'
+                        : 'bg-white border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between">
+                      <div className="flex items-center gap-2.5">
+                        <div
+                          className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold ${
+                            isSelected ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-700'
+                          }`}
+                        >
+                          <Shield className="w-4 h-4" />
                         </div>
-                        <span className="text-[11px] text-slate-500 font-mono">
-                          ID: {role.roleKey} · {role.userCount} users
-                        </span>
+                        <div>
+                          <div className="flex items-center gap-1.5">
+                            <h4 className="text-xs font-bold text-slate-900">{role.roleName}</h4>
+                            {role.isSystemRole && (
+                              <span className="text-[9px] bg-slate-100 text-slate-600 px-1 rounded">System</span>
+                            )}
+                          </div>
+                          <span className="text-[11px] text-slate-500 font-mono">
+                            ID: {role.roleKey} · {role.userCount} users
+                          </span>
+                        </div>
                       </div>
+
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white text-slate-700 border border-slate-200">
+                        {grantedCount}/{totalPerms}
+                      </span>
                     </div>
 
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white text-slate-700 border border-slate-200">
-                      {grantedCount}/{totalPerms}
-                    </span>
+                    <p className="text-[11px] text-slate-600 mt-2 line-clamp-2 leading-relaxed">
+                      {role.description}
+                    </p>
+
+                    <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
+                      <span className="text-[11px] font-medium text-slate-500">
+                        {role.isSystemRole ? 'System Core Role' : 'Custom Defined'}
+                      </span>
+
+                      {!role.isSystemRole && role.roleKey !== 'superadmin' && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (confirm(`Delete role '${role.roleName}'?`)) {
+                              deleteRole(role.roleKey);
+                            }
+                          }}
+                          className="text-rose-500 hover:text-rose-700 p-1"
+                          title="Delete custom role"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
-
-                  <p className="text-[11px] text-slate-600 mt-2 line-clamp-2 leading-relaxed">
-                    {role.description}
-                  </p>
-
-                  <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
-                    <span className="text-[11px] font-medium text-slate-500">
-                      {role.isSystemRole ? 'System Core Role' : 'Custom Defined'}
-                    </span>
-
-                    {!role.isSystemRole && role.roleKey !== 'superadmin' && (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (confirm(`Delete role '${role.roleName}'?`)) {
-                            deleteRole(role.roleKey);
-                          }
-                        }}
-                        className="text-rose-500 hover:text-rose-700 p-1"
-                        title="Delete custom role"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
 
           {/* Right Column: Detailed Granular Permissions by Category */}
-          <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
-            <div className="p-5 border-b border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden flex flex-col h-[550px] lg:h-full min-h-0">
+            <div className="p-5 border-b border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
               <div>
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="w-5 h-5 text-teal-600" />
@@ -398,7 +400,7 @@ export const RolesManagementView = () => {
               )}
             </div>
 
-            <div className="p-5 space-y-6 max-h-[75vh] overflow-y-auto">
+            <div className="p-5 space-y-6 overflow-y-auto overscroll-contain flex-1 min-h-0">
               {permissionCategories.map((category) => (
                 <div key={category.name} className="space-y-3">
                   <div className="flex items-center gap-2 pb-1.5 border-b border-slate-100">
