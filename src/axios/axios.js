@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 // 1. Define your global Base URL here
-const BASE_URL = 'http://10.10.10.134:5000';
+const BASE_URL = import.meta.env?.VITE_API_BASE_URL || 'http://192.168.0.105:5000/api/v1';
 
 // 2. Create the Axios instance
 const axiosInstance = axios.create({
@@ -14,12 +14,21 @@ const axiosInstance = axios.create({
 // 3. Request Interceptor: Automatically attach the token to every outgoing request
 axiosInstance.interceptors.request.use(
   (config) => {
+    // If request URL starts with /api/v1, strip it to prevent duplication with baseURL
+    if (config.url && config.url.startsWith('/api/v1')) {
+      config.url = config.url.replace(/^\/api\/v1/, '');
+    }
+
     // Retrieve the token from sessionStorage
     const token = sessionStorage.getItem('authToken');
 
-    // If token exists, attach it to the Authorization header[cite: 13, 14]
+    // If token exists, attach it to the Authorization header
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
+    }
+
+    if (!config.headers['Content-Type']) {
+      config.headers['Content-Type'] = 'application/json';
     }
 
     return config;

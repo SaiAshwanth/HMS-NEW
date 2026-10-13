@@ -183,8 +183,21 @@ export const authService = {
         const json = response.data;
         
         if (json.data && json.data.StatusCode === 200 && json.data.token) {
+          let userId = json.data.UserId || json.data.id;
+          if (!userId && json.data.token) {
+            try {
+              const payload = JSON.parse(atob(json.data.token.split('.')[1]));
+              userId = payload.sub || payload.id || payload.userId;
+            } catch {}
+          }
           return {
-            user: { username: json.data.Username, email: json.data.Email, role },
+            user: {
+              username: json.data.Username,
+              email: json.data.Email,
+              role,
+              roleName: json.data.RoleName || 'SuperAdmin',
+              userId: userId ? String(userId) : null
+            },
             token: json.data.token,
             message: json.data.Message
           };
@@ -225,12 +238,20 @@ export const authService = {
         const token = json.data?.token || json.token;
         
         if (statusCode === 200 && token) {
+          let adminUserId = json.data?.UserId || json.data?.id;
+          if (!adminUserId && token) {
+            try {
+              const payload = JSON.parse(atob(token.split('.')[1]));
+              adminUserId = payload.sub || payload.id || payload.userId;
+            } catch {}
+          }
           return {
             user: { 
               username: json.data?.Username || json.Username || usernameOrEmail.trim(), 
               email: json.data?.Email || json.Email, 
               roleName: json.data?.RoleName || json.RoleName || 'Admin',
-              role 
+              role,
+              userId: adminUserId ? String(adminUserId) : null
             },
             token: token,
             message: json.data?.Message || json.message
@@ -279,7 +300,7 @@ export const authService = {
     // 4. PHARMACIST LOGIN
     else if (role === 'pharmacist') {
       try {
-        const response = await axiosInstance.post('/api/v1/pharmacist-auth/login', {
+        const response = await axiosInstance.post('/pharmacist-auth/login', {
           usernameOrEmail: usernameOrEmail.trim(),
           password
         });
@@ -293,17 +314,25 @@ export const authService = {
             user: { ...rawUser, role },
             token: token,
             refreshToken: json.data?.refreshToken,
-            message: rawUser?.Message || json.message
+            message: rawUser?.Message || json.message || 'Signed in successfully.'
           };
         } else {
-           throw new Error(rawUser?.Message || json.message || 'Invalid username/email or password');
+          throw new Error(rawUser?.Message || json.message || 'Invalid username/email or password');
         }
       } catch (error) {
-        if (error.response?.status === 500) {
-           throw new Error('Something went wrong. Please try again.');
+        const status = error.response?.status;
+        const serverMessage = error.response?.data?.message || error.response?.data?.Message;
+
+        if (status === 401) {
+          throw new Error(serverMessage || 'Invalid username/email or password.');
+        } else if (status === 403) {
+          throw new Error(serverMessage || 'Pharmacist account is inactive. Please contact Super Admin.');
+        } else if (status === 423) {
+          throw new Error(serverMessage || 'Pharmacist account is locked (HTTP 423). Please contact Super Admin.');
+        } else if (status === 500) {
+          throw new Error('Something went wrong. Please try again.');
         }
-        const serverMessage = error.response?.data?.Message || error.response?.data?.message || error.message;
-        throw new Error(serverMessage || 'Invalid username/email or password');
+        throw new Error(serverMessage || error.message || 'Pharmacist login failed.');
       }
     }
 

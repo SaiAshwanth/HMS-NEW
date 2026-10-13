@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   X,
   Stethoscope,
@@ -10,8 +10,10 @@ import {
   Building,
 } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
+import { DoctorAvailabilityModal } from '../../../components/doctors/DoctorAvailabilityModal';
 
 export const AdminDoctorDetailModal = () => {
+  const [isAvailabilityOpen, setIsAvailabilityOpen] = useState(false);
   const { selectedDoctor, setSelectedDoctor, formatINR } = useAdmin();
 
   if (!selectedDoctor) return null;
@@ -84,9 +86,20 @@ export const AdminDoctorDetailModal = () => {
 
           {/* Schedule & Clinical Experience */}
           <div className="space-y-3">
-            <h4 className="text-[11px] font-bold text-slate-900 uppercase tracking-wider text-slate-400">
-              Clinical Experience & Shift Rotations
-            </h4>
+            <div className="flex items-center justify-between">
+              <h4 className="text-[11px] font-bold text-slate-900 uppercase tracking-wider text-slate-400">
+                Clinical Experience & Shift Rotations
+              </h4>
+              <button
+                type="button"
+                onClick={() => setIsAvailabilityOpen(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors cursor-pointer"
+              >
+                <Calendar className="w-3.5 h-3.5 text-teal-600" />
+                <span>Live Availability Schedule</span>
+              </button>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="p-3 rounded-lg border border-slate-100 bg-white space-y-1">
                 <span className="text-slate-400 text-[10px] uppercase font-semibold flex items-center gap-1">
@@ -118,7 +131,15 @@ export const AdminDoctorDetailModal = () => {
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3 border-t border-slate-100 bg-slate-50 flex justify-end">
+        <div className="px-6 py-3 border-t border-slate-100 bg-slate-50 flex justify-between items-center">
+          <button
+            type="button"
+            onClick={() => setIsAvailabilityOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors cursor-pointer"
+          >
+            <Calendar className="w-3.5 h-3.5 text-teal-600" />
+            <span>Manage Availability Slots</span>
+          </button>
           <button
             onClick={() => setSelectedDoctor(null)}
             className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold text-xs rounded-lg transition-colors cursor-pointer"
@@ -127,6 +148,13 @@ export const AdminDoctorDetailModal = () => {
           </button>
         </div>
       </div>
+
+      {/* Doctor Availability Slots Modal */}
+      <DoctorAvailabilityModal
+        isOpen={isAvailabilityOpen}
+        onClose={() => setIsAvailabilityOpen(false)}
+        doctor={selectedDoctor}
+      />
     </div>
   );
 };

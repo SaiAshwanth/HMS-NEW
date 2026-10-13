@@ -16,8 +16,10 @@ import {
 } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
 import { HOSPITAL_DEPARTMENTS } from '../data/adminData';
+import { DoctorAvailabilityModal } from '../../../components/doctors/DoctorAvailabilityModal';
 
 export const AdminDoctorsView = () => {
+  const [availabilityDoctor, setAvailabilityDoctor] = useState(null);
   const {
     doctors,
     loadingDoctors,
@@ -260,7 +262,17 @@ export const AdminDoctorsView = () => {
                 </div>
 
                 <div className="mt-4 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
-                  <span className="text-[11px] text-emerald-700 font-medium">● Available on duty</span>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setAvailabilityDoctor(doc);
+                    }}
+                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 rounded-md border border-teal-200 transition-colors cursor-pointer"
+                    title="Manage Availability Schedule (API)"
+                  >
+                    <Calendar className="w-3 h-3 text-teal-600" />
+                    <span>Availability</span>
+                  </button>
                   <span className="font-semibold text-teal-700 hover:text-teal-900 flex items-center gap-1">
                     Profile Details →
                   </span>
@@ -334,16 +346,29 @@ export const AdminDoctorsView = () => {
                         {formatINR(fee)}
                       </td>
                       <td className="py-3.5 px-4 text-right">
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedDoctor(doc);
-                          }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 rounded-md transition-colors cursor-pointer"
-                        >
-                          <Eye className="w-3 h-3" />
-                          <span>View</span>
-                        </button>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setAvailabilityDoctor(doc);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md transition-colors cursor-pointer"
+                            title="Manage Availability Schedule"
+                          >
+                            <Calendar className="w-3 h-3 text-teal-600" />
+                            <span>Availability</span>
+                          </button>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedDoctor(doc);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors cursor-pointer"
+                          >
+                            <Eye className="w-3 h-3" />
+                            <span>View</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -353,6 +378,13 @@ export const AdminDoctorsView = () => {
           </div>
         </div>
       )}
+
+      {/* Doctor Availability Schedule Modal */}
+      <DoctorAvailabilityModal
+        isOpen={Boolean(availabilityDoctor)}
+        onClose={() => setAvailabilityDoctor(null)}
+        doctor={availabilityDoctor}
+      />
     </div>
   );
 };

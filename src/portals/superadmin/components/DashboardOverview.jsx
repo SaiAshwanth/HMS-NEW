@@ -97,6 +97,13 @@ export const DashboardOverview = () => {
               <Pill className="w-4 h-4 text-teal-400" />
               <span>Register Pharmacist</span>
             </button>
+            <button
+              onClick={() => setActiveModule('users')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-teal-300 bg-slate-800/90 hover:bg-slate-700 border border-teal-500/30 rounded-xl transition-all shadow-sm active:scale-98 shrink-0 cursor-pointer"
+            >
+              <Users className="w-4 h-4 text-teal-400" />
+              <span>Manage Users</span>
+            </button>
           </div>
         </div>
 

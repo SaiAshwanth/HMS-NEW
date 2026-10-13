@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import axiosInstance from '../../../axios/axios';
 import {
   initialPatients,
@@ -13,6 +13,10 @@ import {
   HOSPITAL_DEPARTMENTS
 } from '../data/mockData.js';
 import { getUserDisplayName, formatRoleLabel } from '../../../utils/format.jsx';
+import {
+  pharmacistService,
+  extractPharmacistApiError
+} from '../../../services/pharmacistService.js';
 
 const HMSContext = createContext(undefined);
 
@@ -54,6 +58,10 @@ export const HMSProvider = ({ children }) => {
       return initialPharmacists;
     }
   });
+
+  const [loadingPharmacists, setLoadingPharmacists] = useState(false);
+  const [pharmacistsError, setPharmacistsError] = useState(null);
+  const [selectedPharmacistForDetail, setSelectedPharmacistForDetail] = useState(null);
 
   const [wardBeds, setWardBeds] = useState(() => {
     try {
@@ -186,26 +194,26 @@ export const HMSProvider = ({ children }) => {
     }
   }, [auditLogs]);
 
-  // Indian Rupee (₹) formatter helper
-  const formatINR = (amount) => {
+  // Memoized Indian Rupee (₹) formatter helper
+  const formatINR = useCallback((amount) => {
     return new Intl.NumberFormat('en-IN', {
       style: 'currency',
       currency: 'INR',
       maximumFractionDigits: 0,
     }).format(amount || 0);
-  };
+  }, []);
 
-  const showToast = (title, message, type = 'success') => {
+  const showToast = useCallback((title, message, type = 'success') => {
     const id = Date.now().toString();
     setToast({ id, title, message, type });
     setTimeout(() => {
       setToast((prev) => (prev?.id === id ? null : prev));
     }, 4500);
-  };
+  }, []);
 
-  const dismissToast = () => setToast(null);
+  const dismissToast = useCallback(() => setToast(null), []);
 
-  const logAudit = (category, action, details) => {
+  const logAudit = useCallback((category, action, details) => {
     let currentUser = null;
     try {
       const savedUser = sessionStorage.getItem('authUser');
@@ -226,7 +234,27 @@ export const HMSProvider = ({ children }) => {
       category,
     };
     setAuditLogs((prev) => [newLog, ...prev]);
-  };
+  }, []);
+
+  // Safe appointments updater that bails out if the incoming data is identical
+  const updateAppointments = useCallback((newAppointments) => {
+    setAppointments((prev) => {
+      const next = typeof newAppointments === 'function' ? newAppointments(prev) : newAppointments;
+      if (!Array.isArray(prev) || !Array.isArray(next)) return next;
+      if (
+        prev.length === next.length &&
+        prev.every(
+          (item, idx) =>
+            item?.id === next[idx]?.id &&
+            item?.status === next[idx]?.status &&
+            item?.appointmentDateTime === next[idx]?.appointmentDateTime
+        )
+      ) {
+        return prev;
+      }
+      return next;
+    });
+  }, []);
 
   // Patient Registration. The API only accepts { username, email, password } for the account
   // (POST /patient-auth/register, no profile endpoint exists) — everything else the admin fills
@@ -360,8 +388,11 @@ export const HMSProvider = ({ children }) => {
       throw err;
     }
 
+    let backendDoctorId = null;
+    let profileSaveSuccess = false;
+    let profileErrorMessage = null;
     try {
-      await axiosInstance.post('/api/v1/doctor-profiles', {
+      const profileResponse = await axiosInstance.post('/api/v1/doctor-profiles', {
         userId: accountUserId ?? null,
         firstName: firstName.trim(),
         lastName: lastName?.trim() || undefined,
@@ -371,9 +402,19 @@ export const HMSProvider = ({ children }) => {
         specialization: specialty || undefined,
         yearsOfExperience: Number.isFinite(experience) ? experience : undefined,
       });
+
+      const pData = profileResponse.data?.data || profileResponse.data;
+      backendDoctorId =
+        pData?.DoctorId ??
+        pData?.doctorId ??
+        pData?.Id ??
+        pData?.id ??
+        null;
+      profileSaveSuccess = true;
     } catch (error) {
       const { message } = extractApiError(error, 'Could not save doctor profile details.');
-      showToast('Doctor Profile Save Failed', `Login account was created, but profile details failed to save: ${message}`, 'warning');
+      profileErrorMessage = message;
+      showToast('Doctor Profile Save Failed', `Login account was created (User ID #${accountUserId}), but profile details failed to save: ${message}`, 'warning');
     }
 
     const codeNum = Math.floor(8030 + Math.random() * 500);
@@ -391,7 +432,11 @@ export const HMSProvider = ({ children }) => {
       phone: phone.trim(),
       email: email.trim(),
       username: username.trim(),
-      userId: accountUserId,
+      userId: accountUserId ? String(accountUserId) : null,
+      DoctorId: backendDoctorId ? String(backendDoctorId) : null,
+      doctorId: backendDoctorId ? String(backendDoctorId) : null,
+      hasBackendProfile: profileSaveSuccess && Boolean(backendDoctorId),
+      profileError: profileErrorMessage,
       id: newId,
       doctorCode: docCode,
       joinedDate: today,
@@ -403,7 +448,7 @@ export const HMSProvider = ({ children }) => {
     logAudit(
       'Doctor',
       'Doctor Registered at Lunar Hospitals',
-      `Registered ${newDoctor.name} (${docCode}) in ${newDoctor.specialty} with login username '${newDoctor.username}'. ${newDoctor.experience} yrs exp, ${newDoctor.qualification}. Contact: ${newDoctor.phone}`
+      `Registered ${newDoctor.name} (${docCode}) in ${newDoctor.specialty} with login username '${newDoctor.username}' (Auth User #${accountUserId}${backendDoctorId ? `, Doctor #${backendDoctorId}` : ''}). ${newDoctor.experience} yrs exp, ${newDoctor.qualification}. Contact: ${newDoctor.phone}`
     );
 
     showToast(
@@ -437,58 +482,162 @@ export const HMSProvider = ({ children }) => {
     showToast('Doctor Deactivated', `${doctor.name} removed from active roster.`, 'warning');
   };
 
-  // Pharmacist Registration. The API only accepts { username, email, password } for the
-  // account (POST /pharmacist-auth/register) — there is no pharmacist profile endpoint, so
-  // phone and shift timings have nowhere to go on the backend and stay Lunar-local.
-  const registerPharmacist = async (pharmacistData) => {
-    const { username, email, password, ...profileData } = pharmacistData;
+  // Fetch Pharmacists from CareSphere HIMS (GET /superadmin/pharmacists)
+  const fetchPharmacists = useCallback(async () => {
+    setLoadingPharmacists(true);
+    setPharmacistsError(null);
+    try {
+      const res = await pharmacistService.getPharmacists();
+      if (Array.isArray(res.pharmacists)) {
+        setPharmacists(res.pharmacists);
+      }
+      return res.pharmacists;
+    } catch (err) {
+      const parsed = extractPharmacistApiError(err, 'Failed to fetch pharmacists roster.');
+      setPharmacistsError(parsed);
+      return [];
+    } finally {
+      setLoadingPharmacists(false);
+    }
+  }, []);
 
+  // Pharmacist Registration (CareSphere HIMS API):
+  // 1. POST /pharmacist-auth/register -> returns account UserId
+  // 2. POST /superadmin/pharmacists -> creates profile using userId in body -> returns PharmacistId
+  const registerPharmacist = async (pharmacistData) => {
+    const {
+      username,
+      email,
+      password,
+      firstName,
+      lastName,
+      phone,
+      shiftStartTime,
+      shiftEndTime,
+      name,
+    } = pharmacistData;
+
+    let fName = firstName;
+    let lName = lastName;
+    if (!fName && name) {
+      const parts = name.trim().split(' ');
+      fName = parts[0] || 'Pharmacist';
+      lName = parts.slice(1).join(' ') || null;
+    }
+
+    const cleanPhone = (phone || '').replace(/^\+91\s*/, '').trim();
+
+    // Step 1: Create Login Account (POST /pharmacist-auth/register)
     let accountUserId;
     try {
-      const response = await axiosInstance.post('/api/v1/pharmacist-auth/register', {
+      const accRes = await pharmacistService.registerPharmacistAccount({
         username: username.trim(),
         email: email.trim(),
         password,
       });
-      accountUserId = response.data?.data?.UserId;
+      accountUserId = accRes.userId;
     } catch (error) {
-      const { message, fieldErrors } = extractApiError(error, 'Could not create pharmacist login account.');
+      const { message, fieldErrors, status } = extractPharmacistApiError(
+        error,
+        'Could not create pharmacist login account.'
+      );
       showToast('Pharmacist Registration Failed', message, 'error');
       const err = new Error(message);
       err.fieldErrors = fieldErrors;
+      err.status = status;
       throw err;
     }
 
+    // Step 2: Create Pharmacist Profile (POST /superadmin/pharmacists)
+    let createdPharmacistId;
+    try {
+      const profRes = await pharmacistService.createPharmacistProfile({
+        userId: Number(accountUserId),
+        firstName: fName,
+        lastName: lName,
+        phone: cleanPhone,
+        shiftStartTime: shiftStartTime || '09:00',
+        shiftEndTime: shiftEndTime || '17:00',
+      });
+      createdPharmacistId = profRes.pharmacistId;
+    } catch (error) {
+      const { message, fieldErrors, status } = extractPharmacistApiError(
+        error,
+        'Account created, but pharmacist profile setup failed.'
+      );
+      showToast('Profile Creation Failed', message, 'error');
+      const err = new Error(message);
+      err.fieldErrors = fieldErrors;
+      err.status = status;
+      throw err;
+    }
+
+    // Refresh live pharmacists list from backend
+    try {
+      await fetchPharmacists();
+    } catch {}
+
+    const fullName = `${fName} ${lName || ''}`.trim();
     const codeNum = Math.floor(5010 + Math.random() * 500);
     const pharmacistCode = `LH-PHM-${codeNum}`;
-    const newId = `phm-${Date.now()}`;
-    const today = new Date().toISOString().split('T')[0];
-
-    const newPharmacist = {
-      ...profileData,
-      username: username.trim(),
-      email: email.trim(),
-      userId: accountUserId,
-      id: newId,
-      pharmacistCode,
-      joinedDate: today,
-    };
-
-    setPharmacists((prev) => [newPharmacist, ...prev]);
 
     logAudit(
       'Pharmacist',
       'Pharmacist Registered at Lunar Hospitals',
-      `Registered ${newPharmacist.name} (${pharmacistCode}) with login username '${newPharmacist.username}'. Shift: ${newPharmacist.shiftTimings}. Contact: ${newPharmacist.phone}`
+      `Registered ${fullName} (Pharmacist ID #${createdPharmacistId}, User ID #${accountUserId}) with login '${username.trim()}'. Shift: ${shiftStartTime || '09:00'} - ${shiftEndTime || '17:00'}. Contact: ${cleanPhone}`
     );
 
     showToast(
       'Pharmacist Registered Successfully',
-      `${newPharmacist.name} added to Lunar Hospitals Pharmacy roster (${pharmacistCode}) with portal login '${newPharmacist.username}'.`,
+      `${fullName} registered as Pharmacist #${createdPharmacistId} (Account User #${accountUserId}) with portal login '${username.trim()}'.`,
       'success'
     );
 
-    return newPharmacist;
+    return {
+      PharmacistId: createdPharmacistId,
+      UserId: accountUserId,
+      Username: username.trim(),
+      Email: email.trim(),
+      FirstName: fName,
+      LastName: lName,
+      Phone: cleanPhone,
+      ShiftStartTime: shiftStartTime || '09:00',
+      ShiftEndTime: shiftEndTime || '17:00',
+      pharmacistCode,
+      IsActive: true,
+    };
+  };
+
+  // Update Pharmacist Profile (SuperAdmin)
+  const updatePharmacist = async (pharmacistId, updateData) => {
+    try {
+      if (updateData.firstName || updateData.phone) {
+        await pharmacistService.updatePharmacistByPharmacistId(pharmacistId, {
+          firstName: updateData.firstName,
+          lastName: updateData.lastName,
+          phone: updateData.phone,
+          email: updateData.email,
+        });
+      }
+
+      if (updateData.userId && (updateData.shiftStartTime || updateData.shiftEndTime)) {
+        await pharmacistService.updatePharmacistProfileByUserId({
+          userId: Number(updateData.userId),
+          firstName: updateData.firstName,
+          lastName: updateData.lastName,
+          phone: updateData.phone,
+          shiftStartTime: updateData.shiftStartTime,
+          shiftEndTime: updateData.shiftEndTime,
+        });
+      }
+
+      await fetchPharmacists();
+      showToast('Pharmacist Updated', 'Pharmacist details saved successfully.', 'success');
+    } catch (err) {
+      const parsed = extractPharmacistApiError(err, 'Failed to update pharmacist record.');
+      showToast('Update Failed', parsed.message, 'error');
+      throw parsed;
+    }
   };
 
   // Ward & Bed Actions
@@ -695,61 +844,122 @@ export const HMSProvider = ({ children }) => {
     showToast('Reset Complete', 'Lunar Hospitals dataset restored to baseline.', 'info');
   };
 
+  const contextValue = useMemo(
+    () => ({
+      patients,
+      doctors,
+      pharmacists,
+      wardBeds,
+      appointments,
+      setAppointments: updateAppointments,
+      rolesConfig,
+      hospitalUsers,
+      pharmacyItems,
+      auditLogs,
+      logAudit,
+      activePortal,
+      setActivePortal,
+      activeModule,
+      setActiveModule,
+      searchQuery,
+      setSearchQuery,
+      isPatientModalOpen,
+      setIsPatientModalOpen,
+      isDoctorModalOpen,
+      setIsDoctorModalOpen,
+      isPharmacistModalOpen,
+      setIsPharmacistModalOpen,
+      loadingPharmacists,
+      pharmacistsError,
+      fetchPharmacists,
+      selectedPharmacistForDetail,
+      setSelectedPharmacistForDetail,
+      updatePharmacist,
+      selectedPatientForDetail,
+      setSelectedPatientForDetail,
+      selectedDoctorForDetail,
+      setSelectedDoctorForDetail,
+      toast,
+      showToast,
+      dismissToast,
+      registerPatient,
+      updatePatient,
+      dischargePatient,
+      registerDoctor,
+      updateDoctor,
+      deleteDoctor,
+      registerPharmacist,
+      allocateBed,
+      releaseBed,
+      updateBedStatus,
+      scheduleAppointment,
+      updateAppointmentStatus,
+      createRole,
+      updateRole,
+      deleteRole,
+      updateRolePermission,
+      updateDepartmentAccess,
+      bulkUpdateDepartmentAccess,
+      assignUserRole,
+      addUser,
+      formatINR,
+      resetToDefaultData,
+    }),
+    [
+      patients,
+      doctors,
+      pharmacists,
+      loadingPharmacists,
+      pharmacistsError,
+      fetchPharmacists,
+      selectedPharmacistForDetail,
+      updatePharmacist,
+      wardBeds,
+      appointments,
+      updateAppointments,
+      rolesConfig,
+      hospitalUsers,
+      pharmacyItems,
+      auditLogs,
+      logAudit,
+      activePortal,
+      activeModule,
+      searchQuery,
+      isPatientModalOpen,
+      isDoctorModalOpen,
+      isPharmacistModalOpen,
+      selectedPatientForDetail,
+      selectedDoctorForDetail,
+      toast,
+      showToast,
+      dismissToast,
+      registerPatient,
+      updatePatient,
+      dischargePatient,
+      registerDoctor,
+      updateDoctor,
+      deleteDoctor,
+      registerPharmacist,
+      allocateBed,
+      releaseBed,
+      updateBedStatus,
+      scheduleAppointment,
+      updateAppointmentStatus,
+      createRole,
+      updateRole,
+      deleteRole,
+      updateRolePermission,
+      updateDepartmentAccess,
+      bulkUpdateDepartmentAccess,
+      assignUserRole,
+      addUser,
+      formatINR,
+      resetToDefaultData,
+    ]
+  );
+
   return (
-    <HMSContext.Provider
-      value={{
-        patients,
-        doctors,
-        pharmacists,
-        wardBeds,
-        appointments,
-        rolesConfig,
-        hospitalUsers,
-        pharmacyItems,
-        auditLogs,
-        activePortal,
-        setActivePortal,
-        activeModule,
-        setActiveModule,
-        searchQuery,
-        setSearchQuery,
-        isPatientModalOpen,
-        setIsPatientModalOpen,
-        isDoctorModalOpen,
-        setIsDoctorModalOpen,
-        isPharmacistModalOpen,
-        setIsPharmacistModalOpen,
-        selectedPatientForDetail,
-        setSelectedPatientForDetail,
-        selectedDoctorForDetail,
-        setSelectedDoctorForDetail,
-        toast,
-        showToast,
-        dismissToast,
-        registerPatient,
-        updatePatient,
-        dischargePatient,
-        registerDoctor,
-        updateDoctor,
-        deleteDoctor,
-        registerPharmacist,
-        allocateBed,
-        releaseBed,
-        updateBedStatus,
-        scheduleAppointment,
-        updateAppointmentStatus,
-        createRole,
-        updateRole,
-        deleteRole,
-        updateRolePermission,
-        updateDepartmentAccess,
-        bulkUpdateDepartmentAccess,
-        assignUserRole,
-        addUser,
-        formatINR,
-        resetToDefaultData,
-      }}
-    >
+    <HMSContext.Provider value={contextValue}>
       {children}
     </HMSContext.Provider>
   );

@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
 import { HOSPITAL_DEPARTMENTS } from '../data/mockData.js';
+import { UserManagementView } from './UserManagementView.jsx';
 
 export const RolesManagementView = () => {
   const {
@@ -41,6 +42,7 @@ export const RolesManagementView = () => {
 
   const [activeTab, setActiveTab] = useState('permissions');
   const [selectedRoleKey, setSelectedRoleKey] = useState('superadmin');
+  const [personnelSubTab, setPersonnelSubTab] = useState('liveUsers');
 
   // Modals state
   const [isCreateRoleModalOpen, setIsCreateRoleModalOpen] = useState(false);
@@ -564,20 +566,48 @@ export const RolesManagementView = () => {
 
       {/* TAB 3: HOSPITAL PERSONNEL DIRECTORY & ROLE ASSIGNMENT */}
       {activeTab === 'personnel' && (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
-          <div className="p-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-            <div>
-              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                Hospital Staff Personnel & Assigned Roles
-              </h3>
-              <p className="text-[11px] text-slate-500">
-                Personnel at Lunar Hospitals mapped to specific governance roles and clinical departments.
-              </p>
-            </div>
+        <div className="space-y-4">
+          {/* Subtab Switcher */}
+          <div className="flex items-center gap-2 p-1 bg-slate-200/70 rounded-xl w-fit">
+            <button
+              onClick={() => setPersonnelSubTab('liveUsers')}
+              className={`px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all ${
+                personnelSubTab === 'liveUsers'
+                  ? 'bg-white text-teal-800 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span>Live System User Accounts (API)</span>
+            </button>
+            <button
+              onClick={() => setPersonnelSubTab('mappings')}
+              className={`px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all ${
+                personnelSubTab === 'mappings'
+                  ? 'bg-white text-teal-800 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span>Department Personnel Mappings</span>
+            </button>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+          {personnelSubTab === 'liveUsers' ? (
+            <UserManagementView />
+          ) : (
+            <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+              <div className="p-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+                <div>
+                  <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                    Hospital Staff Personnel & Assigned Roles
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Personnel at Lunar Hospitals mapped to specific governance roles and clinical departments.
+                  </p>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
                   <th className="py-3 px-4">Employee / ID</th>
@@ -636,6 +666,8 @@ export const RolesManagementView = () => {
           </div>
         </div>
       )}
+    </div>
+  )}
 
       {/* MODAL 1: CREATE CUSTOM ROLE */}
       {isCreateRoleModalOpen && (
