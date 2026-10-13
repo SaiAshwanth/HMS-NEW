@@ -22,12 +22,12 @@ export const useDoctorStore = create((set, get) => ({
 
   login: (email, password) => {
     set({ isAuthenticated: true, activeDoctor: DEFAULT_DOCTOR });
-    get().addToast('Welcome back, Dr. Arjun Mehra. Clinical workstation loaded.', 'success');
+    get().addToast('Welcome back, Dr. Samatha Arora. Clinical workstation loaded.', 'success');
     return { success: true };
   },
 
   logout: () => {
-    set({ isAuthenticated: false });
+    set({ isAuthenticated: false, activeTab: 'dashboard' });
     get().addToast('Signed out of Doctor Portal successfully.', 'info');
   },
 
@@ -50,6 +50,103 @@ export const useDoctorStore = create((set, get) => ({
   // Search & Global Filter
   searchQuery: '',
   setSearchQuery: (query) => set({ searchQuery: query }),
+
+  // Emergency Modal & Case State
+  isEmergencyModalOpen: false,
+  openEmergencyModal: () => set({ isEmergencyModalOpen: true }),
+  closeEmergencyModal: () => set({ isEmergencyModalOpen: false }),
+
+  activeEmergencyCase: {
+    id: 'emg-stemi-01',
+    uhid: 'LH-EMG-2026-904',
+    patientName: 'Rajesh Kumar',
+    age: 54,
+    gender: 'Male',
+    bloodGroup: 'B+',
+    location: 'Casualty Resuscitation Bay 03',
+    triageLevel: 'Level 1 (Resuscitation)',
+    condition: 'Acute Inferior Wall STEMI',
+    arrivalMinutesAgo: 8,
+    doorToBalloonPace: '24 mins remaining (Target <60m)',
+    status: 'Pending Review',
+    vitals: {
+      bp: '82/54 mmHg',
+      pulse: '118 bpm',
+      spo2: '91%',
+      respiratoryRate: '26 /min',
+      temp: '98.4 °F',
+      painScale: '9/10 (Severe retrosternal crushing)',
+    },
+    criticalFindings: [
+      'ST-segment elevation in leads II, III, aVF (Acute Inferior MI)',
+      'High-sensitivity Troponin-I: 1.84 ng/mL (Ref: <0.04)',
+      'Sinus tachycardia with premature ventricular complexes (PVCs)',
+      'Hypotension refractory to initial 250ml IV saline bolus',
+    ],
+    cathLabSuite: 'Suite 1 (Pre-notified & on Standby)',
+    attendingStaff: 'Dr. Vivek Menon (ER Registrar), Staff Nurse Preeti',
+  },
+
+  attendEmergencyCase: () => {
+    set((state) => {
+      const updatedCase = {
+        ...state.activeEmergencyCase,
+        status: 'Attended',
+        attendedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      };
+
+      const alreadyAdmitted = state.admittedPatients.some((p) => p.uhid === updatedCase.uhid);
+      const newAdmitted = alreadyAdmitted
+        ? state.admittedPatients
+        : [
+            {
+              id: 'p-emg-01',
+              uhid: updatedCase.uhid,
+              patientName: updatedCase.patientName,
+              age: updatedCase.age,
+              gender: updatedCase.gender,
+              roomType: 'Cath Lab ICU / CCU',
+              bedNumber: 'CCU-01',
+              admissionDate: '2026-10-09',
+              primaryConsultant: 'Dr. Samatha Arora',
+              diagnosis: 'Acute Inferior Wall STEMI - Post Primary PCI',
+              status: 'Critical',
+              vitals: updatedCase.vitals,
+              nursingNotes:
+                'Direct admission from Casualty. Primary coronary intervention initiated under Dr. Samatha Arora.',
+            },
+            ...state.admittedPatients,
+          ];
+
+      return {
+        activeEmergencyCase: updatedCase,
+        doctorStatus: 'In OT / Emergency',
+        admittedPatients: newAdmitted,
+      };
+    });
+    get().addToast('Emergency Code STEMI attended! Cath Lab team activated.', 'success');
+  },
+
+  callWaitingPatient: (patientId) => {
+    set((state) => ({
+      appointments: state.appointments.map((a) =>
+        a.patientId === patientId || a.id === patientId
+          ? { ...a, status: 'In-Room' }
+          : a.status === 'In-Room'
+          ? { ...a, status: 'Waiting' }
+          : a
+      ),
+    }));
+    get().startConsultationForPatient(patientId);
+    get().addToast('Patient called into OPD Consultation Room 302.', 'info');
+  },
+
+  notifyOpdDelay: (minutes = 15) => {
+    get().addToast(
+      `OPD Nursing Station broadcasted: Doctor attending critical emergency. Expect ${minutes}-minute delay for waiting queue.`,
+      'info'
+    );
+  },
 
   // Data Collections
   appointments: INITIAL_APPOINTMENTS,
@@ -88,12 +185,12 @@ export const useDoctorStore = create((set, get) => ({
       appointments: state.appointments.map((apt) =>
         apt.id === aptId
           ? {
-              ...apt,
-              appointmentDate: newDate,
-              appointmentTime: newTimeSlot.split(' - ')[0],
-              slotTime: newTimeSlot,
-              status: 'Rescheduled',
-            }
+            ...apt,
+            appointmentDate: newDate,
+            appointmentTime: newTimeSlot.split(' - ')[0],
+            slotTime: newTimeSlot,
+            status: 'Rescheduled',
+          }
           : apt
       ),
     }));
@@ -171,7 +268,7 @@ export const useDoctorStore = create((set, get) => ({
   completeConsultation: (consultationData) => {
     const { selectedPatientId, appointments } = get();
     const apt = appointments.find((a) => a.patientId === selectedPatientId);
-    
+
     // 1. Mark appointment completed
     if (apt) {
       set((state) => ({
@@ -263,10 +360,10 @@ export const useDoctorStore = create((set, get) => ({
       admittedPatients: state.admittedPatients.map((p) =>
         p.id === patientId
           ? {
-              ...p,
-              vitals: { ...p.vitals, ...(vitalsUpdate || {}) },
-              nursingNotes: `Dr. Arjun Mehra Round Note: ${note} | Nursing Update: ${p.nursingNotes}`,
-            }
+            ...p,
+            vitals: { ...p.vitals, ...(vitalsUpdate || {}) },
+            nursingNotes: `Dr. Samatha Arora Round Note: ${note} | Nursing Update: ${p.nursingNotes}`,
+          }
           : p
       ),
     }));

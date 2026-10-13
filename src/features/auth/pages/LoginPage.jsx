@@ -61,7 +61,7 @@ const LoginPage = () => {
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
               </div>
               <p className="text-teal-800/80 text-xs mt-0.5">
-                Immediate access for Dr. Arjun Mehra (Chief of Cardiology)
+                Immediate access for Dr. Samatha Arora (Chief of Cardiology)
               </p>
             </div>
           </div>

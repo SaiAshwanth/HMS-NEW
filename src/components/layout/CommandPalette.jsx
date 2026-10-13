@@ -7,7 +7,7 @@ const SEARCH_ITEMS = [
     { id: '2', title: 'Neurology & Neurosurgery', subtitle: 'Brain, Spine & Stroke Care Unit', category: 'Department', linkId: 'specialities' },
     { id: '3', title: 'Orthopaedics & Joint Replacement', subtitle: 'Robotic Surgery & Rehabilitation', category: 'Department', linkId: 'specialities' },
     { id: '4', title: 'Oncology & Radiation Therapy', subtitle: 'Comprehensive Targeted Cancer Care', category: 'Department', linkId: 'specialities' },
-    { id: '5', title: 'Dr. Arjun Mehra', subtitle: 'Chief Cardiologist • 18+ Yrs Exp', category: 'Doctor', linkId: 'doctors' },
+    { id: '5', title: 'Dr. Samatha Arora', subtitle: 'Chief Cardiologist • 18+ Yrs Exp', category: 'Doctor', linkId: 'doctors' },
     { id: '6', title: 'Dr. Maya Rao', subtitle: 'Consultant Neurologist • 14+ Yrs Exp', category: 'Doctor', linkId: 'doctors' },
     { id: '7', title: 'Dr. Kabir Anand', subtitle: 'Senior Orthopaedic Surgeon • 16+ Yrs Exp', category: 'Doctor', linkId: 'doctors' },
     { id: '8', title: 'Dr. Ananya Iyer', subtitle: 'Consultant Obstetrician & Gynaecologist • 12+ Yrs Exp', category: 'Doctor', linkId: 'doctors' },

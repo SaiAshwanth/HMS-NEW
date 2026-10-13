@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useDoctorStore } from '../stores/useDoctorStore';
 import {
@@ -16,15 +16,13 @@ import {
   Plus,
   Trash2,
   Save,
-  Building2,
   Stethoscope,
-  CalendarDays,
   ChevronRight,
   Sparkles,
   Languages,
   Quote,
+  Edit3,
 } from 'lucide-react';
-import { SchedulePage } from './SchedulePage';
 
 export const ProfilePage = () => {
   const {
@@ -39,7 +37,24 @@ export const ProfilePage = () => {
   } = useDoctorStore();
 
   const [isEditingProfile, setIsEditingProfile] = useState(false);
-  const [profileData, setProfileData] = useState({ ...activeDoctor });
+  const [profileData, setProfileData] = useState({
+    ...activeDoctor,
+    name: activeDoctor?.name && activeDoctor.name !== 'Dr. Arjun Mehra' ? activeDoctor.name : 'Dr. Samatha Arora',
+    email: activeDoctor?.email && !activeDoctor.email.includes('arjun') ? activeDoctor.email : 'dr.samatha@lunarhospitals.com',
+    avatar: activeDoctor?.avatar && !activeDoctor.avatar.includes('unsplash') ? activeDoctor.avatar : '/assets/doctor-profile.png',
+  });
+
+  useEffect(() => {
+    if (activeDoctor) {
+      setProfileData((prev) => ({
+        ...prev,
+        ...activeDoctor,
+        name: activeDoctor.name && activeDoctor.name !== 'Dr. Arjun Mehra' ? activeDoctor.name : 'Dr. Samatha Arora',
+        email: activeDoctor.email && !activeDoctor.email.includes('arjun') ? activeDoctor.email : 'dr.samatha@lunarhospitals.com',
+        avatar: activeDoctor.avatar && !activeDoctor.avatar.includes('unsplash') ? activeDoctor.avatar : '/assets/doctor-profile.png',
+      }));
+    }
+  }, [activeDoctor]);
   const [isCalendarExpanded, setIsCalendarExpanded] = useState(false);
 
   // Leave Form state
@@ -79,42 +94,14 @@ export const ProfilePage = () => {
     return { degree: q.trim(), details: '' };
   };
 
-  const getQualificationTheme = (degree) => {
-    const d = degree.toUpperCase();
-    if (d.includes('MBBS')) {
-      return {
-        card: 'bg-gradient-to-r from-sky-50/90 via-white to-sky-50/40 border-sky-200/90 text-sky-950',
-        badge: 'bg-sky-600 text-white shadow-2xs',
-        detail: 'text-sky-800',
-      };
-    }
-    if (d.includes('MD')) {
-      return {
-        card: 'bg-gradient-to-r from-teal-50/90 via-white to-teal-50/40 border-teal-200/90 text-teal-950',
-        badge: 'bg-teal-700 text-white shadow-2xs',
-        detail: 'text-teal-800',
-      };
-    }
-    if (d.includes('DM')) {
-      return {
-        card: 'bg-gradient-to-r from-purple-50/90 via-white to-purple-50/40 border-purple-200/90 text-purple-950',
-        badge: 'bg-purple-700 text-white shadow-2xs',
-        detail: 'text-purple-800',
-      };
-    }
-    if (d.includes('FACC') || d.includes('FELLOW')) {
-      return {
-        card: 'bg-gradient-to-r from-amber-50/90 via-white to-amber-50/40 border-amber-200/90 text-amber-950',
-        badge: 'bg-amber-600 text-white shadow-2xs',
-        detail: 'text-amber-900',
-      };
-    }
+  const getQualificationTheme = () => {
     return {
-      card: 'bg-gradient-to-r from-slate-50/90 via-white to-slate-50/40 border-slate-200 text-slate-900',
-      badge: 'bg-slate-700 text-white shadow-2xs',
-      detail: 'text-slate-700',
+      card: 'bg-gradient-to-br from-white via-emerald-50/25 to-emerald-50/50 border-emerald-200/90 hover:border-emerald-400 hover:shadow-sm hover:-translate-y-0.5 text-slate-900',
+      badge: 'bg-emerald-600 text-white shadow-2xs group-hover:bg-emerald-700',
+      detail: 'text-emerald-800 bg-emerald-50/90 border border-emerald-200/60',
     };
   };
+
 
   return (
     <div className="space-y-6">
@@ -128,232 +115,155 @@ export const ProfilePage = () => {
         </p>
       </div>
 
-      {/* 1. Doctor Profile Header Card */}
-      <div className="bg-white rounded-3xl p-6 sm:p-7 border border-gray-100 shadow-[0_2px_12px_rgba(0,0,0,0.03)] space-y-6">
-        <form onSubmit={handleProfileSave} className="space-y-6 text-xs">
-          {/* Top Row: Doctor Identity & Actions */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-gray-100">
-            <div className="flex items-start sm:items-center gap-4">
-              <div className="relative shrink-0">
-                <img
-                  src={profileData.avatar}
-                  alt={profileData.name}
-                  className="w-20 h-20 sm:w-22 sm:h-22 rounded-2xl object-cover border-2 border-teal-500/30 shadow-md"
-                />
-                <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 border-2 border-white shadow-2xs" />
+      {/* 1. Master Spotlight Doctor Dossier (Landing Page Model) */}
+      <motion.div
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.35, ease: 'easeOut' }}
+        className="w-full bg-gradient-to-br from-teal-50/40 via-white to-emerald-50/20 border border-slate-200/90 rounded-3xl p-5 sm:p-7 lg:p-8 shadow-[0_20px_45px_-15px_rgba(13,148,136,0.12),0_2px_6px_rgba(0,0,0,0.03)] relative overflow-hidden group"
+      >
+        {/* Ambient Radial Glowing Flare */}
+        <div className="absolute -top-24 -right-24 w-80 h-80 rounded-full blur-3xl pointer-events-none opacity-25 bg-teal-400" />
+        <div className="absolute -bottom-24 -left-24 w-80 h-80 rounded-full blur-3xl pointer-events-none opacity-15 bg-emerald-300" />
+
+        {/* Top Accent Gradient Bar */}
+        <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-teal-600 via-emerald-500 to-teal-500" />
+
+        {isEditingProfile ? (
+          /* ========================================================================= */
+          /* EDIT MODE FORM                                                            */
+          /* ========================================================================= */
+          <form onSubmit={handleProfileSave} className="space-y-6 relative z-10 text-xs">
+            {/* Header: Edit Mode Title + Action Buttons */}
+            <div className="flex items-center justify-between pb-4 border-b border-slate-200/80">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-teal-600 text-white flex items-center justify-center shadow-xs">
+                  <Edit3 className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
+                    Edit Doctor Profile &amp; Clinical Credentials
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    Update physician credentials, contact lines, clinic suite, and practice overview
+                  </p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-[10px] font-bold uppercase tracking-wider mb-1.5 shadow-2xs">
-                  <ShieldCheck className="w-3 h-3 text-teal-700" />
-                  <span>Verified Senior Consultant</span>
-                </div>
-                <h2 className="text-xl sm:text-2xl font-black text-gray-900 tracking-tight">
-                  {profileData.name}
-                </h2>
-                <p className="text-xs sm:text-sm font-bold text-teal-700 mt-0.5">
-                  {profileData.title}
-                </p>
-                <div className="flex flex-wrap items-center gap-2.5 mt-1.5 text-[11px] text-gray-500">
-                  <span className="font-mono bg-gray-50 px-2 py-0.5 rounded-md border border-gray-200/80">
-                    Reg: {profileData.registrationNumber}
-                  </span>
-                  <span>•</span>
-                  <span className="font-semibold text-gray-600">Cardiology &amp; Cardiac Sciences</span>
-                  <span>•</span>
-                  <span className="font-semibold text-emerald-800">18+ Yrs Experience</span>
-                </div>
 
-                {/* Doctor Direct Contact Badges: Phone & Email */}
-                {isEditingProfile ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3 pt-2 border-t border-slate-100">
-                    <div className="flex items-center gap-2">
-                      <Phone className="w-3.5 h-3.5 text-teal-600 shrink-0" />
-                      <input
-                        type="tel"
-                        value={profileData.phone || ''}
-                        onChange={(e) => setProfileData({ ...profileData, phone: e.target.value })}
-                        placeholder="+91 Phone Number"
-                        className="w-full px-2.5 py-1 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-teal-600 font-mono"
-                      />
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Mail className="w-3.5 h-3.5 text-teal-600 shrink-0" />
-                      <input
-                        type="email"
-                        value={profileData.email || ''}
-                        onChange={(e) => setProfileData({ ...profileData, email: e.target.value })}
-                        placeholder="doctor@hospital.com"
-                        className="w-full px-2.5 py-1 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-teal-600"
-                      />
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex flex-wrap items-center gap-2 mt-2.5">
-                    <a
-                      href={`tel:${profileData.phone}`}
-                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-50 hover:bg-teal-50 text-slate-700 hover:text-teal-900 border border-slate-200/80 hover:border-teal-300 text-xs font-semibold transition-all group shadow-2xs"
-                      title="Call Direct Phone"
-                    >
-                      <Phone className="w-3.5 h-3.5 text-teal-600 group-hover:scale-110 transition-transform" />
-                      <span className="font-mono">{profileData.phone}</span>
-                    </a>
-
-                    <a
-                      href={`mailto:${profileData.email}`}
-                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-50 hover:bg-teal-50 text-slate-700 hover:text-teal-900 border border-slate-200/80 hover:border-teal-300 text-xs font-semibold transition-all group shadow-2xs"
-                      title="Send Email"
-                    >
-                      <Mail className="w-3.5 h-3.5 text-teal-600 group-hover:scale-110 transition-transform" />
-                      <span>{profileData.email}</span>
-                    </a>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
-              {isEditingProfile ? (
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsEditingProfile(false)}
-                    className="px-4 py-2 text-xs font-bold text-gray-600 hover:bg-gray-100 rounded-xl cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-5 py-2 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer"
-                  >
-                    Save Profile
-                  </button>
-                </div>
-              ) : (
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setIsEditingProfile(true)}
-                  className="px-4 py-2 bg-gray-50 hover:bg-gray-100 text-gray-800 text-xs font-bold rounded-xl border border-gray-200 transition-colors cursor-pointer shadow-2xs"
+                  onClick={() => setIsEditingProfile(false)}
+                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
                 >
-                  Edit Doctor Information
+                  Cancel
                 </button>
-              )}
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-xl shadow-xs inline-flex items-center gap-1.5 transition-all cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>Save Profile</span>
+                </button>
+              </div>
             </div>
-          </div>
 
-          {/* Key Clinical Highlights: OPD Clinic Suite & Languages Spoken */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* OPD Clinic Suite Card */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-slate-50/90 via-sky-50/30 to-blue-50/20 border border-sky-100/80 shadow-2xs hover:shadow-xs transition-shadow">
-              <div className="flex items-center justify-between gap-2 mb-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-sky-600/10 border border-sky-200/60 flex items-center justify-center text-sky-700 shrink-0">
-                    <Building2 className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 block leading-tight">
-                      OPD Clinic Suite
-                    </span>
-                    <span className="text-[11px] font-semibold text-sky-900">
-                      Outpatient Consultation Room
-                    </span>
-                  </div>
-                </div>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold shadow-2xs">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  Active Suite
-                </span>
+            {/* Inputs Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Full Doctor Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={profileData.name}
+                  onChange={(e) => setProfileData({ ...profileData, name: e.target.value })}
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:outline-none"
+                />
               </div>
 
-              {isEditingProfile ? (
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Clinical Designation / Title *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={profileData.title}
+                  onChange={(e) => setProfileData({ ...profileData, title: e.target.value })}
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Medical Registration Number *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={profileData.registrationNumber}
+                  onChange={(e) => setProfileData({ ...profileData, registrationNumber: e.target.value })}
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs bg-white font-mono font-medium focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Years of Experience
+                </label>
+                <input
+                  type="number"
+                  value={profileData.experienceYears || 18}
+                  onChange={(e) => setProfileData({ ...profileData, experienceYears: Number(e.target.value) })}
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs bg-white font-mono font-medium focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Direct Phone *
+                </label>
+                <input
+                  type="tel"
+                  required
+                  value={profileData.phone}
+                  onChange={(e) => setProfileData({ ...profileData, phone: e.target.value })}
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs bg-white font-mono font-medium focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Official Email *
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={profileData.email}
+                  onChange={(e) => setProfileData({ ...profileData, email: e.target.value })}
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:outline-none"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Consultation Suite &amp; Location
+                </label>
                 <input
                   type="text"
                   value={profileData.roomNumber}
-                  onChange={(e) =>
-                    setProfileData({ ...profileData, roomNumber: e.target.value })
-                  }
-                  className="w-full px-3 py-2 border border-sky-200 rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-sky-500/20 focus:outline-none"
+                  onChange={(e) => setProfileData({ ...profileData, roomNumber: e.target.value })}
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:outline-none"
+                  placeholder="e.g. OPD Suite 302, 3rd Floor, Heart & Vascular Specialist Tower"
                 />
-              ) : (
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-sky-200/80 text-sky-950 font-black text-xs shadow-2xs">
-                    <MapPin className="w-3.5 h-3.5 text-sky-600" />
-                    <span>OPD Suite 302</span>
-                  </div>
-                  <span className="inline-flex items-center px-3 py-1.5 rounded-xl bg-sky-100/70 border border-sky-200 text-sky-900 font-extrabold text-xs shadow-2xs">
-                    3rd Floor
-                  </span>
-                  <span className="text-[11px] text-slate-500 font-medium px-1">
-                    Heart &amp; Vascular Specialist Tower
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {/* Languages Spoken Card */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-slate-50/90 via-teal-50/30 to-emerald-50/20 border border-teal-100/80 shadow-2xs hover:shadow-xs transition-shadow">
-              <div className="flex items-center justify-between gap-2 mb-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-teal-600/10 border border-teal-200/60 flex items-center justify-center text-teal-800 shrink-0">
-                    <Languages className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 block leading-tight">
-                      Languages Spoken
-                    </span>
-                    <span className="text-[11px] font-semibold text-teal-900">
-                      Multilingual Clinical Fluency
-                    </span>
-                  </div>
-                </div>
-                <span className="text-[10px] font-bold text-teal-800/80 uppercase tracking-wider bg-teal-50/80 px-2 py-0.5 rounded-md border border-teal-200/60">
-                  3 Fluent
-                </span>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                {/* Telugu */}
-                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-teal-200 text-teal-900 font-black text-xs shadow-2xs">
-                  <span className="w-2 h-2 rounded-full bg-teal-500 shadow-xs" />
-                  <span>Telugu</span>
-                </div>
-                {/* English */}
-                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-indigo-200 text-indigo-950 font-black text-xs shadow-2xs">
-                  <span className="w-2 h-2 rounded-full bg-indigo-500 shadow-xs" />
-                  <span>English</span>
-                </div>
-                {/* Hindi */}
-                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-amber-200 text-amber-950 font-black text-xs shadow-2xs">
-                  <span className="w-2 h-2 rounded-full bg-amber-500 shadow-xs" />
-                  <span>Hindi</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Lower Section: Qualifications & Bio */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-4 border-t border-gray-100">
-            {/* Qualifications & Fellowships with Decent Highlights for MBBS, MD, DM, FACC */}
-            <div className="lg:col-span-6 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-xl bg-amber-500/10 border border-amber-200/70 flex items-center justify-center text-amber-700 shrink-0">
-                    <Award className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 block leading-tight">
-                      Qualifications &amp; Fellowships
-                    </span>
-                    <span className="text-[11px] font-semibold text-slate-700">
-                      Medical Degrees &amp; International Board Fellowships
-                    </span>
-                  </div>
-                </div>
-                <span className="text-[10px] font-bold text-amber-800/90 uppercase tracking-wider bg-amber-50/80 px-2.5 py-0.5 rounded-full border border-amber-200/70">
-                  {profileData.qualifications?.length || 4} Certified
-                </span>
-              </div>
-
-              {isEditingProfile ? (
+              <div className="md:col-span-2">
+                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Medical Qualifications &amp; Fellowships (comma separated)
+                </label>
                 <input
                   type="text"
                   value={profileData.qualifications?.join(', ')}
@@ -363,24 +273,146 @@ export const ProfilePage = () => {
                       qualifications: e.target.value.split(',').map((s) => s.trim()).filter(Boolean),
                     })
                   }
-                  className="w-full px-3 py-2 border border-gray-200 rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none"
-                  placeholder="e.g. MBBS (AIIMS New Delhi), MD (Internal Medicine)..."
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:outline-none"
                 />
-              ) : (
-                <div className="flex flex-wrap gap-2.5 pt-1">
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Clinical Bio &amp; Practice Summary
+                </label>
+                <textarea
+                  rows={3}
+                  value={profileData.bio}
+                  onChange={(e) => setProfileData({ ...profileData, bio: e.target.value })}
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:outline-none leading-relaxed"
+                />
+              </div>
+            </div>
+          </form>
+        ) : (
+          /* ========================================================================= */
+          /* LANDING PAGE MASTER SPOTLIGHT MODEL (VIEW MODE)                           */
+          /* ========================================================================= */
+          /* LANDING PAGE MASTER SPOTLIGHT MODEL (VIEW MODE)                           */
+          /* ========================================================================= */
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start relative z-10">
+
+            {/* --------------------------------------------------------------------- */}
+            {/* LEFT COLUMN: PHYSICIAN PORTRAIT CARD (COMPACT SIZED)                  */}
+            {/* --------------------------------------------------------------------- */}
+            <div className="lg:col-span-3 flex flex-col bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden self-start max-w-[240px] w-full mx-auto lg:mx-0">
+              {/* Portrait Box */}
+              <div className="relative w-full h-56 sm:h-64 lg:h-60 overflow-hidden bg-slate-100 group">
+                <img
+                  src={profileData.avatar && !profileData.avatar.includes('unsplash') ? profileData.avatar : '/assets/doctor-profile.png'}
+                  alt={profileData.name}
+                  onError={(e) => {
+                    e.currentTarget.src = '/assets/doctor-profile.png';
+                  }}
+                  className="w-full h-full object-cover object-top group-hover:scale-103 transition-transform duration-500 ease-out"
+                />
+              </div>
+            </div>
+
+            {/* --------------------------------------------------------------------- */}
+            {/* RIGHT COLUMN: COMPREHENSIVE CLINICAL DOSSIER                          */}
+            {/* --------------------------------------------------------------------- */}
+            <div className="lg:col-span-9 space-y-3.5">
+              {/* Header Badges & Action */}
+              <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 pb-2.5 border-b border-slate-200/80">
+                <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-300/80 text-[10px] font-mono font-bold shadow-2xs uppercase tracking-wider shrink-0">
+                    <Award className="w-3 h-3 text-amber-600" />
+                    <span>Chief of Cardiology</span>
+                  </span>
+
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-900 border border-teal-200 text-[10px] font-bold uppercase tracking-wider shadow-2xs shrink-0">
+                    <ShieldCheck className="w-3 h-3 text-teal-700" />
+                    <span>Verified Senior Consultant</span>
+                  </span>
+
+                  <span className="font-mono text-[10px] bg-white px-2 py-0.5 rounded-md border border-slate-200 text-slate-500 shrink-0" title="Medical Council of India Registration">
+                    Govt Reg: {profileData.registrationNumber}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsEditingProfile(true)}
+                  className="px-3.5 py-1.5 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold rounded-xl border border-slate-300 shadow-2xs hover:shadow-xs transition-all inline-flex items-center gap-1.5 cursor-pointer shrink-0 ml-auto"
+                >
+                  <Edit3 className="w-3.5 h-3.5 text-teal-700" />
+                  <span>Edit Doctor Information</span>
+                </button>
+              </div>
+
+              {/* Doctor Name, Title, Plain-Language Subtitle & Contacts */}
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-baseline gap-2">
+                  <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight font-sans">
+                    {profileData.name}
+                  </h2>
+                  <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
+                    18+ Years Experience
+                  </span>
+                </div>
+
+                <p className="text-xs sm:text-sm font-bold text-teal-800 font-mono">
+                  {profileData.title}
+                </p>
+
+                <p className="text-[11.5px] text-slate-600 font-medium">
+                  Specialist in opening blocked heart arteries (Angioplasty &amp; Stents) and gentle, non-surgical valve replacements (TAVI).
+                </p>
+
+                {/* Direct Action Contacts */}
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <a
+                    href={`tel:${profileData.phone}`}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white hover:bg-teal-50 text-slate-700 hover:text-teal-900 border border-slate-200/90 hover:border-teal-300 text-xs font-semibold transition-all group shadow-2xs"
+                    title="Direct Mobile Hotline for Consultations"
+                  >
+                    <Phone className="w-3.5 h-3.5 text-teal-600 group-hover:scale-110 transition-transform" />
+                    <span className="font-mono">{profileData.phone}</span>
+                  </a>
+
+                  <a
+                    href={`mailto:${profileData.email}`}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white hover:bg-teal-50 text-slate-700 hover:text-teal-900 border border-slate-200/90 hover:border-teal-300 text-xs font-semibold transition-all group shadow-2xs"
+                    title="Official Physician Email"
+                  >
+                    <Mail className="w-3.5 h-3.5 text-teal-600 group-hover:scale-110 transition-transform" />
+                    <span>{profileData.email}</span>
+                  </a>
+                </div>
+              </div>
+
+              {/* Qualifications Strip: Balanced 4-Card Grid */}
+              <div className="space-y-1.5 pt-0.5">
+                <div className="flex items-center justify-between text-xs pb-0.5">
+                  <span className="text-[10.5px] font-black uppercase tracking-wider text-slate-700">
+                    Medical Qualifications &amp; Board Fellowships
+                  </span>
+                  <span className="font-mono text-[10px] text-teal-800 bg-teal-50 px-2.5 py-0.5 rounded-full border border-teal-200/80 font-bold">
+                    4 Verified Credentials
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                   {profileData.qualifications?.map((q, i) => {
                     const { degree, details } = parseQualification(q);
                     const theme = getQualificationTheme(degree);
                     return (
                       <div
                         key={i}
-                        className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border shadow-2xs hover:shadow-xs transition-all ${theme.card}`}
+                        className={`p-2.5 sm:p-3 rounded-xl border shadow-2xs flex items-center justify-between gap-2 transition-all duration-200 group cursor-default ${theme.card}`}
                       >
-                        <span className={`px-2 py-0.5 rounded-lg font-black text-[11px] tracking-tight ${theme.badge}`}>
+                        <span className={`px-2 py-0.5 rounded-lg font-black text-[10.5px] tracking-tight transition-colors ${theme.badge}`}>
                           {degree}
                         </span>
                         {details && (
-                          <span className={`font-bold text-xs ${theme.detail}`}>
+                          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md truncate max-w-[130px] ${theme.detail}`}>
                             {details}
                           </span>
                         )}
@@ -388,133 +420,77 @@ export const ProfilePage = () => {
                     );
                   })}
                 </div>
-              )}
-            </div>
-
-            {/* Clinical Bio & Practice Summary */}
-            <div className="lg:col-span-6 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-teal-700 to-emerald-600 border border-teal-600/30 flex items-center justify-center text-white shadow-xs shrink-0">
-                    <BookOpen className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-teal-800/80 block leading-tight">
-                      Clinical Bio &amp; Practice Summary
-                    </span>
-                    <span className="text-[11px] font-bold text-gray-900">
-                      Interventional Cardiology Leadership
-                    </span>
-                  </div>
-                </div>
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-teal-800 bg-teal-50 px-2.5 py-0.5 rounded-full border border-teal-200/80 shadow-2xs">
-                  <Sparkles className="w-3 h-3 text-teal-600" />
-                  <span>Clinical Lead</span>
-                </span>
               </div>
 
-              {isEditingProfile ? (
-                <textarea
-                  rows={4}
-                  value={profileData.bio}
-                  onChange={(e) =>
-                    setProfileData({ ...profileData, bio: e.target.value })
-                  }
-                  className="w-full p-3 border-2 border-teal-300 rounded-2xl leading-relaxed text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none shadow-xs"
-                />
-              ) : (
-                <div className="relative p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-teal-50/80 via-emerald-50/40 to-white border-2 border-teal-200/90 shadow-[0_2px_14px_rgba(13,148,136,0.08)] overflow-hidden">
-                  <Quote className="w-14 h-14 text-teal-600/10 absolute right-2 top-2 pointer-events-none stroke-[1.5]" />
-
-                  <div className="relative z-10 space-y-3">
-                    <p className="text-xs sm:text-[13px] text-gray-800 leading-relaxed font-medium">
-                      “Pioneered{' '}
-                      <span className="font-extrabold text-teal-950 bg-teal-100/70 px-1.5 py-0.5 rounded-md border border-teal-200/80">
-                        complex robotic angioplasties
-                      </span>{' '}
-                      and{' '}
-                      <span className="font-extrabold text-teal-950 bg-teal-100/70 px-1.5 py-0.5 rounded-md border border-teal-200/80">
-                        minimally invasive TAVI valve repairs
-                      </span>{' '}
-                      with over{' '}
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-teal-700 text-white font-black text-xs shadow-2xs">
-                        4,500+
-                      </span>{' '}
-                      successful interventional procedures across{' '}
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-700 text-white font-black text-xs shadow-2xs">
-                        18 Years
-                      </span>{' '}
-                      of clinical leadership.”
-                    </p>
-
-                    {/* Highlighted Clinical Metrics */}
-                    <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-teal-200/60">
-                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/90 border border-teal-300/80 text-teal-950 font-black text-[11px] shadow-2xs">
-                        <span className="w-2 h-2 rounded-full bg-teal-600" />
-                        <span>4,500+ Interventions</span>
-                      </div>
-                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/90 border border-emerald-300/80 text-emerald-950 font-black text-[11px] shadow-2xs">
-                        <span className="w-2 h-2 rounded-full bg-emerald-600" />
-                        <span>18+ Yrs Practice</span>
-                      </div>
-                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/90 border border-sky-300/80 text-sky-950 font-black text-[11px] shadow-2xs">
-                        <span className="w-2 h-2 rounded-full bg-sky-600" />
-                        <span>TAVI &amp; Robotic PCI</span>
-                      </div>
-                    </div>
+              {/* OPD Suite & Languages Information Bar (No Truncation) */}
+              <div className="p-3 bg-white/90 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                {/* Doctor Timings */}
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-teal-50 border border-teal-200/80 text-teal-700 flex items-center justify-center shrink-0 shadow-2xs">
+                    <Clock className="w-4 h-4" />
                   </div>
-                </div>
-              )}
-            </div>
-          </div>
-        </form>
-      </div>
-
-      {/* 2. "This Two Boards" — Dedicated Cath Lab Suites & Planned Leaves (Directly Below Doctor Profile) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
-        {/* Dedicated Cath Lab & Procedure Suites */}
-        <motion.div
-          whileHover={{ y: -2 }}
-          transition={{ duration: 0.2 }}
-          className="bg-white rounded-3xl p-6 sm:p-7 border border-gray-100 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col justify-between space-y-4"
-        >
-          <div>
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-full bg-purple-50/80 border border-purple-100 flex items-center justify-center text-purple-600 shrink-0 shadow-2xs">
-                <Stethoscope className="w-5 h-5" />
-              </div>
-              <h3 className="text-base font-extrabold text-gray-900 tracking-tight leading-snug">
-                Dedicated Cath Lab &amp; Procedure Suites
-              </h3>
-            </div>
-
-            <div className="space-y-3">
-              {availability.surgeriesSchedule?.map((s, idx) => (
-                <div
-                  key={idx}
-                  className="p-4 bg-purple-50/20 hover:bg-purple-50/40 rounded-2xl border border-purple-100/80 space-y-1.5 text-xs transition-colors"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-purple-900 text-xs">{s.day}</span>
-                    <span className="font-semibold text-[11px] text-purple-900 bg-white px-2.5 py-1 rounded-xl border border-purple-200/60 shadow-2xs">
-                      {s.time}
+                  <div className="min-w-0 space-y-0.5">
+                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-teal-50 border border-teal-200/90 text-teal-800 text-[10px] font-black uppercase tracking-wider shadow-2xs">
+                      <span className="w-1.5 h-1.5 rounded-full bg-teal-600" />
+                      Doctor Timings
+                    </span>
+                    <span className="text-xs sm:text-sm font-bold text-slate-900 block font-sans">
+                      Mon – Sat, 9:00 AM – 6:00 PM
                     </span>
                   </div>
-                  <p className="font-bold text-gray-900 text-xs">{s.procedure}</p>
-                  <p className="text-[11px] text-gray-400 font-medium">{s.ot}</p>
                 </div>
-              ))}
+
+                {/* Vertical Divider on sm+ */}
+                <div className="hidden sm:block h-8 w-px bg-slate-200/80" />
+
+                {/* Languages Spoken */}
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-teal-50 border border-teal-200/90 text-teal-800 text-[10px] font-black uppercase tracking-wider shadow-2xs">
+                    <Languages className="w-3.5 h-3.5 text-teal-700" />
+                    Languages
+                  </span>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {profileData.languages?.map((lang, idx) => (
+                      <span
+                        key={idx}
+                        className="px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-[10.5px] font-bold text-slate-800 shadow-2xs"
+                      >
+                        {lang}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+
+
+              {/* Editorial Clinical Philosophy Quote */}
+              <blockquote className="relative p-3.5 rounded-2xl bg-white/90 border-l-4 border-teal-600 border border-slate-200/90 shadow-2xs text-xs sm:text-[13px] text-slate-700 leading-relaxed font-medium">
+                <Quote className="w-6 h-6 text-teal-600/10 absolute right-3 top-2.5 pointer-events-none" />
+                <p className="italic relative z-10 leading-relaxed">
+                  "{profileData.bio}"
+                </p>
+                <div className="mt-1.5 pt-1.5 border-t border-slate-100 flex items-center justify-between text-[10px] text-teal-800 font-semibold">
+                  <span>Patient-First Philosophy: Minimally Invasive Cardiac Care</span>
+                  <span className="font-mono text-slate-400">AIIMS Fellow · 2008–Present</span>
+                </div>
+              </blockquote>
+
             </div>
           </div>
-        </motion.div>
+        )}
+      </motion.div>
 
+      {/* Planned Leaves & Emergency Cover */}
+      <div className="w-full">
         {/* Planned Leaves & Emergency Cover */}
         <motion.div
-          whileHover={{ y: -2 }}
-          transition={{ duration: 0.2 }}
-          className="bg-white rounded-3xl p-6 sm:p-7 border border-gray-100 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col justify-between space-y-4"
+          initial={{ opacity: 0, y: 15 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, ease: 'easeOut' }}
+          className="bg-white rounded-3xl p-6 sm:p-7 border border-gray-100 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col justify-between space-y-4 relative overflow-hidden"
         >
-          <div>
+          <div className="relative z-10">
             <div className="flex items-center gap-3 mb-3">
               <div className="w-10 h-10 rounded-full bg-amber-50/80 border border-amber-100 flex items-center justify-center text-amber-600 shrink-0 shadow-2xs">
                 <Calendar className="w-5 h-5" />
@@ -525,78 +501,62 @@ export const ProfilePage = () => {
             </div>
 
             <div className="mb-3">
-              <button
+              <motion.button
                 type="button"
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
                 onClick={() => setIsLeaveModalOpen(true)}
                 className="px-4 py-1.5 bg-amber-50/60 hover:bg-amber-100/70 text-amber-900 text-xs font-bold rounded-full border border-amber-200/90 inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add Planned Leave</span>
-              </button>
+              </motion.button>
             </div>
 
             <div className="border-t border-gray-100/80 pt-3">
-              <div className="space-y-3">
-                {availability.plannedLeaves?.map((leave) => (
-                  <div
-                    key={leave.id}
-                    className="p-4 bg-amber-50/25 hover:bg-amber-50/50 rounded-2xl border border-amber-200/70 flex items-center justify-between text-xs gap-3 transition-colors"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="font-bold text-gray-900 truncate text-xs leading-snug">
-                        {leave.reason}
-                      </p>
-                      <p className="text-[11px] text-amber-950 font-normal mt-1 leading-relaxed">
-                        Dates: {leave.startDate} to {leave.endDate} • Covering Consultant:{' '}
-                        <span className="font-bold text-amber-900">{leave.coveringDoctor}</span>
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => removePlannedLeave(leave.id)}
-                      className="p-2 text-gray-400 hover:text-rose-600 rounded-xl hover:bg-rose-50 transition-colors shrink-0 cursor-pointer"
-                      title="Remove leave"
+              {(!availability.plannedLeaves || availability.plannedLeaves.length === 0) ? (
+                <div className="p-4 text-center text-xs text-gray-400 italic bg-amber-50/20 rounded-2xl border border-dashed border-amber-200/50">
+                  No planned leaves or emergency cover scheduled. Click "+ Add Planned Leave" to schedule.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {availability.plannedLeaves.map((leave) => (
+                    <div
+                      key={leave.id}
+                      className="p-3.5 bg-amber-50/35 hover:bg-amber-50/65 rounded-2xl border border-amber-200/80 flex items-center justify-between text-xs gap-3 transition-all shadow-2xs"
                     >
-                      <Trash2 className="w-4 h-4 stroke-[1.5]" />
-                    </button>
-                  </div>
-                ))}
-              </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
+                          <p className="font-bold text-gray-900 truncate text-xs leading-snug">
+                            {leave.reason}
+                          </p>
+                        </div>
+                        <p className="text-[11px] text-amber-950 font-normal leading-relaxed pl-4">
+                          Dates: <span className="font-semibold text-amber-900">{leave.startDate} to {leave.endDate}</span> • Covering Consultant:{' '}
+                          <span className="font-bold text-amber-950">{leave.coveringDoctor}</span>
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removePlannedLeave(leave.id);
+                        }}
+                        className="p-2 text-gray-400 hover:text-rose-600 rounded-xl hover:bg-rose-50 transition-colors shrink-0 cursor-pointer ml-2"
+                        title="Remove leave"
+                      >
+                        <Trash2 className="w-4 h-4 stroke-[1.5]" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </motion.div>
       </div>
 
-      {/* 3. Clinical Consultation Calendar & Schedule (Below These Two Boards) */}
-      <div className="space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
-          <div>
-            <h3 className="text-base font-black text-gray-900 flex items-center gap-2">
-              <div className="p-1.5 rounded-xl bg-gradient-to-tr from-blue-700 to-indigo-700 text-white shadow-xs">
-                <CalendarDays className="w-4 h-4" />
-              </div>
-              <span>Clinical Consultation Calendar & Schedule</span>
-            </h3>
-            <p className="text-xs text-gray-500 mt-0.5">
-              Live interactive workstation for outpatient appointments, surgeries, rounds, and CME blocks
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200/80 text-blue-700 shadow-2xs">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-600"></span>
-              </span>
-              <span className="text-[11px] font-bold tracking-tight">Live Telemetry Sync</span>
-            </div>
-          </div>
-        </div>
-
-        <SchedulePage
-          embedded={true}
-          isFullWidth={true}
-        />
-      </div>
 
       {/* Add Leave Modal */}
       {isLeaveModalOpen && (

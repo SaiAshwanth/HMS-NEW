@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useDoctorStore } from '../../stores/useDoctorStore';
 import {
   Menu,
   Search,
   Bell,
   AlertTriangle,
+  AlertOctagon,
   Clock,
   Calendar,
   CheckCircle2,
@@ -14,9 +15,11 @@ import {
   Plus,
   Stethoscope,
   Activity,
+  LogOut,
 } from 'lucide-react';
 
 export const DoctorHeader = ({ onMobileMenuToggle }) => {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const {
     activeDoctor,
@@ -24,6 +27,8 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
     setDoctorStatus,
     notifications,
     toggleNotificationDrawer,
+    openEmergencyModal,
+    activeEmergencyCase,
     searchQuery,
     setSearchQuery,
     activeTab,
@@ -95,14 +100,14 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
           <Menu className="w-5 h-5" />
         </button>
 
-        <div className="relative w-full max-w-md hidden sm:block">
+        <div className="relative w-full max-w-lg hidden sm:block">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search patient by UHID, Name, or Phone (e.g. LH-2026)..."
-            className="w-full pl-9 pr-4 py-2 bg-slate-50/80 border border-slate-200/80 rounded-xl text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-700/30 focus:border-teal-700 focus:bg-white transition-all shadow-2xs"
+            placeholder="Search patients, appointments, or medical records..."
+            className="w-full pl-9 pr-4 py-2 bg-slate-50/80 border border-slate-200/80 rounded-xl text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus:bg-white transition-all shadow-2xs"
           />
         </div>
       </div>
@@ -133,15 +138,14 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
             className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 text-xs font-bold text-slate-800 transition-colors shadow-2xs cursor-pointer"
           >
             <span
-              className={`w-2 h-2 rounded-full ${
-                doctorStatus.includes('Available')
+              className={`w-2 h-2 rounded-full ${doctorStatus.includes('Available')
                   ? 'bg-emerald-500'
                   : doctorStatus.includes('Consultation')
-                  ? 'bg-amber-500'
-                  : doctorStatus.includes('OT')
-                  ? 'bg-rose-500'
-                  : 'bg-sky-500'
-              }`}
+                    ? 'bg-amber-500'
+                    : doctorStatus.includes('OT')
+                      ? 'bg-rose-500'
+                      : 'bg-sky-500'
+                }`}
             />
             <span className="hidden md:inline">{doctorStatus}</span>
             <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
@@ -169,6 +173,54 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
           )}
         </div>
 
+        {/* Urgent Emergency Alert Trigger Button */}
+        <button
+          type="button"
+          onClick={() => {
+            handleNavigateTab('emergency');
+            openEmergencyModal();
+          }}
+          className={`relative flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+            activeEmergencyCase?.status === 'Attended'
+              ? 'bg-rose-50 text-rose-700 border-rose-300 hover:bg-rose-100 hover:border-rose-400 shadow-[0_0_12px_rgba(244,63,94,0.18)] ring-1 ring-rose-300/80'
+              : 'bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-700 hover:to-red-700 text-white border-rose-500 shadow-md shadow-rose-900/15'
+          }`}
+          title="Emergency Cases"
+        >
+          <span className="relative flex h-2 w-2">
+            <span
+              className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                activeEmergencyCase?.status === 'Attended' ? 'bg-rose-500' : 'bg-white'
+              }`}
+            />
+            <span
+              className={`relative inline-flex rounded-full h-2 w-2 ${
+                activeEmergencyCase?.status === 'Attended' ? 'bg-rose-600' : 'bg-white'
+              }`}
+            />
+          </span>
+
+          <AlertOctagon
+            className={`w-3.5 h-3.5 ${
+              activeEmergencyCase?.status === 'Attended'
+                ? 'text-rose-600 animate-pulse'
+                : 'text-white animate-pulse'
+            }`}
+          />
+          <span className="hidden sm:inline">
+            {activeEmergencyCase?.status === 'Attended' ? 'Emergency Attended' : 'Emergency Alert'}
+          </span>
+          <span
+            className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold ${
+              activeEmergencyCase?.status === 'Attended'
+                ? 'bg-rose-200 text-rose-900'
+                : 'bg-white/25 text-white'
+            }`}
+          >
+            1
+          </span>
+        </button>
+
         {/* Start Next Patient CTA */}
         <button
           onClick={handleStartNextConsultation}
@@ -178,47 +230,29 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
           <span>Next Patient</span>
         </button>
 
-        {/* Emergency Alert Indicator & Notification Bell */}
-        <button
-          onClick={toggleNotificationDrawer}
-          className={`relative p-2 rounded-xl border transition-all cursor-pointer ${
-            criticalCount > 0
-              ? 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100 animate-pulse'
-              : 'border-slate-200/80 bg-white hover:bg-slate-50 text-slate-600 shadow-2xs'
-          }`}
-          title="Clinical Notifications & Emergency Alerts"
-        >
-          {criticalCount > 0 ? (
-            <AlertTriangle className="w-4 h-4 text-rose-600" />
-          ) : (
-            <Bell className="w-4 h-4" />
-          )}
-
-          {unreadCount > 0 && (
-            <span
-              className={`absolute -top-1 -right-1 text-[10px] font-black px-1.5 py-0.2 rounded-full text-white ${
-                criticalCount > 0 ? 'bg-rose-600' : 'bg-teal-700'
-              }`}
-            >
-              {unreadCount}
-            </span>
-          )}
-        </button>
 
         {/* Profile Dropdown */}
         <div className="relative">
           <button
             onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
-            className="flex items-center gap-2 p-1 pl-1.5 pr-2 rounded-xl hover:bg-slate-100/80 transition-colors cursor-pointer border border-transparent hover:border-slate-200"
+            className="flex items-center gap-2.5 p-1 pl-1.5 pr-2 rounded-xl hover:bg-slate-100/80 transition-colors cursor-pointer border border-transparent hover:border-slate-200"
           >
             <img
-              src={activeDoctor.avatar}
+              src={activeDoctor.avatar || '/assets/doctor-profile.png'}
               alt={activeDoctor.name}
-              className="w-7 h-7 rounded-lg object-cover border border-slate-200 shadow-2xs"
+              onError={(e) => {
+                e.currentTarget.src = '/assets/doctor-profile.png';
+              }}
+              className="w-8 h-8 rounded-full object-cover border border-slate-200 shadow-2xs"
             />
-            <span className="hidden lg:inline text-xs font-bold text-slate-800">
-              {activeDoctor.name.split(' ')[1]}
-            </span>
+            <div className="hidden lg:block text-left">
+              <span className="block text-xs font-bold text-slate-800 leading-tight">
+                {activeDoctor.name}
+              </span>
+              <span className="block text-[10px] text-slate-400 font-medium leading-tight">
+                MD, DM (Cardiology)
+              </span>
+            </div>
             <ChevronDown className="w-3 h-3 text-slate-400" />
           </button>
 
@@ -261,9 +295,11 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
                 onClick={() => {
                   setIsProfileMenuOpen(false);
                   logout();
+                  navigate('/portal/doctor/login');
                 }}
-                className="w-full flex items-center gap-2 px-4 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50 transition-colors text-left"
+                className="w-full flex items-center gap-2 px-4 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50 transition-colors text-left cursor-pointer"
               >
+                <LogOut className="w-3.5 h-3.5 text-rose-600" />
                 <span>Sign Out</span>
               </button>
             </div>

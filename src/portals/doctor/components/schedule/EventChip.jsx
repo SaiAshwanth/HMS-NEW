@@ -17,27 +17,39 @@ export const EventChip = ({
   if (isCompact) {
     return (
       <motion.div
-        whileHover={{ scale: 1.02 }}
+        whileHover={{ scale: 1.02, y: -0.5 }}
         whileTap={{ scale: 0.98 }}
         onClick={(e) => {
           e.stopPropagation();
           onClick && onClick(event);
         }}
-        title={`${event.title} (${event.startTime} - ${event.endTime})`}
+        title={`${event.title}${event.startTime ? ` (${event.startTime} - ${event.endTime})` : ''}\nLocation: ${event.location || 'Suite'}${event.patientName ? `\nPatient: ${event.patientName}` : ''}`}
         style={{
           backgroundColor: typeConfig.chipBg,
           color: typeConfig.chipText,
           borderColor: typeConfig.chipBorder,
+          borderLeftColor: typeConfig.swatch,
+          borderLeftWidth: '3px',
         }}
-        className={`px-1.5 py-0.5 rounded-md border text-[11px] font-bold truncate cursor-pointer transition-all hover:brightness-95 hover:shadow-xs flex items-center gap-1 shadow-2xs ${
+        className={`px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-md border text-[11px] font-bold cursor-pointer transition-all hover:brightness-95 hover:shadow-xs flex items-center gap-1.5 shadow-2xs group relative overflow-hidden ${
           isCancelled ? 'line-through opacity-50' : ''
         } ${className}`}
       >
         <span
-          className="w-1.5 h-1.5 rounded-full shrink-0"
+          className="w-2 h-2 rounded-full shrink-0 shadow-2xs"
           style={{ backgroundColor: typeConfig.swatch }}
         />
-        <span className="truncate">{event.title}</span>
+        {event.startTime && !event.allDay && (
+          <span className="font-mono text-[10px] font-bold opacity-85 shrink-0">
+            {event.startTime}
+          </span>
+        )}
+        <span className="truncate flex-1 font-semibold tracking-tight leading-tight">
+          {event.title}
+        </span>
+        {isCompleted && (
+          <CheckCircle2 className="w-3 h-3 text-emerald-700 shrink-0" />
+        )}
       </motion.div>
     );
   }

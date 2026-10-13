@@ -258,7 +258,7 @@ export const EventDetailsDrawer = ({
                   <input type="checkbox" checked readOnly className="rounded text-[#1E40AF]" />
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-gray-700 font-medium">Email Alert (dr.arjun@lunarhospitals.com)</span>
+                  <span className="text-gray-700 font-medium">Email Alert (dr.samatha@lunarhospitals.com)</span>
                   <input
                     type="checkbox"
                     checked={emailAlerts}

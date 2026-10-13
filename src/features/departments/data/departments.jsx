@@ -5,7 +5,7 @@ export const DEPARTMENTS_DATA = [
         tagline: 'Precision Electro-Physiology & Minimal Surgery',
         description: 'Comprehensive adult and paediatric cardiac care featuring hybrid catheterization labs, 3D echocardiography, and robotic coronary interventions.',
         iconName: 'HeartPulse',
-        leadConsultant: 'Dr. Arjun Mehra (Chief Cardiologist)',
+        leadConsultant: 'Dr. Samatha Arora (Chief Cardiologist)',
         keyServices: [
             'Robotic Angioplasty & TAVI',
             'Electrophysiology & Ablation',

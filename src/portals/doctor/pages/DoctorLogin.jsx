@@ -28,7 +28,7 @@ export const DoctorLogin = () => {
     }
   }, [isAuthenticated, navigate]);
 
-  const [emailOrPhone, setEmailOrPhone] = useState('dr.arjun@lunarhospitals.com');
+  const [emailOrPhone, setEmailOrPhone] = useState('dr.samatha@lunarhospitals.com');
   const [password, setPassword] = useState('LunarDoc2026!');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -55,7 +55,7 @@ export const DoctorLogin = () => {
   };
 
   const handleQuickDemo = () => {
-    login('dr.arjun@lunarhospitals.com', 'LunarDoc2026!');
+    login('dr.samatha@lunarhospitals.com', 'LunarDoc2026!');
     navigate('/portal/doctor');
   };
 
@@ -116,7 +116,7 @@ export const DoctorLogin = () => {
                 <Stethoscope className="w-5 h-5" />
               </div>
               <div>
-                <p className="text-xs font-black text-teal-950">Dr. Arjun Mehra (Cardiology)</p>
+                <p className="text-xs font-black text-teal-950">Dr. Samatha Arora (Cardiology)</p>
                 <p className="text-[10px] text-teal-700">Immediate Direct Access • No Password Needed</p>
               </div>
             </div>
@@ -156,7 +156,7 @@ export const DoctorLogin = () => {
                   required
                   value={emailOrPhone}
                   onChange={(e) => setEmailOrPhone(e.target.value)}
-                  placeholder="e.g. dr.arjun@lunarhospitals.com"
+                  placeholder="e.g. dr.samatha@lunarhospitals.com"
                   className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-teal-700 text-xs text-gray-900 placeholder:text-gray-400"
                 />
               </div>

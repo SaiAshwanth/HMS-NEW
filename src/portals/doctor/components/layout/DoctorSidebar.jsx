@@ -1,9 +1,10 @@
 import React from 'react';
 import { useDoctorStore } from '../../stores/useDoctorStore';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   LayoutDashboard,
   CalendarDays,
+  AlertOctagon,
   BedDouble,
   FileText,
   BarChart3,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 
 export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const {
     activeTab,
@@ -23,6 +25,7 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
     activeDoctor,
     appointments,
     admittedPatients,
+    activeEmergencyCase,
     notifications,
     logout,
   } = useDoctorStore();
@@ -43,6 +46,16 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
       icon: CalendarDays,
       badge: todayAppointments.length,
       badgeColor: 'bg-teal-50 text-teal-800 border-teal-200',
+    },
+    {
+      id: 'emergency',
+      label: 'Emergency Cases',
+      icon: AlertOctagon,
+      badge: activeEmergencyCase?.status === 'Attended' ? 'Active' : '1',
+      badgeColor:
+        activeEmergencyCase?.status === 'Attended'
+          ? 'bg-rose-50 text-rose-700 border-rose-200'
+          : 'bg-rose-50 text-rose-700 border-rose-300 font-extrabold',
     },
     {
       id: 'ipd',
@@ -187,8 +200,11 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
         </Link>
 
         <button
-          onClick={logout}
-          className="flex items-center gap-2.5 w-full px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50 rounded-xl transition-colors"
+          onClick={() => {
+            logout();
+            navigate('/portal/doctor/login');
+          }}
+          className="flex items-center gap-2.5 w-full px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer"
         >
           <LogOut className="w-4 h-4 text-rose-600" />
           <span>Sign Out</span>

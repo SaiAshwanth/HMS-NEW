@@ -9,6 +9,8 @@ export const StatCard = ({
   icon: Icon,
   badgeText,
   badgeType = 'teal', // 'teal', 'indigo', 'rose', 'amber'
+  tagLabel,
+  accentBarColor,
   onClick,
   className = '',
 }) => {
@@ -57,7 +59,7 @@ export const StatCard = ({
       } ${className}`}
     >
       {/* Refined Top Color Accent Indicator Bar */}
-      <div className={`absolute top-0 left-0 right-0 h-1 ${theme.accentBar} opacity-80 group-hover:opacity-100 transition-opacity`} />
+      <div className={`absolute top-0 left-0 right-0 h-1 ${accentBarColor || theme.accentBar} opacity-80 group-hover:opacity-100 transition-opacity`} />
 
       <div>
         {/* Header: Micro Status Label + Title & Icon */}
@@ -67,7 +69,7 @@ export const StatCard = ({
             <div className="flex items-center gap-1.5">
               <span className={`w-1.5 h-1.5 rounded-full ${theme.dotColor}`} />
               <span className="text-[10px] font-bold tracking-wider uppercase text-slate-400 font-sans">
-                {theme.tagLabel}
+                {tagLabel || theme.tagLabel}
               </span>
             </div>
 

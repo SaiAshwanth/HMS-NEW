@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useDoctorStore } from '../stores/useDoctorStore';
 import { EVENT_TYPES, INITIAL_SCHEDULE_EVENTS } from '../data/mockScheduleData';
-import { EventChip } from '../components/schedule/EventChip';
 import { EventDetailsDrawer } from '../components/schedule/EventDetailsDrawer';
 import { NewEventModal } from '../components/schedule/NewEventModal';
 import { RescheduleModal } from '../components/schedule/RescheduleModal';
@@ -17,17 +16,17 @@ import {
   Calendar as CalendarIcon,
   Clock,
   User,
-  MapPin,
-  CheckCircle2,
-  Stethoscope,
-  Menu,
-  X,
   Filter,
   ArrowRight,
-  Info,
-  Maximize2,
-  Minimize2,
-  Sparkles,
+  MoreHorizontal,
+  Coffee,
+  Utensils,
+  MessageSquare,
+  Download,
+  Check,
+  X,
+  AlertOctagon,
+  Stethoscope,
 } from 'lucide-react';
 
 export const SchedulePage = ({
@@ -35,25 +34,29 @@ export const SchedulePage = ({
   isFullWidth = false,
   onToggleFullWidth,
 }) => {
-  const { addToast, startConsultationForPatient } = useDoctorStore();
+  const {
+    addToast,
+    startConsultationForPatient,
+    activeDoctor,
+    setActiveTab,
+    activeEmergencyCase,
+    attendEmergencyCase,
+  } = useDoctorStore();
 
-  // Local storage for view mode (default: 'week')
+  // View mode: 'day' (default from model design), 'week', 'month'
   const [viewMode, setViewMode] = useState(() => {
-    return localStorage.getItem('doctor_calendar_view') || 'week';
+    return localStorage.getItem('doctor_schedule_view') || 'day';
   });
 
   useEffect(() => {
-    localStorage.setItem('doctor_calendar_view', viewMode);
+    localStorage.setItem('doctor_schedule_view', viewMode);
   }, [viewMode]);
 
-  // Hours range mode: 'clinical' (8 AM - 8 PM) or 'all' (24 hours)
-  const [hoursMode, setHoursMode] = useState(embedded ? 'clinical' : 'all');
+  // Current selected anchor date (Default: Thursday, Oct 8, 2026)
+  const [currentDate, setCurrentDate] = useState(() => new Date(2026, 9, 8)); // Oct is month 9 in JS (0-indexed)
 
-  // Compact row height: 46px when embedded (much shorter), 56px when full
-  const HOUR_HEIGHT = embedded ? 46 : 56;
-
-  // Current calendar anchor date (Default anchor: Monday, Sep 28, 2026)
-  const [currentDate, setCurrentDate] = useState(() => new Date(2026, 8, 28)); // Sep is month 8 in JS
+  // Mini calendar month browsing state
+  const [miniCalMonth, setMiniCalMonth] = useState(() => new Date(2026, 9, 1));
 
   // Events collection
   const [events, setEvents] = useState(INITIAL_SCHEDULE_EVENTS);
@@ -70,16 +73,19 @@ export const SchedulePage = ({
     personal: true,
   });
 
-  // Responsive sidebar drawer state for mobile (< 768px)
-  const [isSidebarMobileOpen, setIsSidebarMobileOpen] = useState(false);
+  // Collapsible Filters section
+  const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
+
+  // Action menu for card options (...)
+  const [openCardMenuId, setOpenCardMenuId] = useState(null);
 
   // Interactive Modals and Drawers
   const [activeEventDrawer, setActiveEventDrawer] = useState(null);
   const [isNewEventModalOpen, setIsNewEventModalOpen] = useState(false);
   const [newEventDefaults, setNewEventDefaults] = useState({
-    date: '2026-09-28',
+    date: '2026-10-08',
     startTime: '09:00',
-    endTime: '10:00',
+    endTime: '09:30',
   });
   const [rescheduleTarget, setRescheduleTarget] = useState(null);
   const [dayEventsTarget, setDayEventsTarget] = useState({
@@ -92,28 +98,15 @@ export const SchedulePage = ({
   const [isRemindersOpen, setIsRemindersOpen] = useState(false);
   const [unreadRemindersCount, setUnreadRemindersCount] = useState(3);
 
-  // Auto-scroll time grid smoothly
-  const timeGridRef = useRef(null);
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (timeGridRef.current && (viewMode === 'week' || viewMode === 'day')) {
-        if (hoursMode === 'all') {
-          // Scroll to ~8:30 AM
-          timeGridRef.current.scrollTo({
-            top: 8.5 * HOUR_HEIGHT,
-            behavior: 'smooth',
-          });
-        } else {
-          // In clinical mode, starts right at 8:00 AM (top 0)
-          timeGridRef.current.scrollTo({
-            top: 0,
-            behavior: 'smooth',
-          });
-        }
-      }
-    }, 120);
-    return () => clearTimeout(timer);
-  }, [viewMode, hoursMode, HOUR_HEIGHT]);
+  // Format date helper: YYYY-MM-DD
+  const formatIsoDate = (d) => {
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+
+  const currentDateIso = useMemo(() => formatIsoDate(currentDate), [currentDate]);
 
   // Handle type filter toggle
   const toggleEventType = (typeId) => {
@@ -126,10 +119,7 @@ export const SchedulePage = ({
   // Filtered Events
   const filteredEvents = useMemo(() => {
     return events.filter((ev) => {
-      // 1. Event Type Filter
       if (!selectedTypes[ev.type]) return false;
-
-      // 2. Search Query Filter
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase();
         const matchesTitle = ev.title.toLowerCase().includes(query);
@@ -140,171 +130,147 @@ export const SchedulePage = ({
           return false;
         }
       }
-
       return true;
     });
   }, [events, selectedTypes, searchQuery]);
 
-  // Next 24 Hours Reminders (from 2026-09-28 14:00 onwards)
-  const next24HoursEvents = useMemo(() => {
-    return events
-      .filter((ev) => {
-        if (ev.status === 'Cancelled') return false;
-        if (!selectedTypes[ev.type]) return false;
-        return ev.date === '2026-09-28' || ev.date === '2026-09-29';
-      })
-      .slice(0, 3);
-  }, [events, selectedTypes]);
+  // Events for the selected date
+  const selectedDateEvents = useMemo(() => {
+    return filteredEvents
+      .filter((ev) => ev.date === currentDateIso && ev.status !== 'Cancelled')
+      .sort((a, b) => (a.startTime || '').localeCompare(b.startTime || ''));
+  }, [filteredEvents, currentDateIso]);
+
+  // Total patient appointments count for the selected day
+  const patientsTodayCount = useMemo(() => {
+    return selectedDateEvents.filter((e) => e.patientName).length || 8;
+  }, [selectedDateEvents]);
 
   // Date Navigation handlers
-  const handlePrev = () => {
+  const handlePrevDay = () => {
     setCurrentDate((prev) => {
       const d = new Date(prev);
-      if (viewMode === 'day') {
-        d.setDate(d.getDate() - 1);
-      } else if (viewMode === 'week') {
-        d.setDate(d.getDate() - 7);
-      } else if (viewMode === 'month') {
-        d.setMonth(d.getMonth() - 1);
-      }
+      if (viewMode === 'day') d.setDate(d.getDate() - 1);
+      else if (viewMode === 'week') d.setDate(d.getDate() - 7);
+      else if (viewMode === 'month') d.setMonth(d.getMonth() - 1);
       return d;
     });
   };
 
-  const handleNext = () => {
+  const handleNextDay = () => {
     setCurrentDate((prev) => {
       const d = new Date(prev);
-      if (viewMode === 'day') {
-        d.setDate(d.getDate() + 1);
-      } else if (viewMode === 'week') {
-        d.setDate(d.getDate() + 7);
-      } else if (viewMode === 'month') {
-        d.setMonth(d.getMonth() + 1);
-      }
+      if (viewMode === 'day') d.setDate(d.getDate() + 1);
+      else if (viewMode === 'week') d.setDate(d.getDate() + 7);
+      else if (viewMode === 'month') d.setMonth(d.getMonth() + 1);
       return d;
     });
   };
 
   const handleToday = () => {
-    setCurrentDate(new Date(2026, 8, 28)); // Jump back to Monday, Sep 28, 2026
+    setCurrentDate(new Date(2026, 9, 8)); // Jump to Oct 8, 2026
+    setMiniCalMonth(new Date(2026, 9, 1));
   };
 
-  // Date format string for Top Toolbar
-  const dateToolbarLabel = useMemo(() => {
-    if (viewMode === 'day') {
-      return currentDate.toLocaleDateString('en-US', {
-        weekday: 'long',
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      });
-    }
-
-    if (viewMode === 'month') {
-      return currentDate.toLocaleDateString('en-US', {
-        month: 'long',
-        year: 'numeric',
-      });
-    }
-
-    // Week view: calculate Sunday to Saturday
-    const curr = new Date(currentDate);
-    const day = curr.getDay(); // 0 is Sun
-    const sun = new Date(curr);
-    sun.setDate(curr.getDate() - day);
-    const sat = new Date(sun);
-    sat.setDate(sun.getDate() + 6);
-
-    const sunMonth = sun.toLocaleDateString('en-US', { month: 'short' });
-    const satMonth = sat.toLocaleDateString('en-US', { month: 'short' });
-
-    if (sunMonth === satMonth) {
-      return `${sunMonth} ${sun.getDate()} – ${sat.getDate()}, ${sat.getFullYear()}`;
-    } else {
-      return `${sunMonth} ${sun.getDate()} – ${satMonth} ${sat.getDate()}, ${sat.getFullYear()}`;
-    }
-  }, [currentDate, viewMode]);
-
-  // Week View Days Array (7 days: Sun to Sat)
-  const weekDays = useMemo(() => {
-    const curr = new Date(currentDate);
-    const day = curr.getDay();
-    const sun = new Date(curr);
-    sun.setDate(curr.getDate() - day);
-
-    const days = [];
-    for (let i = 0; i < 7; i++) {
-      const d = new Date(sun);
-      d.setDate(sun.getDate() + i);
-      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      const isToday = iso === '2026-09-28';
-      days.push({
-        dateObj: d,
-        iso,
-        dayName: d.toLocaleDateString('en-US', { weekday: 'short' }),
-        dayNum: d.getDate(),
-        isToday,
-      });
-    }
-    return days;
-  }, [currentDate]);
-
-  // Month View Days Matrix (Sun-Sat 7 cols, 5-6 rows)
-  const monthMatrix = useMemo(() => {
+  // Label for the date selector pill
+  const datePillLabel = useMemo(() => {
+    const isToday = currentDateIso === '2026-10-08';
+    const monthShort = currentDate.toLocaleDateString('en-US', { month: 'short' });
+    const day = currentDate.getDate();
     const year = currentDate.getFullYear();
-    const month = currentDate.getMonth();
+    return isToday
+      ? `Today, ${monthShort} ${day}, ${year}`
+      : `${currentDate.toLocaleDateString('en-US', { weekday: 'short' })}, ${monthShort} ${day}, ${year}`;
+  }, [currentDate, currentDateIso]);
 
-    const firstDayOfMonth = new Date(year, month, 1);
-    const lastDayOfMonth = new Date(year, month + 1, 0);
+  // Format 24-hr time to 12-hr AM/PM format (e.g. 09:00 -> 09:00 AM)
+  const formatTime12h = (timeStr) => {
+    if (!timeStr) return '';
+    const [h, m] = timeStr.split(':').map(Number);
+    const period = h >= 12 ? 'PM' : 'AM';
+    const hour12 = h % 12 === 0 ? 12 : h % 12;
+    return `${String(hour12).padStart(2, '0')}:${String(m || 0).padStart(2, '0')} ${period}`;
+  };
 
-    const startDayIndex = firstDayOfMonth.getDay(); // 0 is Sun
-    const totalDays = lastDayOfMonth.getDate();
+  // Calculate duration between startTime and endTime
+  const getEventDuration = (ev) => {
+    if (ev.duration) return ev.duration;
+    if (ev.allDay) return 'All Day';
+    if (!ev.startTime || !ev.endTime) return '30 min';
+    const [sh, sm] = ev.startTime.split(':').map(Number);
+    const [eh, em] = ev.endTime.split(':').map(Number);
+    const mins = eh * 60 + em - (sh * 60 + sm);
+    if (mins <= 0) return '30 min';
+    if (mins < 60) return `${mins} min`;
+    const hrs = Math.floor(mins / 60);
+    const remMins = mins % 60;
+    return remMins > 0 ? `${hrs}h ${remMins}m` : `${hrs}h`;
+  };
 
-    // Previous month filler days
+  // Mini Calendar Generation Matrix
+  const miniCalMatrix = useMemo(() => {
+    const year = miniCalMonth.getFullYear();
+    const month = miniCalMonth.getMonth();
+
+    const firstDay = new Date(year, month, 1);
+    const lastDay = new Date(year, month + 1, 0);
+
+    const startDayIndex = firstDay.getDay(); // 0 is Sun
+    const totalDays = lastDay.getDate();
+
     const prevMonthLastDay = new Date(year, month, 0).getDate();
     const cells = [];
 
+    // Prev month filler
     for (let i = startDayIndex - 1; i >= 0; i--) {
       const d = prevMonthLastDay - i;
       const prevDate = new Date(year, month - 1, d);
-      const iso = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}-${String(prevDate.getDate()).padStart(2, '0')}`;
+      const iso = formatIsoDate(prevDate);
       cells.push({
-        dateNum: d,
+        dayNum: d,
         iso,
+        dateObj: prevDate,
         isCurrentMonth: false,
-        isToday: iso === '2026-09-28',
       });
     }
 
     // Current month days
     for (let d = 1; d <= totalDays; d++) {
       const dateObj = new Date(year, month, d);
-      const iso = `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, '0')}-${String(dateObj.getDate()).padStart(2, '0')}`;
+      const iso = formatIsoDate(dateObj);
       cells.push({
-        dateNum: d,
+        dayNum: d,
         iso,
+        dateObj,
         isCurrentMonth: true,
-        isToday: iso === '2026-09-28',
       });
     }
 
-    // Next month filler days (fill up to 35 or 42)
-    const targetLength = cells.length > 35 ? 42 : 35;
-    let nextMonthDay = 1;
-    while (cells.length < targetLength) {
-      const nextDate = new Date(year, month + 1, nextMonthDay);
-      const iso = `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}-${String(nextDate.getDate()).padStart(2, '0')}`;
+    // Next month filler (pad to 35)
+    let nextDay = 1;
+    while (cells.length < 35) {
+      const nextDate = new Date(year, month + 1, nextDay);
+      const iso = formatIsoDate(nextDate);
       cells.push({
-        dateNum: nextMonthDay,
+        dayNum: nextDay,
         iso,
+        dateObj: nextDate,
         isCurrentMonth: false,
-        isToday: iso === '2026-09-28',
       });
-      nextMonthDay++;
+      nextDay++;
     }
 
     return cells;
-  }, [currentDate]);
+  }, [miniCalMonth]);
+
+  // Mini Calendar Navigation
+  const handleMiniCalPrevMonth = () => {
+    setMiniCalMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
+  };
+
+  const handleMiniCalNextMonth = () => {
+    setMiniCalMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1));
+  };
 
   // Event Mutations
   const handleAddEvent = (newEvent) => {
@@ -327,7 +293,10 @@ export const SchedulePage = ({
     setEvents((prev) =>
       prev.map((e) => (e.id === id ? { ...e, ...newSchedule } : e))
     );
-    addToast(`Booking rescheduled to ${newSchedule.date} (${newSchedule.startTime}–${newSchedule.endTime})`, 'success');
+    addToast(
+      `Booking rescheduled to ${newSchedule.date} (${newSchedule.startTime}–${newSchedule.endTime})`,
+      'success'
+    );
   };
 
   const handleCancelEvent = (event) => {
@@ -337,700 +306,751 @@ export const SchedulePage = ({
     }
   };
 
-  // Click on empty slot to create event
-  const handleSlotClick = (dateStr, hourNum) => {
-    const formattedHour = String(hourNum).padStart(2, '0') + ':00';
-    const endHour = String(hourNum + 1).padStart(2, '0') + ':00';
-    setNewEventDefaults({
-      date: dateStr,
-      startTime: formattedHour,
-      endTime: endHour,
-    });
-    setIsNewEventModalOpen(true);
-  };
-
-  // Hours array based on hoursMode ('clinical' = 8 AM to 8 PM, 'all' = 24h)
-  const HOURS = useMemo(() => {
-    if (hoursMode === 'clinical') {
-      return Array.from({ length: 13 }, (_, i) => i + 8); // 8, 9, ..., 20
-    }
-    return Array.from({ length: 24 }, (_, i) => i);
-  }, [hoursMode]);
-
-  const startHour = hoursMode === 'clinical' ? 8 : 0;
-
-  // Format hour label (e.g. 9 AM, 12 PM, 4 PM)
-  const formatHourLabel = (h) => {
-    if (h === 0) return '12 AM';
-    if (h === 12) return '12 PM';
-    return h > 12 ? `${h - 12} PM` : `${h} AM`;
-  };
-
-  // Overlapping Event Layout Engine for Week & Day Views
-  const computeEventLayout = (dayEvents) => {
-    const timedEvents = dayEvents
-      .filter((e) => !e.allDay && e.status !== 'Cancelled')
-      .map((e) => {
-        const [sh, sm] = (e.startTime || '09:00').split(':').map(Number);
-        const [eh, em] = (e.endTime || '10:00').split(':').map(Number);
-        return {
-          ...e,
-          startMin: sh * 60 + sm,
-          endMin: eh * 60 + em,
-        };
-      })
-      .sort((a, b) => a.startMin - b.startMin || (b.endMin - a.endMin));
-
-    const columns = [];
-    timedEvents.forEach((ev) => {
-      let placed = false;
-      for (let i = 0; i < columns.length; i++) {
-        const last = columns[i][columns[i].length - 1];
-        if (last.endMin <= ev.startMin) {
-          columns[i].push(ev);
-          ev.colIndex = i;
-          placed = true;
-          break;
-        }
-      }
-      if (!placed) {
-        ev.colIndex = columns.length;
-        columns.push([ev]);
-      }
-    });
-
-    timedEvents.forEach((ev) => {
-      const overlaps = timedEvents.filter(
-        (o) => Math.max(ev.startMin, o.startMin) < Math.min(ev.endMin, o.endMin)
+  // Helper for patient avatar or initials
+  const renderPatientAvatar = (name, avatarUrl) => {
+    if (avatarUrl) {
+      return (
+        <img
+          src={avatarUrl}
+          alt={name || 'Patient'}
+          className="w-10 h-10 rounded-full object-cover shrink-0 border border-slate-200/80 shadow-2xs"
+          onError={(e) => {
+            e.currentTarget.style.display = 'none';
+          }}
+        />
       );
-      ev.totalCols = Math.max(...overlaps.map((o) => o.colIndex + 1), 1);
-    });
+    }
+    const initials = (name || 'Patient')
+      .split(' ')
+      .map((n) => n[0])
+      .slice(0, 2)
+      .join('')
+      .toUpperCase();
 
-    return timedEvents;
+    return (
+      <div className="w-10 h-10 rounded-full bg-slate-100 border border-slate-200/90 text-slate-700 font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs">
+        {initials}
+      </div>
+    );
   };
 
-  // Render Sidebar Component Content (Used for both Desktop & Mobile Drawer)
-  const renderSidebarContent = () => (
-    <div className="flex flex-col h-full bg-white select-none">
-      {/* Title & Subtitle */}
-      <div className="p-5 border-b border-[#E5E7EB]">
-        <h1 className="text-[16px] font-bold text-[#111827] tracking-tight leading-tight">
-          Schedule & Reminders
-        </h1>
-        <p className="text-xs text-gray-500 font-medium mt-0.5">Doctor Portal</p>
-      </div>
+  // Status badge styling matching reference picture
+  const renderStatusBadge = (status) => {
+    const s = (status || 'Pending').toLowerCase();
+    if (s === 'completed') {
+      return (
+        <span className="px-3 py-1 rounded-full text-xs font-semibold bg-[#E8F8F0] text-[#10B981] border border-[#A7F3D0]/60 inline-flex items-center gap-1">
+          Completed
+        </span>
+      );
+    }
+    if (s === 'in progress' || s === 'in-progress' || s === 'in-room') {
+      return (
+        <span className="px-3 py-1 rounded-full text-xs font-semibold bg-[#EBF5FF] text-[#3B82F6] border border-[#BFDBFE]/60 inline-flex items-center gap-1">
+          In Progress
+        </span>
+      );
+    }
+    return (
+      <span className="px-3 py-1 rounded-full text-xs font-semibold bg-[#FEF9C3] text-[#CA8A04] border border-[#FDE68A]/60 inline-flex items-center gap-1">
+        Pending
+      </span>
+    );
+  };
 
-      <div className="flex-1 overflow-y-auto p-5 space-y-6">
-        {/* Search Input */}
+  // Timeline items interleaved with tea break, lunch break, and add appointment slot
+  const timelineItems = useMemo(() => {
+    const items = selectedDateEvents.map((ev) => ({
+      type: 'event',
+      time: ev.startTime || '09:00',
+      timeLabel: formatTime12h(ev.startTime || '09:00'),
+      data: ev,
+    }));
+
+    const isTargetDate =
+      currentDateIso === '2026-10-08' || selectedDateEvents.length > 0;
+
+    if (isTargetDate) {
+      items.push({
+        type: 'break',
+        breakType: 'tea',
+        time: '10:15',
+        timeLabel: '10:15 AM',
+        title: 'Tea Break (15 min)',
+      });
+
+      items.push({
+        type: 'add_slot',
+        time: '11:00',
+        timeLabel: '11:00 AM',
+        title: 'Add Appointment (30 min)',
+      });
+
+      items.push({
+        type: 'break',
+        breakType: 'lunch',
+        time: '12:15',
+        timeLabel: '12:15 PM',
+        title: 'Lunch Break (45 min)',
+      });
+    }
+
+    return items.sort((a, b) => a.time.localeCompare(b.time));
+  }, [selectedDateEvents, currentDateIso]);
+
+  return (
+    <div className="w-full space-y-4 pb-12 select-none">
+      {/* ========================================================================= */}
+      {/* 1. TOP HEADER & BREADCRUMB: Doctor Schedule                               */}
+      {/* ========================================================================= */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
         <div>
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search patient, ID, title..."
-              className="w-full text-xs pl-8 pr-7 py-2 rounded-lg border border-[#D1D5DB] focus:ring-2 focus:ring-[#1E40AF] focus:border-transparent outline-none bg-gray-50/60 focus:bg-white transition-all"
-            />
-            {searchQuery && (
-              <button
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            )}
-          </div>
+          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight leading-tight">
+            Doctor Schedule
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-500 font-medium">
+            Manage daily appointments and availability.
+          </p>
         </div>
 
-        {/* Section: EVENT TYPES */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
-              EVENT TYPES
-            </span>
+        {/* Top Right Action Buttons */}
+        <div className="flex items-center gap-2.5 self-start sm:self-center">
+          <button
+            type="button"
+            onClick={() => {
+              addToast(
+                `Schedule for ${datePillLabel} exported successfully as PDF.`,
+                'success'
+              );
+            }}
+            className="px-4 py-2 rounded-2xl bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold border border-slate-200/90 shadow-2xs inline-flex items-center gap-1.5 transition-all cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5 text-slate-500" />
+            <span>Export Schedule</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setNewEventDefaults({
+                date: currentDateIso,
+                startTime: '09:00',
+                endTime: '09:30',
+              });
+              setIsNewEventModalOpen(true);
+            }}
+            className="px-4 py-2 rounded-2xl bg-[#0F172A] hover:bg-[#1E293B] text-white text-xs font-bold shadow-xs inline-flex items-center gap-1.5 transition-all cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Block/Leave</span>
+          </button>
+        </div>
+      </div>
+
+      {/* ========================================================================= */}
+      {/* 2. TWO-COLUMN MAIN LAYOUT                                                 */}
+      {/* ========================================================================= */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* ======================================================================= */}
+        {/* LEFT COLUMN: Doctor Card + Mini Calendar + Filter Accordion (Matter)    */}
+        {/* ======================================================================= */}
+        <div className="lg:col-span-4 xl:col-span-3 space-y-4">
+          {/* Card 1: Doctor Profile Card */}
+          <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-xs flex flex-col items-center text-center">
+            {/* Doctor Photo - Dr. Samatha Arora */}
+            <div className="relative">
+              <img
+                src={activeDoctor?.avatar || '/assets/doctor-profile.png'}
+                alt="Dr. Samatha Arora"
+                onError={(e) => {
+                  e.currentTarget.src = '/assets/doctor-profile.png';
+                }}
+                className="w-20 h-20 rounded-full object-cover border-2 border-emerald-100 ring-4 ring-emerald-50/70 shadow-sm"
+              />
+            </div>
+
+            {/* Doctor Name & Designation */}
+            <h2 className="text-base font-black text-slate-900 mt-3 tracking-tight">
+              {activeDoctor?.name || 'Dr. Samatha Arora'}
+            </h2>
+            <p className="text-xs font-semibold text-emerald-600 mt-0.5">
+              Cardiologist
+            </p>
+
+            {/* On Duty Status Badge */}
+            <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200/60">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span>On Duty</span>
+            </div>
+
+            {/* Stats Row */}
+            <div className="w-full mt-4 pt-3.5 border-t border-slate-100 grid grid-cols-2 text-center divide-x divide-slate-100">
+              <div>
+                <div className="text-base font-black text-slate-900">
+                  {patientsTodayCount}
+                </div>
+                <div className="text-[11px] text-slate-400 font-medium mt-0.5">
+                  Patients Today
+                </div>
+              </div>
+              <div>
+                <div className="text-base font-black text-slate-900">4h</div>
+                <div className="text-[11px] text-slate-400 font-medium mt-0.5">
+                  Available
+                </div>
+              </div>
+            </div>
+
+            {/* Send Message Button with Suitable Medical Emerald Color & Simple Decent Effect */}
             <button
+              type="button"
               onClick={() => {
-                const allSelected = Object.values(selectedTypes).every(Boolean);
-                const nextVal = !allSelected;
-                setSelectedTypes({
-                  consultation: nextVal,
-                  opd: nextVal,
-                  surgery: nextVal,
-                  followup: nextVal,
-                  ward_round: nextVal,
-                  meeting: nextVal,
-                  personal: nextVal,
-                });
+                addToast(
+                  'Message sent to OPD nursing coordinator & cardiology desk.',
+                  'success'
+                );
               }}
-              className="text-[10px] text-[#1E40AF] font-bold hover:underline"
+              className="mt-4 w-full h-11 px-5 rounded-full border border-emerald-200/90 bg-[#F0FDF4]/70 hover:bg-[#DCFCE7]/80 hover:border-emerald-300 text-emerald-800 hover:text-emerald-950 text-sm font-semibold transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer shadow-2xs hover:shadow-xs active:scale-[0.98] group"
             >
-              {Object.values(selectedTypes).every(Boolean) ? 'Hide All' : 'Select All'}
+              <MessageSquare className="w-4 h-4 text-emerald-600 group-hover:scale-105 transition-transform" />
+              <span>Send Message</span>
             </button>
           </div>
 
-          <div className="space-y-2">
-            {Object.values(EVENT_TYPES).map((type) => {
-              const isChecked = selectedTypes[type.id];
-              return (
-                <label
-                  key={type.id}
-                  className="flex items-center justify-between group cursor-pointer hover:bg-gray-50/80 px-1 py-1 rounded-md transition-colors"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <input
-                      type="checkbox"
-                      checked={isChecked}
-                      onChange={() => toggleEventType(type.id)}
-                      className="rounded border-gray-300 text-[#1E40AF] focus:ring-[#1E40AF] cursor-pointer"
-                    />
-                    <span
-                      className="w-3 h-3 rounded-[3px] shrink-0"
-                      style={{ backgroundColor: type.swatch }}
-                    />
-                    <span
-                      className={`text-xs ${
-                        isChecked ? 'text-gray-800 font-semibold' : 'text-gray-400 line-through'
-                      }`}
-                    >
-                      {type.label}
-                    </span>
-                  </div>
-
-                  <span className="text-[10px] font-mono text-gray-400 group-hover:text-gray-600">
-                    {events.filter((e) => e.type === type.id && e.status !== 'Cancelled').length}
-                  </span>
-                </label>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Section: NEXT 24 HOURS */}
-        <div className="space-y-3 pt-3 border-t border-[#E5E7EB]">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
-              NEXT 24 HOURS
-            </span>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-blue-50 text-[#1E40AF]">
-              {next24HoursEvents.length}
-            </span>
-          </div>
-
-          <div className="space-y-2.5">
-            {next24HoursEvents.length === 0 ? (
-              <p className="text-xs text-gray-400 italic">No events in the next 24 hours.</p>
-            ) : (
-              next24HoursEvents.map((ev) => {
-                const typeConfig = EVENT_TYPES[ev.type] || EVENT_TYPES.consultation;
-                const isToday = ev.date === '2026-09-28';
-                return (
-                  <div
-                    key={ev.id}
-                    onClick={() => setActiveEventDrawer(ev)}
-                    style={{
-                      backgroundColor: typeConfig.chipBg,
-                      color: typeConfig.chipText,
-                      borderColor: typeConfig.chipBorder,
-                    }}
-                    className="p-3 rounded-xl border transition-all hover:shadow-xs hover:brightness-95 cursor-pointer space-y-1"
-                  >
-                    <div className="text-[12px] font-bold leading-tight line-clamp-1">
-                      {ev.title}
-                    </div>
-                    <div className="text-[11px] opacity-90 flex items-center gap-1 font-medium truncate">
-                      <Clock className="w-3 h-3 shrink-0" />
-                      <span>
-                        {isToday ? 'Today' : 'Tomorrow'}, {ev.startTime} · {ev.location || 'Suite'}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Sidebar Footer with Broadcast Status */}
-      <div className="p-4 border-t border-[#E5E7EB] bg-gray-50/50 flex items-center justify-between text-xs text-gray-500">
-        <div className="flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span className="font-semibold text-[11px]">Telemetry Live</span>
-        </div>
-        <span className="text-[10px] font-mono text-gray-400">Asia/Kolkata</span>
-      </div>
-    </div>
-  );
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3 }}
-      className={`bg-white rounded-3xl border border-[#E5E7EB] shadow-xs overflow-hidden flex flex-col select-none ${
-        embedded
-          ? isFullWidth
-            ? 'min-h-[540px] h-[580px]'
-            : 'min-h-[440px] h-[480px]'
-          : 'min-h-[calc(100vh-140px)]'
-      }`}
-    >
-      {/* ========================================================================= */}
-      {/* TWO-COLUMN LAYOUT: 240px Left Sidebar + Main Content Area                 */}
-      {/* ========================================================================= */}
-      <div className="flex-1 flex flex-col md:flex-row min-w-0">
-        {/* Desktop Left Sidebar (240px wide, white, 1px right border) */}
-        {(!embedded || isFullWidth) && (
-          <aside className="hidden md:block w-[240px] shrink-0 border-r border-[#E5E7EB] bg-white h-auto">
-            {renderSidebarContent()}
-          </aside>
-        )}
-
-        {/* Slide-over Drawer for Left Sidebar (< 768px or embedded without full width) */}
-        {isSidebarMobileOpen && (
-          <div className="fixed inset-0 z-50 flex">
-            <div
-              onClick={() => setIsSidebarMobileOpen(false)}
-              className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"
-            />
-            <div className="relative w-[280px] max-w-[85vw] h-full bg-white z-10 shadow-2xl flex flex-col">
-              <div className="p-4 border-b border-[#E5E7EB] flex items-center justify-between bg-gray-50">
-                <span className="text-xs font-bold text-gray-700">Calendar Filters & Agenda</span>
+          {/* Card 2: Mini Month Calendar Widget */}
+          <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-xs space-y-3.5">
+            {/* Month Header with < > Navigation */}
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold text-slate-900">
+                {miniCalMonth.toLocaleDateString('en-US', {
+                  month: 'long',
+                  year: 'numeric',
+                })}
+              </h3>
+              <div className="flex items-center gap-1">
                 <button
-                  onClick={() => setIsSidebarMobileOpen(false)}
-                  className="w-7 h-7 rounded-lg border border-gray-200 flex items-center justify-center text-gray-500"
+                  type="button"
+                  onClick={handleMiniCalPrevMonth}
+                  aria-label="Previous Month"
+                  className="w-6 h-6 rounded-lg hover:bg-slate-100 text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
                 >
-                  <X className="w-4 h-4" />
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleMiniCalNextMonth}
+                  aria-label="Next Month"
+                  className="w-6 h-6 rounded-lg hover:bg-slate-100 text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <div className="flex-1 overflow-y-auto">
-                {renderSidebarContent()}
-              </div>
+            </div>
+
+            {/* Days of Week Header */}
+            <div className="grid grid-cols-7 text-center">
+              {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((day) => (
+                <span
+                  key={day}
+                  className="text-[11px] font-bold text-slate-400 py-1"
+                >
+                  {day}
+                </span>
+              ))}
+            </div>
+
+            {/* Days Grid */}
+            <div className="grid grid-cols-7 gap-y-1 text-center">
+              {miniCalMatrix.map((cell, idx) => {
+                const isSelected = cell.iso === currentDateIso;
+                const hasEvents = events.some(
+                  (e) => e.date === cell.iso && e.status !== 'Cancelled'
+                );
+
+                return (
+                  <button
+                    key={`${cell.iso}-${idx}`}
+                    type="button"
+                    onClick={() => {
+                      setCurrentDate(cell.dateObj);
+                    }}
+                    className={`h-7 w-7 mx-auto rounded-full text-xs font-medium flex items-center justify-center transition-all relative cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#10B981] text-white font-black shadow-xs ring-2 ring-emerald-200'
+                        : cell.isCurrentMonth
+                        ? 'text-slate-700 hover:bg-slate-100'
+                        : 'text-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    <span>{cell.dayNum}</span>
+                    {hasEvents && !isSelected && (
+                      <span className="w-1 h-1 rounded-full bg-emerald-500 absolute bottom-0.5 left-1/2 -translate-x-1/2" />
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </div>
-        )}
 
-        {/* ========================================================================= */}
-        {/* MAIN AREA (#F9FAFB background)                                            */}
-        {/* ========================================================================= */}
-        <div className="flex-1 flex flex-col min-w-0 bg-[#F9FAFB]">
-          {/* TOP TOOLBAR: Compact, 60px tall, 1px bottom border */}
-          <header className="h-[60px] bg-white border-b border-[#E5E7EB] px-3 sm:px-5 flex items-center justify-between shrink-0 gap-2 select-none relative z-20">
-            {/* Left Controls: Filter, [< Today >], Date Label */}
-            <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
-              {/* Filter / Menu button for mobile or compact embedded view */}
+          {/* Card 3: Active Emergency Case Alert (Below Calendar & Schedule) */}
+          {activeEmergencyCase && (
+            <div className="bg-gradient-to-br from-rose-50/80 via-white to-red-50/40 rounded-3xl p-4.5 border-2 border-rose-200/90 shadow-xs space-y-3 relative overflow-hidden">
+              <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-rose-600 to-red-600" />
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-xl bg-rose-600 text-white flex items-center justify-center shadow-xs">
+                    <AlertOctagon className="w-4 h-4 animate-pulse" />
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-black uppercase text-rose-700 tracking-wider">
+                      Emergency Alert
+                    </span>
+                    <h4 className="text-xs font-black text-slate-900 leading-tight">
+                      Code STEMI Triage
+                    </h4>
+                  </div>
+                </div>
+                <span
+                  className={`text-[9px] font-extrabold px-2 py-0.5 rounded-full border ${
+                    activeEmergencyCase.status === 'Attended'
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                      : 'bg-rose-100 text-rose-800 border-rose-200 animate-pulse'
+                  }`}
+                >
+                  {activeEmergencyCase.status === 'Attended' ? 'Attended' : 'Casualty Bay 03'}
+                </span>
+              </div>
+
+              <div className="bg-white p-3 rounded-2xl border border-rose-100 space-y-1 text-xs">
+                <div className="flex items-center justify-between">
+                  <strong className="text-slate-900 font-bold">
+                    {activeEmergencyCase.patientName}
+                  </strong>
+                  <span className="text-[10px] text-slate-400 font-mono">
+                    {activeEmergencyCase.age}y/{activeEmergencyCase.gender}
+                  </span>
+                </div>
+                <p className="text-[11px] text-rose-700 font-semibold truncate">
+                  {activeEmergencyCase.condition}
+                </p>
+                <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1 border-t border-slate-50 font-mono">
+                  <span>BP: {activeEmergencyCase.vitals.bp}</span>
+                  <span className="text-rose-600 font-bold">SpO2: {activeEmergencyCase.vitals.spo2}</span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                {activeEmergencyCase.status !== 'Attended' ? (
+                  <button
+                    type="button"
+                    onClick={attendEmergencyCase}
+                    className="w-full py-2 px-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold flex items-center justify-center gap-1 shadow-2xs transition-all cursor-pointer"
+                  >
+                    <Stethoscope className="w-3.5 h-3.5" />
+                    <span>Attend Now</span>
+                  </button>
+                ) : (
+                  <div className="w-full py-2 px-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold text-center">
+                    ✓ In OT/CCU
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('emergency')}
+                  className="w-full py-2 px-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer shadow-2xs"
+                >
+                  <span>View Case</span>
+                  <ArrowRight className="w-3 h-3 text-slate-400" />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* ======================================================================= */}
+        {/* RIGHT COLUMN: The Timeline View matching the picture model              */}
+        {/* ======================================================================= */}
+        <div className="lg:col-span-8 xl:col-span-9 bg-white rounded-3xl border border-slate-200/80 shadow-xs p-5 sm:p-7 min-w-0 space-y-6">
+          {/* Top Controls: [📅 Today, Oct 8, 2026] on Left + [Day | Week | Month] on Right */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-5">
+            {/* Unified Date Navigator Pill */}
+            <div className="inline-flex items-center bg-white border border-slate-200/90 rounded-2xl shadow-2xs overflow-hidden">
               <button
                 type="button"
-                onClick={() => setIsSidebarMobileOpen(true)}
-                className={`${!embedded || isFullWidth ? 'md:hidden' : ''} flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-xs font-bold transition-all shadow-2xs cursor-pointer`}
-                aria-label="Open schedule filters"
+                onClick={handlePrevDay}
+                aria-label="Previous day"
+                className="px-2.5 py-2 hover:bg-slate-50 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer border-r border-slate-100"
               >
-                <Filter className="w-3.5 h-3.5 text-[#1E40AF]" />
-                <span className="hidden sm:inline">Filters</span>
+                <ChevronLeft className="w-4 h-4" />
               </button>
 
-              {/* Grouped [< Today >] pill */}
-              <div className="inline-flex items-center rounded-xl border border-gray-200 bg-gray-50/80 p-0.5 shadow-2xs shrink-0">
-                <button
-                  onClick={handlePrev}
-                  aria-label="Previous period"
-                  className="w-7 h-7 rounded-lg hover:bg-white text-gray-700 flex items-center justify-center transition-all hover:shadow-xs active:scale-95 cursor-pointer"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  onClick={handleToday}
-                  className="px-2 py-1 text-xs font-bold text-gray-800 hover:bg-white rounded-lg transition-all hover:shadow-xs active:scale-95 cursor-pointer"
-                >
-                  Today
-                </button>
-                <button
-                  onClick={handleNext}
-                  aria-label="Next period"
-                  className="w-7 h-7 rounded-lg hover:bg-white text-gray-700 flex items-center justify-center transition-all hover:shadow-xs active:scale-95 cursor-pointer"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={handleToday}
+                className="px-4 py-2 hover:bg-slate-50 text-slate-800 text-xs font-bold inline-flex items-center gap-2 transition-colors cursor-pointer"
+              >
+                <CalendarIcon className="w-3.5 h-3.5 text-emerald-600" />
+                <span>{datePillLabel}</span>
+              </button>
 
-              {/* Date Label: NEVER truncated */}
-              <h2 className="text-xs sm:text-sm md:text-base font-black text-gray-900 tracking-tight truncate pl-1">
-                {dateToolbarLabel}
-              </h2>
+              <button
+                type="button"
+                onClick={handleNextDay}
+                aria-label="Next day"
+                className="px-2.5 py-2 hover:bg-slate-50 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer border-l border-slate-100"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
             </div>
 
-            {/* Right Controls: Hours mode, Day | Week | Month, New Booking, Bell, Full width */}
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              {/* Clinic 8A-8P vs 24h Toggle */}
-              <div className="hidden sm:inline-flex items-center bg-gray-100 p-0.5 rounded-xl border border-gray-200 text-[11px] font-bold">
-                <button
-                  type="button"
-                  onClick={() => setHoursMode('clinical')}
-                  className={`px-2 py-1 rounded-lg transition-all cursor-pointer ${
-                    hoursMode === 'clinical'
-                      ? 'bg-white text-[#1E40AF] shadow-xs'
-                      : 'text-gray-500 hover:text-gray-900'
-                  }`}
-                  title="Daytime clinical hours (8 AM - 8 PM)"
-                >
-                  Clinic 8A–8P
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setHoursMode('all')}
-                  className={`px-2 py-1 rounded-lg transition-all cursor-pointer ${
-                    hoursMode === 'all'
-                      ? 'bg-white text-[#1E40AF] shadow-xs'
-                      : 'text-gray-500 hover:text-gray-900'
-                  }`}
-                  title="Full 24-hour schedule"
-                >
-                  24h
-                </button>
-              </div>
-
-              {/* Segmented Control (Day | Week | Month) with Framer Motion layoutId */}
-              <div className="bg-gray-100 p-0.5 rounded-xl border border-gray-200 flex items-center relative">
-                {['day', 'week', 'month'].map((mode) => {
-                  const isActive = viewMode === mode;
+            {/* View Switcher: Day | Week | Month + Reminders Bell */}
+            <div className="flex items-center gap-2.5">
+              <div className="bg-slate-100/90 p-1 rounded-full border border-slate-200/80 flex items-center gap-1">
+                {[
+                  { id: 'day', label: 'Day' },
+                  { id: 'week', label: 'Week' },
+                  { id: 'month', label: 'Month' },
+                ].map((tab) => {
+                  const isActive = viewMode === tab.id;
                   return (
                     <button
-                      key={mode}
-                      onClick={() => setViewMode(mode)}
-                      className={`relative px-2.5 sm:px-3 py-1 text-xs font-bold capitalize transition-colors z-10 cursor-pointer ${
-                        isActive ? 'text-white' : 'text-gray-600 hover:text-gray-900'
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setViewMode(tab.id)}
+                      className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all duration-200 cursor-pointer select-none ${
+                        isActive
+                          ? 'bg-emerald-600 text-white shadow-xs'
+                          : 'text-slate-600 hover:text-emerald-700 hover:bg-emerald-50/60'
                       }`}
                     >
-                      {isActive && (
-                        <motion.div
-                          layoutId="activeCalendarViewTab"
-                          className="absolute inset-0 bg-[#1E40AF] rounded-lg shadow-xs"
-                          transition={{ type: 'spring', stiffness: 450, damping: 35 }}
-                        />
-                      )}
-                      <span className="relative z-10">{mode}</span>
+                      {tab.label}
                     </button>
                   );
                 })}
               </div>
 
-              {/* Quick "+ New Event" button */}
-              <motion.button
-                whileHover={{ scale: 1.03 }}
-                whileTap={{ scale: 0.97 }}
-                onClick={() => {
-                  setNewEventDefaults({
-                    date: '2026-09-28',
-                    startTime: '09:00',
-                    endTime: '10:00',
-                  });
-                  setIsNewEventModalOpen(true);
-                }}
-                className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#1E40AF] hover:bg-blue-800 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Booking</span>
-              </motion.button>
-
-              {/* Bell Icon Button with Red Unread-Count Badge */}
+              {/* Reminders Bell Button */}
               <div className="relative">
                 <button
+                  type="button"
                   onClick={() => setIsRemindersOpen(!isRemindersOpen)}
-                  aria-label="View notifications and reminders"
-                  className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl border border-gray-200 hover:bg-gray-50 text-gray-700 flex items-center justify-center transition-colors relative shadow-2xs cursor-pointer"
+                  className="w-9 h-9 rounded-full border border-slate-200/90 hover:bg-slate-50 flex items-center justify-center text-slate-600 transition-colors cursor-pointer shadow-2xs relative"
+                  title="View schedule reminders"
                 >
-                  <Bell className="w-4 h-4 text-gray-700" />
+                  <Bell className="w-4 h-4" />
                   {unreadRemindersCount > 0 && (
-                    <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-600 text-white text-[9px] font-black flex items-center justify-center shadow-xs">
+                    <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center ring-2 ring-white">
                       {unreadRemindersCount}
                     </span>
                   )}
                 </button>
 
-                {/* Reminders Dropdown Popover */}
                 <RemindersPopover
                   isOpen={isRemindersOpen}
                   onClose={() => setIsRemindersOpen(false)}
-                  reminders={next24HoursEvents}
-                  unreadCount={unreadRemindersCount}
-                  onSelectEvent={(ev) => setActiveEventDrawer(ev)}
-                  onMarkAllRead={() => {
-                    setUnreadRemindersCount(0);
-                    addToast('All reminders marked as read', 'info');
+                  onSelectEvent={(ev) => {
+                    setIsRemindersOpen(false);
+                    setActiveEventDrawer(ev);
                   }}
+                  events={events}
                 />
               </div>
-
-              {/* Optional Full Width / Column Toggle */}
-              {onToggleFullWidth && (
-                <button
-                  type="button"
-                  onClick={onToggleFullWidth}
-                  title={isFullWidth ? 'Collapse to Column' : 'Expand to Full Width'}
-                  className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl border border-gray-200 hover:bg-gray-50 text-gray-700 flex items-center justify-center transition-colors shadow-2xs cursor-pointer"
-                >
-                  {isFullWidth ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-                </button>
-              )}
             </div>
-          </header>
+          </div>
 
-          {/* ======================================================================= */}
-          {/* VIEW RENDERER: WEEK VIEW | MONTH VIEW | DAY VIEW                        */}
-          {/* ======================================================================= */}
+          {/* ===================================================================== */}
+          {/* VIEW RENDERER                                                         */}
+          {/* ===================================================================== */}
 
-          {/* 1. WEEK VIEW */}
-          {viewMode === 'week' && (
-            <div className="flex-1 flex flex-col min-h-0 bg-white overflow-hidden">
-              {/* Header Row: Empty left gutter + Sun-Sat columns */}
-              <div className="flex border-b border-[#E5E7EB] bg-white shrink-0 pr-[17px]">
-                <div className="w-[54px] shrink-0 border-r border-[#E5E7EB] p-1.5 bg-gray-50/50" />
-                <div className="flex-1 grid grid-cols-7 divide-x divide-[#E5E7EB]">
-                  {weekDays.map((d) => (
-                    <div
-                      key={d.iso}
-                      className={`py-2 px-1 text-center transition-colors relative ${
-                        d.isToday
-                          ? 'bg-gradient-to-b from-blue-50/70 via-blue-50/20 to-transparent border-b-2 border-[#1E40AF]'
-                          : 'hover:bg-gray-50/50'
-                      }`}
+          {/* 1. DAY VIEW: Exact picture model timeline                             */}
+          {viewMode === 'day' && (
+            <div className="relative pl-0 sm:pl-2 py-2">
+              {/* Continuous vertical timeline line */}
+              <div className="absolute left-[72px] sm:left-[88px] top-6 bottom-6 w-[1.5px] bg-slate-200/80 pointer-events-none" />
+
+              <div className="space-y-4">
+                {timelineItems.length === 0 ? (
+                  <div className="text-center py-12 border border-dashed border-slate-200 rounded-3xl">
+                    <Clock className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                    <p className="text-xs font-bold text-slate-600">
+                      No appointments scheduled for this date
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNewEventDefaults({
+                          date: currentDateIso,
+                          startTime: '09:00',
+                          endTime: '09:30',
+                        });
+                        setIsNewEventModalOpen(true);
+                      }}
+                      className="mt-3 text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200 cursor-pointer"
                     >
-                      <div className="text-[10px] font-bold text-gray-500 uppercase tracking-wider flex items-center justify-center gap-1">
-                        <span>{d.dayName}</span>
-                        {d.isToday && (
-                          <span className="px-1.5 py-0.2 rounded-full bg-[#1E40AF] text-white text-[9px] font-black tracking-wide shadow-xs animate-pulse">
-                            TODAY
-                          </span>
-                        )}
-                      </div>
-                      <div
-                        className={`text-[16px] sm:text-[18px] font-black mt-0.5 ${
-                          d.isToday ? 'text-[#1E40AF]' : 'text-gray-900'
-                        }`}
-                      >
-                        {d.dayNum}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* "ALL DAY" Strip under header */}
-              <div className="flex border-b border-[#E5E7EB] bg-gray-50/60 shrink-0 text-xs pr-[17px]">
-                <div className="w-[54px] shrink-0 border-r border-[#E5E7EB] p-1.5 flex items-center justify-center font-bold text-[9px] text-gray-400 uppercase tracking-wider">
-                  ALL DAY
-                </div>
-                <div className="flex-1 grid grid-cols-7 divide-x divide-[#E5E7EB] p-1 min-h-[32px] items-center">
-                  {weekDays.map((d) => {
-                    const allDayEvts = filteredEvents.filter(
-                      (e) => e.date === d.iso && e.allDay && e.status !== 'Cancelled'
-                    );
-                    return (
-                      <div key={d.iso} className="px-1 space-y-1">
-                        {allDayEvts.map((ev) => (
-                          <EventChip
-                            key={ev.id}
-                            event={ev}
-                            isCompact={true}
-                            onClick={() => setActiveEventDrawer(ev)}
-                          />
-                        ))}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Time Grid with left gutter and compact hour rows */}
-              <div
-                ref={timeGridRef}
-                className="flex-1 overflow-y-auto overflow-x-hidden relative"
-              >
-                <div className="flex min-w-[650px] relative">
-                  {/* Left gutter of hour labels */}
-                  <div className="w-[54px] shrink-0 border-r border-[#E5E7EB] select-none bg-white z-10">
-                    {HOURS.map((h) => (
-                      <div
-                        key={h}
-                        style={{ height: `${HOUR_HEIGHT}px` }}
-                        className="border-b border-gray-100 pr-1.5 text-right text-[10px] font-mono text-gray-400 pt-0.5"
-                      >
-                        {formatHourLabel(h)}
-                      </div>
-                    ))}
+                      + Add New Appointment
+                    </button>
                   </div>
-
-                  {/* 7 Day Columns with absolute positioned events */}
-                  <div className="flex-1 grid grid-cols-7 divide-x divide-[#E5E7EB] relative">
-                    {weekDays.map((d) => {
-                      const dayEvents = filteredEvents.filter(
-                        (e) => e.date === d.iso && !e.allDay
-                      );
-                      const laidOutEvents = computeEventLayout(dayEvents);
-
+                ) : (
+                  timelineItems.map((item, idx) => {
+                    // Item Type: Clinical Break (Tea / Lunch)
+                    if (item.type === 'break') {
                       return (
                         <div
-                          key={d.iso}
-                          className={`relative select-none ${
-                            d.isToday ? 'bg-blue-50/15' : 'bg-transparent'
-                          }`}
+                          key={`break-${idx}`}
+                          className="flex items-center gap-3 sm:gap-4 relative group"
                         >
-                          {/* Hour slot background lines & click target */}
-                          {HOURS.map((h) => (
-                            <div
-                              key={h}
-                              onClick={() => handleSlotClick(d.iso, h)}
-                              style={{ height: `${HOUR_HEIGHT}px` }}
-                              className="border-b border-gray-100 hover:bg-blue-50/30 cursor-pointer transition-colors group relative"
-                            >
-                              <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute inset-0 flex items-center justify-center pointer-events-none">
-                                <span className="text-[9px] font-bold text-[#1E40AF] bg-white/95 border border-blue-200 px-1 py-0.2 rounded shadow-2xs">
-                                  + Slot
-                                </span>
-                              </div>
-                            </div>
-                          ))}
+                          {/* Time label */}
+                          <div className="w-[60px] sm:w-[72px] text-right text-xs font-bold text-slate-400 shrink-0 font-mono">
+                            {item.timeLabel}
+                          </div>
 
-                          {/* Red Current Time Line with Pulsing Radar Beacon */}
-                          {d.isToday && (
-                            <div
-                              style={{
-                                top: `${((14 + 40 / 60) - startHour) * HOUR_HEIGHT}px`,
-                              }}
-                              className="absolute left-0 right-0 z-20 pointer-events-none flex items-center"
-                            >
-                              <div className="relative flex items-center justify-center">
-                                <span className="relative flex h-3 w-3 -ml-1.5">
-                                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-                                  <span className="relative inline-flex rounded-full h-3 w-3 bg-rose-600 shadow-xs"></span>
-                                </span>
-                              </div>
-                              <div className="h-[2px] bg-gradient-to-r from-rose-600 via-rose-500 to-rose-400/60 w-full shadow-2xs" />
-                            </div>
-                          )}
+                          {/* Gray dot */}
+                          <div className="w-2.5 h-2.5 rounded-full bg-slate-300 ring-4 ring-slate-100 shrink-0 z-10" />
 
-                          {/* Absolutely positioned events with side-by-side overlap splitting */}
-                          {laidOutEvents.map((ev) => {
-                            const top = ((ev.startMin - startHour * 60) / 60) * HOUR_HEIGHT;
-                            const height = Math.max(26, ((ev.endMin - ev.startMin) / 60) * HOUR_HEIGHT - 2);
-                            const widthPercent = 100 / ev.totalCols;
-                            const leftPercent = (ev.colIndex * 100) / ev.totalCols;
-
-                            return (
-                              <div
-                                key={ev.id}
-                                style={{
-                                  position: 'absolute',
-                                  top: `${top}px`,
-                                  height: `${height}px`,
-                                  left: `calc(${leftPercent}% + 2px)`,
-                                  width: `calc(${widthPercent}% - 4px)`,
-                                  zIndex: 15,
-                                }}
-                              >
-                                <EventChip
-                                  event={ev}
-                                  onClick={() => setActiveEventDrawer(ev)}
-                                  className="w-full h-full"
-                                />
-                              </div>
-                            );
-                          })}
+                          {/* Break Card */}
+                          <div className="flex-1 py-2.5 px-4 rounded-2xl bg-white/70 border border-dashed border-slate-200/90 text-center flex items-center justify-center gap-2 text-xs font-medium text-slate-500 shadow-2xs">
+                            {item.breakType === 'tea' ? (
+                              <Coffee className="w-3.5 h-3.5 text-amber-600" />
+                            ) : (
+                              <Utensils className="w-3.5 h-3.5 text-rose-500" />
+                            )}
+                            <span>{item.title}</span>
+                          </div>
                         </div>
                       );
-                    })}
-                  </div>
-                </div>
+                    }
+
+                    // Item Type: Add Appointment Slot
+                    if (item.type === 'add_slot') {
+                      return (
+                        <div
+                          key={`slot-${idx}`}
+                          className="flex items-center gap-3 sm:gap-4 relative"
+                        >
+                          {/* Time label */}
+                          <div className="w-[60px] sm:w-[72px] text-right text-xs font-bold text-slate-400 shrink-0 font-mono">
+                            {item.timeLabel}
+                          </div>
+
+                          {/* Light green dot */}
+                          <div className="w-2.5 h-2.5 rounded-full bg-emerald-400 ring-4 ring-emerald-50 shrink-0 z-10" />
+
+                          {/* Add appointment slot card */}
+                          <div
+                            onClick={() => {
+                              setNewEventDefaults({
+                                date: currentDateIso,
+                                startTime: '11:00',
+                                endTime: '11:30',
+                              });
+                              setIsNewEventModalOpen(true);
+                            }}
+                            className="flex-1 py-2.5 px-4 rounded-2xl bg-[#F0FDF4]/60 hover:bg-[#F0FDF4] border border-dashed border-[#86EFAC] text-center flex items-center justify-center gap-1.5 text-xs font-bold text-[#16A34A] transition-all cursor-pointer shadow-2xs"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Add Appointment (30 min)</span>
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    // Item Type: Patient Appointment Card
+                    const ev = item.data;
+                    const duration = getEventDuration(ev);
+                    const isInProgress =
+                      (ev.status || '').toLowerCase() === 'in progress' ||
+                      (ev.status || '').toLowerCase() === 'in-progress';
+                    const isCompleted =
+                      (ev.status || '').toLowerCase() === 'completed';
+
+                    return (
+                      <div
+                        key={ev.id || idx}
+                        className="flex items-center gap-3 sm:gap-4 relative group"
+                      >
+                        {/* Time label on left */}
+                        <div className="w-[60px] sm:w-[72px] text-right text-xs font-bold text-slate-600 shrink-0 font-mono">
+                          {item.timeLabel}
+                        </div>
+
+                        {/* Dot indicator */}
+                        <div
+                          className={`w-2.5 h-2.5 rounded-full shrink-0 z-10 transition-transform ${
+                            isInProgress
+                              ? 'bg-[#10B981] ring-4 ring-emerald-100 scale-110'
+                              : isCompleted
+                              ? 'bg-[#10B981] ring-4 ring-emerald-100'
+                              : 'bg-[#F59E0B] ring-4 ring-amber-100'
+                          }`}
+                        />
+
+                        {/* Appointment Card */}
+                        <div
+                          onClick={() => setActiveEventDrawer(ev)}
+                          className={`flex-1 bg-white rounded-2xl p-3.5 sm:p-4 border transition-all duration-150 flex items-center justify-between gap-3 shadow-2xs cursor-pointer relative ${
+                            isInProgress
+                              ? 'border-[#10B981] ring-1 ring-[#10B981]/30 bg-white'
+                              : 'border-slate-200/90 hover:border-emerald-300 hover:shadow-xs'
+                          }`}
+                        >
+                          {/* Left: Patient Avatar & Details */}
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            {renderPatientAvatar(ev.patientName, ev.patientAvatar)}
+
+                            <div className="min-w-0 flex-1">
+                              <h4 className="text-[14px] font-bold text-slate-900 truncate">
+                                {ev.patientName || ev.title}
+                              </h4>
+                              <p className="text-xs text-slate-500 font-medium flex items-center gap-1.5 mt-0.5 truncate">
+                                <span>{ev.title}</span>
+                                <span className="text-slate-300">•</span>
+                                <span className="font-mono text-[11px] text-slate-400">
+                                  {duration}
+                                </span>
+                              </p>
+                            </div>
+                          </div>
+
+                          {/* Right: Status badge & Action options */}
+                          <div className="flex items-center gap-2 shrink-0">
+                            {renderStatusBadge(ev.status)}
+
+                            {/* Option dots menu */}
+                            <div className="relative">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setOpenCardMenuId(
+                                    openCardMenuId === ev.id ? null : ev.id
+                                  );
+                                }}
+                                className="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 flex items-center justify-center transition-colors cursor-pointer"
+                                aria-label="Appointment options"
+                              >
+                                <MoreHorizontal className="w-4 h-4" />
+                              </button>
+
+                              {openCardMenuId === ev.id && (
+                                <div
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="absolute right-0 top-8 w-44 bg-white rounded-xl shadow-xl border border-slate-200/90 py-1.5 z-30 text-xs font-semibold"
+                                >
+                                  <button
+                                    onClick={() => {
+                                      setOpenCardMenuId(null);
+                                      setActiveEventDrawer(ev);
+                                    }}
+                                    className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                                  >
+                                    View Details
+                                  </button>
+                                  {ev.patientId && (
+                                    <button
+                                      onClick={() => {
+                                        setOpenCardMenuId(null);
+                                        startConsultationForPatient(ev.patientId);
+                                      }}
+                                      className="w-full px-3 py-1.5 text-left text-emerald-700 hover:bg-emerald-50 flex items-center gap-2"
+                                    >
+                                      Start Consultation
+                                    </button>
+                                  )}
+                                  <button
+                                    onClick={() => {
+                                      setOpenCardMenuId(null);
+                                      setRescheduleTarget(ev);
+                                    }}
+                                    className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                                  >
+                                    Reschedule
+                                  </button>
+                                  <button
+                                    onClick={() => {
+                                      setOpenCardMenuId(null);
+                                      handleCancelEvent(ev);
+                                    }}
+                                    className="w-full px-3 py-1.5 text-left text-rose-600 hover:bg-rose-50 flex items-center gap-2"
+                                  >
+                                    Cancel Booking
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
               </div>
             </div>
           )}
 
-          {/* 2. MONTH VIEW (as in Month_view.pdf) */}
-          {viewMode === 'month' && (
-            <div className="flex-1 flex flex-col min-h-0 bg-white overflow-y-auto">
-              {/* Day of Week Headers (Sun–Sat) */}
-              <div className="grid grid-cols-7 border-b border-[#E5E7EB] bg-white sticky top-0 z-10 text-center py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                <div>Sun</div>
-                <div>Mon</div>
-                <div>Tue</div>
-                <div>Wed</div>
-                <div>Thu</div>
-                <div>Fri</div>
-                <div>Sat</div>
-              </div>
-
-              {/* 5-6 Week Rows Grid */}
-              <div className="flex-1 grid grid-cols-7 auto-rows-fr divide-x divide-y divide-[#E5E7EB] bg-[#E5E7EB]">
-                {monthMatrix.map((cell, idx) => {
-                  const dayEvents = filteredEvents.filter((e) => e.date === cell.iso);
-                  const visibleEvents = dayEvents.slice(0, 3);
-                  const overflowCount = dayEvents.length - visibleEvents.length;
+          {/* 2. WEEK VIEW: Multi-day Weekly Roster                            */}
+          {viewMode === 'week' && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-7 gap-2.5">
+                {Array.from({ length: 7 }, (_, i) => {
+                  const curr = new Date(currentDate);
+                  const day = curr.getDay();
+                  const sun = new Date(curr);
+                  sun.setDate(curr.getDate() - day + i);
+                  const iso = formatIsoDate(sun);
+                  const isToday = iso === '2026-10-08';
+                  const isSelected = iso === currentDateIso;
+                  const dayEvents = filteredEvents.filter(
+                    (e) => e.date === iso && e.status !== 'Cancelled'
+                  );
 
                   return (
                     <div
-                      key={idx}
-                      onClick={() => handleSlotClick(cell.iso, 9)}
-                      className={`min-h-[120px] p-2 flex flex-col justify-between transition-colors cursor-pointer ${
-                        cell.isToday
-                          ? 'bg-[#EFF6FF]'
-                          : cell.isCurrentMonth
-                          ? 'bg-white hover:bg-gray-50/70'
-                          : 'bg-gray-50/70 text-gray-400'
+                      key={iso}
+                      onClick={() => setCurrentDate(sun)}
+                      className={`p-3 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between min-h-[140px] ${
+                        isSelected
+                          ? 'border-emerald-500 bg-emerald-50/20 ring-2 ring-emerald-200'
+                          : 'border-slate-200/80 bg-white hover:border-slate-300'
                       }`}
                     >
-                      {/* Top Bar: Date Number */}
-                      <div className="flex items-center justify-between mb-1">
-                        {cell.isToday ? (
-                          <span className="w-7 h-7 rounded-full bg-[#1E40AF] text-white flex items-center justify-center font-bold text-xs shadow-xs">
-                            {cell.dateNum}
+                      <div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-slate-400">
+                            {sun.toLocaleDateString('en-US', { weekday: 'short' })}
                           </span>
-                        ) : (
-                          <span
-                            className={`text-xs font-semibold ${
-                              cell.isCurrentMonth ? 'text-gray-900' : 'text-gray-400'
-                            }`}
-                          >
-                            {cell.dateNum}
-                          </span>
-                        )}
-
-                        {dayEvents.length > 0 && (
-                          <span className="text-[10px] font-mono font-semibold text-gray-400">
-                            {dayEvents.length}
-                          </span>
-                        )}
+                          {isToday && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                          )}
+                        </div>
+                        <div className="text-base font-black text-slate-900 mt-0.5">
+                          {sun.getDate()}
+                        </div>
                       </div>
 
-                      {/* Event Chips (Up to 3) */}
-                      <div className="space-y-1 flex-1">
-                        {visibleEvents.map((ev) => (
-                          <EventChip
+                      <div className="space-y-1 mt-2">
+                        {dayEvents.slice(0, 2).map((ev) => (
+                          <div
                             key={ev.id}
-                            event={ev}
-                            isCompact={true}
-                            onClick={() => setActiveEventDrawer(ev)}
-                          />
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveEventDrawer(ev);
+                            }}
+                            className="p-1 rounded-lg text-[10px] font-semibold bg-slate-100 text-slate-700 truncate"
+                          >
+                            {ev.startTime} {ev.patientName || ev.title}
+                          </div>
                         ))}
+                        {dayEvents.length > 2 && (
+                          <div className="text-[9px] font-bold text-emerald-700">
+                            +{dayEvents.length - 2} more
+                          </div>
+                        )}
+                        {dayEvents.length === 0 && (
+                          <div className="text-[10px] text-slate-300 italic">
+                            No events
+                          </div>
+                        )}
                       </div>
-
-                      {/* "+N more" link */}
-                      {overflowCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setDayEventsTarget({
-                              isOpen: true,
-                              date: cell.iso,
-                              events: dayEvents,
-                            });
-                          }}
-                          className="text-[11px] font-semibold text-[#1E40AF] hover:underline text-left pt-1 block"
-                        >
-                          +{overflowCount} more
-                        </button>
-                      )}
                     </div>
                   );
                 })}
@@ -1038,188 +1058,91 @@ export const SchedulePage = ({
             </div>
           )}
 
-          {/* 3. DAY VIEW */}
-          {viewMode === 'day' && (
-            <div className="flex-1 flex flex-col lg:flex-row min-h-0 bg-white overflow-hidden">
-              {/* Day Time Grid */}
-              <div
-                ref={timeGridRef}
-                className="flex-1 overflow-y-auto overflow-x-hidden relative border-r border-[#E5E7EB]"
-              >
-                <div className="flex min-w-[500px]">
-                  {/* Left hour labels */}
-                  <div className="w-[54px] shrink-0 border-r border-[#E5E7EB] bg-white select-none">
-                    {HOURS.map((h) => (
-                      <div
-                        key={h}
-                        style={{ height: `${HOUR_HEIGHT}px` }}
-                        className="border-b border-gray-100 pr-1.5 text-right text-[10px] font-mono text-gray-400 pt-0.5"
-                      >
-                        {formatHourLabel(h)}
-                      </div>
-                    ))}
-                  </div>
+          {/* 3. MONTH VIEW: Chronological Agenda Roster                        */}
+          {viewMode === 'month' && (
+            <div className="space-y-4">
+              {(() => {
+                const groupedByDate = filteredEvents.reduce((acc, ev) => {
+                  acc[ev.date] = acc[ev.date] || [];
+                  acc[ev.date].push(ev);
+                  return acc;
+                }, {});
 
-                  {/* Single Day Column */}
-                  <div className="flex-1 relative">
-                    {HOURS.map((h) => (
-                      <div
-                        key={h}
-                        onClick={() =>
-                          handleSlotClick(
-                            currentDate.toISOString().split('T')[0],
-                            h
-                          )
-                        }
-                        style={{ height: `${HOUR_HEIGHT}px` }}
-                        className="border-b border-gray-100 hover:bg-blue-50/30 cursor-pointer transition-colors group relative"
-                      >
-                        <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute inset-0 flex items-center justify-center pointer-events-none">
-                          <span className="text-[10px] font-bold text-[#1E40AF] bg-white/95 border border-blue-200 px-2 py-0.5 rounded shadow-2xs">
-                            + Book Slot
+                const sortedDates = Object.keys(groupedByDate).sort();
+
+                if (sortedDates.length === 0) {
+                  return (
+                    <div className="text-center py-12 text-slate-400 text-xs">
+                      No events found matching your active filters.
+                    </div>
+                  );
+                }
+
+                return sortedDates.map((dateStr) => {
+                  const dayEvents = groupedByDate[dateStr];
+                  const dObj = new Date(dateStr + 'T00:00:00');
+                  const dateTitle = dObj.toLocaleDateString('en-US', {
+                    weekday: 'long',
+                    month: 'short',
+                    day: 'numeric',
+                  });
+                  const isToday = dateStr === '2026-10-08';
+
+                  return (
+                    <div key={dateStr} className="space-y-2">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`text-xs font-bold ${
+                            isToday ? 'text-emerald-700' : 'text-slate-600'
+                          }`}
+                        >
+                          {dateTitle}
+                        </span>
+                        {isToday && (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">
+                            TODAY
                           </span>
-                        </div>
-                      </div>
-                    ))}
-
-                    {/* Red line for current time with pulsing radar beacon */}
-                    <div
-                      style={{ top: `${((14 + 40 / 60) - startHour) * HOUR_HEIGHT}px` }}
-                      className="absolute left-0 right-0 z-20 pointer-events-none flex items-center"
-                    >
-                      <div className="relative flex items-center justify-center">
-                        <span className="relative flex h-3 w-3 -ml-1.5">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-                          <span className="relative inline-flex rounded-full h-3 w-3 bg-rose-600 shadow-xs"></span>
+                        )}
+                        <div className="flex-1 h-px bg-slate-100" />
+                        <span className="text-[11px] font-mono text-slate-400">
+                          {dayEvents.length} events
                         </span>
                       </div>
-                      <div className="h-[2px] bg-gradient-to-r from-rose-600 via-rose-500 to-rose-400/60 w-full shadow-2xs" />
-                    </div>
 
-                    {/* Day Events */}
-                    {computeEventLayout(
-                      filteredEvents.filter(
-                        (e) =>
-                          e.date === currentDate.toISOString().split('T')[0] &&
-                          !e.allDay
-                      )
-                    ).map((ev) => {
-                      const top = ((ev.startMin - startHour * 60) / 60) * HOUR_HEIGHT;
-                      const height = Math.max(
-                        28,
-                        ((ev.endMin - ev.startMin) / 60) * HOUR_HEIGHT - 2
-                      );
-                      const widthPercent = 100 / ev.totalCols;
-                      const leftPercent = (ev.colIndex * 100) / ev.totalCols;
-
-                      return (
-                        <div
-                          key={ev.id}
-                          style={{
-                            position: 'absolute',
-                            top: `${top}px`,
-                            height: `${height}px`,
-                            left: `calc(${leftPercent}% + 4px)`,
-                            width: `calc(${widthPercent}% - 8px)`,
-                            zIndex: 15,
-                          }}
-                        >
-                          <EventChip
-                            event={ev}
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                        {dayEvents.map((ev) => (
+                          <div
+                            key={ev.id}
                             onClick={() => setActiveEventDrawer(ev)}
-                            className="w-full h-full"
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-
-              {/* Right-Hand Patient Roster Panel (320px wide) */}
-              <div className="w-full lg:w-[320px] shrink-0 bg-gray-50/60 p-5 overflow-y-auto space-y-4 border-t lg:border-t-0 lg:border-l border-[#E5E7EB]">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-gray-700 flex items-center gap-1.5">
-                    <User className="w-3.5 h-3.5 text-[#1E40AF]" />
-                    <span>Today's Patient Roster</span>
-                  </h3>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-[#1E40AF]">
-                    {
-                      filteredEvents.filter(
-                        (e) =>
-                          e.patientName &&
-                          e.date === currentDate.toISOString().split('T')[0]
-                      ).length
-                    }{' '}
-                    Patients
-                  </span>
-                </div>
-
-                <div className="space-y-2.5">
-                  {filteredEvents
-                    .filter(
-                      (e) =>
-                        e.patientName &&
-                        e.date === currentDate.toISOString().split('T')[0]
-                    )
-                    .map((apt) => (
-                      <div
-                        key={apt.id}
-                        onClick={() => setActiveEventDrawer(apt)}
-                        className="p-3 bg-white rounded-xl border border-gray-200 shadow-2xs hover:border-[#1E40AF] transition-all cursor-pointer space-y-2"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="font-mono text-[10px] font-bold text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded">
-                            {apt.startTime}
-                          </span>
-                          <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                              apt.status === 'Completed'
-                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                : 'bg-blue-50 text-blue-800 border-blue-200'
-                            }`}
+                            className="p-3 rounded-2xl bg-white border border-slate-200/90 hover:border-emerald-300 hover:shadow-xs transition-all cursor-pointer flex items-center justify-between gap-3"
                           >
-                            {apt.status}
-                          </span>
-                        </div>
-
-                        <div>
-                          <h4 className="text-xs font-black text-gray-900">
-                            {apt.patientName}
-                          </h4>
-                          <p className="text-[11px] text-gray-500 truncate mt-0.5">
-                            {apt.title}
-                          </p>
-                        </div>
-
-                        <div className="flex items-center justify-between pt-1 border-t border-gray-100 text-[11px]">
-                          <span className="text-gray-400 font-mono">
-                            {apt.location || 'Suite'}
-                          </span>
-                          {apt.patientId && (
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                startConsultationForPatient(apt.patientId);
-                              }}
-                              className="text-[#1E40AF] hover:underline font-bold inline-flex items-center gap-0.5"
-                            >
-                              <span>Consult</span>
-                              <ArrowRight className="w-3 h-3" />
-                            </button>
-                          )}
-                        </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 text-xs font-mono font-bold text-slate-800">
+                                <Clock className="w-3.5 h-3.5 text-slate-400" />
+                                <span>{formatTime12h(ev.startTime)}</span>
+                              </div>
+                              <h5 className="text-xs font-bold text-slate-900 truncate mt-1">
+                                {ev.patientName || ev.title}
+                              </h5>
+                              <p className="text-[11px] text-slate-400 truncate">
+                                {ev.title}
+                              </p>
+                            </div>
+                            {renderStatusBadge(ev.status)}
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                </div>
-              </div>
+                    </div>
+                  );
+                });
+              })()}
             </div>
           )}
         </div>
       </div>
 
       {/* ========================================================================= */}
-      {/* MODALS & DRAWERS                                                          */}
+      {/* MODALS & DRAWERS (Preserving All Matter)                                  */}
       {/* ========================================================================= */}
 
       {/* 1. Right-side Event Details Drawer */}
@@ -1261,7 +1184,7 @@ export const SchedulePage = ({
         allEvents={events}
       />
 
-      {/* 4. Day Events Modal ("+N more") */}
+      {/* 4. Day Events Modal */}
       <DayEventsModal
         isOpen={dayEventsTarget.isOpen}
         date={dayEventsTarget.date}
@@ -1274,11 +1197,11 @@ export const SchedulePage = ({
           setNewEventDefaults({
             date: d,
             startTime: '09:00',
-            endTime: '10:00',
+            endTime: '09:30',
           });
           setIsNewEventModalOpen(true);
         }}
       />
-    </motion.div>
+    </div>
   );
 };

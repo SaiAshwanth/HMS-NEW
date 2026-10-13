@@ -2,21 +2,14 @@ import React, { useState } from 'react';
 import { DoctorSidebar } from './DoctorSidebar';
 import { DoctorHeader } from './DoctorHeader';
 import { NotificationDrawer } from '../notifications/NotificationDrawer';
+import { EmergencyCaseModal } from '../emergency/EmergencyCaseModal';
 import { ToastContainer } from '../common/Toast';
-import { useDoctorStore } from '../../stores/useDoctorStore';
-import { AlertTriangle, ArrowRight, X } from 'lucide-react';
 
 export const DoctorLayout = ({ children }) => {
   const [isMobileOpen, setIsMobileOpen] = useState(false);
-  const [dismissEmergencyBanner, setDismissEmergencyBanner] = useState(false);
-  const { notifications, startConsultationForPatient } = useDoctorStore();
-
-  const criticalEmergency = notifications.find(
-    (n) => !n.read && n.priority === 'critical' && n.type === 'emergency'
-  );
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex font-sans text-slate-900 antialiased overflow-x-hidden relative selection:bg-teal-600 selection:text-white">
+    <div className="min-h-screen bg-[#F4F8F6] flex font-sans text-slate-900 antialiased overflow-x-hidden relative selection:bg-emerald-600 selection:text-white">
       {/* Desktop Sidebar */}
       <div className="hidden lg:block w-64 shrink-0 h-screen sticky top-0 z-40 border-r border-slate-200/80 bg-white">
         <DoctorSidebar />
@@ -40,33 +33,6 @@ export const DoctorLayout = ({ children }) => {
 
       {/* Main Workspace Column */}
       <div className="flex-1 flex flex-col min-w-0 min-h-screen">
-        {/* Critical Emergency Banner (if active) */}
-        {criticalEmergency && !dismissEmergencyBanner && (
-          <div className="bg-rose-600 text-white px-4 py-2 text-xs font-bold flex items-center justify-between shadow-md animate-pulse">
-            <div className="flex items-center gap-2 truncate">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span className="truncate">{criticalEmergency.title} — {criticalEmergency.message}</span>
-            </div>
-            <div className="flex items-center gap-3 shrink-0 ml-2">
-              {criticalEmergency.patientId && (
-                <button
-                  onClick={() => startConsultationForPatient(criticalEmergency.patientId)}
-                  className="bg-white text-rose-700 hover:bg-rose-50 px-2.5 py-1 rounded-lg font-black text-[11px] uppercase tracking-wider flex items-center gap-1"
-                >
-                  <span>Attend Now</span>
-                  <ArrowRight className="w-3 h-3" />
-                </button>
-              )}
-              <button
-                onClick={() => setDismissEmergencyBanner(true)}
-                className="text-white/80 hover:text-white"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        )}
-
         {/* Global Top Header */}
         <DoctorHeader onMobileMenuToggle={() => setIsMobileOpen(!isMobileOpen)} />
 
@@ -79,8 +45,13 @@ export const DoctorLayout = ({ children }) => {
       {/* Slide-out Notification Drawer */}
       <NotificationDrawer />
 
+      {/* Emergency Case Modal Popup */}
+      <EmergencyCaseModal />
+
       {/* Global In-Portal Toasts */}
       <ToastContainer />
     </div>
   );
 };
+
+export default DoctorLayout;
