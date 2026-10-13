@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   CalendarCheck,
   Plus,
@@ -7,50 +7,641 @@ import {
   Stethoscope,
   CheckCircle2,
   XCircle,
-  AlertCircle
+  AlertCircle,
+  AlertTriangle,
+  Search,
+  Filter,
+  RefreshCw,
+  Eye,
+  Calendar,
+  CalendarClock,
+  Activity,
+  X,
+  ChevronRight,
+  ShieldAlert,
+  FileText,
+  RotateCcw,
+  Sparkles,
+  Check,
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
+import { useAuth } from '../../../features/auth/hooks/useAuth.js';
+import {
+  superAdminAppointmentService,
+  extractApiError,
+  formatDateOnly,
+  formatLocalDateTime,
+} from '../../../services/superAdminAppointmentService.js';
 
 export const AppointmentsView = () => {
+  const { user: authUser } = useAuth();
   const {
-    appointments,
     patients,
     doctors,
-    scheduleAppointment,
-    updateAppointmentStatus,
-    formatINR
+    setAppointments: setContextAppointments,
+    showToast,
+    logAudit,
+    formatINR,
   } = useHMS();
 
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [patientId, setPatientId] = useState(patients[0]?.id || '');
-  const [doctorId, setDoctorId] = useState(doctors[0]?.id || '');
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
-  const [timeSlot, setTimeSlot] = useState('11:00 AM');
-  const [type, setType] = useState('New Visit');
+  // Refs to prevent infinite loop triggers from context changes or recreating callback
+  const setContextAppointmentsRef = useRef(setContextAppointments);
+  setContextAppointmentsRef.current = setContextAppointments;
 
-  const handleCreate = (e) => {
-    e.preventDefault();
-    const pat = patients.find((p) => p.id === patientId);
-    const doc = doctors.find((d) => d.id === doctorId);
+  const showToastRef = useRef(showToast);
+  showToastRef.current = showToast;
 
-    if (pat && doc) {
-      scheduleAppointment({
-        patientId: pat.id,
-        patientName: pat.name,
-        doctorId: doc.id,
-        doctorName: doc.name,
-        department: doc.specialty,
-        date,
-        timeSlot,
-        status: 'Scheduled',
-        type,
-      });
-      setIsModalOpen(false);
+  const hasLoadedOnceRef = useRef(false);
+  const isFetchingRef = useRef(false);
+
+  // Access check: Super Admin only
+  const isSuperAdmin = useMemo(() => {
+    const role = (authUser?.role || '').toLowerCase();
+    if (role === 'super_admin' || role === 'superadmin') return true;
+    try {
+      const stored = sessionStorage.getItem('authUser');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        const r = (parsed?.role || '').toLowerCase();
+        if (r === 'super_admin' || r === 'superadmin') return true;
+      }
+    } catch {}
+    return false;
+  }, [authUser]);
+
+  // Primary appointments state from API
+  const [appointments, setAppointments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  // Filter state (API parameters: fromDate, toDate, doctorId, patientId, status)
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [selectedDoctorId, setSelectedDoctorId] = useState('All');
+  const [selectedPatientId, setSelectedPatientId] = useState('All');
+  const [selectedStatus, setSelectedStatus] = useState('All');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterDateError, setFilterDateError] = useState('');
+
+  // Keep latest filter values in a ref so fetchAppointments remains stable and only fetches on explicit apply/refresh
+  const filtersRef = useRef({
+    fromDate: '',
+    toDate: '',
+    selectedDoctorId: 'All',
+    selectedPatientId: 'All',
+    selectedStatus: 'All',
+  });
+
+  useEffect(() => {
+    filtersRef.current = {
+      fromDate,
+      toDate,
+      selectedDoctorId,
+      selectedPatientId,
+      selectedStatus,
+    };
+  }, [fromDate, toDate, selectedDoctorId, selectedPatientId, selectedStatus]);
+
+  // Modals state
+  const [isBookModalOpen, setIsBookModalOpen] = useState(false);
+  const [submittingBook, setSubmittingBook] = useState(false);
+  const [bookForm, setBookForm] = useState({
+    doctorId: '',
+    patientId: '',
+    appointmentDateTime: '',
+    reason: '',
+  });
+  const [bookFieldErrors, setBookFieldErrors] = useState({});
+  const [bookGeneralError, setBookGeneralError] = useState('');
+  const [manualDoctorEntry, setManualDoctorEntry] = useState(false);
+  const [manualPatientEntry, setManualPatientEntry] = useState(false);
+
+  // Detail Modal state (GET /superadmin/appointments/:id)
+  const [detailAppointment, setDetailAppointment] = useState(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [detailError, setDetailError] = useState('');
+
+  // Reschedule Modal state (PATCH /superadmin/appointments/:id/reschedule)
+  const [rescheduleAppointmentItem, setRescheduleAppointmentItem] = useState(null);
+  const [submittingReschedule, setSubmittingReschedule] = useState(false);
+  const [rescheduleForm, setRescheduleForm] = useState({ newAppointmentDateTime: '' });
+  const [rescheduleFieldErrors, setRescheduleFieldErrors] = useState({});
+  const [rescheduleGeneralError, setRescheduleGeneralError] = useState('');
+
+  // Status Change Modal state (PATCH /superadmin/appointments/:id/status)
+  const [statusAppointmentItem, setStatusAppointmentItem] = useState(null);
+  const [submittingStatus, setSubmittingStatus] = useState(false);
+  const [statusForm, setStatusForm] = useState({ status: 'Scheduled' });
+  const [statusFieldErrors, setStatusFieldErrors] = useState({});
+  const [statusGeneralError, setStatusGeneralError] = useState('');
+
+  // Helper to extract numeric ID for registered doctors/patients
+  const getEntityNumericId = useCallback((entity, prefix = '') => {
+    if (!entity) return '';
+    if (entity.DoctorId) return entity.DoctorId;
+    if (entity.doctorId) return entity.doctorId;
+    if (entity.PatientId) return entity.PatientId;
+    if (entity.patientId) return entity.patientId;
+    // Only fall back to userId if entity is explicitly a patient or user without clinical doctor profile
+    if (entity.patientCode && entity.userId) return entity.userId;
+    if (typeof entity.id === 'number') return entity.id;
+    const match = String(entity.id || '').match(/\d+/);
+    return match ? parseInt(match[0], 10) : '';
+  }, []);
+
+  // Fetch appointments from API (GET /superadmin/appointments)
+  // Completely stable callback reference to prevent any infinite loops
+  const fetchAppointments = useCallback(
+    async (overrideFilters) => {
+      const current = filtersRef.current;
+      const activeFrom = overrideFilters?.fromDate !== undefined ? overrideFilters.fromDate : current.fromDate;
+      const activeTo = overrideFilters?.toDate !== undefined ? overrideFilters.toDate : current.toDate;
+      const activeDoc = overrideFilters?.doctorId !== undefined ? overrideFilters.doctorId : current.selectedDoctorId;
+      const activePat = overrideFilters?.patientId !== undefined ? overrideFilters.patientId : current.selectedPatientId;
+      const activeStatus = overrideFilters?.status !== undefined ? overrideFilters.status : current.selectedStatus;
+
+      // Validate: toDate cannot be before fromDate
+      if (activeFrom && activeTo && activeTo < activeFrom) {
+        setFilterDateError('To Date cannot be earlier than From Date.');
+        return;
+      }
+      setFilterDateError('');
+
+      // Guard against concurrent duplicate requests
+      if (isFetchingRef.current) {
+        return;
+      }
+      isFetchingRef.current = true;
+
+      // Full loading screen only while initial request is pending
+      if (!hasLoadedOnceRef.current) {
+        setInitialLoading(true);
+      }
+      setLoading(true);
+      setError(null);
+
+      try {
+        const filters = {};
+        if (activeFrom) filters.fromDate = activeFrom;
+        if (activeTo) filters.toDate = activeTo;
+        if (activeDoc && activeDoc !== 'All') filters.doctorId = activeDoc;
+        if (activePat && activePat !== 'All') filters.patientId = activePat;
+        if (activeStatus && activeStatus !== 'All') filters.status = activeStatus;
+
+        const res = await superAdminAppointmentService.getAppointments(filters);
+        setAppointments(res.appointments);
+        hasLoadedOnceRef.current = true;
+
+        // Keep global HMSContext synchronized for sidebar badge & dashboard counter
+        if (typeof setContextAppointmentsRef.current === 'function') {
+          setContextAppointmentsRef.current(res.appointments);
+        }
+      } catch (err) {
+        const parsed = extractApiError(err, 'Failed to fetch appointments from backend API.');
+        setError(parsed);
+        if (parsed.status !== 401 && showToastRef.current) {
+          showToastRef.current('Fetch Error', parsed.message, 'error');
+        }
+      } finally {
+        isFetchingRef.current = false;
+        setLoading(false);
+        setInitialLoading(false);
+      }
+    },
+    []
+  );
+
+  // Initial load: fetches only once on mount
+  useEffect(() => {
+    fetchAppointments();
+  }, [fetchAppointments]);
+
+  // Handle date changes with real-time validation
+  const handleFromDateChange = (val) => {
+    setFromDate(val);
+    if (val && toDate && toDate < val) {
+      setFilterDateError('To Date cannot be earlier than From Date.');
+    } else {
+      setFilterDateError('');
     }
   };
 
+  const handleToDateChange = (val) => {
+    setToDate(val);
+    if (fromDate && val && val < fromDate) {
+      setFilterDateError('To Date cannot be earlier than From Date.');
+    } else {
+      setFilterDateError('');
+    }
+  };
+
+  // Reset all filters
+  const handleResetFilters = () => {
+    setFromDate('');
+    setToDate('');
+    setSelectedDoctorId('All');
+    setSelectedPatientId('All');
+    setSelectedStatus('All');
+    setSearchQuery('');
+    setFilterDateError('');
+    fetchAppointments({
+      fromDate: '',
+      toDate: '',
+      doctorId: 'All',
+      patientId: 'All',
+      status: 'All',
+    });
+  };
+
+  // Client-side quick search filter
+  const filteredAppointments = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    if (!q) return appointments;
+    return appointments.filter((apt) => {
+      const patient = (apt.patientName || '').toLowerCase();
+      const doctor = (apt.doctorName || '').toLowerCase();
+      const reason = (apt.reason || '').toLowerCase();
+      const status = (apt.status || '').toLowerCase();
+      const token = String(apt.tokenNumber || '').toLowerCase();
+      const id = String(apt.id || '').toLowerCase();
+      const dept = (apt.department || '').toLowerCase();
+      return (
+        patient.includes(q) ||
+        doctor.includes(q) ||
+        reason.includes(q) ||
+        status.includes(q) ||
+        token.includes(q) ||
+        id.includes(q) ||
+        dept.includes(q)
+      );
+    });
+  }, [appointments, searchQuery]);
+
+  // Summary Metrics computed from current API results
+  const metrics = useMemo(() => {
+    const total = appointments.length;
+    const scheduled = appointments.filter((a) => (a.status || '').toLowerCase() === 'scheduled').length;
+    const inConsultation = appointments.filter((a) => (a.status || '').toLowerCase() === 'in-consultation').length;
+    const completed = appointments.filter((a) => (a.status || '').toLowerCase() === 'completed').length;
+    const cancelled = appointments.filter((a) => (a.status || '').toLowerCase() === 'cancelled').length;
+    return { total, scheduled, inConsultation, completed, cancelled };
+  }, [appointments]);
+
+  // Open Book Modal with clean initial state
+  const handleOpenBookModal = () => {
+    const defaultDoc = doctors[0] ? getEntityNumericId(doctors[0]) : '1';
+    const defaultPat = patients[0] ? getEntityNumericId(patients[0]) : '1';
+
+    // Default time: next hour rounded
+    const nextHour = new Date();
+    nextHour.setHours(nextHour.getHours() + 1, 0, 0, 0);
+
+    setBookForm({
+      doctorId: defaultDoc || '1',
+      patientId: defaultPat || '1',
+      appointmentDateTime: formatLocalDateTime(nextHour),
+      reason: 'Regular Consultation',
+    });
+    setBookFieldErrors({});
+    setBookGeneralError('');
+    setManualDoctorEntry(false);
+    setManualPatientEntry(false);
+    setIsBookModalOpen(true);
+  };
+
+  // Submit Book Appointment (POST /superadmin/appointments)
+  const handleBookSubmit = async (e) => {
+    e.preventDefault();
+    setBookFieldErrors({});
+    setBookGeneralError('');
+
+    // Client-side validation
+    const errors = {};
+    if (!bookForm.doctorId || String(bookForm.doctorId).trim() === '') {
+      errors.doctorId = 'Doctor is required.';
+    }
+    if (!bookForm.patientId || String(bookForm.patientId).trim() === '') {
+      errors.patientId = 'Patient is required.';
+    }
+    if (!bookForm.appointmentDateTime || String(bookForm.appointmentDateTime).trim() === '') {
+      errors.appointmentDateTime = 'Appointment Date & Time is required.';
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setBookFieldErrors(errors);
+      return;
+    }
+
+    setSubmittingBook(true);
+    try {
+      const payload = {
+        doctorId: Number(bookForm.doctorId) || bookForm.doctorId,
+        patientId: Number(bookForm.patientId) || bookForm.patientId,
+        appointmentDateTime: bookForm.appointmentDateTime.trim(),
+        reason: bookForm.reason?.trim() || 'Consultation',
+      };
+
+      const res = await superAdminAppointmentService.bookAppointment(payload);
+
+      if (showToast) {
+        showToast(
+          'Appointment Booked',
+          res.message || `OPD appointment confirmed for Patient #${payload.patientId}.`,
+          'success'
+        );
+      }
+      if (logAudit) {
+        logAudit(
+          'Clinical',
+          'SuperAdmin Booked Appointment',
+          `Booked appointment for Patient ID ${payload.patientId} with Doctor ID ${payload.doctorId} on ${payload.appointmentDateTime}. Reason: ${payload.reason}`
+        );
+      }
+
+      setIsBookModalOpen(false);
+      await fetchAppointments();
+    } catch (err) {
+      const parsed = extractApiError(err, 'Failed to book appointment.');
+      if (parsed.fieldErrors && Object.keys(parsed.fieldErrors).length > 0) {
+        setBookFieldErrors(parsed.fieldErrors);
+      }
+      setBookGeneralError(parsed.message);
+
+      if (showToast) {
+        const title = parsed.status === 409 ? 'Scheduling Conflict' : parsed.status === 422 ? 'Validation Failed' : 'Booking Error';
+        showToast(title, parsed.message, 'error');
+      }
+    } finally {
+      setSubmittingBook(false);
+    }
+  };
+
+  // Open Details Modal and fetch fresh data (GET /superadmin/appointments/:id)
+  const handleOpenDetailModal = async (apt) => {
+    setDetailAppointment(apt);
+    setDetailError('');
+    setLoadingDetail(true);
+
+    try {
+      const fresh = await superAdminAppointmentService.getAppointmentById(apt.id);
+      if (fresh) {
+        setDetailAppointment(fresh);
+      }
+    } catch (err) {
+      const parsed = extractApiError(err, 'Could not retrieve appointment details.');
+      setDetailError(parsed.message);
+      if (parsed.status === 404) {
+        if (showToast) {
+          showToast('Appointment Not Found', 'This appointment no longer exists. Refreshing list...', 'warning');
+        }
+        fetchAppointments();
+      }
+    } finally {
+      setLoadingDetail(false);
+    }
+  };
+
+  // Open Reschedule Modal
+  const handleOpenRescheduleModal = (apt) => {
+    setRescheduleAppointmentItem(apt);
+    const existingDate = apt.appointmentDateTime ? formatLocalDateTime(apt.appointmentDateTime) : '';
+    setRescheduleForm({
+      newAppointmentDateTime: existingDate || formatLocalDateTime(new Date()),
+    });
+    setRescheduleFieldErrors({});
+    setRescheduleGeneralError('');
+  };
+
+  // Submit Reschedule (PATCH /superadmin/appointments/:id/reschedule)
+  const handleRescheduleSubmit = async (e) => {
+    e.preventDefault();
+    if (!rescheduleAppointmentItem) return;
+
+    setRescheduleFieldErrors({});
+    setRescheduleGeneralError('');
+
+    if (!rescheduleForm.newAppointmentDateTime || String(rescheduleForm.newAppointmentDateTime).trim() === '') {
+      setRescheduleFieldErrors({ newAppointmentDateTime: 'New Appointment Date & Time is required.' });
+      return;
+    }
+
+    setSubmittingReschedule(true);
+    try {
+      const newTime = rescheduleForm.newAppointmentDateTime.trim();
+      const res = await superAdminAppointmentService.rescheduleAppointment(
+        rescheduleAppointmentItem.id,
+        newTime
+      );
+
+      if (showToast) {
+        showToast(
+          'Appointment Rescheduled',
+          res.message || `Appointment #${rescheduleAppointmentItem.id} rescheduled to ${newTime}.`,
+          'success'
+        );
+      }
+      if (logAudit) {
+        logAudit(
+          'Clinical',
+          'SuperAdmin Rescheduled Appointment',
+          `Rescheduled appointment #${rescheduleAppointmentItem.id} to ${newTime}`
+        );
+      }
+
+      setRescheduleAppointmentItem(null);
+      if (detailAppointment && detailAppointment.id === rescheduleAppointmentItem.id) {
+        setDetailAppointment((prev) => ({ ...prev, appointmentDateTime: newTime, Status: 'Scheduled', status: 'Scheduled' }));
+      }
+      await fetchAppointments();
+    } catch (err) {
+      const parsed = extractApiError(err, 'Failed to reschedule appointment.');
+      if (parsed.fieldErrors && Object.keys(parsed.fieldErrors).length > 0) {
+        setRescheduleFieldErrors(parsed.fieldErrors);
+      }
+      setRescheduleGeneralError(parsed.message);
+
+      if (parsed.status === 404) {
+        setRescheduleAppointmentItem(null);
+        fetchAppointments();
+      }
+
+      if (showToast) {
+        const title = parsed.status === 409 ? 'Slot Conflict' : parsed.status === 422 ? 'Invalid Date/Time' : 'Reschedule Error';
+        showToast(title, parsed.message, 'error');
+      }
+    } finally {
+      setSubmittingReschedule(false);
+    }
+  };
+
+  // Open Status Change Modal
+  const handleOpenStatusModal = (apt) => {
+    setStatusAppointmentItem(apt);
+    setStatusForm({ status: apt.status || 'Scheduled' });
+    setStatusFieldErrors({});
+    setStatusGeneralError('');
+  };
+
+  // Submit Status Change (PATCH /superadmin/appointments/:id/status)
+  const handleStatusSubmit = async (e, directStatus) => {
+    if (e && e.preventDefault) e.preventDefault();
+    const targetApt = statusAppointmentItem;
+    if (!targetApt) return;
+
+    const newStatus = directStatus || statusForm.status;
+    if (!newStatus) {
+      setStatusFieldErrors({ status: 'Status is required.' });
+      return;
+    }
+
+    setSubmittingStatus(true);
+    setStatusFieldErrors({});
+    setStatusGeneralError('');
+
+    try {
+      const res = await superAdminAppointmentService.updateAppointmentStatus(targetApt.id, newStatus);
+
+      if (showToast) {
+        showToast(
+          'Status Updated',
+          res.message || `Appointment #${targetApt.id} status changed to ${newStatus}.`,
+          'success'
+        );
+      }
+      if (logAudit) {
+        logAudit(
+          'Clinical',
+          'SuperAdmin Updated Appointment Status',
+          `Changed status of appointment #${targetApt.id} to ${newStatus}`
+        );
+      }
+
+      setStatusAppointmentItem(null);
+      if (detailAppointment && detailAppointment.id === targetApt.id) {
+        setDetailAppointment((prev) => ({ ...prev, status: newStatus, Status: newStatus }));
+      }
+      await fetchAppointments();
+    } catch (err) {
+      const parsed = extractApiError(err, 'Failed to update appointment status.');
+      if (parsed.fieldErrors && Object.keys(parsed.fieldErrors).length > 0) {
+        setStatusFieldErrors(parsed.fieldErrors);
+      }
+      setStatusGeneralError(parsed.message);
+
+      if (parsed.status === 404) {
+        setStatusAppointmentItem(null);
+        fetchAppointments();
+      }
+
+      if (showToast) {
+        const title = parsed.status === 409 ? 'Invalid Transition' : 'Status Update Failed';
+        showToast(title, parsed.message, 'error');
+      }
+    } finally {
+      setSubmittingStatus(false);
+    }
+  };
+
+  // Quick Status change inline button handler
+  const handleQuickStatusChange = async (apt, newStatus) => {
+    try {
+      const res = await superAdminAppointmentService.updateAppointmentStatus(apt.id, newStatus);
+      if (showToast) {
+        showToast('Status Updated', res.message || `Token #${apt.tokenNumber || apt.id} marked as ${newStatus}.`, 'success');
+      }
+      if (logAudit) {
+        logAudit('Clinical', 'Quick Status Action', `Updated token #${apt.tokenNumber || apt.id} to ${newStatus}`);
+      }
+      await fetchAppointments();
+    } catch (err) {
+      const parsed = extractApiError(err, `Failed to update status to ${newStatus}.`);
+      if (showToast) {
+        showToast('Action Failed', parsed.message, 'error');
+      }
+      if (parsed.status === 404) {
+        fetchAppointments();
+      }
+    }
+  };
+
+  // Helper: Status badge style
+  const getStatusBadge = (st) => {
+    const s = (st || '').toLowerCase();
+    if (s === 'in-consultation' || s === 'in consultation') {
+      return (
+        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+          In-Consultation
+        </span>
+      );
+    }
+    if (s === 'completed') {
+      return (
+        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+          <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+          Completed
+        </span>
+      );
+    }
+    if (s === 'cancelled') {
+      return (
+        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200">
+          <XCircle className="w-3 h-3 text-rose-600" />
+          Cancelled
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200">
+        <Clock className="w-3 h-3 text-teal-600" />
+        {st || 'Scheduled'}
+      </span>
+    );
+  };
+
+  // Helper: Format display date-time
+  const formatDisplayDateTime = (dtStr) => {
+    if (!dtStr) return { date: '—', time: '—' };
+    try {
+      const d = new Date(dtStr);
+      if (isNaN(d.getTime())) {
+        return { date: String(dtStr).slice(0, 10), time: String(dtStr).slice(11) || '—' };
+      }
+      const datePart = d.toLocaleDateString('en-IN', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+      });
+      const timePart = d.toLocaleTimeString('en-IN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      });
+      return { date: datePart, time: timePart };
+    } catch {
+      return { date: String(dtStr), time: '' };
+    }
+  };
+
+  // If unauthorized user somehow accessed:
+  if (!isSuperAdmin) {
+    return (
+      <div className="p-8 bg-white rounded-2xl border border-rose-200 shadow-sm text-center max-w-lg mx-auto my-12 space-y-4">
+        <div className="w-14 h-14 bg-rose-50 text-rose-600 rounded-full flex items-center justify-center mx-auto">
+          <ShieldAlert className="w-8 h-8" />
+        </div>
+        <h2 className="text-lg font-bold text-slate-900">Access Restricted</h2>
+        <p className="text-xs text-slate-600 leading-relaxed">
+          Super Admin authorization is required to access the Lunar Hospital appointment management system and APIs.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
+      {/* 1. Header Section */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
@@ -64,188 +655,919 @@ export const AppointmentsView = () => {
           </p>
         </div>
 
-        <button
-          onClick={() => setIsModalOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm self-start sm:self-auto"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Book OPD Token</span>
-        </button>
-      </div>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <button
+            onClick={() => fetchAppointments()}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors shadow-2xs disabled:opacity-50"
+            title="Refresh from API"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-teal-600' : ''}`} />
+            <span>Refresh</span>
+          </button>
 
-      {/* Appointment Tokens Table */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
-                <th className="py-3 px-4">Token #</th>
-                <th className="py-3 px-4">Patient Name</th>
-                <th className="py-3 px-4">Attending Doctor & Speciality</th>
-                <th className="py-3 px-3">Date & Slot</th>
-                <th className="py-3 px-3">Type</th>
-                <th className="py-3 px-3">Status</th>
-                <th className="py-3 px-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-xs">
-              {appointments.map((apt) => (
-                <tr key={apt.id} className="hover:bg-slate-50/80 transition-colors">
-                  <td className="py-3.5 px-4 font-mono font-bold text-teal-700 text-sm">
-                    #{apt.tokenNumber}
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <div className="font-bold text-slate-900">{apt.patientName}</div>
-                    <div className="text-[10px] text-slate-400 font-mono">{apt.appointmentNumber}</div>
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <div className="font-semibold text-slate-800">{apt.doctorName}</div>
-                    <div className="text-[11px] text-slate-500">{apt.department}</div>
-                  </td>
-                  <td className="py-3.5 px-3">
-                    <div className="font-mono text-slate-800">{apt.date}</div>
-                    <div className="text-[10px] text-slate-500">{apt.timeSlot}</div>
-                  </td>
-                  <td className="py-3.5 px-3">
-                    <span className="text-[11px] font-medium text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
-                      {apt.type}
-                    </span>
-                  </td>
-                  <td className="py-3.5 px-3">
-                    <span
-                      className={`text-[10px] font-semibold px-2 py-0.5 rounded-full inline-block ${
-                        apt.status === 'In-Consultation'
-                          ? 'bg-amber-100 text-amber-800'
-                          : apt.status === 'Completed'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : apt.status === 'Cancelled'
-                          ? 'bg-rose-100 text-rose-800'
-                          : 'bg-teal-100 text-teal-800'
-                      }`}
-                    >
-                      {apt.status}
-                    </span>
-                  </td>
-                  <td className="py-3.5 px-4 text-right">
-                    <div className="flex items-center justify-end gap-1.5">
-                      {apt.status === 'Scheduled' && (
-                        <button
-                          onClick={() => updateAppointmentStatus(apt.id, 'In-Consultation')}
-                          className="px-2 py-1 text-[11px] font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 rounded-md"
-                        >
-                          Call Token
-                        </button>
-                      )}
-                      {apt.status === 'In-Consultation' && (
-                        <button
-                          onClick={() => updateAppointmentStatus(apt.id, 'Completed')}
-                          className="px-2 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-md"
-                        >
-                          Complete
-                        </button>
-                      )}
-                      {apt.status !== 'Completed' && apt.status !== 'Cancelled' && (
-                        <button
-                          onClick={() => updateAppointmentStatus(apt.id, 'Cancelled')}
-                          className="px-2 py-1 text-[11px] font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-md"
-                        >
-                          Cancel
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <button
+            onClick={handleOpenBookModal}
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Book OPD Token</span>
+          </button>
         </div>
       </div>
 
-      {/* Booking Modal */}
-      {isModalOpen && (
+      {/* 2. Metrics KPI Summary Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        <div className="p-3.5 bg-white rounded-xl border border-slate-200 shadow-2xs">
+          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total Consultations</div>
+          <div className="text-2xl font-black text-slate-900 mt-1">{metrics.total}</div>
+        </div>
+        <div className="p-3.5 bg-white rounded-xl border border-teal-100 shadow-2xs bg-gradient-to-br from-teal-50/40 to-white">
+          <div className="text-[11px] font-semibold text-teal-700 uppercase tracking-wider">Scheduled</div>
+          <div className="text-2xl font-black text-teal-700 mt-1">{metrics.scheduled}</div>
+        </div>
+        <div className="p-3.5 bg-white rounded-xl border border-amber-100 shadow-2xs bg-gradient-to-br from-amber-50/40 to-white">
+          <div className="text-[11px] font-semibold text-amber-700 uppercase tracking-wider">In-Consultation</div>
+          <div className="text-2xl font-black text-amber-700 mt-1">{metrics.inConsultation}</div>
+        </div>
+        <div className="p-3.5 bg-white rounded-xl border border-emerald-100 shadow-2xs bg-gradient-to-br from-emerald-50/40 to-white">
+          <div className="text-[11px] font-semibold text-emerald-700 uppercase tracking-wider">Completed</div>
+          <div className="text-2xl font-black text-emerald-700 mt-1">{metrics.completed}</div>
+        </div>
+        <div className="p-3.5 bg-white rounded-xl border border-rose-100 shadow-2xs bg-gradient-to-br from-rose-50/40 to-white">
+          <div className="text-[11px] font-semibold text-rose-700 uppercase tracking-wider">Cancelled</div>
+          <div className="text-2xl font-black text-rose-700 mt-1">{metrics.cancelled}</div>
+        </div>
+      </div>
+
+      {/* 3. API Filter Controls Bar */}
+      <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-3">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+          <div className="flex items-center gap-2">
+            <Filter className="w-4 h-4 text-teal-600" />
+            <span className="text-xs font-bold text-slate-800">Filter Appointments</span>
+            <span className="text-[11px] text-slate-400 font-mono">GET /superadmin/appointments</span>
+          </div>
+
+          {(fromDate || toDate || selectedDoctorId !== 'All' || selectedPatientId !== 'All' || selectedStatus !== 'All' || searchQuery) && (
+            <button
+              onClick={handleResetFilters}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-slate-800 transition-colors"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Reset Filters</span>
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+          {/* From Date */}
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              From Date <span className="text-slate-400 font-normal">(YYYY-MM-DD)</span>
+            </label>
+            <input
+              type="date"
+              value={fromDate}
+              max={toDate || undefined}
+              onChange={(e) => handleFromDateChange(e.target.value)}
+              className={`w-full p-2 bg-slate-50 border rounded-lg font-mono text-xs focus:bg-white focus:outline-teal-600 ${
+                filterDateError ? 'border-rose-400 bg-rose-50/30' : 'border-slate-200'
+              }`}
+            />
+          </div>
+
+          {/* To Date */}
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              To Date <span className="text-slate-400 font-normal">(YYYY-MM-DD)</span>
+            </label>
+            <input
+              type="date"
+              value={toDate}
+              min={fromDate || undefined}
+              onChange={(e) => handleToDateChange(e.target.value)}
+              className={`w-full p-2 bg-slate-50 border rounded-lg font-mono text-xs focus:bg-white focus:outline-teal-600 ${
+                filterDateError ? 'border-rose-400 bg-rose-50/30' : 'border-slate-200'
+              }`}
+            />
+          </div>
+
+          {/* Attending Doctor */}
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Attending Doctor</label>
+            <select
+              value={selectedDoctorId}
+              onChange={(e) => setSelectedDoctorId(e.target.value)}
+              className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:bg-white focus:outline-teal-600"
+            >
+              <option value="All">All Doctors</option>
+              {doctors.map((d) => {
+                const numId = getEntityNumericId(d);
+                return (
+                  <option key={d.id} value={numId}>
+                    {d.name} (ID: {numId}) · {d.specialty}
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+
+          {/* Patient */}
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Patient</label>
+            <select
+              value={selectedPatientId}
+              onChange={(e) => setSelectedPatientId(e.target.value)}
+              className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:bg-white focus:outline-teal-600"
+            >
+              <option value="All">All Patients</option>
+              {patients.map((p) => {
+                const numId = getEntityNumericId(p);
+                return (
+                  <option key={p.id} value={numId}>
+                    {p.name} (ID: {numId}) · {p.mrn}
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+
+          {/* Status */}
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Status</label>
+            <select
+              value={selectedStatus}
+              onChange={(e) => setSelectedStatus(e.target.value)}
+              className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:bg-white focus:outline-teal-600"
+            >
+              <option value="All">All Statuses</option>
+              <option value="Scheduled">Scheduled</option>
+              <option value="In-Consultation">In-Consultation</option>
+              <option value="Completed">Completed</option>
+              <option value="Cancelled">Cancelled</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Date Validation Alert if toDate < fromDate */}
+        {filterDateError && (
+          <div className="flex items-center gap-2 p-2.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-xs">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span className="font-semibold">{filterDateError}</span>
+          </div>
+        )}
+
+        {/* Search & Apply Action Bar */}
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
+          <div className="relative w-full sm:max-w-md">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              placeholder="Search by patient, doctor, token #, reason..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:bg-white focus:outline-teal-600"
+            />
+          </div>
+
+          <button
+            onClick={() => fetchAppointments()}
+            disabled={loading || Boolean(filterDateError)}
+            className="w-full sm:w-auto px-4 py-1.5 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-2xs disabled:opacity-50 flex items-center justify-center gap-1.5"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Apply Filters</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 4. Global Error State Banner */}
+      {error && (
+        <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl flex items-start justify-between gap-3 text-rose-900">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+            <div>
+              <div className="text-xs font-bold">
+                {error.status ? `Error ${error.status}: ` : 'Backend Connection Issue: '}
+                {error.status === 401
+                  ? 'Session Expired'
+                  : error.status === 403
+                  ? 'Super Admin Privileges Required'
+                  : error.status === 404
+                  ? 'Endpoint Not Found'
+                  : 'Failed to retrieve appointments'}
+              </div>
+              <p className="text-xs text-rose-700 mt-0.5">{error.message}</p>
+            </div>
+          </div>
+          <button
+            onClick={() => fetchAppointments()}
+            className="px-3 py-1 text-xs font-bold text-rose-700 bg-white border border-rose-300 rounded-lg hover:bg-rose-100 transition-colors shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* 5. Appointments Table / Empty / Loading State */}
+      <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+        {initialLoading ? (
+          <div className="p-12 text-center space-y-3">
+            <RefreshCw className="w-8 h-8 text-teal-600 animate-spin mx-auto" />
+            <div className="text-sm font-semibold text-slate-700">Loading appointments...</div>
+            <p className="text-xs text-slate-400">Fetching live tokens from Lunar Super Admin API</p>
+          </div>
+        ) : filteredAppointments.length === 0 ? (
+          <div className="p-12 text-center space-y-4">
+            <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mx-auto text-slate-400">
+              <CalendarCheck className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-800">No Appointments Found</h3>
+              <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1">
+                There are no consultation tokens matching the current filter criteria or date range.
+              </p>
+            </div>
+            <div className="flex items-center justify-center gap-2 pt-2">
+              <button
+                onClick={handleResetFilters}
+                className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+              >
+                Clear Filters
+              </button>
+              <button
+                onClick={handleOpenBookModal}
+                className="px-3 py-1.5 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-2xs"
+              >
+                Book OPD Token
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="overflow-x-auto relative">
+            {loading && (
+              <div className="absolute top-0 left-0 right-0 h-0.5 bg-teal-600 animate-pulse z-10" />
+            )}
+            <table className={`w-full text-left border-collapse transition-opacity ${loading ? 'opacity-75' : 'opacity-100'}`}>
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
+                  <th className="py-3 px-4">Token / ID</th>
+                  <th className="py-3 px-4">Patient</th>
+                  <th className="py-3 px-4">Attending Doctor</th>
+                  <th className="py-3 px-3">Date & Time</th>
+                  <th className="py-3 px-3">Reason</th>
+                  <th className="py-3 px-3">Status</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-xs">
+                {filteredAppointments.map((apt) => {
+                  const { date, time } = formatDisplayDateTime(apt.appointmentDateTime);
+                  const isScheduled = (apt.status || '').toLowerCase() === 'scheduled';
+                  const isInConsultation =
+                    (apt.status || '').toLowerCase() === 'in-consultation' ||
+                    (apt.status || '').toLowerCase() === 'in consultation';
+                  const isCompleted = (apt.status || '').toLowerCase() === 'completed';
+                  const isCancelled = (apt.status || '').toLowerCase() === 'cancelled';
+
+                  return (
+                    <tr key={apt.id} className="hover:bg-slate-50/80 transition-colors">
+                      {/* Token # & Appointment ID */}
+                      <td className="py-3.5 px-4">
+                        <div className="font-mono font-bold text-teal-700 text-sm">
+                          #{apt.tokenNumber || apt.id}
+                        </div>
+                        <div className="text-[10px] text-slate-400 font-mono">
+                          ID: {apt.id}
+                        </div>
+                      </td>
+
+                      {/* Patient Info */}
+                      <td className="py-3.5 px-4">
+                        <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                          <User className="w-3.5 h-3.5 text-slate-400" />
+                          <span>{apt.patientName}</span>
+                        </div>
+                        <div className="text-[10px] text-slate-500 font-mono">
+                          Patient ID: {apt.patientId || '—'}
+                        </div>
+                      </td>
+
+                      {/* Doctor Info */}
+                      <td className="py-3.5 px-4">
+                        <div className="font-semibold text-slate-800 flex items-center gap-1.5">
+                          <Stethoscope className="w-3.5 h-3.5 text-teal-600" />
+                          <span>{apt.doctorName}</span>
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {apt.department} · Doc ID: {apt.doctorId || '—'}
+                        </div>
+                      </td>
+
+                      {/* Date & Time */}
+                      <td className="py-3.5 px-3">
+                        <div className="font-mono text-slate-800 font-medium">{date}</div>
+                        <div className="text-[10px] text-slate-500 font-mono">{time}</div>
+                      </td>
+
+                      {/* Reason */}
+                      <td className="py-3.5 px-3 max-w-[160px]">
+                        <span className="text-[11px] text-slate-700 truncate block" title={apt.reason || 'None specified'}>
+                          {apt.reason || '—'}
+                        </span>
+                      </td>
+
+                      {/* Status */}
+                      <td className="py-3.5 px-3 whitespace-nowrap">
+                        {getStatusBadge(apt.status)}
+                      </td>
+
+                      {/* Actions */}
+                      <td className="py-3.5 px-4 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {/* View Detail button */}
+                          <button
+                            onClick={() => handleOpenDetailModal(apt)}
+                            className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-md transition-colors"
+                            title="View appointment details"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+
+                          {/* Reschedule button */}
+                          {!isCompleted && !isCancelled && (
+                            <button
+                              onClick={() => handleOpenRescheduleModal(apt)}
+                              className="p-1.5 text-teal-700 hover:text-teal-900 hover:bg-teal-50 rounded-md transition-colors"
+                              title="Reschedule appointment"
+                            >
+                              <CalendarClock className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+
+                          {/* Quick Status: Call Token */}
+                          {isScheduled && (
+                            <button
+                              onClick={() => handleQuickStatusChange(apt, 'In-Consultation')}
+                              className="px-2 py-1 text-[11px] font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 rounded-md transition-colors"
+                            >
+                              Call Token
+                            </button>
+                          )}
+
+                          {/* Quick Status: Complete */}
+                          {isInConsultation && (
+                            <button
+                              onClick={() => handleQuickStatusChange(apt, 'Completed')}
+                              className="px-2 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-md transition-colors"
+                            >
+                              Complete
+                            </button>
+                          )}
+
+                          {/* Change Status Modal trigger */}
+                          <button
+                            onClick={() => handleOpenStatusModal(apt)}
+                            className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors"
+                            title="Update status"
+                          >
+                            <Activity className="w-3.5 h-3.5" />
+                          </button>
+
+                          {/* Quick Status: Cancel */}
+                          {!isCompleted && !isCancelled && (
+                            <button
+                              onClick={() => handleQuickStatusChange(apt, 'Cancelled')}
+                              className="px-2 py-1 text-[11px] font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-md transition-colors"
+                            >
+                              Cancel
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* =========================================================================
+          MODAL 1: Book OPD Token (POST /superadmin/appointments)
+      ========================================================================= */}
+      {isBookModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-xl shadow-xl border border-slate-200 p-6 w-full max-w-lg space-y-4">
-            <h3 className="text-sm font-bold text-slate-900">Issue Outpatient Token · Lunar Hospitals</h3>
-            <form onSubmit={handleCreate} className="space-y-3 text-xs">
+          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 p-6 w-full max-w-lg space-y-4">
+            <div className="flex items-center justify-between border-b pb-3">
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Select Registered Patient</label>
-                <select
-                  value={patientId}
-                  onChange={(e) => setPatientId(e.target.value)}
-                  className="w-full p-2 bg-slate-50 border rounded-lg"
-                >
-                  {patients.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} ({p.mrn}) · {p.phone}
-                    </option>
-                  ))}
-                </select>
+                <h3 className="text-sm font-bold text-slate-900">Book Outpatient Token · Lunar Hospitals</h3>
+                <span className="text-[10px] text-slate-500 font-mono">POST /superadmin/appointments</span>
               </div>
+              <button
+                onClick={() => setIsBookModalOpen(false)}
+                className="p-1 text-slate-400 hover:text-slate-600 rounded-md"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
+            {bookGeneralError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{bookGeneralError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleBookSubmit} className="space-y-3.5 text-xs">
+              {/* Doctor Selection */}
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Select Attending Specialist</label>
-                <select
-                  value={doctorId}
-                  onChange={(e) => setDoctorId(e.target.value)}
-                  className="w-full p-2 bg-slate-50 border rounded-lg"
-                >
-                  {doctors.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name} ({d.specialty}) — {formatINR(d.consultationFee)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Date</label>
-                  <input
-                    type="date"
-                    required
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                    className="w-full p-2 bg-slate-50 border rounded-lg font-mono"
-                  />
+                <div className="flex items-center justify-between mb-1">
+                  <label className="font-semibold text-slate-700">
+                    Attending Doctor <span className="text-rose-500">*</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setManualDoctorEntry(!manualDoctorEntry)}
+                    className="text-[11px] text-teal-600 hover:underline"
+                  >
+                    {manualDoctorEntry ? 'Select from doctors list' : 'Enter Doctor ID manually'}
+                  </button>
                 </div>
-                <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Time Slot</label>
+
+                {manualDoctorEntry ? (
                   <input
-                    type="text"
-                    required
-                    value={timeSlot}
-                    onChange={(e) => setTimeSlot(e.target.value)}
-                    className="w-full p-2 bg-slate-50 border rounded-lg"
+                    type="number"
+                    min="1"
+                    placeholder="Enter Doctor ID (e.g. 1)"
+                    value={bookForm.doctorId}
+                    onChange={(e) => setBookForm({ ...bookForm, doctorId: e.target.value })}
+                    className={`w-full p-2 bg-slate-50 border rounded-lg font-mono ${
+                      bookFieldErrors.doctorId ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200'
+                    }`}
                   />
-                </div>
+                ) : (
+                  <select
+                    value={bookForm.doctorId}
+                    onChange={(e) => setBookForm({ ...bookForm, doctorId: e.target.value })}
+                    className={`w-full p-2 bg-slate-50 border rounded-lg ${
+                      bookFieldErrors.doctorId ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200'
+                    }`}
+                  >
+                    <option value="">-- Choose Attending Doctor --</option>
+                    {doctors.map((d) => {
+                      const numId = getEntityNumericId(d);
+                      return (
+                        <option key={d.id} value={numId}>
+                          {d.name} (Doc ID #{numId}) — {d.specialty}
+                        </option>
+                      );
+                    })}
+                  </select>
+                )}
+                {bookFieldErrors.doctorId && (
+                  <p className="text-[11px] text-rose-600 mt-1 font-medium">{bookFieldErrors.doctorId}</p>
+                )}
               </div>
 
+              {/* Patient Selection */}
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Visit Type</label>
-                <select
-                  value={type}
-                  onChange={(e) => setType(e.target.value)}
-                  className="w-full p-2 bg-slate-50 border rounded-lg"
-                >
-                  <option value="New Visit">New Visit</option>
-                  <option value="Follow-up">Follow-up</option>
-                  <option value="Emergency">Emergency Evaluation</option>
-                </select>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="font-semibold text-slate-700">
+                    Registered Patient <span className="text-rose-500">*</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setManualPatientEntry(!manualPatientEntry)}
+                    className="text-[11px] text-teal-600 hover:underline"
+                  >
+                    {manualPatientEntry ? 'Select from patients list' : 'Enter Patient ID manually'}
+                  </button>
+                </div>
+
+                {manualPatientEntry ? (
+                  <input
+                    type="number"
+                    min="1"
+                    placeholder="Enter Patient ID (e.g. 2)"
+                    value={bookForm.patientId}
+                    onChange={(e) => setBookForm({ ...bookForm, patientId: e.target.value })}
+                    className={`w-full p-2 bg-slate-50 border rounded-lg font-mono ${
+                      bookFieldErrors.patientId ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200'
+                    }`}
+                  />
+                ) : (
+                  <select
+                    value={bookForm.patientId}
+                    onChange={(e) => setBookForm({ ...bookForm, patientId: e.target.value })}
+                    className={`w-full p-2 bg-slate-50 border rounded-lg ${
+                      bookFieldErrors.patientId ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200'
+                    }`}
+                  >
+                    <option value="">-- Choose Registered Patient --</option>
+                    {patients.map((p) => {
+                      const numId = getEntityNumericId(p);
+                      return (
+                        <option key={p.id} value={numId}>
+                          {p.name} (Patient ID #{numId}) · {p.mrn} · {p.phone}
+                        </option>
+                      );
+                    })}
+                  </select>
+                )}
+                {bookFieldErrors.patientId && (
+                  <p className="text-[11px] text-rose-600 mt-1 font-medium">{bookFieldErrors.patientId}</p>
+                )}
+              </div>
+
+              {/* Appointment Date and Time (YYYY-MM-DDTHH:mm) */}
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">
+                  Appointment Date & Time <span className="text-rose-500">*</span>{' '}
+                  <span className="text-slate-400 font-normal font-mono">(YYYY-MM-DDTHH:mm)</span>
+                </label>
+                <input
+                  type="datetime-local"
+                  required
+                  value={bookForm.appointmentDateTime}
+                  onChange={(e) => setBookForm({ ...bookForm, appointmentDateTime: e.target.value })}
+                  className={`w-full p-2 bg-slate-50 border rounded-lg font-mono ${
+                    bookFieldErrors.appointmentDateTime ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200'
+                  }`}
+                />
+                {bookFieldErrors.appointmentDateTime && (
+                  <p className="text-[11px] text-rose-600 mt-1 font-medium">{bookFieldErrors.appointmentDateTime}</p>
+                )}
+              </div>
+
+              {/* Reason */}
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">
+                  Reason for Visit / Chief Complaint
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Follow-up, Routine Checkup, Chest Pain Consultation"
+                  value={bookForm.reason}
+                  onChange={(e) => setBookForm({ ...bookForm, reason: e.target.value })}
+                  className={`w-full p-2 bg-slate-50 border rounded-lg ${
+                    bookFieldErrors.reason ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200'
+                  }`}
+                />
+                {bookFieldErrors.reason && (
+                  <p className="text-[11px] text-rose-600 mt-1 font-medium">{bookFieldErrors.reason}</p>
+                )}
               </div>
 
               <div className="flex justify-end gap-2 pt-3 border-t">
                 <button
                   type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="px-3 py-1.5 font-semibold text-slate-700 bg-slate-100 rounded-lg"
+                  onClick={() => setIsBookModalOpen(false)}
+                  disabled={submittingBook}
+                  className="px-3.5 py-2 font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 font-bold text-white bg-teal-600 rounded-lg"
+                  disabled={submittingBook}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50"
                 >
-                  Confirm OPD Token
+                  {submittingBook ? (
+                    <>
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      <span>Confirming...</span>
+                    </>
+                  ) : (
+                    <span>Confirm OPD Token</span>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          MODAL 2: Appointment Details (GET /superadmin/appointments/:id)
+      ========================================================================= */}
+      {detailAppointment && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 p-6 w-full max-w-lg space-y-4">
+            <div className="flex items-center justify-between border-b pb-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-bold text-slate-900">
+                    Consultation Token #{detailAppointment.tokenNumber || detailAppointment.id}
+                  </h3>
+                  {getStatusBadge(detailAppointment.status)}
+                </div>
+                <span className="text-[10px] text-slate-500 font-mono">
+                  GET /superadmin/appointments/{detailAppointment.id}
+                </span>
+              </div>
+              <button
+                onClick={() => setDetailAppointment(null)}
+                className="p-1 text-slate-400 hover:text-slate-600 rounded-md"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {loadingDetail ? (
+              <div className="p-8 text-center space-y-2">
+                <RefreshCw className="w-6 h-6 text-teal-600 animate-spin mx-auto" />
+                <div className="text-xs text-slate-600 font-medium">Fetching details from API...</div>
+              </div>
+            ) : detailError ? (
+              <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800">
+                {detailError}
+              </div>
+            ) : (
+              <div className="space-y-3.5 text-xs">
+                {/* Core Grid */}
+                <div className="grid grid-cols-2 gap-3 p-3 bg-slate-50 rounded-lg border border-slate-100">
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-slate-400">Appointment ID</span>
+                    <div className="font-mono font-bold text-slate-800 mt-0.5">{detailAppointment.id}</div>
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-slate-400">Status</span>
+                    <div className="mt-0.5 font-semibold text-slate-800">{detailAppointment.status}</div>
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-slate-400">Patient ID & Name</span>
+                    <div className="font-semibold text-slate-900 mt-0.5">{detailAppointment.patientName}</div>
+                    <div className="text-[10px] font-mono text-slate-500">ID: {detailAppointment.patientId}</div>
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-slate-400">Doctor ID & Name</span>
+                    <div className="font-semibold text-slate-900 mt-0.5">{detailAppointment.doctorName}</div>
+                    <div className="text-[10px] font-mono text-slate-500">
+                      ID: {detailAppointment.doctorId} · {detailAppointment.department}
+                    </div>
+                  </div>
+                  <div className="col-span-2">
+                    <span className="text-[10px] uppercase font-bold text-slate-400">Scheduled Date & Time</span>
+                    <div className="font-mono text-sm font-bold text-teal-700 mt-0.5">
+                      {formatDisplayDateTime(detailAppointment.appointmentDateTime).date} at{' '}
+                      {formatDisplayDateTime(detailAppointment.appointmentDateTime).time}
+                    </div>
+                    <div className="text-[10px] font-mono text-slate-400">
+                      Raw ISO: {detailAppointment.appointmentDateTime}
+                    </div>
+                  </div>
+                  <div className="col-span-2">
+                    <span className="text-[10px] uppercase font-bold text-slate-400">Consultation Reason</span>
+                    <div className="font-medium text-slate-800 mt-0.5">{detailAppointment.reason || 'None specified'}</div>
+                  </div>
+                </div>
+
+                {/* Additional timestamps if returned */}
+                {(detailAppointment.createdAt || detailAppointment.CreatedAt) && (
+                  <div className="text-[11px] text-slate-400 font-mono">
+                    Created at: {String(detailAppointment.createdAt || detailAppointment.CreatedAt)}
+                  </div>
+                )}
+
+                {/* Action buttons inside detail */}
+                <div className="flex items-center justify-between pt-3 border-t">
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = detailAppointment;
+                        setDetailAppointment(null);
+                        handleOpenRescheduleModal(target);
+                      }}
+                      className="px-3 py-1.5 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 rounded-lg transition-colors flex items-center gap-1.5"
+                    >
+                      <CalendarClock className="w-3.5 h-3.5" />
+                      <span>Reschedule</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = detailAppointment;
+                        setDetailAppointment(null);
+                        handleOpenStatusModal(target);
+                      }}
+                      className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors flex items-center gap-1.5"
+                    >
+                      <Activity className="w-3.5 h-3.5" />
+                      <span>Change Status</span>
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setDetailAppointment(null)}
+                    className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          MODAL 3: Reschedule Appointment (PATCH /superadmin/appointments/:id/reschedule)
+      ========================================================================= */}
+      {rescheduleAppointmentItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 p-6 w-full max-w-md space-y-4">
+            <div className="flex items-center justify-between border-b pb-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Reschedule Consultation Token</h3>
+                <span className="text-[10px] text-slate-500 font-mono">
+                  PATCH /superadmin/appointments/{rescheduleAppointmentItem.id}/reschedule
+                </span>
+              </div>
+              <button
+                onClick={() => setRescheduleAppointmentItem(null)}
+                className="p-1 text-slate-400 hover:text-slate-600 rounded-md"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {rescheduleGeneralError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{rescheduleGeneralError}</span>
+              </div>
+            )}
+
+            {/* Current summary */}
+            <div className="p-3 bg-slate-50 rounded-lg text-xs space-y-1 border border-slate-100">
+              <div className="text-slate-500">
+                Patient: <span className="font-semibold text-slate-800">{rescheduleAppointmentItem.patientName}</span>
+              </div>
+              <div className="text-slate-500">
+                Doctor: <span className="font-semibold text-slate-800">{rescheduleAppointmentItem.doctorName}</span>
+              </div>
+              <div className="text-slate-500">
+                Current Time:{' '}
+                <span className="font-mono text-slate-800">
+                  {formatDisplayDateTime(rescheduleAppointmentItem.appointmentDateTime).date} at{' '}
+                  {formatDisplayDateTime(rescheduleAppointmentItem.appointmentDateTime).time}
+                </span>
+              </div>
+            </div>
+
+            <form onSubmit={handleRescheduleSubmit} className="space-y-3.5 text-xs">
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">
+                  New Appointment Date & Time <span className="text-rose-500">*</span>{' '}
+                  <span className="text-slate-400 font-normal font-mono">(YYYY-MM-DDTHH:mm)</span>
+                </label>
+                <input
+                  type="datetime-local"
+                  required
+                  value={rescheduleForm.newAppointmentDateTime}
+                  onChange={(e) => setRescheduleForm({ newAppointmentDateTime: e.target.value })}
+                  className={`w-full p-2 bg-slate-50 border rounded-lg font-mono ${
+                    rescheduleFieldErrors.newAppointmentDateTime
+                      ? 'border-rose-400 bg-rose-50/20'
+                      : 'border-slate-200'
+                  }`}
+                />
+                {rescheduleFieldErrors.newAppointmentDateTime && (
+                  <p className="text-[11px] text-rose-600 mt-1 font-medium">
+                    {rescheduleFieldErrors.newAppointmentDateTime}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t">
+                <button
+                  type="button"
+                  onClick={() => setRescheduleAppointmentItem(null)}
+                  disabled={submittingReschedule}
+                  className="px-3.5 py-2 font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingReschedule}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50"
+                >
+                  {submittingReschedule ? (
+                    <>
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      <span>Rescheduling...</span>
+                    </>
+                  ) : (
+                    <span>Confirm Reschedule</span>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          MODAL 4: Update Appointment Status (PATCH /superadmin/appointments/:id/status)
+      ========================================================================= */}
+      {statusAppointmentItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 p-6 w-full max-w-md space-y-4">
+            <div className="flex items-center justify-between border-b pb-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Update Appointment Status</h3>
+                <span className="text-[10px] text-slate-500 font-mono">
+                  PATCH /superadmin/appointments/{statusAppointmentItem.id}/status
+                </span>
+              </div>
+              <button
+                onClick={() => setStatusAppointmentItem(null)}
+                className="p-1 text-slate-400 hover:text-slate-600 rounded-md"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {statusGeneralError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{statusGeneralError}</span>
+              </div>
+            )}
+
+            <div className="p-3 bg-slate-50 rounded-lg text-xs space-y-1 border border-slate-100">
+              <div className="text-slate-500">
+                Token: <span className="font-bold text-slate-900">#{statusAppointmentItem.tokenNumber || statusAppointmentItem.id}</span>
+              </div>
+              <div className="text-slate-500">
+                Patient: <span className="font-semibold text-slate-800">{statusAppointmentItem.patientName}</span>
+              </div>
+              <div className="text-slate-500">
+                Current Status: <span className="font-semibold text-teal-700">{statusAppointmentItem.status}</span>
+              </div>
+            </div>
+
+            <form onSubmit={handleStatusSubmit} className="space-y-3.5 text-xs">
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">
+                  Select New Status <span className="text-rose-500">*</span>
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {['Scheduled', 'In-Consultation', 'Completed', 'Cancelled'].map((st) => {
+                    const isSelected = statusForm.status === st;
+                    return (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setStatusForm({ status: st })}
+                        className={`p-2.5 rounded-lg border text-left font-semibold transition-all ${
+                          isSelected
+                            ? 'border-teal-600 bg-teal-50 text-teal-900 ring-2 ring-teal-600/20'
+                            : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span>{st}</span>
+                          {isSelected && <Check className="w-3.5 h-3.5 text-teal-600" />}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+                {statusFieldErrors.status && (
+                  <p className="text-[11px] text-rose-600 mt-1 font-medium">{statusFieldErrors.status}</p>
+                )}
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t">
+                <button
+                  type="button"
+                  onClick={() => setStatusAppointmentItem(null)}
+                  disabled={submittingStatus}
+                  className="px-3.5 py-2 font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingStatus}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50"
+                >
+                  {submittingStatus ? (
+                    <>
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      <span>Updating...</span>
+                    </>
+                  ) : (
+                    <span>Update Status</span>
+                  )}
                 </button>
               </div>
             </form>
@@ -255,3 +1577,5 @@ export const AppointmentsView = () => {
     </div>
   );
 };
+
+export default AppointmentsView;

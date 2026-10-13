@@ -46,6 +46,7 @@ export const Sidebar = () => {
 
   const mainNavItems = [
     { id: 'dashboard', label: 'Main Dashboard', icon: LayoutDashboard },
+    { id: 'users', label: 'User Management', icon: UserCheck },
     { id: 'patients', label: 'Patient Management', icon: Users, badge: patients.length },
     { id: 'doctors', label: 'Doctor Management', icon: Stethoscope, badge: doctors.length },
     { id: 'roles', label: 'Roles & Department Mapping', icon: Shield },

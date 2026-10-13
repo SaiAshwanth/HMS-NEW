@@ -1,12 +1,14 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { LogOut } from 'lucide-react';
+import { LogOut, Calendar } from 'lucide-react';
 import { useAuth } from '../../../features/auth/hooks/useAuth';
 import { getUserDisplayName, formatRoleLabel, getUserInitials, getUserEmail } from '../../../utils/format.jsx';
+import { DoctorAvailabilityModal } from '../../../components/doctors/DoctorAvailabilityModal';
 
 const DoctorDashboard = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [isAvailabilityOpen, setIsAvailabilityOpen] = useState(false);
 
   const handleLogout = () => {
     logout();
@@ -43,6 +45,17 @@ const DoctorDashboard = () => {
           </span>
         </div>
 
+        {/* View Schedule Button */}
+        <div className="mb-6">
+          <button
+            onClick={() => setIsAvailabilityOpen(true)}
+            className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 font-bold rounded-2xl text-xs uppercase tracking-wide transition-colors cursor-pointer"
+          >
+            <Calendar className="w-4 h-4 text-teal-600" />
+            <span>View Doctor Availability Schedule</span>
+          </button>
+        </div>
+
         <div className="flex items-center justify-center gap-3">
           <Link to="/" className="inline-block bg-teal-700 hover:bg-teal-800 text-white font-bold py-2.5 px-6 rounded-full text-xs uppercase tracking-wide transition-colors">
             Back to Home
@@ -56,6 +69,12 @@ const DoctorDashboard = () => {
           </button>
         </div>
       </div>
+
+      <DoctorAvailabilityModal
+        isOpen={isAvailabilityOpen}
+        onClose={() => setIsAvailabilityOpen(false)}
+        doctor={user}
+      />
     </div>
   );
 };
