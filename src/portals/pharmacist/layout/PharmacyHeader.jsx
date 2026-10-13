@@ -1,12 +1,16 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
-import { Menu, Search, Bell, HelpCircle, ChevronDown, LogOut, User, Settings, Pill, FileText } from 'lucide-react';
+import { Menu, Search, Bell, HelpCircle, ChevronDown, LogOut, User, Settings, Pill, FileText, RotateCcw } from 'lucide-react';
 import { PHARMACY_NAV, isNavActive } from '../constants/pharmacyNav';
 import { usePharmacyStore } from '../store/pharmacyStore';
 import { useClickOutside } from '../hooks/useClickOutside';
 import { timeAgo } from '../utils/date';
 import { StatusBadge, Button } from '../components/PharmacyUI';
-import { Modal } from '../components/Overlay';
+import { Modal, ConfirmDialog } from '../components/Overlay';
+import { useToast } from '../components/Toast';
+import { useLiveNotifications } from '../utils/notifications';
+import { useAuth } from '../../../features/auth/hooks/useAuth';
+import { getUserDisplayName, getUserEmail, getUserInitials } from '../../../utils/format.jsx';
 import { cn } from '../../../utils/cn';
 
 const FLAT_NAV = PHARMACY_NAV.flatMap((s) => s.items);
@@ -15,24 +19,46 @@ function usePageTitle() {
   const { pathname } = useLocation();
   return useMemo(() => {
     const match = FLAT_NAV.find((item) => isNavActive(item, pathname));
-    return match?.label || 'Dashboard';
+    // Help lives in the header, not the sidebar, so it has no nav entry.
+    return match?.label || (pathname.startsWith('/portal/pharmacist/help') ? 'Help & Support' : 'Dashboard');
   }, [pathname]);
 }
+
+const ProfileRow = ({ label, children }) => (
+  <div>
+    <div className="text-[11px] uppercase tracking-wide text-slate-400 font-semibold mb-0.5">{label}</div>
+    <div className="text-slate-800 font-medium">{children}</div>
+  </div>
+);
 
 export const PharmacyHeader = ({ onOpenMenu }) => {
   const title = usePageTitle();
   const navigate = useNavigate();
   const medicines = usePharmacyStore((s) => s.medicines);
   const prescriptions = usePharmacyStore((s) => s.prescriptions);
-  const notifications = usePharmacyStore((s) => s.notifications);
   const markAllNotificationsRead = usePharmacyStore((s) => s.markAllNotificationsRead);
   const markNotificationRead = usePharmacyStore((s) => s.markNotificationRead);
+  const resetDemoData = usePharmacyStore((s) => s.resetDemoData);
+  const toast = useToast();
+  const { user, logout } = useAuth();
+  // Real profile (name, phone, shift) from the backend, loaded once when the portal opens.
+  const p = usePharmacyStore((s) => s.profile);
+  const profileStatus = usePharmacyStore((s) => s.profileStatus);
+  const loadProfile = usePharmacyStore((s) => s.loadProfile);
+  const clearProfile = usePharmacyStore((s) => s.clearProfile);
+  useEffect(() => { loadProfile(); }, [loadProfile]);
+  const displayName = (p && `${p.firstName} ${p.lastName}`.trim()) || getUserDisplayName(user);
+  const email = getUserEmail(user);
+  const username = user?.username || user?.Username || '';
 
   const [query, setQuery] = useState('');
+  const [activeIdx, setActiveIdx] = useState(0);
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
 
+  const inputRef = useRef(null);
   const searchRef = useRef(null);
   const notifRef = useRef(null);
   const profileRef = useRef(null);
@@ -49,7 +75,41 @@ export const PharmacyHeader = ({ onOpenMenu }) => {
     };
   }, [query, medicines, prescriptions]);
 
+  // Results in on-screen order, for arrow-key navigation.
+  const flatResults = useMemo(() => [
+    ...results.medicines.map((m) => ({ key: m.id, to: '/portal/pharmacist/inventory', state: { focusId: m.id } })),
+    ...results.prescriptions.map((p) => ({ key: p.id, to: '/portal/pharmacist/prescriptions', state: { focusId: p.id } })),
+  ], [results]);
+  const go = (r) => { navigate(r.to, { state: r.state }); setQuery(''); inputRef.current?.blur(); };
+  const onSearchKey = (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActiveIdx((i) => Math.min(i + 1, flatResults.length - 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActiveIdx((i) => Math.max(i - 1, 0)); }
+    else if (e.key === 'Enter' && flatResults[activeIdx]) go(flatResults[activeIdx]);
+    else if (e.key === 'Escape') { setQuery(''); inputRef.current?.blur(); }
+  };
+
+  // Ctrl+K / Cmd+K (or "/" outside a text field) jumps to search from anywhere in the portal.
+  useEffect(() => {
+    const onKey = (e) => {
+      const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || e.target.isContentEditable;
+      if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') || (e.key === '/' && !typing)) {
+        e.preventDefault();
+        inputRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const notifications = useLiveNotifications();
   const unreadCount = notifications.filter((n) => !n.read).length;
+
+  const signOut = () => { setProfileOpen(false); clearProfile(); logout(); navigate('/login', { replace: true }); };
+  // The server rejected the saved login (expired or invalid token): sign out and log in again.
+  useEffect(() => {
+    if (profileStatus !== 'expired') return;
+    clearProfile(); logout(); navigate('/login', { replace: true });
+  }, [profileStatus, clearProfile, logout, navigate]);
 
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200">
@@ -63,20 +123,23 @@ export const PharmacyHeader = ({ onOpenMenu }) => {
         <div ref={searchRef} className="relative flex-1 max-w-md ml-auto sm:ml-4">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
+            ref={inputRef}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => { setQuery(e.target.value); setActiveIdx(0); }}
+            onKeyDown={onSearchKey}
             placeholder="Search medicines, prescriptions..."
             aria-label="Global pharmacy search"
-            className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:bg-white transition-colors"
+            className="w-full pl-9 pr-14 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:bg-white transition-colors"
           />
+          <kbd className="hidden sm:block absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[10px] font-semibold text-slate-400 border border-slate-200 rounded bg-white pointer-events-none">Ctrl K</kbd>
           {query.trim() && (
             <div className="pp-menu-in absolute mt-2 left-0 right-0 bg-white rounded-xl border border-slate-200 shadow-lg overflow-hidden max-h-80 overflow-y-auto">
               {results.medicines.length === 0 && results.prescriptions.length === 0 && <div className="px-4 py-4 text-sm text-slate-400">No matches found.</div>}
               {results.medicines.length > 0 && (
                 <div className="py-1.5">
                   <div className="px-4 py-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">Medicines</div>
-                  {results.medicines.map((m) => (
-                    <button key={m.id} onClick={() => { navigate('/portal/pharmacist/inventory', { state: { focusId: m.id } }); setQuery(''); }} className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-left hover:bg-slate-50">
+                  {results.medicines.map((m, i) => (
+                    <button key={m.id} onClick={() => go(flatResults[i])} onMouseEnter={() => setActiveIdx(i)} className={cn('w-full flex items-center gap-2.5 px-4 py-2 text-sm text-left hover:bg-slate-50', activeIdx === i && 'bg-slate-50')}>
                       <Pill className="w-3.5 h-3.5 text-teal-600 shrink-0" />
                       <span className="text-slate-700">{m.name}</span>
                     </button>
@@ -86,12 +149,15 @@ export const PharmacyHeader = ({ onOpenMenu }) => {
               {results.prescriptions.length > 0 && (
                 <div className="py-1.5 border-t border-slate-100">
                   <div className="px-4 py-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">Prescriptions</div>
-                  {results.prescriptions.map((p) => (
-                    <button key={p.id} onClick={() => { navigate('/portal/pharmacist/prescriptions', { state: { focusId: p.id } }); setQuery(''); }} className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-left hover:bg-slate-50">
+                  {results.prescriptions.map((p, j) => {
+                    const i = results.medicines.length + j;
+                    return (
+                    <button key={p.id} onClick={() => go(flatResults[i])} onMouseEnter={() => setActiveIdx(i)} className={cn('w-full flex items-center gap-2.5 px-4 py-2 text-sm text-left hover:bg-slate-50', activeIdx === i && 'bg-slate-50')}>
                       <FileText className="w-3.5 h-3.5 text-teal-600 shrink-0" />
                       <span className="text-slate-700">{p.id} — {p.patientName}</span>
                     </button>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -105,17 +171,18 @@ export const PharmacyHeader = ({ onOpenMenu }) => {
         <div ref={notifRef} className="relative shrink-0">
           <button onClick={() => setNotifOpen((v) => !v)} aria-label="Notifications" className="relative w-9 h-9 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 hover:text-teal-700">
             <Bell className="w-[18px] h-[18px]" />
-            {unreadCount > 0 && <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">{unreadCount}</span>}
+            {unreadCount > 0 && <span className="absolute top-1 right-1 min-w-4 h-4 px-0.5 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">{unreadCount > 9 ? '9+' : unreadCount}</span>}
           </button>
           {notifOpen && (
             <div className="pp-menu-in absolute right-0 mt-2 w-80 bg-white rounded-xl border border-slate-200 shadow-lg overflow-hidden">
               <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
                 <span className="text-sm font-bold text-slate-800">Notifications</span>
-                <button onClick={markAllNotificationsRead} className="text-xs font-medium text-teal-700 hover:underline">Mark all read</button>
+                <button onClick={() => markAllNotificationsRead(notifications.map((n) => n.key))} disabled={unreadCount === 0} className="text-xs font-medium text-teal-700 hover:underline disabled:opacity-40 disabled:no-underline">Mark all read</button>
               </div>
               <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                {notifications.length === 0 && <p className="px-4 py-6 text-center text-xs text-slate-400">You're all caught up.</p>}
                 {notifications.slice(0, 6).map((n) => (
-                  <button key={n.id} onClick={() => { markNotificationRead(n.id); setNotifOpen(false); if (n.to) navigate(n.to); }} className={cn('w-full text-left px-4 py-3 flex gap-2.5 hover:bg-slate-50', !n.read && 'bg-teal-50/40')}>
+                  <button key={n.key} onClick={() => { markNotificationRead(n.key); setNotifOpen(false); if (n.to) navigate(n.to); }} className={cn('w-full text-left px-4 py-3 flex gap-2.5 hover:bg-slate-50', !n.read && 'bg-teal-50/40')}>
                     <span className={cn('w-1.5 h-1.5 rounded-full mt-1.5 shrink-0', !n.read ? 'bg-teal-500' : 'bg-transparent')} />
                     <div>
                       <p className="text-xs text-slate-700 leading-snug">{n.message}</p>
@@ -131,9 +198,9 @@ export const PharmacyHeader = ({ onOpenMenu }) => {
 
         <div ref={profileRef} className="relative pl-2 shrink-0 border-l border-slate-200 ml-1">
           <button onClick={() => setProfileOpen((v) => !v)} className="flex items-center gap-2 pl-2 pr-1 py-1 rounded-lg hover:bg-slate-100">
-            <span className="w-8 h-8 rounded-full bg-teal-800 text-white text-xs font-bold flex items-center justify-center shrink-0">KM</span>
+            <span className="w-8 h-8 rounded-full bg-teal-800 text-white text-xs font-bold flex items-center justify-center shrink-0">{getUserInitials(displayName)}</span>
             <span className="hidden md:block text-left">
-              <div className="text-xs font-bold text-slate-800 leading-tight">Koushik Maddi</div>
+              <div className="text-xs font-bold text-slate-800 leading-tight max-w-[140px] truncate">{displayName}</div>
               <div className="text-[10px] text-slate-500 leading-tight">Pharmacist · Main Pharmacy</div>
             </span>
             <ChevronDown className="w-3.5 h-3.5 text-slate-400 hidden md:block" />
@@ -141,17 +208,17 @@ export const PharmacyHeader = ({ onOpenMenu }) => {
           {profileOpen && (
             <div className="pp-menu-in absolute right-0 mt-2 w-56 bg-white rounded-xl border border-slate-200 shadow-lg overflow-hidden py-1.5">
               <div className="px-4 py-2 border-b border-slate-100 mb-1">
-                <div className="text-sm font-bold text-slate-800">Koushik Maddi</div>
-                <div className="text-[11px] text-slate-500">princemanchilikyd@gmail.com</div>
+                <div className="text-sm font-bold text-slate-800 truncate">{displayName}</div>
+                {email && <div className="text-[11px] text-slate-500 truncate">{email}</div>}
                 <div className="mt-1.5"><StatusBadge status="Active" /></div>
               </div>
               <button onClick={() => { setProfileOpen(false); setSettingsOpen(true); }} className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50">
-                <Settings className="w-4 h-4" /> Settings
+                <Settings className="w-4 h-4" /> My Profile & Settings
               </button>
               <button onClick={() => { setProfileOpen(false); navigate('/'); }} className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50">
                 <User className="w-4 h-4" /> Back to Main Site
               </button>
-              <button onClick={() => { setProfileOpen(false); sessionStorage.removeItem('authToken'); sessionStorage.removeItem('refreshToken'); navigate('/login', { replace: true }); }} className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-rose-600 hover:bg-rose-50">
+              <button onClick={signOut} className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-rose-600 hover:bg-rose-50">
                 <LogOut className="w-4 h-4" /> Sign Out
               </button>
             </div>
@@ -159,26 +226,43 @@ export const PharmacyHeader = ({ onOpenMenu }) => {
         </div>
       </div>
 
-      <Modal open={settingsOpen} onClose={() => setSettingsOpen(false)} title="Pharmacist Settings" size="sm" footer={<Button onClick={() => setSettingsOpen(false)}>Done</Button>}>
+      <Modal open={settingsOpen} onClose={() => setSettingsOpen(false)} title="My Profile" size="sm" footer={<>
+        <Button variant="ghost" icon={RotateCcw} onClick={() => setConfirmReset(true)} className="mr-auto text-rose-700 hover:bg-rose-50">Reset demo data</Button>
+        <Button onClick={() => setSettingsOpen(false)}>Done</Button>
+      </>}>
         <div className="space-y-4 text-sm">
-          <div>
-            <div className="text-[11px] uppercase tracking-wide text-slate-400 font-semibold mb-0.5">Name</div>
-            <div className="text-slate-800 font-medium">Koushik Maddi</div>
+          {profileStatus === 'loading' && <p className="text-xs text-slate-500" role="status">Loading your profile…</p>}
+          {profileStatus === 'missing' && (
+            <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2" role="status">Your profile hasn't been set up yet. Please ask the SuperAdmin to create it.</p>
+          )}
+          {profileStatus === 'error' && (
+            <div className="flex items-center justify-between gap-3 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2" role="alert">
+              <span>Couldn't load your profile from the server.</span>
+              <button onClick={loadProfile} className="font-semibold underline shrink-0">Retry</button>
+            </div>
+          )}
+          <div className="grid grid-cols-2 gap-4">
+            <ProfileRow label="Name">{displayName}</ProfileRow>
+            <ProfileRow label="Pharmacist ID">{p?.pharmacistId ?? '—'}</ProfileRow>
+            <ProfileRow label="Username">{username || '—'}</ProfileRow>
+            <ProfileRow label="Phone">{p?.phone || '—'}</ProfileRow>
+            <ProfileRow label="Shift">{p?.shiftStart && p?.shiftEnd ? `${p.shiftStart} – ${p.shiftEnd}` : '—'}</ProfileRow>
+            <ProfileRow label="Pharmacy">Main Pharmacy</ProfileRow>
           </div>
-          <div>
-            <div className="text-[11px] uppercase tracking-wide text-slate-400 font-semibold mb-0.5">Role</div>
-            <div className="text-slate-800 font-medium">Pharmacist</div>
-          </div>
-          <div>
-            <div className="text-[11px] uppercase tracking-wide text-slate-400 font-semibold mb-0.5">Pharmacy</div>
-            <div className="text-slate-800 font-medium">Main Pharmacy · Ground Floor</div>
-          </div>
-          <div>
-            <div className="text-[11px] uppercase tracking-wide text-slate-400 font-semibold mb-0.5">Email</div>
-            <div className="text-slate-800 font-medium">princemanchilikyd@gmail.com</div>
-          </div>
+          <ProfileRow label="Email"><span className="break-all">{email || '—'}</span></ProfileRow>
+          <p className="text-xs text-slate-500">Only the SuperAdmin can change your name, phone or shift.</p>
+          <p className="text-xs text-slate-500">Pharmacy data is saved in this browser. Reset restores the original demo inventory, prescriptions and orders.</p>
         </div>
       </Modal>
+      <ConfirmDialog
+        open={confirmReset}
+        onClose={() => setConfirmReset(false)}
+        onConfirm={() => { resetDemoData(); setConfirmReset(false); setSettingsOpen(false); toast('Demo data restored.', 'info'); }}
+        title="Reset demo data?"
+        description="All medicines, stock, prescriptions, orders and activity you added or changed in this browser will be replaced with the original demo data."
+        confirmLabel="Reset data"
+        tone="danger"
+      />
     </header>
   );
 };

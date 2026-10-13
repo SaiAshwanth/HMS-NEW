@@ -14,7 +14,7 @@ const rawOrders = [
     status: 'Partially Received',
     notes: 'Split delivery agreed with supplier — remaining Ceftriaxone stock due this week.',
     items: [
-      { medicineName: 'Amlodipine 5mg', quantity: 200, unitCost: 18 },
+      { medicineName: 'Amlodipine 5mg', quantity: 200, unitCost: 18, receivedQty: 200 }, // first part of the split delivery
       { medicineName: 'Ceftriaxone 1g Injection', quantity: 100, unitCost: 70 },
     ],
   },
@@ -77,7 +77,3 @@ const rawOrders = [
 ];
 
 export const purchaseOrders = rawOrders.map((po) => ({ ...po, totalAmount: poTotal(po.items) }));
-
-export function getPurchaseOrderById(id) {
-  return purchaseOrders.find((p) => p.id === id) || null;
-}

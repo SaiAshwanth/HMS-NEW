@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const BASE_URL = 'http://192.168.0.52:5000';
+const BASE_URL = 'http://192.168.0.105:5000';
 
 const axiosInstance = axios.create({
   baseURL: BASE_URL,

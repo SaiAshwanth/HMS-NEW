@@ -166,57 +166,57 @@ function ScrollToHash() {
 }
 
 export function App() {
-    return (
-      <Router>
-        <ScrollToHash />
-        <Routes>
-          {/* 1. Portal Routes (Standalone: NO Header or Footer) */}
-          <Route path="/portal/patient" element={<PatientDashboard />} />
-          <Route path="/portal/doctor" element={<DoctorDashboard />} />
-          <Route path="/portal/staff" element={<StaffDashboard />} />
-          <Route path="/portal/pharmacist/*" element={<PharmacistApp />} />
-          <Route path="/portal/super_admin" element={<SuperAdminDashboard />} />
+  return (
+    <Router>
+      <ScrollToHash />
+      <Routes>
+        {/* 1. Portal Routes (Standalone: NO Header or Footer) */}
+        <Route path="/portal/patient" element={<PatientDashboard />} />
+        <Route path="/portal/doctor" element={<DoctorDashboard />} />
+        <Route path="/portal/staff" element={<StaffDashboard />} />
+        <Route path="/portal/pharmacist/*" element={<PharmacistApp />} />
+        <Route path="/portal/super_admin" element={<SuperAdminDashboard />} />
 
-          {/* 2. Public Layout Routes (Includes Header, Footer, and Overlays) */}
-          <Route
-            path="*"
-            element={
-              <PageContainer>
-                <ScrollProgressBar />
-                <Header />
-                <MobileNavigation />
-                <CommandPalette />
-                <AppointmentModal />
-                <AIDoctorBot />
+        {/* 2. Public Layout Routes (Includes Header, Footer, and Overlays) */}
+        <Route
+          path="*"
+          element={
+            <PageContainer>
+              <ScrollProgressBar />
+              <Header />
+              <MobileNavigation />
+              <CommandPalette />
+              <AppointmentModal />
+              <AIDoctorBot />
 
-                <Routes>
-                  <Route 
-                    path="/" 
-                    element={
-                      <main>
-                        <HeroSection />
-                        <MarqueeTicker speed={30}/>
-                        <HospitalOverviewSection />
-                        <DoctorsPreviewSection />
-                        <PatientStoriesSection />
-                        <FacilitiesSection />
-                        <CampusSection />
-                        <MarqueeTicker direction="right" speed={35}/>
-                        <VisitReimaginedSection />
-                        <AppointmentSection />
-                      </main>
-                    } 
-                  />
-                  <Route path="/login" element={<LoginPage />} />
-                </Routes>
+              <Routes>
+                <Route
+                  path="/"
+                  element={
+                    <main>
+                      <HeroSection />
+                      <MarqueeTicker speed={30} />
+                      <HospitalOverviewSection />
+                      <DoctorsPreviewSection />
+                      <PatientStoriesSection />
+                      <FacilitiesSection />
+                      <CampusSection />
+                      <MarqueeTicker direction="right" speed={35} />
+                      <VisitReimaginedSection />
+                      <AppointmentSection />
+                    </main>
+                  }
+                />
+                <Route path="/login" element={<LoginPage />} />
+              </Routes>
 
-                <Footer />
-              </PageContainer>
-            }
-          />
-        </Routes>
-      </Router>
-    );
+              <Footer />
+            </PageContainer>
+          }
+        />
+      </Routes>
+    </Router>
+  );
 }
 
 export default App;

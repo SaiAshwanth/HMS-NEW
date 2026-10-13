@@ -8,7 +8,3 @@ export const returns = [
   { id: 'RET-3002', type: 'Recall', medicineName: 'Salbutamol Inhaler 100mcg', batchNumber: 'SAL-2350', source: 'Manufacturer Recall Notice', quantity: 3, reason: 'Manufacturer quality recall', date: daysAgo(15), status: 'Disposed' },
   { id: 'RET-3001', type: 'Patient Return', medicineName: 'Vitamin D3 60000IU', batchNumber: 'VTD-2406', source: 'Arvind Rao (PT-1001)', quantity: 2, reason: 'Duplicate purchase', date: daysAgo(18), status: 'Rejected' },
 ];
-
-export function getReturnById(id) {
-  return returns.find((r) => r.id === id) || null;
-}
