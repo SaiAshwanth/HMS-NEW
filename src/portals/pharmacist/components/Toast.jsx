@@ -16,11 +16,13 @@ const TONES = {
 export const ToastProvider = ({ children }) => {
   const [toasts, setToasts] = useState([]);
 
-  const push = useCallback((message, type = 'success') => {
+  // Optional `action` ({ label, onClick }) adds a button such as Undo; those toasts stay a bit longer.
+  const dismiss = useCallback((id) => setToasts((prev) => prev.filter((t) => t.id !== id)), []);
+  const push = useCallback((message, type = 'success', action) => {
     const id = Date.now() + Math.random();
-    setToasts((prev) => [...prev, { id, message, type }]);
-    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 3500);
-  }, []);
+    setToasts((prev) => [...prev, { id, message, type, action }]);
+    setTimeout(() => dismiss(id), action ? 6000 : 3500);
+  }, [dismiss]);
 
   return (
     <ToastContext.Provider value={push}>
@@ -40,7 +42,12 @@ export const ToastProvider = ({ children }) => {
                   role="status"
                 >
                   <Icon className="w-[18px] h-[18px] shrink-0 mt-0.5" />
-                  <span>{t.message}</span>
+                  <span className="flex-1">{t.message}</span>
+                  {t.action && (
+                    <button type="button" onClick={() => { t.action.onClick(); dismiss(t.id); }} className="shrink-0 -my-0.5 px-2 py-0.5 rounded-md text-xs font-bold text-teal-800 hover:bg-teal-50 focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+                      {t.action.label}
+                    </button>
+                  )}
                 </motion.div>
               );
             })}

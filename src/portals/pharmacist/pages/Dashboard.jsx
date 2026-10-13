@@ -16,6 +16,8 @@ import {
 } from '../utils/pharmacyHelpers';
 import { daysUntil } from '../utils/date';
 import { cn } from '../../../utils/cn';
+import { useAuth } from '../../../features/auth/hooks/useAuth';
+import { getUserDisplayName } from '../../../utils/format.jsx';
 
 // Everything on this page is derived from the pharmacy store (medicines,
 // prescriptions, patients' dispensing history, activity log), so it follows
@@ -134,6 +136,9 @@ const ACTIVITY_ICON = {
 
 export const Dashboard = () => {
   const navigate = useNavigate();
+  const profile = usePharmacyStore((s) => s.profile);
+  const { user } = useAuth();
+  const firstName = (profile?.firstName || getUserDisplayName(user)).split(/[\s.@_]/)[0];
   const medicines = usePharmacyStore((s) => s.medicines);
   const prescriptions = usePharmacyStore((s) => s.prescriptions);
   const patients = usePharmacyStore((s) => s.patients);
@@ -178,7 +183,7 @@ export const Dashboard = () => {
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
         <div>
-          <h2 className={cn('text-xl sm:text-2xl font-semibold tracking-tight', NAVY)}>{greeting()}, Koushik</h2>
+          <h2 className={cn('text-xl sm:text-2xl font-semibold tracking-tight', NAVY)}>{greeting()}, {firstName}</h2>
           <p className="text-sm text-slate-500 mt-0.5">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
         </div>
         <div className="flex items-center gap-2 text-[13px] text-slate-600">

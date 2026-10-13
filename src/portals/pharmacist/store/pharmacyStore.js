@@ -1,25 +1,33 @@
 import { create } from 'zustand';
+import { persist, createJSONStorage } from 'zustand/middleware';
 import { pharmacyService } from '../services/pharmacyService';
-import { getMedicineById as findMedicine } from '../data/medicines';
+import { getUserDisplayName } from '../../../utils/format.jsx';
 
 const ADD_TYPES = new Set(['Stock Received', 'Manual Addition', 'Returned']);
 const REMOVE_TYPES = new Set(['Dispensed', 'Damaged', 'Expired', 'Lost']);
-
-let poCounter = 1045;
-let retCounter = 3007;
-let trCounter = 501;
-
-function pickFefoBatch(medicine) {
-  const usable = medicine.batches.filter((b) => b.quantity > 0);
-  if (!usable.length) return null;
-  return usable.reduce((earliest, b) => (b.expiryDate < earliest.expiryDate ? b : earliest), usable[0]);
-}
 
 function nextId() {
   return Math.random().toString(36).slice(2, 9);
 }
 
-export const usePharmacyStore = create((set, get) => ({
+// Next number for ids like PO-1046 / RET-3008, derived from existing records so ids
+// stay unique after a reload (module-level counters would restart and collide).
+const nextNumber = (records, floor) => Math.max(floor, ...records.map((r) => Number(String(r.id).replace(/\D/g, '')) || 0)) + 1;
+
+// Who is logged in, for the audit trail: the real profile name once loaded, else the login user.
+const profileName = (p) => (p ? `${p.firstName} ${p.lastName}`.trim() : '');
+let actorFromProfile = '';
+const currentActor = () => {
+  if (actorFromProfile) return actorFromProfile;
+  try {
+    return getUserDisplayName(JSON.parse(sessionStorage.getItem('authUser') || 'null'));
+  } catch {
+    return 'User';
+  }
+};
+
+// Mock dataset the store starts from (and returns to on "Reset demo data").
+const seedData = () => ({
   medicines: pharmacyService.getMedicines(),
   prescriptions: pharmacyService.getPrescriptions(),
   suppliers: pharmacyService.getSuppliers(),
@@ -27,53 +35,94 @@ export const usePharmacyStore = create((set, get) => ({
   activity: pharmacyService.getActivity(),
   patients: pharmacyService.getPatients(),
   returns: pharmacyService.getReturns(),
-  documents: pharmacyService.getDocuments(),
-  notifications: pharmacyService.getNotifications(),
-  transfers: pharmacyService.getTransfers(),
-  reviewedAlertKeys: new Set(),
+  reviewedAlertKeys: [],
+  readNotificationKeys: [],
+});
+
+// The data that is saved in the browser. UI-only state (isLoading) is not.
+const PERSISTED_KEYS = ['medicines', 'prescriptions', 'suppliers', 'purchaseOrders', 'activity', 'patients', 'returns', 'reviewedAlertKeys', 'readNotificationKeys'];
+
+// localStorage can be full, blocked or missing (private mode): never let that break the app.
+const safeLocalStorage = {
+  getItem: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  setItem: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage full or blocked — keep working in memory */ } },
+  removeItem: (k) => { try { localStorage.removeItem(k); } catch { /* ignore */ } },
+};
+
+export const usePharmacyStore = create(persist((set, get) => ({
+  ...seedData(),
   isLoading: true,
+  // Logged-in pharmacist's profile from the backend. Session only — never saved in the browser.
+  // profileStatus: 'idle' | 'loading' | 'ready' | 'missing' (no profile yet) | 'error' | 'expired' (token rejected)
+  profile: null,
+  profileStatus: 'idle',
+
+  loadProfile: async () => {
+    set({ profileStatus: 'loading' });
+    try {
+      const profile = await pharmacyService.getMyProfile();
+      actorFromProfile = profileName(profile);
+      set({ profile, profileStatus: profile ? 'ready' : 'missing' });
+    } catch (error) {
+      actorFromProfile = '';
+      set({ profile: null, profileStatus: error.response?.status === 401 ? 'expired' : 'error' });
+    }
+  },
+
+  clearProfile: () => { actorFromProfile = ''; set({ profile: null, profileStatus: 'idle' }); },
 
   finishLoading: () => set({ isLoading: false }),
 
+  resetDemoData: () => set(seedData()),
+
   logActivity: (type, message) =>
     set((state) => ({
-      activity: [{ id: `ACT-${nextId()}`, type, message, timestamp: new Date().toISOString() }, ...state.activity],
+      activity: [{ id: `ACT-${nextId()}`, type, message, by: currentActor(), timestamp: new Date().toISOString() }, ...state.activity],
     })),
 
   // ---- Prescriptions -----------------------------------------------------
-  setPrescriptionStatus: (id, status) =>
+  // Hold / resume / review (and their Undo) all land in the audit log.
+  setPrescriptionStatus: (id, status) => {
     set((state) => ({
       prescriptions: state.prescriptions.map((rx) => (rx.id === id ? { ...rx, status } : rx)),
-    })),
+    }));
+    get().logActivity('prescription_status', `Prescription ${id} marked as ${status}`);
+  },
 
   dispensePrescription: (prescriptionId, lines) => {
     const state = get();
     const rx = state.prescriptions.find((p) => p.id === prescriptionId);
     if (!rx) return { ok: false, message: 'Prescription not found.' };
+    if (['Dispensed', 'Cancelled', 'On Hold'].includes(rx.status)) return { ok: false, message: `Prescription ${prescriptionId} is ${rx.status.toLowerCase()} and can't be dispensed.` };
 
     const medicines = state.medicines.map((m) => ({ ...m, batches: m.batches.map((b) => ({ ...b })), movements: [...m.movements] }));
     const today = new Date().toISOString();
 
+    // What was actually dispensed per line (a batch can hold less than requested).
+    const done = [];
     for (const line of lines) {
       const medicine = medicines.find((m) => m.id === line.medicineId);
       const batch = medicine?.batches.find((b) => b.batchNumber === line.batchNumber);
       if (!medicine || !batch || line.quantity <= 0) continue;
       const dispenseQty = Math.min(line.quantity, batch.quantity);
+      if (dispenseQty <= 0) continue;
       batch.quantity -= dispenseQty;
-      medicine.movements = [{ date: today, type: 'Dispensed', qty: -dispenseQty, batch: line.batchNumber, note: `${prescriptionId} dispensed` }, ...medicine.movements];
+      medicine.movements = [{ date: today, type: 'Dispensed', qty: -dispenseQty, batch: line.batchNumber, rxId: prescriptionId, note: `${prescriptionId} dispensed` }, ...medicine.movements];
+      done.push({ name: line.name, qty: dispenseQty });
     }
+    if (!done.length) return { ok: false, message: 'Nothing could be dispensed — check stock and quantities.' };
 
-    // Include earlier partial dispenses of this prescription, so dispensing the
-    // balance later correctly completes it.
+    // Complete only when EVERY prescribed medicine has reached its quantity, counting
+    // earlier partial dispenses. (Comparing one grand total let extra units of one
+    // medicine hide a shortfall on another.)
     const patient = state.patients.find((p) => p.id === rx.patientId);
-    const previously = (patient?.dispensingHistory || []).filter((h) => h.rxId === prescriptionId && h.qty > 0).reduce((sum, h) => sum + h.qty, 0);
-    const allRequired = rx.medicines.reduce((sum, m) => sum + m.quantity, 0);
-    const allDispensed = previously + lines.reduce((sum, l) => sum + l.quantity, 0);
-    const newStatus = allDispensed >= allRequired ? 'Dispensed' : 'Partially Dispensed';
+    const history = (patient?.dispensingHistory || []).filter((h) => h.rxId === prescriptionId && h.qty > 0);
+    const given = (name) => [...history, ...done.map((d) => ({ medicine: d.name, qty: d.qty }))].filter((h) => h.medicine === name).reduce((sum, h) => sum + h.qty, 0);
+    const newStatus = rx.medicines.every((m) => given(m.name) >= m.quantity) ? 'Dispensed' : 'Partially Dispensed';
 
     const patients = state.patients.map((p) => {
       if (p.id !== rx.patientId) return p;
-      const entries = lines.map((l) => ({ date: today, medicine: l.name, qty: l.quantity, rxId: prescriptionId }));
+      const entries = done.map((d) => ({ date: today, medicine: d.name, qty: d.qty, rxId: prescriptionId }));
       return { ...p, dispensingHistory: [...entries, ...p.dispensingHistory] };
     });
 
@@ -82,8 +131,8 @@ export const usePharmacyStore = create((set, get) => ({
       patients,
       prescriptions: state.prescriptions.map((p) => (p.id === prescriptionId ? { ...p, status: newStatus } : p)),
     });
-    get().logActivity('dispensed', `Dispensed ${prescriptionId} (${lines.map((l) => l.name).join(', ')}) for ${rx.patientName}`);
-    return { ok: true, message: `Prescription ${prescriptionId} dispensed successfully.` };
+    get().logActivity('dispensed', `Dispensed ${prescriptionId} (${done.map((d) => d.name).join(', ')}) for ${rx.patientName}`);
+    return { ok: true, status: newStatus, dispensed: done, message: newStatus === 'Dispensed' ? `Prescription ${prescriptionId} dispensed successfully.` : `Prescription ${prescriptionId} partially dispensed — the balance stays pending.` };
   },
 
   // ---- Inventory ----------------------------------------------------------
@@ -124,15 +173,94 @@ export const usePharmacyStore = create((set, get) => ({
     return { ok: true, message: 'Stock updated successfully.' };
   },
 
+  // Creates a new medicine master record with its opening batch (if openingStock > 0).
+  // Existing medicines never get a duplicate record — new stock for them arrives as a
+  // new batch via receiveGoods (Purchase Orders → Goods Received).
+  addMedicine: ({ name, genericName, strength, form, category, unit, dispensingRule, packSize, packUnit, openingStock = 0, batchNumber, expiryDate, supplier, location, storage, schedule, reorderLevel, purchasePrice, unitPrice }) => {
+    const state = get();
+    const norm = (v) => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    if (!norm(name)) return { ok: false, message: 'Medicine name is required.' };
+    // Whitespace-insensitive, so "Paracetamol 500 mg" can't duplicate "Paracetamol 500mg".
+    const compact = (v) => norm(v).replace(/\s/g, '');
+    if (state.medicines.some((m) => compact(m.name) === compact(name))) {
+      return { ok: false, message: `${name} is already in inventory — receive new stock for it through Purchase Orders → Goods Received.` };
+    }
+
+    const stock = Number(openingStock) || 0;
+    if (stock < 0 || !Number.isInteger(stock)) {
+      return { ok: false, message: 'Opening stock must be a non-negative whole number.' };
+    }
+
+    // Only validate batchNumber if stock is being added immediately
+    if (stock > 0) {
+      if (!batchNumber || !batchNumber.trim()) {
+        return { ok: false, message: 'Batch number is required when adding opening stock.' };
+      }
+      if (state.medicines.some((m) => m.batches.some((b) => norm(b.batchNumber) === norm(batchNumber)))) {
+        return { ok: false, message: `Batch ${batchNumber} already exists.` };
+      }
+    }
+
+    const isPack = dispensingRule === 'pack';
+    if (stock > 0 && isPack && (!Number.isInteger(packSize) || packSize < 2 || stock % packSize !== 0)) {
+      return { ok: false, message: 'Pack-only stock must be a whole number of packs.' };
+    }
+
+    const nextNum = Math.max(0, ...state.medicines.map((m) => Number(String(m.id).replace(/\D/g, '')) || 0)) + 1;
+    const id = `MED-${String(nextNum).padStart(3, '0')}`;
+    const today = new Date().toISOString();
+
+    const batches = stock > 0 && batchNumber ? [
+      { batchNumber: batchNumber.trim(), expiryDate: expiryDate || '', quantity: stock, purchasePrice: purchasePrice || 0, supplier: supplier || '' }
+    ] : [];
+
+    const movements = stock > 0 && batchNumber ? [
+      // Its own type: opening stock is not a purchase, so Reports must not count it as spending.
+      { date: today, type: 'Opening Stock', qty: stock, batch: batchNumber.trim(), note: `Opening stock — batch ${batchNumber.trim()}` }
+    ] : [];
+
+    const medicine = {
+      id,
+      name: name.trim(),
+      genericName: (genericName || name).trim(),
+      category: category || 'Uncategorised',
+      strength: strength || '',
+      form: form || 'Tablet',
+      manufacturer: supplier || '',
+      supplier: supplier || '',
+      storage: storage || 'Room Temperature',
+      schedule: schedule || 'None',
+      location: (location || 'Main Storage').trim(),
+      unit: unit || 'Strip (10)',
+      ...(isPack ? { dispensingRule: 'pack', packSize, packUnit } : {}),
+      reorderLevel: Number(reorderLevel) || 0,
+      unitPrice: Number(unitPrice) || 0,
+      // Buying price per unit — known even before any stock arrives, so purchase orders can prefill it.
+      purchasePrice: Number(purchasePrice) || 0,
+      batches,
+      movements,
+    };
+
+    set({ medicines: [...state.medicines, medicine] });
+    if (stock > 0 && batches.length > 0) {
+      get().logActivity('received', `New medicine ${medicine.name} added — opening stock ${stock} ${unit} (batch ${batches[0].batchNumber})`);
+    } else {
+      get().logActivity('stock_adjusted', `New medicine ${medicine.name} registered (catalog entry, 0 stock)`);
+    }
+    return { ok: true, message: `${medicine.name} added to inventory.`, id };
+  },
+
   updateMedicineDetails: (medicineId, patch) => {
+    const medicine = get().medicines.find((m) => m.id === medicineId);
+    if (!medicine) return { ok: false, message: 'Medicine not found.' };
     set((state) => ({ medicines: state.medicines.map((m) => (m.id === medicineId ? { ...m, ...patch } : m)) }));
+    get().logActivity('stock_adjusted', `Details updated for ${medicine.name}`);
     return { ok: true, message: 'Medicine details updated.' };
   },
 
   // ---- Purchase orders ------------------------------------------------------
   createPurchaseOrder: ({ supplierName, expectedDelivery, priority, items, notes }) => {
-    poCounter += 1;
-    const id = `PO-${poCounter}`;
+    const id = `PO-${nextNumber(get().purchaseOrders, 1045)}`;
     const order = {
       id,
       supplierName,
@@ -157,10 +285,28 @@ export const usePharmacyStore = create((set, get) => ({
   // ---- Goods received -----------------------------------------------------
   // Adds a new batch per received line, marks how much of each PO item has
   // arrived so far, and promotes the PO to Partially Received / Received.
-  receiveGoods: ({ poId, lines }) => {
+  receiveGoods: ({ poId, lines: allLines }) => {
     const state = get();
     const po = state.purchaseOrders.find((p) => p.id === poId);
     if (!po) return { ok: false, message: 'Purchase order not found.' };
+    if (!['Ordered', 'Partially Received'].includes(po.status)) return { ok: false, message: `${poId} is ${po.status} — only ordered purchase orders can be received.` };
+    // Lines received as 0 (didn't arrive yet) are skipped; the order stays Partially Received.
+    const lines = allLines.filter((l) => l.quantity > 0);
+    if (!lines.length) return { ok: false, message: 'Enter a received quantity for at least one medicine.' };
+    const norm = (v) => String(v || '').trim().toLowerCase();
+    const seen = new Set();
+    for (const l of lines) {
+      const b = norm(l.batchNumber);
+      if (!b) return { ok: false, message: `Enter the batch number for ${l.medicineName}.` };
+      // Never add more stock than is still due on the order.
+      const item = po.items.find((i) => i.medicineName === l.medicineName);
+      const due = item ? item.quantity - (item.receivedQty || 0) : 0;
+      if (!Number.isInteger(l.quantity) || l.quantity > due) return { ok: false, message: `${l.medicineName}: only ${due} still due on ${poId}.` };
+      if (seen.has(b) || state.medicines.some((m) => m.batches.some((x) => norm(x.batchNumber) === b))) {
+        return { ok: false, message: `Batch ${l.batchNumber} already exists — check the batch number on the box.` };
+      }
+      seen.add(b);
+    }
 
     const today = new Date().toISOString();
     const medicines = state.medicines.map((m) => ({ ...m, batches: [...m.batches], movements: [...m.movements] }));
@@ -171,8 +317,10 @@ export const usePharmacyStore = create((set, get) => ({
       if (!medicine) continue;
       medicine.batches = [
         ...medicine.batches,
-        { batchNumber: line.batchNumber, mfgDate: today.slice(0, 10), expiryDate: line.expiryDate, quantity: line.quantity, purchasePrice: line.purchasePrice || 0, supplier: po.supplierName },
+        { batchNumber: line.batchNumber.trim(), expiryDate: line.expiryDate, quantity: line.quantity, purchasePrice: line.purchasePrice || 0, supplier: po.supplierName },
       ];
+      // Latest price paid becomes the buying price used for the next order.
+      if (line.purchasePrice > 0) medicine.purchasePrice = line.purchasePrice;
       medicine.movements = [{ date: today, type: 'Received', qty: line.quantity, batch: line.batchNumber, note: `${poId} received — batch ${line.batchNumber}` }, ...medicine.movements];
     }
 
@@ -195,92 +343,50 @@ export const usePharmacyStore = create((set, get) => ({
   },
 
   // ---- Returns ----------------------------------------------------------
-  createReturn: ({ type, medicineName, batchNumber, source, quantity, reason }) => {
-    retCounter += 1;
-    const id = `RET-${retCounter}`;
-    const entry = { id, type, medicineName, batchNumber, source, quantity, reason, date: new Date().toISOString().slice(0, 10), status: 'Pending' };
-    set((state) => ({ returns: [entry, ...state.returns] }));
-    get().logActivity('returned', `Return ${id} logged for ${medicineName} (${quantity} units)`);
-    return { ok: true, message: `Return ${id} recorded.` };
+  // A supplier return physically leaves the pharmacy, so its units come off the batch
+  // (otherwise inventory would still count stock that has been sent back).
+  createReturn: ({ type, medicineId, medicineName, batchNumber, source, quantity, reason }) => {
+    const state = get();
+    const medicine = state.medicines.find((m) => m.id === medicineId);
+    const batch = medicine?.batches.find((b) => b.batchNumber === batchNumber);
+    if (!batch || !Number.isInteger(quantity) || quantity <= 0) return { ok: false, message: 'Select a batch and quantity to return.' };
+    if (quantity > batch.quantity) return { ok: false, message: `Batch ${batchNumber} has only ${batch.quantity} units.` };
+    const id = `RET-${nextNumber(state.returns, 3007)}`;
+    const today = new Date().toISOString();
+    const entry = { id, type, medicineName, batchNumber, source, quantity, reason, date: today.slice(0, 10), status: 'Pending' };
+    set({
+      returns: [entry, ...state.returns],
+      medicines: state.medicines.map((m) => (m.id !== medicineId ? m : {
+        ...m,
+        batches: m.batches.map((b) => (b.batchNumber === batchNumber ? { ...b, quantity: b.quantity - quantity } : b)),
+        movements: [{ date: today, type: 'Supplier Return', qty: -quantity, batch: batchNumber, note: `${id} returned to supplier` }, ...m.movements],
+      })),
+    });
+    get().logActivity('returned', `Return ${id} — ${quantity} units of ${medicineName} (batch ${batchNumber}) sent back to supplier`);
+    return { ok: true, message: `Return ${id} recorded — ${quantity} units removed from stock.` };
   },
 
   setReturnStatus: (id, status) => {
-    const state = get();
-    const ret = state.returns.find((r) => r.id === id);
-    if (!ret) return;
-
-    let medicines = state.medicines;
-    if (status === 'Restocked') {
-      const medicine = state.medicines.find((m) => m.name === ret.medicineName);
-      const batch = medicine?.batches.find((b) => b.batchNumber === ret.batchNumber);
-      if (medicine && batch) {
-        medicines = state.medicines.map((m) =>
-          m.id !== medicine.id
-            ? m
-            : {
-                ...m,
-                batches: m.batches.map((b) => (b.batchNumber === ret.batchNumber ? { ...b, quantity: b.quantity + ret.quantity } : b)),
-                movements: [{ date: new Date().toISOString(), type: 'Returned', qty: ret.quantity, batch: ret.batchNumber, note: `${id} restocked` }, ...m.movements],
-              }
-        );
-      }
-    }
-
-    set({ medicines, returns: state.returns.map((r) => (r.id === id ? { ...r, status } : r)) });
+    set((state) => ({ returns: state.returns.map((r) => (r.id === id ? { ...r, status } : r)) }));
     get().logActivity('returned', `${id} marked as ${status}`);
   },
 
-  // ---- Medicine transfers ---------------------------------------------------
-  createTransfer: ({ medicineId, medicineName, quantity, toDepartment, notes }) => {
-    trCounter += 1;
-    const id = `TR-${trCounter}`;
-    const entry = { id, medicineId, medicineName, quantity, toDepartment, notes: notes || '', status: 'Requested', date: new Date().toISOString().slice(0, 10) };
-    set((state) => ({ transfers: [entry, ...state.transfers] }));
-    get().logActivity('transfer', `Transfer ${id} requested — ${medicineName} × ${quantity} to ${toDepartment}`);
-    return { ok: true, message: `Transfer ${id} requested.` };
-  },
-
-  setTransferStatus: (id, status) => {
-    const state = get();
-    const tr = state.transfers.find((t) => t.id === id);
-    if (!tr) return { ok: false, message: 'Transfer not found.' };
-
-    let medicines = state.medicines;
-    if (status === 'Dispatched') {
-      const medicine = state.medicines.find((m) => m.id === tr.medicineId);
-      const batch = medicine ? pickFefoBatch(medicine) : null;
-      if (!batch || batch.quantity < tr.quantity) {
-        return { ok: false, message: 'Insufficient stock to dispatch this transfer.' };
-      }
-      medicines = state.medicines.map((m) =>
-        m.id !== tr.medicineId
-          ? m
-          : {
-              ...m,
-              batches: m.batches.map((b) => (b.batchNumber === batch.batchNumber ? { ...b, quantity: b.quantity - tr.quantity } : b)),
-              movements: [{ date: new Date().toISOString(), type: 'Transfer', qty: -tr.quantity, batch: batch.batchNumber, note: `${id} dispatched to ${tr.toDepartment}` }, ...m.movements],
-            }
-      );
-    }
-
-    set({ medicines, transfers: state.transfers.map((t) => (t.id === id ? { ...t, status } : t)) });
-    get().logActivity('transfer', `${id} marked as ${status}`);
-    return { ok: true, message: `Transfer ${id} marked as ${status}.` };
-  },
-
   // ---- Alerts / notifications --------------------------------------------
+  // Plain arrays (not Sets) so they can be saved in the browser.
   markAlertReviewed: (key) =>
-    set((state) => {
-      const next = new Set(state.reviewedAlertKeys);
-      next.add(key);
-      return { reviewedAlertKeys: next };
-    }),
+    set((state) => (state.reviewedAlertKeys.includes(key) ? state : { reviewedAlertKeys: [...state.reviewedAlertKeys, key] })),
+  unmarkAlertReviewed: (key) =>
+    set((state) => ({ reviewedAlertKeys: state.reviewedAlertKeys.filter((k) => k !== key) })),
 
-  markNotificationRead: (id) =>
-    set((state) => ({ notifications: state.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)) })),
-
-  markAllNotificationsRead: () =>
-    set((state) => ({ notifications: state.notifications.map((n) => ({ ...n, read: true })) })),
+  // Notifications are generated live from stock/prescription state (utils/notifications.js);
+  // only which ones have been read is stored.
+  markNotificationRead: (key) =>
+    set((state) => (state.readNotificationKeys.includes(key) ? state : { readNotificationKeys: [...state.readNotificationKeys, key] })),
+  markAllNotificationsRead: (keys) =>
+    set((state) => ({ readNotificationKeys: [...new Set([...state.readNotificationKeys, ...keys])] })),
+}), {
+  name: 'lunar-pharmacy-v1',
+  storage: createJSONStorage(() => safeLocalStorage),
+  partialize: (state) => Object.fromEntries(PERSISTED_KEYS.map((k) => [k, state[k]])),
 }));
 
-export { findMedicine };

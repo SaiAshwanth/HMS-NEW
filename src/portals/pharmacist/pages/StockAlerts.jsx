@@ -21,6 +21,7 @@ export const StockAlerts = () => {
   const purchaseOrders = usePharmacyStore((s) => s.purchaseOrders);
   const reviewedAlertKeys = usePharmacyStore((s) => s.reviewedAlertKeys);
   const markAlertReviewed = usePharmacyStore((s) => s.markAlertReviewed);
+  const unmarkAlertReviewed = usePharmacyStore((s) => s.unmarkAlertReviewed);
 
   const alerts = useMemo(() => {
     const list = [];
@@ -49,10 +50,10 @@ export const StockAlerts = () => {
 
   const grouped = CATEGORIES.map((c) => ({
     ...c,
-    items: alerts.filter((a) => a.category === c.key).sort((a, b) => (reviewedAlertKeys.has(a.key) ? 1 : 0) - (reviewedAlertKeys.has(b.key) ? 1 : 0)),
+    items: alerts.filter((a) => a.category === c.key).sort((a, b) => (reviewedAlertKeys.includes(a.key) ? 1 : 0) - (reviewedAlertKeys.includes(b.key) ? 1 : 0)),
   }));
 
-  const handleReview = (key) => { markAlertReviewed(key); toast('Alert marked as reviewed.', 'info'); };
+  const handleReview = (key) => { markAlertReviewed(key); toast('Alert marked as reviewed.', 'info', { label: 'Undo', onClick: () => unmarkAlertReviewed(key) }); };
 
   return (
     <div>
@@ -71,7 +72,7 @@ export const StockAlerts = () => {
               </div>
               <div className="space-y-2">
                 {g.items.map((a) => {
-                  const reviewed = reviewedAlertKeys.has(a.key);
+                  const reviewed = reviewedAlertKeys.includes(a.key);
                   return (
                     <Card key={a.key} className={cn('p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border shadow-none', reviewed ? 'bg-slate-50 border-slate-200' : g.tone)}>
                       <div className="min-w-0">

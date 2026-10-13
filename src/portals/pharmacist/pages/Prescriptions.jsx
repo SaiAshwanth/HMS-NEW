@@ -9,9 +9,10 @@ import { usePharmacyStore } from '../store/pharmacyStore';
 import { useToast } from '../components/Toast';
 import { Drawer, ConfirmDialog } from '../components/Overlay';
 import { PatientReports, countPatientReports } from '../components/PatientReports';
-import { PageHeader, SearchInput, Select, Table, THead, Th, Tr, Td, StatusBadge, EmptyState, Button, FilterChip } from '../components/PharmacyUI';
+import { PageHeader, SearchInput, Select, Table, THead, Th, Tr, Td, StatusBadge, EmptyState, Button, FilterChip, PackOnlyBadge } from '../components/PharmacyUI';
 import { formatDate, daysUntil } from '../utils/date';
 import { cn } from '../../../utils/cn';
+import { printPrescription } from '../utils/print';
 
 const STATUSES = ['New', 'Pending Review', 'Partially Dispensed', 'Dispensed', 'Cancelled', 'On Hold'];
 const PRIORITIES = ['Emergency', 'Urgent', 'Normal', 'Low'];
@@ -172,6 +173,12 @@ const PatientCard = ({ rx, patient }) => (
   </div>
 );
 
+// Pack-only dispensing prototype: shows the sealed-pack rule for a prescribed medicine (renders nothing otherwise).
+const PackHint = ({ medicineId }) => {
+  const medicine = usePharmacyStore((s) => s.medicines.find((m) => m.id === medicineId));
+  return <PackOnlyBadge medicine={medicine} showSize className="mt-1" />;
+};
+
 const PrescriptionTab = ({ rx, patient }) => (
   <div className="space-y-5">
     <PatientCard rx={rx} patient={patient} />
@@ -198,14 +205,14 @@ const PrescriptionTab = ({ rx, patient }) => (
             <div className="flex items-baseline justify-between gap-3">
               <div className="font-semibold text-sm text-slate-900">
                 <span className="text-slate-400 font-medium mr-1.5">{i + 1}.</span>{m.name}
+                <div><PackHint medicineId={m.medicineId} /></div>
               </div>
               <div className="text-xs text-slate-500 whitespace-nowrap">Qty <span className="font-semibold text-slate-800">{m.quantity}</span></div>
             </div>
-            <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2 mt-2.5">
+            <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2 mt-2.5">
               <KV label="Dosage">{m.dosage}</KV>
               <KV label="Frequency">{m.frequency}</KV>
               <KV label="Duration">{m.duration}</KV>
-              <KV label="Refills">{m.refills}</KV>
             </dl>
             {m.instructions && (
               <div className="mt-2.5 text-xs text-slate-700 bg-slate-50 rounded-md px-2.5 py-1.5">
@@ -342,11 +349,20 @@ export const Prescriptions = () => {
   const openDetails = (id) => { setActiveId(id); setDetailTab('prescription'); };
   const dispense = (id) => navigate(`/portal/pharmacist/dispensing/${id}`);
 
-  const handleReview = (id) => { setPrescriptionStatus(id, 'Pending Review'); toast(`Prescription ${id} marked for review.`, 'info'); };
-  const handleHold = (id) => { setPrescriptionStatus(id, 'On Hold'); toast(`Prescription ${id} placed on hold.`, 'info'); };
-  const handleResume = (id) => { setPrescriptionStatus(id, 'Pending Review'); toast(`Prescription ${id} resumed and returned to the queue.`, 'success'); };
-  const handlePrint = (id) => toast(`Preparing ${id} for print...`, 'info');
-  const confirmCancel = () => { setPrescriptionStatus(cancelId, 'Cancelled'); toast(`Prescription ${cancelId} cancelled.`, 'error'); setCancelId(null); };
+  // Status changes offer Undo, which restores whatever status the prescription had before.
+  const changeStatus = (id, status, message, type = 'info') => {
+    const previous = prescriptions.find((p) => p.id === id)?.status;
+    setPrescriptionStatus(id, status);
+    toast(message, type, previous && { label: 'Undo', onClick: () => setPrescriptionStatus(id, previous) });
+  };
+  const handleReview = (id) => changeStatus(id, 'Pending Review', `Prescription ${id} marked for review.`);
+  const handleHold = (id) => changeStatus(id, 'On Hold', `Prescription ${id} placed on hold.`);
+  const handleResume = (id) => changeStatus(id, 'Pending Review', `Prescription ${id} resumed and returned to the queue.`, 'success');
+  const handlePrint = (id) => {
+    const rx = prescriptions.find((p) => p.id === id);
+    if (rx) printPrescription(rx, patients.find((p) => p.id === rx.patientId));
+  };
+  const confirmCancel = () => { changeStatus(cancelId, 'Cancelled', `Prescription ${cancelId} cancelled.`, 'error'); setCancelId(null); };
 
   const menuFor = (rx) => (
     <RowMenu rx={rx} onReview={() => handleReview(rx.id)} onHold={() => handleHold(rx.id)} onResume={() => handleResume(rx.id)} onPrint={() => handlePrint(rx.id)} onCancel={() => setCancelId(rx.id)} />
@@ -485,6 +501,7 @@ export const Prescriptions = () => {
           active && (
             <>
               <Button variant="ghost" onClick={() => setActiveId(null)}>Close</Button>
+              <Button variant="ghost" icon={Printer} onClick={() => handlePrint(active.id)} className="mr-auto order-first">Print</Button>
               {active.status === 'On Hold' ? (
                 <Button icon={PlayCircle} onClick={() => handleResume(active.id)}>Resume</Button>
               ) : (

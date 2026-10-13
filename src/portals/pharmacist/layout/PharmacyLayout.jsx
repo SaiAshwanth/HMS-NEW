@@ -14,6 +14,22 @@ export const PharmacyLayout = () => {
     return () => clearTimeout(t);
   }, [finishLoading]);
 
+  // Scrolling over a focused number box would silently change its value (browser default).
+  // Drop focus first, and if the wheel is over that box itself also cancel the wheel so no
+  // browser can step the value. Capture phase on window runs before anything else.
+  // One listener covers every number input in the pharmacy portal (opening stock, pack size, prices...).
+  useEffect(() => {
+    const onWheel = (e) => {
+      const el = document.activeElement;
+      if (el?.type !== 'number') return;
+      el.blur();
+      // ponytail: that one wheel tick won't scroll the modal; the next one does (box is no longer focused)
+      if (e.target === el) e.preventDefault();
+    };
+    window.addEventListener('wheel', onWheel, { passive: false, capture: true });
+    return () => window.removeEventListener('wheel', onWheel, { capture: true });
+  }, []);
+
   return (
     <div className="pharmacy-portal min-h-screen bg-[#F8FAF9] text-slate-900 flex">
       <Sidebar />

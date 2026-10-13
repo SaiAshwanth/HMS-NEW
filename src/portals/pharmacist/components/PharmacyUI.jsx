@@ -1,7 +1,38 @@
 import React from 'react';
-import { Search, ChevronDown, Inbox } from 'lucide-react';
+import { Search, ChevronDown, Inbox, Package, Snowflake } from 'lucide-react';
 import { cn } from '../../../utils/cn';
 import { toneClasses, toneDot } from '../utils/statusStyles';
+
+// Pack-only dispensing (prototype): a medicine with dispensingRule 'pack' is
+// supplied as sealed packs of `packSize` units and is never split.
+export const isPackOnly = (medicine) => medicine?.dispensingRule === 'pack' && medicine.packSize > 0;
+
+export const PackOnlyBadge = ({ medicine, showSize = false, className }) =>
+  isPackOnly(medicine) ? (
+    <span className={cn('inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-700 whitespace-nowrap', className)}>
+      <Package className="w-3 h-3 text-teal-700 shrink-0" aria-hidden="true" />
+      Pack only
+      {showSize && <span className="font-medium text-slate-500">· {medicine.packSize} {medicine.packUnit} / pack</span>}
+    </span>
+  ) : null;
+
+// Medicines that must stay in the cold chain (fridge or freezer).
+export const isColdChain = (medicine) => /refrigerat|frozen|2-8/i.test(medicine?.storage || '');
+export const ColdChainBadge = ({ medicine, className }) =>
+  isColdChain(medicine) ? (
+    <span title={medicine.storage} className={cn('inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-sky-50 text-sky-700 ring-1 ring-sky-600/15', className)}>
+      <Snowflake className="w-3 h-3" aria-hidden="true" /> Cold chain
+    </span>
+  ) : null;
+
+// Schedule H / H1 / X marker (Indian drug schedules).
+export const isRestrictedSchedule = (medicine) => ['H1', 'X'].includes(medicine?.schedule);
+export const ScheduleBadge = ({ medicine, className }) => {
+  const s = medicine?.schedule;
+  if (!s || s === 'None') return null;
+  const tone = s === 'X' ? 'bg-rose-50 text-rose-700 ring-rose-600/20' : s === 'H1' ? 'bg-amber-50 text-amber-800 ring-amber-600/20' : 'bg-slate-100 text-slate-600 ring-slate-500/15';
+  return <span title={`Schedule ${s}`} className={cn('inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold ring-1', tone, className)}>Sch {s}</span>;
+};
 
 export const Card = ({ className, children, ...props }) => (
   <div className={cn('bg-white rounded-2xl border border-slate-200 shadow-sm', className)} {...props}>
@@ -15,30 +46,6 @@ export const StatusBadge = ({ status, className }) => (
     {status}
   </span>
 );
-
-export const KpiCard = ({ icon: Icon, label, value, hint, tone = 'teal' }) => {
-  const toneStyles = {
-    teal: 'bg-teal-50 text-teal-700',
-    amber: 'bg-amber-50 text-amber-700',
-    rose: 'bg-rose-50 text-rose-700',
-    sky: 'bg-sky-50 text-sky-700',
-    emerald: 'bg-emerald-50 text-emerald-700',
-  };
-  return (
-    <Card className="group p-5 flex flex-col gap-3 pp-hover-card hover:border-slate-300">
-      <div className="flex items-center justify-between">
-        <span className={cn('inline-flex items-center justify-center w-10 h-10 rounded-xl transition-transform duration-200 group-hover:scale-105', toneStyles[tone])}>
-          <Icon className="w-5 h-5" />
-        </span>
-      </div>
-      <div>
-        <div className="text-2xl font-extrabold text-slate-900 tracking-tight">{value}</div>
-        <div className="text-xs text-slate-500 mt-0.5">{label}</div>
-      </div>
-      {hint && <div className="text-[11px] text-slate-400">{hint}</div>}
-    </Card>
-  );
-};
 
 export const PageHeader = ({ title, subtitle, actions }) => (
   <div className="flex flex-wrap items-start justify-between gap-4 mb-6">

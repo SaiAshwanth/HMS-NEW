@@ -9,6 +9,29 @@ export function getBatchStatus(batch) {
   return 'Active';
 }
 
+// Buying price per unit. medicine.purchasePrice is set when the medicine is added, edited, or
+// stock is received, so it is the current price. Older data without it falls back to the most
+// recently stocked batch (the movement log is newest-first).
+export function getLatestPurchasePrice(medicine) {
+  if (medicine.purchasePrice) return medicine.purchasePrice;
+  const mv = medicine.movements.find((x) => (x.type === 'Received' || x.type === 'Opening Stock') && medicine.batches.some((b) => b.batchNumber === x.batch));
+  return (mv ? medicine.batches.find((b) => b.batchNumber === mv.batch) : medicine.batches[0])?.purchasePrice || 0;
+}
+
+// Quantity still to arrive on open purchase orders, and which orders. Shared by Inventory and
+// Purchase Orders so both show the same number. Matched by name: sample orders carry no medicine id.
+const OPEN_PO_STATUSES = ['Draft', 'Pending Approval', 'Approved', 'Ordered', 'Partially Received'];
+export function getOnOrder(medicine, purchaseOrders) {
+  let qty = 0;
+  const ids = [];
+  purchaseOrders.forEach((po) => {
+    if (!OPEN_PO_STATUSES.includes(po.status)) return;
+    const due = po.items.filter((i) => i.medicineName === medicine.name).reduce((sum, i) => sum + Math.max(0, i.quantity - (i.receivedQty || 0)), 0);
+    if (due > 0) { qty += due; ids.push(po.id); }
+  });
+  return { qty, ids };
+}
+
 export function getTotalStock(medicine) {
   return medicine.batches.reduce((sum, b) => sum + (getBatchStatus(b) === 'Expired' ? 0 : b.quantity), 0);
 }
@@ -40,17 +63,6 @@ export function getInventoryBreakdown(medicines) {
     counts[getMedicineStatus(m)] = (counts[getMedicineStatus(m)] || 0) + 1;
   });
   return counts;
-}
-
-export function getTopDispensed(medicines, limit = 5) {
-  const totals = medicines.map((m) => ({
-    name: m.name,
-    qty: m.movements.filter((mv) => mv.type === 'Dispensed').reduce((sum, mv) => sum + Math.abs(mv.qty), 0),
-  }));
-  return totals
-    .filter((t) => t.qty > 0)
-    .sort((a, b) => b.qty - a.qty)
-    .slice(0, limit);
 }
 
 // ---- Prescription & dispensing activity (shared by Dashboard and Reports) ----

@@ -278,7 +278,6 @@ export const PatientReports = ({ rx, patient: patientRecord }) => {
     );
   }, [reports, query, type, status]);
   const selected = reports.find((r) => r.id === selectedId) || null;
-  const filtersActive = query || type !== 'All' || status !== 'All';
   const clearFilters = () => { setQuery(''); setType('All'); setStatus('All'); };
 
   return (

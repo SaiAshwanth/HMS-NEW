@@ -1,12 +1,17 @@
 import React, { useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { UserCheck, FileText, PackageSearch, ClipboardCheck, ChevronRight, ChevronLeft, AlertTriangle, CheckCircle2, PackageCheck, PauseCircle } from 'lucide-react';
+import { motion, useReducedMotion } from 'framer-motion';
+import { ScanLine, Printer, ShieldAlert, UserCheck, FileText, PackageSearch, ClipboardCheck, ChevronRight, ChevronLeft, AlertTriangle, CheckCircle2, PackageCheck, PauseCircle, Package, Info, PackageX, ArrowRight } from 'lucide-react';
 import { usePharmacyStore } from '../store/pharmacyStore';
 import { useToast } from '../components/Toast';
-import { PageHeader, Card, Button, StatusBadge, EmptyState, Table, THead, Th, Tr, Td } from '../components/PharmacyUI';
-import { getBatchStatus } from '../utils/pharmacyHelpers';
+import { PageHeader, Card, Button, StatusBadge, EmptyState, Table, THead, Th, Tr, Td, PackOnlyBadge, isPackOnly, ScheduleBadge, isRestrictedSchedule } from '../components/PharmacyUI';
+import { getBatchStatus, getTotalStock } from '../utils/pharmacyHelpers';
+import { stockLevelFor, TONE } from './Inventory';
 import { formatDate } from '../utils/date';
 import { cn } from '../../../utils/cn';
+import { printDispensingSlip } from '../utils/print';
+import { useAuth } from '../../../features/auth/hooks/useAuth';
+import { getUserDisplayName } from '../../../utils/format.jsx';
 
 const STEPS = [
   { key: 'patient', label: 'Verify Patient', icon: UserCheck },
@@ -21,6 +26,169 @@ function pickDefaultBatch(medicine) {
   return usable.reduce((earliest, b) => (b.expiryDate < earliest.expiryDate ? b : earliest), usable[0]);
 }
 
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+// ---- Pack-only dispensing (prototype) ---------------------------------------
+// For a pack-only medicine the quantity control counts sealed PACKS, never units:
+// units dispensed = packs × packSize. Min 1 pack, max = the packs that cover the
+// prescription (or fewer, if the batch holds less).
+const PackSelector = ({ line, onChange, className = 'w-[200px]' }) => {
+  const { packs, maxPacks, recommendedPacks, packSize, unitLabel } = line.pack;
+  if (maxPacks < 1) {
+    return <div className="text-[11px] font-medium text-slate-600 max-w-[200px]">{line.required === 0 ? 'Already fully dispensed' : 'Less than one sealed pack in this batch'}</div>;
+  }
+  const stepCls = 'w-9 h-9 shrink-0 flex items-center justify-center rounded-lg border border-slate-300 bg-white text-base text-slate-700 hover:bg-slate-50 hover:border-slate-400 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/50 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white';
+  return (
+    <div className={cn('rounded-xl border border-slate-200 bg-slate-50/70 p-2.5', className)}>
+      <div className="flex items-start gap-2">
+        <Package className="w-4 h-4 text-teal-700 mt-0.5 shrink-0" aria-hidden="true" />
+        <div className="leading-tight">
+          <div className="text-xs font-semibold text-slate-800">Full pack</div>
+          <div className="text-[11px] text-slate-500">{packSize} {unitLabel} per pack</div>
+        </div>
+      </div>
+      <div className="flex items-center justify-between gap-2 mt-2.5" role="group" aria-label={`Packs of ${line.name}`}>
+        <button type="button" aria-label={`Remove one pack of ${line.name}`} disabled={packs <= 1} onClick={() => onChange(packs - 1)} className={stepCls}>−</button>
+        <span className="text-sm font-bold text-slate-900 tabular-nums" aria-live="polite">{plural(packs, 'pack')}</span>
+        <button type="button" aria-label={`Add one pack of ${line.name}`} disabled={packs >= maxPacks} onClick={() => onChange(packs + 1)} className={stepCls}>+</button>
+      </div>
+      <div className="text-[11px] text-slate-600 mt-2 text-center tabular-nums">
+        {packs} × {packSize} = <span className="font-semibold text-slate-900">{packs * packSize} {unitLabel}</span>
+      </div>
+      <div className="text-[11px] text-slate-500 text-center mt-0.5">
+        recommended {plural(recommendedPacks, 'pack')}
+      </div>
+    </div>
+  );
+};
+
+const PackSummary = ({ line, onChange, onConfirm }) => {
+  const { packs, packSize, unitLabel, recommendedPacks, needsConfirm, confirmed } = line.pack;
+  const total = packs * packSize;
+  const notExact = line.required % packSize !== 0;
+  const id = `pack-confirm-${line.medicineId}`;
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-4">
+      <div className="flex flex-wrap items-center gap-2 mb-3">
+        <span className="text-sm font-semibold text-slate-900">{line.name}</span>
+        <PackOnlyBadge medicine={line.medicine} showSize />
+      </div>
+      {/* Below xl the table scrolls sideways, so the pack selector lives here instead. */}
+      <div className="xl:hidden mb-4">
+        <div className="text-[11px] uppercase tracking-wide text-slate-500 font-semibold mb-1.5">Dispensing unit</div>
+        <PackSelector line={line} onChange={onChange} className="w-full sm:max-w-xs" />
+      </div>
+      <dl className="grid grid-cols-3 gap-3">
+        <div className="min-w-0">
+          <dt className="text-[11px] uppercase tracking-wide text-slate-500 font-semibold">Prescribed</dt>
+          <dd className="text-sm font-semibold text-slate-900 tabular-nums mt-0.5">{line.prescribed} {unitLabel}</dd>
+          {line.already > 0 && <dd className="text-[11px] text-slate-500">{line.required} remaining</dd>}
+        </div>
+        <div className="min-w-0">
+          <dt className="text-[11px] uppercase tracking-wide text-slate-500 font-semibold">Dispensing</dt>
+          <dd className="text-sm font-semibold text-slate-900 tabular-nums mt-0.5">{plural(packs, 'full pack')}</dd>
+        </div>
+        <div className="min-w-0">
+          <dt className="text-[11px] uppercase tracking-wide text-slate-500 font-semibold">Total dispensed</dt>
+          <dd className="text-sm font-bold text-teal-800 tabular-nums mt-0.5">{total} {unitLabel}</dd>
+        </div>
+      </dl>
+      {total < line.required && (
+        <div className="text-xs text-slate-600 mt-3">
+          Partial dispense — {line.required - total} {unitLabel} will remain on this prescription.
+        </div>
+      )}
+      {(notExact || packs !== recommendedPacks) && (
+        <div className="text-xs text-slate-600 mt-3">
+          <span className="font-semibold text-slate-700">Recommended dispensing:</span> {plural(recommendedPacks, 'pack')} · {recommendedPacks * packSize} {unitLabel}
+        </div>
+      )}
+      <div className="flex items-start gap-2 mt-3 text-xs text-sky-800 bg-sky-50 border border-sky-200 rounded-lg px-3 py-2">
+        <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
+        <span>This medicine is supplied as a sealed pack and cannot be split.</span>
+      </div>
+      {needsConfirm && (
+        <label htmlFor={id} className="flex items-start gap-2.5 mt-3 text-sm text-slate-700 cursor-pointer select-none">
+          <input id={id} type="checkbox" checked={confirmed} onChange={(e) => onConfirm(e.target.checked ? packs : null)} className="w-4 h-4 mt-0.5 shrink-0 rounded border-slate-300 text-teal-700 focus:ring-teal-500" />
+          <span>I confirm dispensing {plural(packs, 'full pack')} ({total} {unitLabel}) for {line.required} {unitLabel} prescribed.</span>
+        </label>
+      )}
+    </div>
+  );
+};
+
+const norm = (v) => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+// Before → dispense → after for the selected batch. A live preview only: stock
+// actually moves when the prescription is dispensed (store.dispensePrescription).
+const StockCalc = ({ line }) => {
+  const reduceMotion = useReducedMotion();
+  const unit = line.pack ? line.pack.unitLabel : line.medicine.unit;
+  const remaining = line.available - line.qty;
+  const totalAfter = line.totalStock - line.qty;
+  const level = stockLevelFor(totalAfter, line.medicine.reorderLevel);
+  const tone = TONE[level.tone];
+  const StatusIcon = level.tone === 'emerald' ? CheckCircle2 : AlertTriangle;
+  const pct = line.available > 0 ? (remaining / line.available) * 100 : 0;
+  return (
+    <div className="min-w-[176px] text-xs">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 tabular-nums">
+        <dt className="text-slate-500">Available</dt>
+        <dd className="text-right font-medium text-slate-800">{line.available} {unit}</dd>
+        <dt className="text-slate-500">Dispensing</dt>
+        <dd className="text-right text-slate-800">{line.pack && <span className="text-slate-500">{line.pack.packs} × {line.pack.packSize} = </span>}{line.qty}</dd>
+        <dt className="text-slate-500">Remaining</dt>
+        <dd className="text-right font-bold text-slate-900" aria-live="polite">
+          <motion.span
+            key={remaining}
+            className="inline-block"
+            initial={reduceMotion ? false : { opacity: 0.4, y: -3, color: '#0f766e' }}
+            animate={{ opacity: 1, y: 0, color: '#0f172a' }}
+            transition={{ duration: 0.28, ease: 'easeOut' }}
+          >
+            {remaining}
+          </motion.span>{' '}
+          {unit}
+        </dd>
+      </dl>
+      <div className="mt-1.5 h-1 rounded-full bg-slate-100 overflow-hidden" aria-hidden="true">
+        <div className={cn('h-full rounded-full transition-[width] duration-300 ease-out', tone.bar)} style={{ width: `${Math.max(pct, remaining > 0 ? 3 : 0)}%` }} />
+      </div>
+      <div className={cn('mt-1 flex flex-wrap items-center gap-x-1 font-medium', tone.text)}>
+        <StatusIcon className="w-3 h-3 shrink-0" aria-hidden="true" />
+        {level.label}
+        {line.totalStock !== line.available && <span className="font-normal text-slate-500">· {totalAfter} across batches</span>}
+      </div>
+    </div>
+  );
+};
+
+const AVAILABILITY = {
+  out: { title: 'Out of stock', icon: AlertTriangle, tone: 'bg-amber-50 text-amber-700', text: (l) => `0 ${l.medicine.unit} available — receive stock before dispensing.` },
+  expired: { title: 'No usable stock available', icon: AlertTriangle, tone: 'bg-amber-50 text-amber-700', text: () => 'All batches in stock have expired and cannot be dispensed.' },
+  'not-stocked': { title: 'Medicine not stocked', icon: PackageX, tone: 'bg-slate-100 text-slate-600', text: () => 'This medicine is not currently available in the pharmacy inventory.' },
+};
+
+const UnavailableNotice = ({ line, onViewInventory }) => {
+  const a = AVAILABILITY[line.availability];
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div className="flex items-start gap-2.5 min-w-0">
+        <span className={cn('w-7 h-7 rounded-lg flex items-center justify-center shrink-0', a.tone)}>
+          <a.icon className="w-3.5 h-3.5" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <div className="text-sm font-semibold text-slate-900">{a.title}</div>
+          <div className="text-xs text-slate-500">{a.text(line)}</div>
+        </div>
+      </div>
+      <Button variant="outline" size="sm" onClick={onViewInventory}>
+        View Inventory <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+      </Button>
+    </div>
+  );
+};
+
 const PrescriptionPicker = () => {
   const navigate = useNavigate();
   const prescriptions = usePharmacyStore((s) => s.prescriptions);
@@ -28,10 +196,31 @@ const PrescriptionPicker = () => {
   // "on hold" a real pause in the workflow rather than a state that can be
   // silently skipped straight into dispensing.
   const pending = prescriptions.filter((p) => !['Dispensed', 'Cancelled', 'On Hold'].includes(p.status));
+  // Barcode scanners type the code and press Enter, so a plain input handles them.
+  const [code, setCode] = useState('');
+  const [scanError, setScanError] = useState('');
+  const scan = (e) => {
+    e.preventDefault();
+    const rx = prescriptions.find((p) => p.id.toLowerCase() === code.trim().toLowerCase());
+    if (rx) navigate(`/portal/pharmacist/dispensing/${rx.id}`);
+    else setScanError(`No prescription found for "${code.trim()}".`);
+  };
 
   return (
     <div>
       <PageHeader title="Dispensing" subtitle="Select a prescription to begin the dispensing workflow." />
+      <form onSubmit={scan} className="mb-5 max-w-md">
+        <label htmlFor="rx-scan" className="block text-xs font-semibold text-slate-600 mb-1.5">Scan or enter prescription ID</label>
+        <div className="flex gap-2">
+          <div className="relative flex-1">
+            <ScanLine className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+            <input id="rx-scan" value={code} onChange={(e) => { setCode(e.target.value); setScanError(''); }} placeholder="e.g. RX-2042" autoComplete="off"
+              className="w-full pl-9 pr-3 py-2.5 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500" aria-invalid={!!scanError} aria-describedby={scanError ? 'rx-scan-error' : undefined} />
+          </div>
+          <Button type="submit" disabled={!code.trim()}>Open</Button>
+        </div>
+        {scanError && <p id="rx-scan-error" className="mt-1 text-xs font-medium text-rose-700">{scanError}</p>}
+      </form>
       {pending.length === 0 ? (
         <EmptyState icon={PackageCheck} title="Nothing pending" subtitle="All prescriptions have been dispensed or cancelled." />
       ) : (
@@ -68,6 +257,11 @@ export const Dispensing = () => {
   const [patientVerified, setPatientVerified] = useState(false);
   const [dispensed, setDispensed] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [slip, setSlip] = useState(null); // what was actually dispensed, for the receipt/labels
+  const [restrictedChecked, setRestrictedChecked] = useState(false);
+  const profile = usePharmacyStore((s) => s.profile);
+  const { user } = useAuth();
+  const pharmacist = (profile && `${profile.firstName} ${profile.lastName}`.trim()) || getUserDisplayName(user);
 
   const rx = prescriptions.find((p) => p.id === prescriptionId);
   const patient = patients.find((p) => p.id === rx?.patientId);
@@ -75,15 +269,20 @@ export const Dispensing = () => {
   const lines = useMemo(() => {
     if (!rx) return [];
     const history = (patient?.dispensingHistory || []).filter((h) => h.rxId === rx.id && h.qty > 0);
-    return rx.medicines.map((m) => {
-      const medicine = medicines.find((med) => med.id === m.medicineId);
+    return rx.medicines.map((m, i) => {
+      // Same store data as Inventory. Match by id, then by name — so a medicine
+      // added to Inventory after the prescription was written is picked up.
+      const medicine = medicines.find((med) => med.id === m.medicineId) || medicines.find((med) => norm(med.name) === norm(m.name)) || null;
+      const usable = (medicine?.batches || []).some((b) => b.quantity > 0 && getBatchStatus(b) !== 'Expired');
+      const availability = !medicine ? 'not-stocked' : usable ? 'available' : medicine.batches.some((b) => b.quantity > 0) ? 'expired' : 'out';
       const batch = pickDefaultBatch(medicine);
       const available = batch?.quantity || 0;
       // Remaining balance = prescribed minus anything already dispensed for this prescription.
       const already = history.filter((h) => h.medicine === m.name).reduce((sum, h) => sum + h.qty, 0);
       const required = Math.max(0, m.quantity - already);
       return {
-        medicineId: m.medicineId,
+        medicineId: medicine?.id || m.medicineId || `missing-${i}`,
+        availability,
         name: m.name,
         prescribed: m.quantity,
         already,
@@ -98,6 +297,11 @@ export const Dispensing = () => {
 
   const [qtyOverrides, setQtyOverrides] = useState({});
   const [batchOverrides, setBatchOverrides] = useState({});
+  const [packOverrides, setPackOverrides] = useState({});
+  // medicineId -> the pack count the pharmacist explicitly confirmed; changing the count un-confirms it.
+  const [packConfirmed, setPackConfirmed] = useState({});
+  // medicineId -> the unit quantity the pharmacist confirmed when dispensing above the prescription.
+  const [qtyConfirmed, setQtyConfirmed] = useState({});
 
   if (!prescriptionId) return <PrescriptionPicker />;
   if (!rx) {
@@ -118,26 +322,54 @@ export const Dispensing = () => {
   }
 
   const resolvedLines = lines.map((l) => {
-    const medicine = medicines.find((m) => m.id === l.medicineId);
+    // Out of stock / not stocked lines are never dispensable.
+    if (l.availability !== 'available') return { ...l, batch: null, available: 0, totalStock: 0, maxQty: 0, raw: '0', qtyError: '', qty: 0 };
+    const { medicine } = l;
+    const totalStock = getTotalStock(medicine);
     const batchNumber = batchOverrides[l.medicineId] || l.batchNumber;
     const batch = medicine?.batches.find((b) => b.batchNumber === batchNumber);
     const available = batch?.quantity || 0;
-    const maxQty = Math.min(available, l.required);
+    if (isPackOnly(medicine)) {
+      const { packSize } = medicine;
+      const recommendedPacks = Math.ceil(l.required / packSize);
+      // Only batch stock caps the packs — the pharmacist may go above or below the prescription.
+      const maxPacks = l.required === 0 ? 0 : Math.floor(available / packSize);
+      const packs = Math.min(maxPacks, Math.max(1, packOverrides[l.medicineId] ?? recommendedPacks));
+      const qty = packs * packSize;
+      const needsConfirm = qty > l.required;
+      const pack = { packSize, unitLabel: medicine.packUnit || 'units', packs, maxPacks, recommendedPacks, needsConfirm, confirmed: packConfirmed[l.medicineId] === packs };
+      return { ...l, medicine, batch, available, totalStock, maxQty: maxPacks * packSize, raw: String(qty), qtyError: '', qty, pack };
+    }
+    // Only batch stock caps the quantity — the pharmacist may go above or below the prescription.
+    const maxQty = available;
     // The typed text is kept as-is so the field never jumps under the cursor;
     // out-of-range values show an error instead of being silently replaced.
     const raw = qtyOverrides[l.medicineId] ?? String(Math.min(l.qty, maxQty));
     const n = Number(raw);
     let qtyError = '';
     if (raw.trim() === '' || !Number.isInteger(n) || n < 0) qtyError = 'Enter a whole number';
-    else if (n > maxQty) qtyError = l.available < l.required ? `Only ${available} in this batch` : `Only ${l.required} prescribed`;
-    return { ...l, medicine, batch, available, maxQty, raw, qtyError, qty: qtyError ? 0 : n };
+    else if (n > maxQty) qtyError = `Only ${available} in this batch`;
+    const qty = qtyError ? 0 : n;
+    const overConfirm = { needsConfirm: qty > l.required, confirmed: qtyConfirmed[l.medicineId] === qty };
+    return { ...l, medicine, batch, available, totalStock, maxQty, raw, qtyError, qty, overConfirm };
   });
   const hasQtyError = resolvedLines.some((l) => l.qtyError);
-  const setQty = (id, v) => setQtyOverrides((o) => ({ ...o, [id]: String(v) }));
+  const hasUnconfirmed = resolvedLines.some((l) => (l.pack?.needsConfirm && !l.pack.confirmed) || (l.overConfirm?.needsConfirm && !l.overConfirm.confirmed));
+  const setQty = (id, v) => {
+    setQtyOverrides((o) => ({ ...o, [id]: String(v) }));
+    setQtyConfirmed((c) => ({ ...c, [id]: null }));
+  };
+  // Any change to the pack count clears the pharmacist's confirmation — it is never re-applied automatically.
+  const setPacks = (id, n) => {
+    setPackOverrides((o) => ({ ...o, [id]: n }));
+    setPackConfirmed((c) => ({ ...c, [id]: null }));
+  };
 
-  const hasShortfall = resolvedLines.some((l) => l.available < l.required);
+  const hasShortfall = resolvedLines.some((l) => l.availability === 'available' && l.available < l.required);
+  const unavailable = resolvedLines.filter((l) => l.availability !== 'available' && l.required > 0);
+  const allUnavailable = unavailable.length > 0 && unavailable.length === resolvedLines.filter((l) => l.required > 0).length;
+  const viewInventory = (l) => navigate('/portal/pharmacist/inventory', { state: l.medicine ? { focusId: l.medicine.id } : { search: l.name } });
   const hasNearExpiry = resolvedLines.some((l) => l.batch && getBatchStatus(l.batch) === 'Expiring Soon');
-  const hasNoBatch = resolvedLines.some((l) => l.required > 0 && !l.batch);
   const totalAmount = resolvedLines.reduce((sum, l) => sum + l.qty * (l.medicine?.unitPrice || 0), 0);
 
   const goNext = () => setStepIndex((i) => Math.min(STEPS.length - 1, i + 1));
@@ -151,9 +383,21 @@ export const Dispensing = () => {
       resolvedLines.filter((l) => l.qty > 0).map((l) => ({ medicineId: l.medicineId, batchNumber: l.batch?.batchNumber, quantity: l.qty, name: l.name }))
     );
     toast(result.message, result.ok ? 'success' : 'error');
-    if (result.ok) setDispensed(true);
-    else setConfirming(false);
+    if (result.ok) {
+      setSlip({
+        status: result.status,
+        lines: result.dispensed.map((d) => {
+          const l = resolvedLines.find((x) => x.name === d.name);
+          return { name: d.name, qty: d.qty, batch: l?.batch?.batchNumber || '—', expiry: l?.batch?.expiryDate, unitPrice: l?.medicine?.unitPrice || 0 };
+        }),
+      });
+      setDispensed(true);
+    } else setConfirming(false);
   };
+
+  // Schedule H1 / X: the pharmacist must confirm the prescription before dispensing.
+  const restrictedLines = resolvedLines.filter((l) => l.qty > 0 && isRestrictedSchedule(l.medicine));
+  const needsRestrictedCheck = restrictedLines.length > 0 && !restrictedChecked;
 
   const step = STEPS[stepIndex].key;
 
@@ -177,9 +421,14 @@ export const Dispensing = () => {
           <span className="w-14 h-14 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mb-4">
             <CheckCircle2 className="w-7 h-7" />
           </span>
-          <h3 className="text-lg font-bold text-slate-900">Prescription {rx.id} dispensed successfully</h3>
-          <p className="text-sm text-slate-500 mt-1 max-w-md">Inventory has been updated and the activity log now reflects this dispensing action.</p>
-          <div className="flex gap-2 mt-6">
+          <h3 className="text-lg font-bold text-slate-900">{slip?.status === 'Partially Dispensed' ? `Prescription ${rx.id} partially dispensed` : `Prescription ${rx.id} dispensed successfully`}</h3>
+          <p className="text-sm text-slate-500 mt-1 max-w-md">
+            {slip?.status === 'Partially Dispensed'
+              ? 'Inventory has been updated. The remaining quantity stays pending on this prescription.'
+              : 'Inventory has been updated and the activity log now reflects this dispensing action.'}
+          </p>
+          <div className="flex flex-wrap justify-center gap-2 mt-6">
+            {slip && <Button variant="outline" icon={Printer} onClick={() => printDispensingSlip({ rx, patient, lines: slip.lines, pharmacist })}>Print receipt &amp; labels</Button>}
             <Button variant="secondary" onClick={() => navigate('/portal/pharmacist/prescriptions')}>View Prescriptions</Button>
             <Button onClick={() => navigate('/portal/pharmacist/dispensing')}>Dispense Another</Button>
           </div>
@@ -224,6 +473,10 @@ export const Dispensing = () => {
                     <div>
                       <div className="font-semibold text-sm text-slate-900">{m.name}</div>
                       <div className="text-xs text-slate-500">{m.dosage} · {m.frequency} · {m.duration}</div>
+                      <PackOnlyBadge medicine={lines[i]?.medicine} showSize className="mt-1.5" />
+                      {lines[i] && lines[i].availability !== 'available' && (
+                        <div className="text-[11px] font-medium text-amber-700 mt-1">{AVAILABILITY[lines[i].availability].title}</div>
+                      )}
                     </div>
                     <div className="text-sm font-bold text-slate-700">Qty {m.quantity}</div>
                   </div>
@@ -249,9 +502,19 @@ export const Dispensing = () => {
                   {resolvedLines.map((l) => {
                     // Expired batches are never offered for dispensing.
                     const batchOptions = (l.medicine?.batches || []).filter((b) => b.quantity > 0 && getBatchStatus(b) !== 'Expired');
-                    const insufficient = l.available < l.required;
                     const { maxQty } = l;
                     const nearExpiry = l.batch && getBatchStatus(l.batch) === 'Expiring Soon';
+                    if (l.availability !== 'available') {
+                      return (
+                        <Tr key={l.medicineId}>
+                          <Td className="font-medium text-slate-800">{l.name}</Td>
+                          <Td>{l.required}</Td>
+                          <td colSpan={4} className="px-4 py-3.5 align-middle">
+                            <UnavailableNotice line={l} onViewInventory={() => viewInventory(l)} />
+                          </td>
+                        </Tr>
+                      );
+                    }
                     return (
                       <Tr key={l.medicineId}>
                         <Td className="font-medium text-slate-800">{l.name}</Td>
@@ -269,8 +532,17 @@ export const Dispensing = () => {
                           )}
                         </Td>
                         <Td className={cn(nearExpiry && 'text-amber-600 font-semibold')}>{l.batch ? formatDate(l.batch.expiryDate) : '—'}</Td>
-                        <Td className={cn(insufficient && 'text-rose-600 font-semibold')}>{l.available} {l.medicine?.unit}</Td>
+                        <Td className="align-top"><StockCalc line={l} /></Td>
                         <Td>
+                          {l.pack ? (
+                            <>
+                              <PackSelector line={l} onChange={(n) => setPacks(l.medicineId, n)} className="hidden xl:block w-[200px]" />
+                              <div className="xl:hidden">
+                                <div className="text-sm font-semibold text-slate-900 tabular-nums">{plural(l.pack.packs, 'pack')}</div>
+                                <div className="text-[11px] text-slate-500">{l.qty} {l.pack.unitLabel} · adjust below</div>
+                              </div>
+                            </>
+                          ) : (<>
                           <div className="inline-flex items-center">
                             <button type="button" aria-label={`Decrease ${l.name}`} disabled={l.qty <= 0} onClick={() => setQty(l.medicineId, Math.max(0, Math.min(l.qty, maxQty) - 1))} className="w-8 h-8 rounded-l-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed">−</button>
                             <input
@@ -287,8 +559,11 @@ export const Dispensing = () => {
                           {l.qtyError ? (
                             <div className="text-[11px] font-medium text-rose-700 mt-0.5" role="alert">{l.qtyError}</div>
                           ) : (
-                            <div className="text-[11px] text-slate-500 mt-0.5">max {maxQty} · {l.available < l.required ? 'limited by batch stock' : 'as prescribed'}</div>
+                            <div className={cn('text-[11px] mt-0.5', l.qty === l.required ? 'text-slate-500' : 'text-amber-700 font-medium')}>
+                              {l.qty === l.required ? 'as prescribed' : l.qty > l.required ? `${l.qty - l.required} above prescribed (${l.required})` : `${l.required - l.qty} below prescribed (${l.required})`}
+                            </div>
                           )}
+                          </>)}
                         </Td>
                       </Tr>
                     );
@@ -296,9 +571,47 @@ export const Dispensing = () => {
                 </tbody>
               </Table>
 
+              {resolvedLines.some((l) => l.pack?.maxPacks > 0) && (
+                <div className="mt-4 space-y-3">
+                  {resolvedLines.filter((l) => l.pack?.maxPacks > 0).map((l) => (
+                    <PackSummary key={l.medicineId} line={l} onChange={(n) => setPacks(l.medicineId, n)} onConfirm={(packs) => setPackConfirmed((c) => ({ ...c, [l.medicineId]: packs }))} />
+                  ))}
+                </div>
+              )}
+
+              {resolvedLines.some((l) => l.overConfirm?.needsConfirm) && (
+                <div className="mt-4 space-y-3">
+                  {resolvedLines.filter((l) => l.overConfirm?.needsConfirm).map((l) => (
+                    <div key={l.medicineId} className="rounded-xl border border-slate-200 bg-white p-4">
+                      <div className="text-sm font-semibold text-slate-900 mb-3">{l.name}</div>
+                      <dl className="grid grid-cols-3 gap-3">
+                        <div className="min-w-0"><dt className="text-[11px] uppercase tracking-wide text-slate-500 font-semibold">Prescribed</dt><dd className="text-sm font-semibold text-slate-900 tabular-nums mt-0.5">{l.required} {l.medicine?.unit}</dd></div>
+                        <div className="min-w-0"><dt className="text-[11px] uppercase tracking-wide text-slate-500 font-semibold">Dispensing</dt><dd className="text-sm font-bold text-teal-800 tabular-nums mt-0.5">{l.qty} {l.medicine?.unit}</dd></div>
+                        <div className="min-w-0"><dt className="text-[11px] uppercase tracking-wide text-slate-500 font-semibold">Above prescription</dt><dd className="text-sm font-semibold text-amber-700 tabular-nums mt-0.5">+{l.qty - l.required}</dd></div>
+                      </dl>
+                      <div className="flex items-start gap-2 mt-3 text-xs text-sky-800 bg-sky-50 border border-sky-200 rounded-lg px-3 py-2">
+                        <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
+                        <span>This quantity is more than the doctor prescribed. Please confirm before continuing.</span>
+                      </div>
+                      <label htmlFor={`qty-confirm-${l.medicineId}`} className="flex items-start gap-2.5 mt-3 text-sm text-slate-700 cursor-pointer select-none">
+                        <input id={`qty-confirm-${l.medicineId}`} type="checkbox" checked={l.overConfirm.confirmed} onChange={(e) => setQtyConfirmed((c) => ({ ...c, [l.medicineId]: e.target.checked ? l.qty : null }))} className="w-4 h-4 mt-0.5 shrink-0 rounded border-slate-300 text-teal-700 focus:ring-teal-500" />
+                        <span>I confirm dispensing {l.qty} {l.medicine?.unit} for {l.required} prescribed.</span>
+                      </label>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               <div className="mt-4 space-y-2">
-                {hasNoBatch && <div className="flex items-center gap-2 text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2"><AlertTriangle className="w-3.5 h-3.5" /> One or more medicines have no usable batch in stock.</div>}
-                {hasShortfall && !hasNoBatch && <div className="flex items-center gap-2 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2"><AlertTriangle className="w-3.5 h-3.5" /> Available stock is insufficient for the full prescribed quantity — this will be a partial dispense.</div>}
+                {unavailable.length > 0 && (
+                  <div className="flex items-center gap-2 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    {allUnavailable
+                      ? 'Nothing on this prescription can be dispensed until stock is available.'
+                      : `${plural(unavailable.length, 'medicine')} can't be dispensed now — the rest will be recorded as a partial dispense.`}
+                  </div>
+                )}
+                {hasShortfall && <div className="flex items-center gap-2 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2"><AlertTriangle className="w-3.5 h-3.5" /> Available stock is insufficient for the full prescribed quantity — this will be a partial dispense.</div>}
                 {hasNearExpiry && <div className="flex items-center gap-2 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2"><AlertTriangle className="w-3.5 h-3.5" /> Selected batch for one or more items is expiring within 30 days.</div>}
               </div>
             </div>
@@ -320,7 +633,10 @@ export const Dispensing = () => {
                     <Tr key={l.medicineId}>
                       <Td className="font-medium text-slate-800">{l.name}</Td>
                       <Td>{l.batch?.batchNumber || '—'}</Td>
-                      <Td>{l.qty}</Td>
+                      <Td>
+                        {l.availability !== 'available' ? <span className="text-slate-500">Not available</span> : l.qty}
+                        {l.pack && l.qty > 0 && <div className="text-[11px] text-slate-500">{plural(l.pack.packs, 'pack')} × {l.pack.packSize} {l.pack.unitLabel}</div>}
+                      </Td>
                       <Td>₹{l.medicine?.unitPrice || 0}</Td>
                       <Td className="text-right font-semibold">₹{(l.qty * (l.medicine?.unitPrice || 0)).toLocaleString('en-IN')}</Td>
                     </Tr>
@@ -330,6 +646,22 @@ export const Dispensing = () => {
               <div className="flex justify-end mt-3">
                 <div className="text-sm font-bold text-slate-800">Total: ₹{totalAmount.toLocaleString('en-IN')}</div>
               </div>
+              {restrictedLines.length > 0 && (
+                <div className="mt-5 rounded-lg border border-amber-300 bg-amber-50 p-4">
+                  <div className="flex items-center gap-2 text-sm font-bold text-amber-900">
+                    <ShieldAlert className="w-4 h-4" aria-hidden="true" /> Restricted medicine check
+                  </div>
+                  <ul className="mt-2 space-y-1 text-sm text-amber-900">
+                    {restrictedLines.map((l) => (
+                      <li key={l.medicineId} className="flex items-center gap-2"><ScheduleBadge medicine={l.medicine} /> {l.name} × {l.qty}</li>
+                    ))}
+                  </ul>
+                  <label className="mt-3 flex items-start gap-2 text-sm text-amber-900 cursor-pointer">
+                    <input type="checkbox" checked={restrictedChecked} onChange={(e) => setRestrictedChecked(e.target.checked)} className="mt-0.5 w-4 h-4 rounded border-amber-400 text-teal-700 focus:ring-teal-500" />
+                    <span>I have checked the original prescription from {rx.doctorName} ({rx.id}). This dispensing will be recorded in the Schedule H1/X register.</span>
+                  </label>
+                </div>
+              )}
             </div>
           )}
         </Card>
@@ -339,9 +671,9 @@ export const Dispensing = () => {
         <div className="flex items-center justify-between mt-5">
           <Button variant="ghost" icon={ChevronLeft} onClick={goBack} disabled={stepIndex === 0}>Back</Button>
           {stepIndex < STEPS.length - 1 ? (
-            <Button onClick={goNext} disabled={(step === 'patient' && !patientVerified) || (step === 'availability' && hasQtyError)}>Continue</Button>
+            <Button onClick={goNext} disabled={(step === 'patient' && !patientVerified) || (step === 'availability' && (hasQtyError || hasUnconfirmed))}>Continue</Button>
           ) : (
-            <Button icon={PackageCheck} onClick={handleConfirm} loading={confirming} disabled={hasNoBatch || hasQtyError || resolvedLines.every((l) => l.qty === 0)}>Dispense Prescription</Button>
+            <Button icon={PackageCheck} onClick={handleConfirm} loading={confirming} disabled={hasQtyError || hasUnconfirmed || needsRestrictedCheck || resolvedLines.every((l) => l.qty === 0)}>Dispense Prescription</Button>
           )}
         </div>
       )}
