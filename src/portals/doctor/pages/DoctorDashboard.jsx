@@ -36,7 +36,18 @@ const DoctorDashboard = () => {
             </div>
             <div className="min-w-0">
               <div className="text-sm font-bold text-slate-900 truncate">{displayName}</div>
-              <div className="text-xs text-teal-700 font-semibold truncate">{displayRole}</div>
+              <div className="text-xs text-teal-700 font-semibold truncate flex items-center gap-1.5">
+                <span>{displayRole}</span>
+                {user?.DoctorId || user?.doctorId ? (
+                  <span className="font-mono text-[10px] font-bold text-emerald-800 bg-emerald-100 px-1.5 py-0.2 rounded">
+                    Doc #{user.DoctorId || user.doctorId}
+                  </span>
+                ) : (
+                  <span className="font-mono text-[10px] text-slate-500 bg-slate-200 px-1.5 py-0.2 rounded">
+                    User #{user?.UserId || user?.userId || '29'}
+                  </span>
+                )}
+              </div>
               {getUserEmail(user) && <div className="text-[11px] text-slate-400 truncate">{getUserEmail(user)}</div>}
             </div>
           </div>
@@ -45,6 +56,18 @@ const DoctorDashboard = () => {
           </span>
         </div>
 
+        {/* Informational Banner if Doctor Profile Not Initialized */}
+        {!(user?.DoctorId || user?.doctorId) && (
+          <div className="mb-6 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-left text-xs space-y-1">
+            <div className="font-bold text-amber-900 flex items-center gap-1.5">
+              <span>⚠️ Clinical Profile Pending Super Admin Setup</span>
+            </div>
+            <p className="text-[11px] text-amber-800 leading-relaxed">
+              Your account is registered as User #{user?.UserId || user?.userId || '29'}, but your clinical Doctor Profile has not been created in the hospital database yet. Availability scheduling and OPD consultations will be activated once Super Admin initializes your Doctor ID.
+            </p>
+          </div>
+        )}
+
         {/* View Schedule Button */}
         <div className="mb-6">
           <button
@@ -52,7 +75,11 @@ const DoctorDashboard = () => {
             className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 font-bold rounded-2xl text-xs uppercase tracking-wide transition-colors cursor-pointer"
           >
             <Calendar className="w-4 h-4 text-teal-600" />
-            <span>View Doctor Availability Schedule</span>
+            <span>
+              {user?.DoctorId || user?.doctorId
+                ? 'View Doctor Availability Schedule'
+                : 'Check Doctor Availability Status'}
+            </span>
           </button>
         </div>
 

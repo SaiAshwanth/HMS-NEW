@@ -1,7 +1,13 @@
 import axios from 'axios';
 
 // 1. Define your global Base URL here
-const BASE_URL = import.meta.env?.VITE_API_BASE_URL || 'http://192.168.0.105:5000/api/v1';
+// In development, route through Vite proxy (/api/v1) to prevent CORS and IP mismatch blocks.
+// In production or when VITE_API_BASE_URL is explicitly configured, use that URL.
+
+const BASE_URL =
+  import.meta.env?.VITE_API_BASE_URL ||
+  (import.meta.env?.DEV ? '/api/v1' : 'http://10.10.10.78:5000/api/v1');
+
 
 // 2. Create the Axios instance
 const axiosInstance = axios.create({
@@ -19,8 +25,12 @@ axiosInstance.interceptors.request.use(
       config.url = config.url.replace(/^\/api\/v1/, '');
     }
 
-    // Retrieve the token from sessionStorage
-    const token = sessionStorage.getItem('authToken');
+    // Retrieve the token from sessionStorage or localStorage
+    const token =
+      sessionStorage.getItem('authToken') ||
+      localStorage.getItem('authToken') ||
+      sessionStorage.getItem('token') ||
+      localStorage.getItem('token');
 
     // If token exists, attach it to the Authorization header
     if (token) {
@@ -47,9 +57,14 @@ axiosInstance.interceptors.response.use(
       sessionStorage.removeItem('authToken');
       sessionStorage.removeItem('refreshToken');
       sessionStorage.removeItem('authUser');
+      localStorage.removeItem('authToken');
+      localStorage.removeItem('token');
       if (window.location.pathname !== '/login') {
         window.location.href = '/login';
       }
+    } else if (error.message === 'Network Error' || !error.response) {
+      error.networkDiagnostic =
+        'Backend server at http://10.10.10.78:5000 is unreachable or network connection dropped.';
     }
     return Promise.reject(error);
   }

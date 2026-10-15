@@ -3,7 +3,7 @@ import axiosInstance from '../axios/axios.js';
 /**
  * Super Admin Appointment Management API Service
  * Integrates all 5 documented endpoints under /superadmin/appointments
- * Base URL: http://10.10.10.34:5000/api/v1
+ * Base URL: http://10.10.10.78:5000/api/v1
  * Strict Role Requirement: SuperAdmin Bearer token
  */
 

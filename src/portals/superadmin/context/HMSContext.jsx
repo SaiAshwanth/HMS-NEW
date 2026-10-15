@@ -44,7 +44,14 @@ export const HMSProvider = ({ children }) => {
   const [doctors, setDoctors] = useState(() => {
     try {
       const saved = localStorage.getItem('lunar_doctors_v2');
-      return saved ? JSON.parse(saved) : initialDoctors;
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const clean = parsed.filter((d) => !d.profilePending && d.id !== 'doc-user-29');
+          if (clean.length > 0) return clean;
+        }
+      }
+      return initialDoctors;
     } catch {
       return initialDoctors;
     }

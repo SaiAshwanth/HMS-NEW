@@ -73,7 +73,7 @@ export const DoctorManagementView = () => {
 
         <button
           onClick={() => setIsDoctorModalOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm self-start sm:self-auto"
+          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm self-start sm:self-auto cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>Register New Doctor</span>
@@ -89,7 +89,7 @@ export const DoctorManagementView = () => {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by doctor name, specialty, phone (+91), or NMC ID..."
+              placeholder="Search by name, doctor code, specialty, phone (+91)..."
               className="w-full pl-9 pr-4 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
             />
           </div>
@@ -122,7 +122,7 @@ export const DoctorManagementView = () => {
             <div className="flex items-center rounded-lg border border-slate-200 p-0.5 bg-slate-50">
               <button
                 onClick={() => setViewMode('grid')}
-                className={`px-2.5 py-1 text-xs font-semibold rounded ${
+                className={`px-2.5 py-1 text-xs font-semibold rounded cursor-pointer ${
                   viewMode === 'grid' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
@@ -130,7 +130,7 @@ export const DoctorManagementView = () => {
               </button>
               <button
                 onClick={() => setViewMode('table')}
-                className={`px-2.5 py-1 text-xs font-semibold rounded ${
+                className={`px-2.5 py-1 text-xs font-semibold rounded cursor-pointer ${
                   viewMode === 'table' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
@@ -147,7 +147,7 @@ export const DoctorManagementView = () => {
           {filteredDoctors.map((doc) => (
             <div
               key={doc.id}
-              className="bg-white rounded-xl border border-slate-200 shadow-2xs p-5 hover:border-teal-300 hover:shadow-xs transition-all flex flex-col justify-between"
+              className="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs hover:shadow-xs transition-all flex flex-col justify-between"
             >
               <div>
                 {/* Header */}
@@ -179,6 +179,13 @@ export const DoctorManagementView = () => {
                     }`}
                   >
                     {doc.status}
+                  </span>
+                </div>
+
+                {/* Doctor Code Badge */}
+                <div className="flex items-center gap-1.5 mb-3">
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200">
+                    {doc.doctorCode}
                   </span>
                 </div>
 
@@ -247,7 +254,7 @@ export const DoctorManagementView = () => {
                       doc.status === 'On Duty' ? 'Available' : doc.status === 'Available' ? 'In Surgery' : 'On Duty';
                     updateDoctor(doc.id, { status: nextStatus });
                   }}
-                  className="px-2 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-800 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors"
+                  className="px-2 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-800 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
                 >
                   {doc.status === 'On Duty' ? 'Available' : 'On Duty'}
                 </button>
@@ -324,7 +331,7 @@ export const DoctorManagementView = () => {
                         </button>
                         <button
                           onClick={() => setSelectedDoctorForDetail(doc)}
-                          className="px-2.5 py-1 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors"
+                          className="px-2.5 py-1 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors cursor-pointer"
                         >
                           Details
                         </button>
@@ -347,3 +354,5 @@ export const DoctorManagementView = () => {
     </div>
   );
 };
+
+export default DoctorManagementView;

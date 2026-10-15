@@ -2,7 +2,7 @@ import axiosInstance from '../axios/axios.js';
 
 /**
  * Service for CareSphere HIMS Pharmacist APIs
- * Base URL: http://192.168.0.105:5000/api/v1
+ * Base URL: http://10.10.10.78:5000/api/v1
  *
  * Implements:
  * 1. Accounts & Login:

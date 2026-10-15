@@ -10,6 +10,15 @@ export default defineConfig({
             '@': path.resolve(import.meta.dirname, './src'),
         },
     },
+    server: {
+        proxy: {
+            '/api': {
+                target: 'http://10.10.10.78:5000',
+                changeOrigin: true,
+                secure: false,
+            },
+        },
+    },
     build: {
         chunkSizeWarningLimit: 600,
         rollupOptions: {
