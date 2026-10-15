@@ -9,6 +9,10 @@ export default defineConfig({
         port: 5173,
     },
     plugins: [react(), tailwindcss()],
+    server: {
+        host: true,
+        port: 5173,
+    },
     resolve: {
         alias: {
             '@': fileURLToPath(new URL('./src', import.meta.url)),

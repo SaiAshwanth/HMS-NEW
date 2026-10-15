@@ -21,13 +21,13 @@ function useEscapeClose(open, onClose) {
   }, [open, onClose]);
 }
 
-export const Modal = ({ open, onClose, title, children, footer, size = 'md' }) => {
+export const Modal = ({ open, onClose, title, children, footer, size = 'md', zIndex = 'z-[70]' }) => {
   useEscapeClose(open, onClose);
   const sizes = { sm: 'max-w-md', md: 'max-w-xl', lg: 'max-w-2xl', xl: 'max-w-4xl' };
   return createPortal(
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 text-slate-900">
+        <div className={cn('fixed inset-0 flex items-center justify-center p-4 text-slate-900', zIndex)}>
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" />
           <motion.div
             role="dialog"

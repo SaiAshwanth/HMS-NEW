@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   X,
   Stethoscope,
@@ -14,8 +14,10 @@ import {
   CheckCircle2
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
+import { DoctorAvailabilityModal } from '../../../components/doctors/DoctorAvailabilityModal';
 
 export const DoctorDetailModal = () => {
+  const [isAvailabilityOpen, setIsAvailabilityOpen] = useState(false);
   const {
     selectedDoctorForDetail,
     setSelectedDoctorForDetail,
@@ -164,6 +166,18 @@ export const DoctorDetailModal = () => {
                 </span>
               ))}
             </div>
+
+            <div className="pt-2 border-t border-slate-200/60 flex items-center justify-between">
+              <span className="text-[11px] text-slate-500">Live Doctor Availability API</span>
+              <button
+                type="button"
+                onClick={() => setIsAvailabilityOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors cursor-pointer"
+              >
+                <Calendar className="w-3.5 h-3.5 text-teal-600" />
+                <span>Manage Availability Schedule (API)</span>
+              </button>
+            </div>
           </div>
 
           {/* Current Clinical Workload */}
@@ -205,6 +219,13 @@ export const DoctorDetailModal = () => {
           </button>
         </div>
       </div>
+
+      {/* Doctor Availability Slots Modal */}
+      <DoctorAvailabilityModal
+        isOpen={isAvailabilityOpen}
+        onClose={() => setIsAvailabilityOpen(false)}
+        doctor={doc}
+      />
     </div>
   );
 };

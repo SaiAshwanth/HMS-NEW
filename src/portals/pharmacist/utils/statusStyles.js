@@ -53,6 +53,8 @@ const STATUS_TONE = {
   Lost: 'rose',
   Adjusted: 'slate',
   Transfer: 'amber',
+  'Opening Stock': 'emerald',
+  'Supplier Return': 'amber',
 
   critical: 'rose',
   warning: 'amber',

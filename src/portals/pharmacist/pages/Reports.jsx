@@ -1,9 +1,12 @@
 import React, { useMemo, useState } from 'react';
+import { Download } from 'lucide-react';
 import { usePharmacyStore } from '../store/pharmacyStore';
-import { PageHeader, Select } from '../components/PharmacyUI';
+import { PageHeader, Select, Button, Table, THead, Th, Tr, Td } from '../components/PharmacyUI';
+import { downloadCsv } from '../utils/csv';
+import { formatDateTime } from '../utils/date';
 import { HorizontalBarList } from '../components/PharmacyCharts';
 import { DispensingChart, ChartLegend } from '../components/DispensingChart';
-import { getMedicineStatus, formatCurrency, getDispensedByDay, buildDailySeries, lastNDays } from '../utils/pharmacyHelpers';
+import { getMedicineStatus, formatCurrency, getLatestPurchasePrice, getDispensedByDay, buildDailySeries, lastNDays } from '../utils/pharmacyHelpers';
 import { cn } from '../../../utils/cn';
 
 // Every figure on this page is calculated from the pharmacy store (prescriptions,
@@ -20,10 +23,15 @@ const dateCls = 'px-3 py-2.5 text-sm text-slate-900 bg-white border border-slate
 const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
 const endOfDay = (d) => { const x = new Date(d); x.setHours(23, 59, 59, 999); return x; };
 
-const Panel = ({ title, subtitle, children, className }) => (
+const Panel = ({ title, subtitle, action, children, className }) => (
   <section className={cn('bg-white rounded-xl border border-slate-200 p-4 sm:p-5 min-w-0', className)}>
-    <h3 className={cn('text-sm font-semibold', NAVY)}>{title}</h3>
-    {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
+    <div className="flex items-start justify-between gap-3">
+      <div>
+        <h3 className={cn('text-sm font-semibold', NAVY)}>{title}</h3>
+        {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
+      </div>
+      {action}
+    </div>
     <div className="mt-4">{children}</div>
   </section>
 );
@@ -55,8 +63,8 @@ export const Reports = () => {
   // movement doesn't name a batch, the medicine's most recent purchase price.
   const allMovements = useMemo(
     () => medicines.flatMap((m) => {
-      const latest = [...m.batches].sort((a, b) => (a.mfgDate < b.mfgDate ? 1 : -1))[0]?.purchasePrice || 0;
-      return m.movements.map((mv) => ({ ...mv, medicine: m.name, cost: m.batches.find((b) => b.batchNumber === mv.batch)?.purchasePrice ?? latest }));
+      const latest = getLatestPurchasePrice(m);
+      return m.movements.map((mv) => ({ ...mv, medicine: m.name, schedule: m.schedule, unit: m.unit, rxId: mv.rxId || /^(RX-\d+)/.exec(mv.note || '')?.[1], cost: m.batches.find((b) => b.batchNumber === mv.batch)?.purchasePrice ?? latest }));
     }),
     [medicines]
   );
@@ -77,11 +85,20 @@ export const Reports = () => {
       dispensed: units((mv) => mv.type === 'Dispensed'),
       writtenOff: units((mv) => WRITE_OFF_TYPES.has(mv.type)),
       returned: units((mv) => mv.type === 'Returned'),
+      toSupplier: units((mv) => mv.type === 'Supplier Return'),
     };
     const topMap = {};
     movements.filter((mv) => mv.type === 'Dispensed').forEach((mv) => { topMap[mv.medicine] = (topMap[mv.medicine] || 0) + Math.abs(mv.qty); });
     const top = Object.entries(topMap).map(([name, qty]) => ({ name, qty })).sort((a, b) => b.qty - a.qty).slice(0, 6);
-    return { series, received, dispensed, spending, stock, top };
+    // Schedule H1 / X register: every dispensing of a restricted medicine, with patient and prescriber.
+    const register = movements
+      .filter((mv) => mv.type === 'Dispensed' && ['H1', 'X'].includes(mv.schedule))
+      .sort((a, b) => new Date(b.date) - new Date(a.date))
+      .map((mv) => {
+        const rx = prescriptions.find((p) => p.id === mv.rxId);
+        return { date: mv.date, schedule: mv.schedule, medicine: mv.medicine, batch: mv.batch || '—', qty: Math.abs(mv.qty), unit: mv.unit, rxId: mv.rxId || '—', patient: rx ? `${rx.patientName} (${rx.patientId})` : '—', doctor: rx?.doctorName || '—' };
+      });
+    return { series, received, dispensed, spending, stock, top, register };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rangeError, from, to, prescriptions, dispensedByDay, allMovements]);
 
@@ -174,7 +191,7 @@ export const Reports = () => {
           </div>
 
           <div className="grid lg:grid-cols-2 gap-4">
-            <Panel title="Top dispensed medicines" subtitle={`Units dispensed, ${rangeLabel}`}>
+            <Panel title="Top dispensed medicines" subtitle={`Units dispensed, ${rangeLabel}`} action={report.top.length > 0 && <Button size="sm" variant="ghost" icon={Download} onClick={() => downloadCsv(`top-dispensed-${new Date().toISOString().slice(0, 10)}.csv`, report.top.map((t) => ({ Medicine: t.name, 'Units dispensed': t.qty })))}>CSV</Button>}>
               {report.top.length ? <HorizontalBarList items={report.top} /> : <p className="text-sm text-slate-500 py-6 text-center">No medicines dispensed in this period.</p>}
             </Panel>
 
@@ -185,6 +202,7 @@ export const Reports = () => {
                   ['Dispensed to patients', report.stock.dispensed, 'text-slate-900', '−'],
                   ['Written off (expired, damaged, lost)', report.stock.writtenOff, 'text-rose-700', '−'],
                   ['Returned to stock', report.stock.returned, 'text-emerald-700', '+'],
+                  ['Returned to suppliers', report.stock.toSupplier, 'text-slate-900', '−'],
                 ].map(([label, value, tone, sign]) => (
                   <div key={label} className="flex items-center justify-between py-2.5 text-sm">
                     <dt className="text-slate-700">{label}</dt>
@@ -194,6 +212,33 @@ export const Reports = () => {
               </dl>
             </Panel>
           </div>
+
+          <Panel
+            className="mt-4"
+            title="Schedule H1 / X register"
+            subtitle={`Dispensing of restricted medicines, ${rangeLabel}. Keep this record for inspection.`}
+            action={report.register.length > 0 && <Button size="sm" variant="ghost" icon={Download} onClick={() => downloadCsv(`schedule-h1-register-${new Date().toISOString().slice(0, 10)}.csv`, report.register.map((r) => ({ Date: r.date, Schedule: r.schedule, Medicine: r.medicine, Batch: r.batch, Quantity: r.qty, Unit: r.unit, Prescription: r.rxId, Patient: r.patient, Prescriber: r.doctor })))}>CSV</Button>}
+          >
+            {report.register.length === 0 ? (
+              <p className="text-sm text-slate-500 py-6 text-center">No Schedule H1 or X medicines dispensed in this period.</p>
+            ) : (
+              <Table>
+                <THead><Th>Date</Th><Th>Medicine</Th><Th>Batch</Th><Th>Qty</Th><Th>Patient</Th><Th>Prescriber / Rx</Th></THead>
+                <tbody>
+                  {report.register.map((r, i) => (
+                    <Tr key={i}>
+                      <Td className="whitespace-nowrap">{formatDateTime(r.date)}</Td>
+                      <Td><span className="font-medium text-slate-800">{r.medicine}</span> <span className="text-[10px] font-bold text-amber-800">Sch {r.schedule}</span></Td>
+                      <Td>{r.batch}</Td>
+                      <Td className="tabular-nums">{r.qty}</Td>
+                      <Td>{r.patient}</Td>
+                      <Td><div>{r.doctor}</div><div className="text-[11px] text-slate-400">{r.rxId}</div></Td>
+                    </Tr>
+                  ))}
+                </tbody>
+              </Table>
+            )}
+          </Panel>
         </>
       )}
     </div>

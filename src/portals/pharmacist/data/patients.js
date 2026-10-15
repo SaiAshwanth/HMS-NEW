@@ -30,7 +30,7 @@ export const patients = [
     age: 38,
     gender: 'Male',
     allergies: [],
-    dispensingHistory: [{ date: daysAgo(1), medicine: 'Ceftriaxone 1g Injection', qty: 6, rxId: 'RX-2038' }],
+    dispensingHistory: [],
     notes: 'Inpatient — Emergency ward, bed 12.',
   },
   {
@@ -40,7 +40,7 @@ export const patients = [
     age: 45,
     gender: 'Female',
     allergies: ['Sulfa drugs'],
-    dispensingHistory: [{ date: daysAgo(5), medicine: 'Insulin Glargine 100IU/ml', qty: 1, rxId: 'RX-2032' }],
+    dispensingHistory: [],
     notes: 'Long-term insulin patient — counsel on cold-chain storage at home each refill.',
   },
   {
@@ -50,7 +50,7 @@ export const patients = [
     age: 49,
     gender: 'Male',
     allergies: [],
-    dispensingHistory: [{ date: daysAgo(2), medicine: 'Omeprazole 20mg', qty: 14, rxId: 'RX-2036' }],
+    dispensingHistory: [],
     notes: '',
   },
   {
@@ -60,7 +60,7 @@ export const patients = [
     age: 58,
     gender: 'Female',
     allergies: [],
-    dispensingHistory: [{ date: daysAgo(3), medicine: 'Amlodipine 5mg', qty: 30, rxId: 'RX-2035' }, { date: daysAgo(3), medicine: 'Atorvastatin 10mg', qty: 30, rxId: 'RX-2035' }],
+    dispensingHistory: [],
     notes: 'On routine 30-day cardiac refill cycle.',
   },
   {
@@ -80,11 +80,7 @@ export const patients = [
     age: 33,
     gender: 'Female',
     allergies: ['Sulfa drugs'],
-    dispensingHistory: [{ date: daysAgo(4), medicine: 'Salbutamol Inhaler 100mcg', qty: 1, rxId: 'RX-2033' }],
+    dispensingHistory: [],
     notes: 'Known asthmatic — keep rescue inhaler stock reserved when low.',
   },
 ];
-
-export function getPatientById(id) {
-  return patients.find((p) => p.id === id) || null;
-}

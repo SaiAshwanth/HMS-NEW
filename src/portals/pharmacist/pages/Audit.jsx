@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { ShieldCheck, FileText, PackageCheck, Boxes, ClipboardList, Undo2, CalendarClock, Repeat } from 'lucide-react';
+import { Download, ShieldCheck, FileText, PackageCheck, Boxes, ClipboardList, Undo2, CalendarClock, Repeat } from 'lucide-react';
 import { usePharmacyStore } from '../store/pharmacyStore';
-import { PageHeader, Select, SearchInput, Table, THead, Th, Tr, Td, EmptyState } from '../components/PharmacyUI';
+import { PageHeader, Select, SearchInput, Table, THead, Th, Tr, Td, EmptyState, Button } from '../components/PharmacyUI';
+import { downloadCsv } from '../utils/csv';
 import { formatDateTime, daysUntil } from '../utils/date';
 
 // Audit & Compliance reads the same activity log the dashboard and other
@@ -11,6 +12,7 @@ import { formatDateTime, daysUntil } from '../utils/date';
 // real state rather than a second parallel data source.
 const CATEGORY_META = {
   prescription_received: { category: 'Prescription', icon: FileText, tone: 'bg-sky-50 text-sky-700' },
+  prescription_status: { category: 'Prescription', icon: FileText, tone: 'bg-sky-50 text-sky-700' },
   dispensed: { category: 'Dispensing', icon: PackageCheck, tone: 'bg-emerald-50 text-emerald-700' },
   stock_adjusted: { category: 'Inventory', icon: Boxes, tone: 'bg-amber-50 text-amber-700' },
   received: { category: 'Purchase', icon: PackageCheck, tone: 'bg-teal-50 text-teal-700' },
@@ -19,7 +21,7 @@ const CATEGORY_META = {
   expiry_alert: { category: 'Compliance', icon: CalendarClock, tone: 'bg-rose-50 text-rose-700' },
   transfer: { category: 'Transfer', icon: Repeat, tone: 'bg-sky-50 text-sky-700' },
 };
-const CATEGORIES = ['Prescription', 'Dispensing', 'Inventory', 'Purchase', 'Transfer', 'Compliance'];
+const CATEGORIES = ['Prescription', 'Dispensing', 'Inventory', 'Purchase', 'Compliance'];
 const DATE_RANGES = ['Today', '7 Days', '30 Days', 'All'];
 const RANGE_DAYS = { Today: 0, '7 Days': 7, '30 Days': 30 };
 
@@ -45,7 +47,11 @@ export const Audit = () => {
 
   return (
     <div>
-      <PageHeader title="Audit & Compliance" subtitle={`${rows.length} of ${activity.length} recorded actions`} />
+      <PageHeader
+        title="Audit & Compliance"
+        subtitle={`${rows.length} of ${activity.length} recorded actions`}
+        actions={<Button variant="secondary" icon={Download} disabled={rows.length === 0} onClick={() => downloadCsv(`audit-${new Date().toISOString().slice(0, 10)}.csv`, rows.map((a) => ({ Timestamp: a.timestamp, Category: a.meta.category, Description: a.message, 'Performed by': a.by || '' })))}>Export CSV</Button>}
+      />
 
       <div className="flex flex-wrap items-center gap-2.5 mb-4">
         <SearchInput value={search} onChange={setSearch} placeholder="Search activity..." className="w-full sm:w-72" />
@@ -73,7 +79,7 @@ export const Audit = () => {
                   </span>
                 </Td>
                 <Td className="text-slate-700">{a.message}</Td>
-                <Td className="whitespace-nowrap text-slate-500">Koushik Maddi</Td>
+                <Td className="whitespace-nowrap text-slate-500">{a.by || '—'}</Td>
               </Tr>
             ))}
           </tbody>

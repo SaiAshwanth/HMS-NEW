@@ -89,6 +89,14 @@ const DEFAULT_THEME = {
     lightBg: 'from-teal-50/40 via-white to-emerald-50/20',
 };
 const DOCTOR_CLINICAL_STATS = {
+    'dr-samatha-mehra': {
+        stat1: '4,500+',
+        label1: 'Angioplasties',
+        stat2: '99.4%',
+        label2: 'TAVI Success',
+        stat3: '18+ Yrs',
+        label3: 'Leadership',
+    },
     'dr-arjun-mehra': {
         stat1: '4,500+',
         label1: 'Angioplasties',

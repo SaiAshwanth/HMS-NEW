@@ -1,5 +1,11 @@
 import React, { useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
+import {
+  BrowserRouter as Router,
+  Routes,
+  Route,
+  useLocation,
+} from 'react-router-dom';
+
 import { PageContainer } from '../components/layout/PageContainer';
 import { Header } from '../components/layout/Header';
 import { Footer } from '../components/layout/Footer';
@@ -9,6 +15,7 @@ import { AppointmentModal } from '../features/appointments/components/Appointmen
 import { AIDoctorBot } from '../components/layout/AIDoctorBot';
 import { ScrollProgressBar } from '../components/motion/ScrollProgressBar';
 import { MarqueeTicker } from '../components/motion/MarqueeTicker';
+
 import { HeroSection } from '../features/home/sections/Hero';
 import { HospitalOverviewSection } from '../features/home/sections/HospitalOverview';
 import { DoctorsPreviewSection } from '../features/doctors/pages/DoctorsPreview';
@@ -19,9 +26,10 @@ import { VisitReimaginedSection } from '../features/home/sections/VisitReimagine
 import { AppointmentSection } from '../features/appointments/pages/AppointmentSection';
 import LoginPage from '../features/auth/pages/LoginPage';
 
-// Import Portal Dashboards
+// Portal Dashboards
 import PatientDashboard from '../portals/patient/pages/PatientDashboard';
 import DoctorDashboard from '../portals/doctor/pages/DoctorDashboard';
+import { DoctorLogin } from '../portals/doctor/pages/DoctorLogin';
 import StaffDashboard from '../portals/staff/pages/StaffDashboard';
 import PharmacistDashboard from '../portals/pharmacist/pages/PharmacistDashboard';
 import AdminDashboard from '../portals/admin/pages/AdminDashboard';
@@ -37,6 +45,7 @@ function ScrollToHash() {
     if (hash) {
       setTimeout(() => {
         const element = document.getElementById(hash.replace('#', ''));
+
         if (element) {
           element.scrollIntoView({ behavior: 'smooth' });
         }
@@ -113,6 +122,15 @@ export function App() {
               </ProtectedRoute>
             }
           />
+
+
+            <Route path="/portal/doctor" element={<DoctorDashboard />} />
+        <Route path="/portal/doctor/*" element={<DoctorDashboard />} />
+        <Route path="/portal/doctor/login" element={<DoctorLogin />} />
+        <Route path="/doctor" element={<DoctorDashboard />} />
+        <Route path="/doctor-portal" element={<DoctorDashboard />} />
+        <Route path="/portals/doctor" element={<DoctorDashboard />} />
+        <Route path="/doctor/login" element={<DoctorLogin />} />
 
 
         {/* 2. Public Layout Routes (Includes Header, Footer, and Overlays) */}

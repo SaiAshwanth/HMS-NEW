@@ -13,12 +13,15 @@ import {
   Clock,
   CheckCircle2,
   Trash2,
-  UserCheck
+  UserCheck,
+  Calendar
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
 import { HOSPITAL_DEPARTMENTS } from '../data/mockData.js';
+import { DoctorAvailabilityModal } from '../../../components/doctors/DoctorAvailabilityModal';
 
 export const DoctorManagementView = () => {
+  const [availabilityDoctor, setAvailabilityDoctor] = useState(null);
   const {
     doctors,
     searchQuery,
@@ -223,12 +226,20 @@ export const DoctorManagementView = () => {
               </div>
 
               {/* Action Buttons */}
-              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-1.5">
                 <button
                   onClick={() => setSelectedDoctorForDetail(doc)}
-                  className="flex-1 py-1.5 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors text-center"
+                  className="flex-1 py-1.5 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors text-center cursor-pointer"
                 >
                   View Details
+                </button>
+                <button
+                  onClick={() => setAvailabilityDoctor(doc)}
+                  className="px-2.5 py-1.5 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
+                  title="Manage Availability Schedule (API)"
+                >
+                  <Calendar className="w-3.5 h-3.5" />
+                  <span>Slots</span>
                 </button>
                 <button
                   onClick={() => {
@@ -236,9 +247,9 @@ export const DoctorManagementView = () => {
                       doc.status === 'On Duty' ? 'Available' : doc.status === 'Available' ? 'In Surgery' : 'On Duty';
                     updateDoctor(doc.id, { status: nextStatus });
                   }}
-                  className="px-2.5 py-1.5 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 rounded-lg transition-colors"
+                  className="px-2 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-800 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors"
                 >
-                  Set {doc.status === 'On Duty' ? 'Available' : 'On Duty'}
+                  {doc.status === 'On Duty' ? 'Available' : 'On Duty'}
                 </button>
               </div>
             </div>
@@ -303,12 +314,21 @@ export const DoctorManagementView = () => {
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-right">
-                      <button
-                        onClick={() => setSelectedDoctorForDetail(doc)}
-                        className="px-2.5 py-1 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors"
-                      >
-                        Details
-                      </button>
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => setAvailabilityDoctor(doc)}
+                          className="px-2.5 py-1 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md transition-colors cursor-pointer"
+                          title="View & Edit Live Availability Schedule"
+                        >
+                          Availability
+                        </button>
+                        <button
+                          onClick={() => setSelectedDoctorForDetail(doc)}
+                          className="px-2.5 py-1 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors"
+                        >
+                          Details
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -317,6 +337,13 @@ export const DoctorManagementView = () => {
           </div>
         </div>
       )}
+
+      {/* Doctor Availability Schedule Modal */}
+      <DoctorAvailabilityModal
+        isOpen={Boolean(availabilityDoctor)}
+        onClose={() => setAvailabilityDoctor(null)}
+        doctor={availabilityDoctor}
+      />
     </div>
   );
 };
