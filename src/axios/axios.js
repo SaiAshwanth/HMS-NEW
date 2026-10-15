@@ -7,6 +7,7 @@ const BASE_URL = 'http://192.168.0.105:5000';
 // 2. Create the Axios instance
 const axiosInstance = axios.create({
   baseURL: BASE_URL,
+
   headers: {
     'Content-Type': 'application/json',
   },
