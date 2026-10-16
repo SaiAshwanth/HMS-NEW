@@ -1,7 +1,7 @@
 import React from 'react';
 import { useScrollProgress } from '../../hooks/useScrollProgress';
 import { useUIStore } from '../../stores/uiStore';
-import { Search, ArrowRight, Menu, Stethoscope, UserPlus } from 'lucide-react';
+import { Search, ArrowRight, Menu, UserPlus } from 'lucide-react';
 import { LunarLogo } from '../visual/LunarLogo';
 import { Link } from 'react-router-dom';
 
@@ -36,10 +36,6 @@ export const Header = () => {
               <Link to="/#about" className="hover:text-teal-700 transition-colors">About</Link>
               <Link to="/#doctors" className="hover:text-teal-700 transition-colors">Our Doctors</Link>
               <Link to="/#at-a-glance" className="hover:text-teal-700 transition-colors">Patient Care</Link>
-              <Link to="/portal/doctor" className="hover:text-teal-800 text-teal-700 font-bold transition-colors flex items-center gap-1">
-                <Stethoscope className="w-3.5 h-3.5 text-teal-600" />
-                <span>Doctor Portal</span>
-              </Link>
             </nav>
 
             {/* Divider right after Patient Care */}
@@ -69,16 +65,8 @@ export const Header = () => {
             </div>
           </div>
 
-          {/* Right Action Controls: Doctor Portal & Login */}
+          {/* Right Action Controls: Login */}
           <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-            <Link 
-              to="/portal/doctor" 
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-300 rounded-full transition-all cursor-pointer shadow-xs whitespace-nowrap"
-            >
-              <Stethoscope className="w-3.5 h-3.5 text-teal-700" />
-              <span>Doctor Portal</span>
-            </Link>
-
             <Link 
               to="/login" 
               className="hidden sm:inline-flex items-center justify-center px-4 py-2 text-xs font-semibold text-white bg-teal-800 hover:bg-teal-900 border border-teal-800 rounded-full transition-all cursor-pointer shadow-xs whitespace-nowrap"
