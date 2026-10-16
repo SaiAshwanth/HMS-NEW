@@ -57,45 +57,52 @@ export const DashboardOverview = () => {
     <div className="space-y-6">
       {/* Top Banner / Welcome with Quick Scenario Actions */}
       <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-slate-900 via-slate-800 to-teal-950 p-6 text-white shadow-md">
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-teal-500/20 text-teal-300 border border-teal-500/30">
+        <div className="relative z-10 flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-6">
+          <div className="space-y-2 min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-teal-500/20 text-teal-300 border border-teal-500/30 shrink-0">
                 <ShieldCheck className="w-3 h-3 text-teal-300" />
                 Lunar Hospitals · Super Admin Console
               </span>
               <span className="text-xs text-slate-400">· Central Campus (India)</span>
             </div>
-            <h1 className="text-xl md:text-2xl font-bold tracking-tight text-white">
+            <h1 className="text-xl md:text-2xl font-bold tracking-tight text-white leading-snug break-words">
               Lunar Hospitals Operations & Clinical Governance
             </h1>
-            <p className="text-xs md:text-sm text-slate-300 max-w-2xl">
+            <p className="text-xs md:text-sm text-slate-300 max-w-2xl 2xl:max-w-xl leading-relaxed">
               Centralized patient registration, physician rostering, ward allocation, role-based access control (RBAC), and department-level access mapping.
             </p>
           </div>
 
           {/* Direct CTA shortcuts for the two core user scenarios */}
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2.5 2xl:shrink-0">
             <button
               onClick={() => setIsPatientModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-slate-900 bg-teal-400 hover:bg-teal-300 rounded-xl transition-all shadow-sm active:scale-98"
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-slate-900 bg-teal-400 hover:bg-teal-300 rounded-xl transition-all shadow-sm active:scale-98 shrink-0"
             >
               <UserPlus className="w-4 h-4 text-slate-900" />
               <span>Register Patient</span>
             </button>
             <button
               onClick={() => setIsDoctorModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-slate-800/90 hover:bg-slate-700 border border-slate-700 rounded-xl transition-all shadow-sm active:scale-98"
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-slate-800/90 hover:bg-slate-700 border border-slate-700 rounded-xl transition-all shadow-sm active:scale-98 shrink-0"
             >
               <Stethoscope className="w-4 h-4 text-teal-400" />
               <span>Register Doctor</span>
             </button>
             <button
               onClick={() => setIsPharmacistModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-slate-800/90 hover:bg-slate-700 border border-slate-700 rounded-xl transition-all shadow-sm active:scale-98"
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-slate-800/90 hover:bg-slate-700 border border-slate-700 rounded-xl transition-all shadow-sm active:scale-98 shrink-0"
             >
               <Pill className="w-4 h-4 text-teal-400" />
               <span>Register Pharmacist</span>
+            </button>
+            <button
+              onClick={() => setActiveModule('users')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-teal-300 bg-slate-800/90 hover:bg-slate-700 border border-teal-500/30 rounded-xl transition-all shadow-sm active:scale-98 shrink-0 cursor-pointer"
+            >
+              <Users className="w-4 h-4 text-teal-400" />
+              <span>Manage Users</span>
             </button>
           </div>
         </div>

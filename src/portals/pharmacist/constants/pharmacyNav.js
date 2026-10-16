@@ -8,6 +8,8 @@ import {
   Truck,
   BarChart3,
   ShieldCheck,
+  CalendarClock,
+  Bell,
 } from 'lucide-react';
 
 // Absolute paths on purpose: this sidebar is always mounted alongside the
@@ -44,6 +46,7 @@ export const PHARMACY_NAV = [
     items: [
       { label: 'Inventory', to: `${BASE}/inventory`, icon: Boxes },
       { label: 'Stock Alerts', to: `${BASE}/alerts`, icon: AlertTriangle },
+      { label: 'Expiry Tracking', to: `${BASE}/expiry`, icon: CalendarClock },
     ],
   },
   {
@@ -58,6 +61,7 @@ export const PHARMACY_NAV = [
     items: [
       { label: 'Reports & Analytics', to: `${BASE}/reports`, icon: BarChart3 },
       { label: 'Audit & Compliance', to: `${BASE}/audit`, icon: ShieldCheck },
+      { label: 'Notifications', to: `${BASE}/notifications`, icon: Bell },
     ],
   },
 ];

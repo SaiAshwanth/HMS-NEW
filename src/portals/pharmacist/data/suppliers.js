@@ -89,7 +89,3 @@ export const suppliers = [
     deliveryHistory: [{ date: daysAgo(5), poNumber: 'PO-1040', items: 1, status: 'Received' }],
   },
 ];
-
-export function getSupplierByName(name) {
-  return suppliers.find((s) => s.name === name) || null;
-}

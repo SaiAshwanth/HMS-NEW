@@ -15,18 +15,16 @@ import { Reports } from './pages/Reports';
 import { Audit } from './pages/Audit';
 import { Notifications } from './pages/Notifications';
 import { Help } from './pages/Help';
+import { ProtectedRoute } from '../../components/auth/ProtectedRoute';
 
 // All pharmacist routing lives inside this one entry point (mounted at
 // /portal/pharmacist/* in the top-level App.jsx) so the rest of the app never
 // needs to know about pharmacy-specific pages. There is no standalone
 // Patients route — patient context surfaces inside Prescriptions/Dispensing.
-// Login stores its token in sessionStorage (features/auth/hooks/useAuth.js).
-// Without it — after Sign Out, or via the browser Back button — the portal
-// sends the user to the login page instead of rendering.
-// ponytail: token presence only; role/expiry checks belong to the backend (401 on API calls).
-const PharmacistApp = () => {
-  if (!sessionStorage.getItem('authToken')) return <Navigate to="/login" replace />;
-  return (
+// The shared ProtectedRoute sends users without a session to /login and other roles
+// to their own portal, so only pharmacists reach these pages.
+const PharmacistApp = () => (
+  <ProtectedRoute allowedRole="pharmacist">
   <ToastProvider>
     <Routes>
       <Route element={<PharmacyLayout />}>
@@ -54,7 +52,7 @@ const PharmacistApp = () => {
       </Route>
     </Routes>
   </ToastProvider>
-  );
-};
+  </ProtectedRoute>
+);
 
 export default PharmacistApp;

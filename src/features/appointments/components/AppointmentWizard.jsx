@@ -34,7 +34,7 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
         mode: 'onChange',
         defaultValues: {
             specialityId: appointmentPrefill?.specialityId || 'cardiology',
-            doctorId: appointmentPrefill?.doctorId || 'dr-arjun-mehra',
+            doctorId: appointmentPrefill?.doctorId || 'dr-samatha-mehra',
             appointmentDate: new Date().toISOString().split('T')[0],
             timeSlot: '10:00 AM',
             patientName: '',

@@ -1,62 +1,137 @@
-import React from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { LogOut } from 'lucide-react';
-import { useAuth } from '../../../features/auth/hooks/useAuth';
-import { getUserDisplayName, formatRoleLabel, getUserInitials, getUserEmail } from '../../../utils/format.jsx';
+import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { AdminProvider, useAdmin } from '../context/AdminContext';
+import { AdminSidebar } from '../components/AdminSidebar';
+import { AdminHeader } from '../components/AdminHeader';
+import { AdminDashboardOverview } from '../components/AdminDashboardOverview';
+import { AdminPatientsView } from '../components/AdminPatientsView';
+import { AdminDoctorsView } from '../components/AdminDoctorsView';
+import { AdminPharmacistsView } from '../components/AdminPharmacistsView';
+import { AdminAppointmentsView } from '../components/AdminAppointmentsView';
+import { AdminBillingView } from '../components/AdminBillingView';
+import { AdminPharmacyView } from '../components/AdminPharmacyView';
+import { AdminLaboratoryView } from '../components/AdminLaboratoryView';
+import { AdminRadiologyView } from '../components/AdminRadiologyView';
+import { AdminInventoryView } from '../components/AdminInventoryView';
+import { AdminReportsView } from '../components/AdminReportsView';
+import { AdminSettingsView } from '../components/AdminSettingsView';
+import { AdminPatientDetailModal } from '../components/AdminPatientDetailModal';
+import { AdminDoctorDetailModal } from '../components/AdminDoctorDetailModal';
+import { AdminPharmacistDetailModal } from '../components/AdminPharmacistDetailModal';
+import { CheckCircle2, AlertTriangle, Info, X } from 'lucide-react';
 
-const AdminDashboard = () => {
-  const { user, logout } = useAuth();
+const AdminDashboardContent = () => {
+  const { activeModule, toast, dismissToast } = useAdmin();
   const navigate = useNavigate();
+  const [mobileOpen, setMobileOpen] = useState(false);
 
-  const handleLogout = () => {
-    logout();
-    navigate('/login', { replace: true });
+  // Guard: Admin is strictly restricted to Admin portal and authenticated session
+  useEffect(() => {
+    const token = sessionStorage.getItem('authToken');
+    const raw = sessionStorage.getItem('authUser');
+    let userRole = null;
+    try {
+      userRole = raw ? JSON.parse(raw)?.role : null;
+    } catch {}
+
+    if (!token) {
+      navigate('/login', { replace: true });
+    } else if (userRole && userRole !== 'admin') {
+      const target =
+        userRole === 'super_admin' || userRole === 'superadmin'
+          ? '/portal/super_admin'
+          : `/portal/${userRole}`;
+      navigate(target, { replace: true });
+    }
+  }, [navigate]);
+
+  const renderActiveModule = () => {
+    switch (activeModule) {
+      case 'dashboard':
+        return <AdminDashboardOverview />;
+      case 'patients':
+        return <AdminPatientsView />;
+      case 'doctors':
+        return <AdminDoctorsView />;
+      case 'pharmacists':
+        return <AdminPharmacistsView />;
+      case 'appointments':
+        return <AdminAppointmentsView />;
+      case 'billing':
+        return <AdminBillingView />;
+      case 'pharmacy':
+        return <AdminPharmacyView />;
+      case 'laboratory':
+        return <AdminLaboratoryView />;
+      case 'radiology':
+        return <AdminRadiologyView />;
+      case 'inventory':
+        return <AdminInventoryView />;
+      case 'reports':
+        return <AdminReportsView />;
+      case 'settings':
+        return <AdminSettingsView />;
+      default:
+        return <AdminDashboardOverview />;
+    }
   };
 
-  const displayName = getUserDisplayName(user);
-  const displayRole = formatRoleLabel(user?.role || 'admin');
-  const initials = getUserInitials(displayName);
-
   return (
-    <div className="min-h-screen bg-[#f8fcfb] flex flex-col items-center justify-center p-4">
-      <div className="bg-white p-8 rounded-3xl shadow-sm border border-gray-100 text-center max-w-lg w-full">
-        <span className="bg-teal-50 text-teal-800 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider">
-          {displayRole} Portal
-        </span>
-        <h1 className="text-3xl font-black text-gray-900 mt-4 mb-2">This is {displayRole} Portal</h1>
-        <p className="text-gray-500 mb-6 text-sm">Manage hospital operations, departments, and administrative records securely.</p>
+    <div className="flex h-screen w-full overflow-hidden bg-slate-100 text-slate-900">
+      {/* Admin Navigation Sidebar */}
+      <AdminSidebar mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} />
 
-        {/* Authenticated User Session Info */}
-        <div className="mb-6 p-4 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between text-left">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-teal-600/10 text-teal-700 flex items-center justify-center font-bold text-sm border border-teal-600/20 shrink-0">
-              {initials}
-            </div>
-            <div className="min-w-0">
-              <div className="text-sm font-bold text-slate-900 truncate">{displayName}</div>
-              <div className="text-xs text-teal-700 font-semibold truncate">{displayRole}</div>
-              {getUserEmail(user) && <div className="text-[11px] text-slate-400 truncate">{getUserEmail(user)}</div>}
-            </div>
+      {/* Main Workspace Canvas Frame */}
+      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
+        {/* Top Header */}
+        <AdminHeader setMobileOpen={setMobileOpen} />
+
+        {/* Scrollable Viewport Canvas */}
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+          <div className="max-w-7xl mx-auto space-y-6 w-full min-w-0">
+            {renderActiveModule()}
           </div>
-          <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
-            Active Session
-          </span>
-        </div>
-
-        <div className="flex items-center justify-center gap-3">
-          <Link to="/" className="inline-block bg-teal-700 hover:bg-teal-800 text-white font-bold py-2.5 px-6 rounded-full text-xs uppercase tracking-wide transition-colors">
-            Back to Home
-          </Link>
-          <button
-            onClick={handleLogout}
-            className="inline-flex items-center gap-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold py-2.5 px-6 rounded-full text-xs uppercase tracking-wide transition-colors cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5 text-rose-600" />
-            Logout
-          </button>
-        </div>
+        </main>
       </div>
+
+      {/* Detail Dossier Modals */}
+      <AdminPatientDetailModal />
+      <AdminDoctorDetailModal />
+      <AdminPharmacistDetailModal />
+
+      {/* Toast Alert Feedback */}
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-50 animate-in fade-in slide-in-from-bottom-5 duration-200">
+          <div className="flex items-start gap-3 p-4 bg-slate-900 text-white rounded-xl shadow-2xl border border-slate-800 max-w-md">
+            {toast.type === 'success' ? (
+              <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+            ) : toast.type === 'warning' ? (
+              <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+            ) : (
+              <Info className="w-5 h-5 text-teal-400 shrink-0 mt-0.5" />
+            )}
+            <div className="flex-1 min-w-0">
+              <h4 className="text-xs font-bold text-white">{toast.title}</h4>
+              <p className="text-[11px] text-slate-300 mt-0.5 leading-relaxed">{toast.message}</p>
+            </div>
+            <button
+              onClick={dismissToast}
+              className="p-1 text-slate-400 hover:text-white rounded-md transition-colors cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
+  );
+};
+
+export const AdminDashboard = () => {
+  return (
+    <AdminProvider>
+      <AdminDashboardContent />
+    </AdminProvider>
   );
 };
 

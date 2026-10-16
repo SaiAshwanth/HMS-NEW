@@ -1,10 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { CalendarClock, Eye, Trash2, Undo2 } from 'lucide-react';
+import { CalendarClock, Eye, Trash2, Undo2, Truck, CheckCircle2 } from 'lucide-react';
 import { usePharmacyStore } from '../store/pharmacyStore';
 import { useToast } from '../components/Toast';
 import { ConfirmDialog } from '../components/Overlay';
-import { PageHeader, StatusBadge, Table, THead, Th, Tr, Td, EmptyState, IconButton } from '../components/PharmacyUI';
+import { PageHeader, StatusBadge, Table, THead, Th, Tr, Td, EmptyState, IconButton, Button } from '../components/PharmacyUI';
 import { getBatchStatus } from '../utils/pharmacyHelpers';
 import { daysUntil, formatDate } from '../utils/date';
 import { cn } from '../../../utils/cn';
@@ -24,8 +24,11 @@ export const ExpiryTracking = () => {
   const medicines = usePharmacyStore((s) => s.medicines);
   const adjustStock = usePharmacyStore((s) => s.adjustStock);
   const createReturn = usePharmacyStore((s) => s.createReturn);
+  const returns = usePharmacyStore((s) => s.returns);
+  const setReturnStatus = usePharmacyStore((s) => s.setReturnStatus);
   const [active, setActive] = useState(location.state?.bucket || 'expired');
   const [disposeRow, setDisposeRow] = useState(null);
+  const [returnRow, setReturnRow] = useState(null);
 
   const rows = useMemo(() => {
     const all = [];
@@ -42,10 +45,14 @@ export const ExpiryTracking = () => {
   const counts = Object.fromEntries(GROUPS.map((g) => [g.key, rows.filter((r) => r.group === g.key).length]));
   const activeRows = rows.filter((r) => r.group === active);
 
-  const handleReturnToSupplier = (r) => {
-    createReturn({ type: 'Expired Medicine', medicineName: r.medicineName, batchNumber: r.batchNumber, source: `${r.supplier} (Supplier Return)`, quantity: r.quantity, reason: r.days < 0 ? 'Batch expired' : `Batch expiring in ${r.days} days` });
-    toast(`${r.medicineName} logged for return to ${r.supplier}.`);
+  // Sending a batch back takes it out of stock, so it asks for confirmation first.
+  const confirmReturn = () => {
+    const r = returnRow;
+    const result = createReturn({ type: 'Supplier Return', medicineId: r.medicineId, medicineName: r.medicineName, batchNumber: r.batchNumber, source: r.supplier || 'Supplier', quantity: r.quantity, reason: r.days < 0 ? 'Batch expired' : `Batch expiring in ${r.days} days` });
+    toast(result.message, result.ok ? 'success' : 'error');
+    setReturnRow(null);
   };
+  const NEXT_RETURN = { Pending: ['Dispatched', 'Mark sent', Truck], Dispatched: ['Accepted', 'Supplier accepted', CheckCircle2] };
 
   const confirmDispose = () => {
     if (!disposeRow) return;
@@ -97,7 +104,7 @@ export const ExpiryTracking = () => {
                 <Td className="text-right">
                   <div className="flex items-center justify-end gap-1">
                     <IconButton icon={Eye} label="View batch" onClick={() => navigate('/portal/pharmacist/inventory', { state: { focusId: r.medicineId } })} />
-                    <IconButton icon={Undo2} label="Return to supplier" onClick={() => handleReturnToSupplier(r)} />
+                    <IconButton icon={Undo2} label="Return to supplier" onClick={() => setReturnRow(r)} />
                     <IconButton icon={Trash2} label="Mark for disposal" onClick={() => setDisposeRow(r)} />
                   </div>
                 </Td>
@@ -106,6 +113,53 @@ export const ExpiryTracking = () => {
           </tbody>
         </Table>
       )}
+
+      <section className="mt-8">
+        <h2 className="text-sm font-bold text-slate-800 mb-1">Returns log</h2>
+        <p className="text-xs text-slate-500 mb-3">Supplier returns are removed from stock when logged. Track them until the supplier accepts the return.</p>
+        {returns.length === 0 ? (
+          <EmptyState icon={Undo2} title="No returns yet" subtitle="Use “Return to supplier” on a batch above." />
+        ) : (
+          <Table>
+            <THead>
+              <Th>Return</Th>
+              <Th>Medicine / Batch</Th>
+              <Th>Type</Th>
+              <Th>Qty</Th>
+              <Th>Supplier / Source</Th>
+              <Th>Status</Th>
+              <Th className="text-right">Action</Th>
+            </THead>
+            <tbody>
+              {returns.map((r) => {
+                const next = r.type === 'Supplier Return' && NEXT_RETURN[r.status];
+                return (
+                  <Tr key={r.id}>
+                    <Td className="whitespace-nowrap"><div className="font-medium text-slate-800">{r.id}</div><div className="text-[11px] text-slate-400">{formatDate(r.date)}</div></Td>
+                    <Td><div className="text-slate-800">{r.medicineName}</div><div className="text-[11px] text-slate-400">{r.batchNumber}</div></Td>
+                    <Td className="whitespace-nowrap">{r.type}</Td>
+                    <Td>{r.quantity}</Td>
+                    <Td className="max-w-[180px]"><div className="truncate" title={r.source}>{r.source}</div><div className="text-[11px] text-slate-400 truncate" title={r.reason}>{r.reason}</div></Td>
+                    <Td><StatusBadge status={r.status} /></Td>
+                    <Td className="text-right">
+                      {next ? <Button size="sm" variant="secondary" icon={next[2]} onClick={() => { setReturnStatus(r.id, next[0]); toast(`${r.id} marked as ${next[0]}.`, 'info'); }}>{next[1]}</Button> : <span className="text-xs text-slate-400">—</span>}
+                    </Td>
+                  </Tr>
+                );
+              })}
+            </tbody>
+          </Table>
+        )}
+      </section>
+
+      <ConfirmDialog
+        open={!!returnRow}
+        onClose={() => setReturnRow(null)}
+        onConfirm={confirmReturn}
+        title="Return batch to supplier?"
+        description={returnRow ? `All ${returnRow.quantity} ${returnRow.unit} of batch ${returnRow.batchNumber} (${returnRow.medicineName}) will be removed from stock and logged as a return to ${returnRow.supplier || 'the supplier'}.` : ''}
+        confirmLabel="Return to supplier"
+      />
 
       <ConfirmDialog
         open={!!disposeRow}

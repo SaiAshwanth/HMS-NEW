@@ -1,7 +1,45 @@
 import { daysAgo } from '../utils/date';
 
 // medicineId references src/portals/pharmacist/data/medicines.js
-export const prescriptions = [
+export const prescriptions = [
+  // Demo prescriptions for the Inventory → Dispensing availability states:
+  // available (Cetirizine), out of stock (Salbutamol), not stocked (Montelukast),
+  // and crossing the reorder level (Ondansetron).
+  {
+    id: 'RX-2042',
+    patientName: 'Ramesh Iyer',
+    patientId: 'PT-1007',
+    doctorName: 'Dr. Aisha Verma',
+    department: 'ENT',
+    date: daysAgo(0),
+    priority: 'Normal',
+    status: 'New',
+    diagnosis: 'Post-viral nausea with allergic rhinitis',
+    allergyWarning: null,
+    notes: '',
+    medicines: [
+      { medicineId: 'MED-015', name: 'Ondansetron 4mg', dosage: '4mg', frequency: 'Thrice daily', duration: '10 days', quantity: 30, instructions: 'Before food', refills: 0 },
+      { medicineId: null, name: 'Montelukast 10mg', dosage: '10mg', frequency: 'Once daily, night', duration: '10 days', quantity: 10, instructions: '', refills: 0 },
+    ],
+  },
+  {
+    id: 'RX-2041',
+    patientName: 'Kavya Reddy',
+    patientId: 'PT-1008',
+    doctorName: 'Dr. Vivek Rathore',
+    department: 'Pulmonology',
+    date: daysAgo(0),
+    priority: 'Normal',
+    status: 'New',
+    diagnosis: 'Allergic asthma — maintenance',
+    allergyWarning: 'Sulfa allergy',
+    notes: '',
+    medicines: [
+      { medicineId: 'MED-008', name: 'Cetirizine 10mg', dosage: '10mg', frequency: 'Once daily', duration: '10 days', quantity: 10, instructions: 'At night', refills: 0 },
+      { medicineId: 'MED-009', name: 'Salbutamol Inhaler 100mcg', dosage: '2 puffs', frequency: 'As needed', duration: '30 days', quantity: 1, instructions: 'Shake well before use', refills: 0 },
+      { medicineId: null, name: 'Montelukast 10mg', dosage: '10mg', frequency: 'Once daily, night', duration: '10 days', quantity: 10, instructions: '', refills: 0 },
+    ],
+  },
   {
     id: 'RX-2040',
     patientName: 'Arvind Rao',
@@ -44,7 +82,7 @@ export const prescriptions = [
     department: 'Emergency',
     date: daysAgo(1),
     priority: 'Emergency',
-    status: 'Dispensed',
+    status: 'New',
     diagnosis: 'Febrile neutropenia — IV antibiotics',
     allergyWarning: null,
     notes: 'Dispensed at bedside via emergency ward.',
@@ -72,7 +110,7 @@ export const prescriptions = [
     department: 'Gastroenterology',
     date: daysAgo(2),
     priority: 'Normal',
-    status: 'Partially Dispensed',
+    status: 'New',
     diagnosis: 'GERD with epigastric pain',
     allergyWarning: null,
     notes: 'Omeprazole dispensed; ORS pending — patient to collect tomorrow.',
@@ -89,7 +127,7 @@ export const prescriptions = [
     department: 'Cardiology',
     date: daysAgo(3),
     priority: 'Normal',
-    status: 'Dispensed',
+    status: 'New',
     diagnosis: 'Hypertension, routine follow-up',
     allergyWarning: null,
     notes: '',
@@ -120,7 +158,7 @@ export const prescriptions = [
     department: 'Pulmonology',
     date: daysAgo(4),
     priority: 'Urgent',
-    status: 'Dispensed',
+    status: 'New',
     diagnosis: 'Acute asthma exacerbation',
     allergyWarning: 'Sulfa allergy',
     notes: '',
@@ -134,7 +172,7 @@ export const prescriptions = [
     department: 'General Medicine',
     date: daysAgo(5),
     priority: 'Normal',
-    status: 'Dispensed',
+    status: 'New',
     diagnosis: 'Diabetes follow-up',
     allergyWarning: null,
     notes: '',
@@ -155,7 +193,3 @@ export const prescriptions = [
     medicines: [{ medicineId: 'MED-013', name: 'Vitamin D3 60000IU', dosage: '60000IU', frequency: 'Once weekly', duration: '8 weeks', quantity: 8, instructions: '', refills: 0 }],
   },
 ];
-
-export function getPrescriptionById(id) {
-  return prescriptions.find((p) => p.id === id) || null;
-}

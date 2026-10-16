@@ -5,12 +5,13 @@ import { MAIN_NAV_ITEMS } from '../../constants/navigation';
 import { HOSPITAL_INFO } from '../../constants/hospital';
 import { useUIStore } from '../../stores/uiStore';
 import { Button } from '../ui/Button';
-import { X, Calendar, PhoneCall, Search, ShieldAlert, ChevronRight, User, Building2 } from 'lucide-react';
+import { X, Calendar, PhoneCall, Search, ShieldAlert, ChevronRight, User, Building2, Stethoscope } from 'lucide-react';
 import { LunarLogo } from '../visual/LunarLogo';
+
 export const MobileNavigation = () => {
   const { isMobileNavOpen, setMobileNavOpen, openAppointmentModal, toggleCommandPalette } = useUIStore();
   return (<AnimatePresence>
-    {isMobileNavOpen && (<>
+    {isMobileNavOpen && (<>6
       {/* Backdrop */}
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setMobileNavOpen(false)} className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md lg:hidden" />
 

@@ -7,6 +7,7 @@ import { DashboardOverview } from '../components/DashboardOverview.jsx';
 import { PatientManagementView } from '../components/PatientManagementView.jsx';
 import { DoctorManagementView } from '../components/DoctorManagementView.jsx';
 import { RolesManagementView } from '../components/RolesManagementView.jsx';
+import { UserManagementView } from '../components/UserManagementView.jsx';
 import { WardBedManagementView } from '../components/WardBedManagementView.jsx';
 import { AppointmentsView } from '../components/AppointmentsView.jsx';
 import { PharmacyView } from '../components/PharmacyView.jsx';
@@ -15,12 +16,20 @@ import { ModulePlaceholder } from '../components/ModulePlaceholder.jsx';
 import { PatientRegistrationModal } from '../components/PatientRegistrationModal.jsx';
 import { DoctorRegistrationModal } from '../components/DoctorRegistrationModal.jsx';
 import { PharmacistRegistrationModal } from '../components/PharmacistRegistrationModal.jsx';
+import { PharmacistDetailModal } from '../components/PharmacistDetailModal.jsx';
 import { PatientDetailModal } from '../components/PatientDetailModal.jsx';
 import { DoctorDetailModal } from '../components/DoctorDetailModal.jsx';
 import { CheckCircle2, AlertTriangle, Info, X } from 'lucide-react';
 
 const SuperAdminDashboardContent = () => {
-  const { activeModule, toast, dismissToast } = useHMS();
+  const {
+    activeModule,
+    toast,
+    dismissToast,
+    selectedPharmacistForDetail,
+    setSelectedPharmacistForDetail,
+    fetchPharmacists
+  } = useHMS();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -42,6 +51,8 @@ const SuperAdminDashboardContent = () => {
     switch (activeModule) {
       case 'dashboard':
         return <DashboardOverview />;
+      case 'users':
+        return <UserManagementView />;
       case 'patients':
         return <PatientManagementView />;
       case 'doctors':
@@ -83,6 +94,12 @@ const SuperAdminDashboardContent = () => {
       <PatientRegistrationModal />
       <DoctorRegistrationModal />
       <PharmacistRegistrationModal />
+      <PharmacistDetailModal
+        isOpen={Boolean(selectedPharmacistForDetail)}
+        onClose={() => setSelectedPharmacistForDetail(null)}
+        pharmacist={selectedPharmacistForDetail}
+        onUpdated={fetchPharmacists}
+      />
       <PatientDetailModal />
       <DoctorDetailModal />
 

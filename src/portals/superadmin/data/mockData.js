@@ -14,6 +14,8 @@ export const HOSPITAL_DEPARTMENTS = [
 export const initialDoctors = [
   {
     id: 'doc-1',
+    DoctorId: '1',
+    doctorId: '1',
     doctorCode: 'DOC-8021',
     name: 'Dr. Sarah Al-Mansoor',
     specialty: 'Cardiology',
@@ -32,6 +34,8 @@ export const initialDoctors = [
   },
   {
     id: 'doc-2',
+    DoctorId: '2',
+    doctorId: '2',
     doctorCode: 'DOC-8022',
     name: 'Dr. Marcus Vance',
     specialty: 'Neurology & Neurosurgery',

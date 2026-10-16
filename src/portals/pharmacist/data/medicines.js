@@ -1,5 +1,39 @@
 import { daysFromNow, daysAgo } from '../utils/date';
 
+export const MEDICINE_CATEGORIES = [
+  'Analgesic',
+  'Antacid',
+  'Antibiotic',
+  'Antidiabetic',
+  'Antiemetic',
+  'Antifungal',
+  'Antihistamine',
+  'Antihypertensive',
+  'Antipyretic',
+  'Antiviral',
+  'Cardiovascular',
+  'Dermatological',
+  'Gastrointestinal',
+  'Hormonal',
+  'Injectable',
+  'Neurological',
+  'Ophthalmic',
+  'Otic',
+  'Psychiatric',
+  'Respiratory',
+  'Vitamins & Supplements',
+  'Other',
+];
+
+// Indian Drugs & Cosmetics Rules schedules. 'None' = not set yet (not a claim of OTC status).
+// H1 and X need extra checks when dispensing and an entry in the register.
+export const SCHEDULES = [
+  { value: 'None', label: 'Not set' },
+  { value: 'H', label: 'Schedule H — prescription only' },
+  { value: 'H1', label: 'Schedule H1 — register required' },
+  { value: 'X', label: 'Schedule X — narcotic / psychotropic' },
+];
+
 // Mock pharmacy inventory. Shape mirrors what a real /api/medicines endpoint
 // would return — swap the array literal for a fetch() in pharmacyService.js
 // when the backend exists; nothing above this file needs to change.
@@ -19,8 +53,8 @@ export const medicines = [
     reorderLevel: 150,
     unitPrice: 22,
     batches: [
-      { batchNumber: 'PCM-2401', mfgDate: daysAgo(210), expiryDate: daysFromNow(520), quantity: 420, purchasePrice: 14, supplier: 'Cipla Ltd.' },
-      { batchNumber: 'PCM-2355', mfgDate: daysAgo(380), expiryDate: daysFromNow(160), quantity: 180, purchasePrice: 13.5, supplier: 'Cipla Ltd.' },
+      { batchNumber: 'PCM-2401', expiryDate: daysFromNow(520), quantity: 420, purchasePrice: 14, supplier: 'Cipla Ltd.' },
+      { batchNumber: 'PCM-2355', expiryDate: daysFromNow(160), quantity: 180, purchasePrice: 13.5, supplier: 'Cipla Ltd.' },
     ],
     movements: [
       { date: daysAgo(6), type: 'Received', qty: 300, note: 'PO-1041 received' },
@@ -37,13 +71,14 @@ export const medicines = [
     manufacturer: 'Cipla Ltd.',
     supplier: 'Cipla Ltd.',
     storage: 'Room Temperature',
+    schedule: 'H',
     location: 'Rack B2',
     unit: 'Strip (10)',
     reorderLevel: 120,
     unitPrice: 45,
     batches: [
-      { batchNumber: 'AMX-2412', mfgDate: daysAgo(90), expiryDate: daysFromNow(275), quantity: 38, purchasePrice: 32, supplier: 'Cipla Ltd.' },
-      { batchNumber: 'AMX-2388', mfgDate: daysAgo(200), expiryDate: daysFromNow(45), quantity: 20, purchasePrice: 31, supplier: 'Cipla Ltd.' },
+      { batchNumber: 'AMX-2412', expiryDate: daysFromNow(275), quantity: 38, purchasePrice: 32, supplier: 'Cipla Ltd.' },
+      { batchNumber: 'AMX-2388', expiryDate: daysFromNow(45), quantity: 20, purchasePrice: 31, supplier: 'Cipla Ltd.' },
     ],
     movements: [
     ],
@@ -58,12 +93,13 @@ export const medicines = [
     manufacturer: 'Sun Pharma',
     supplier: 'Sun Pharmaceutical Industries',
     storage: 'Room Temperature',
+    schedule: 'H',
     location: 'Rack B3',
     unit: 'Strip (6)',
     reorderLevel: 80,
     unitPrice: 68,
     batches: [
-      { batchNumber: 'AZT-2405', mfgDate: daysAgo(120), expiryDate: daysFromNow(410), quantity: 210, purchasePrice: 52, supplier: 'Sun Pharmaceutical Industries' },
+      { batchNumber: 'AZT-2405', expiryDate: daysFromNow(410), quantity: 210, purchasePrice: 52, supplier: 'Sun Pharmaceutical Industries' },
     ],
     movements: [],
   },
@@ -82,7 +118,7 @@ export const medicines = [
     reorderLevel: 100,
     unitPrice: 30,
     batches: [
-      { batchNumber: 'MET-2398', mfgDate: daysAgo(150), expiryDate: daysFromNow(310), quantity: 260, purchasePrice: 21, supplier: "Dr. Reddy's Laboratories" },
+      { batchNumber: 'MET-2398', expiryDate: daysFromNow(310), quantity: 260, purchasePrice: 21, supplier: "Dr. Reddy's Laboratories" },
     ],
     movements: [],
   },
@@ -101,9 +137,9 @@ export const medicines = [
     reorderLevel: 90,
     unitPrice: 26,
     batches: [
-      { batchNumber: 'AML-2410', mfgDate: daysAgo(60), expiryDate: daysFromNow(480), quantity: 150, purchasePrice: 18, supplier: 'Zydus Healthcare' },
+      { batchNumber: 'AML-2410', expiryDate: daysFromNow(480), quantity: 150, purchasePrice: 18, supplier: 'Zydus Healthcare' },
     ],
-    movements: [{ date: daysAgo(3), type: 'Dispensed', qty: -30, note: 'RX-2035 dispensed' }],
+    movements: [],
   },
   {
     id: 'MED-006',
@@ -120,9 +156,9 @@ export const medicines = [
     reorderLevel: 80,
     unitPrice: 55,
     batches: [
-      { batchNumber: 'ATV-2403', mfgDate: daysAgo(100), expiryDate: daysFromNow(20), quantity: 64, purchasePrice: 40, supplier: "Dr. Reddy's Laboratories" },
+      { batchNumber: 'ATV-2403', expiryDate: daysFromNow(20), quantity: 64, purchasePrice: 40, supplier: "Dr. Reddy's Laboratories" },
     ],
-    movements: [{ date: daysAgo(3), type: 'Dispensed', qty: -30, note: 'RX-2035 dispensed' }],
+    movements: [],
   },
   {
     id: 'MED-007',
@@ -139,9 +175,9 @@ export const medicines = [
     reorderLevel: 100,
     unitPrice: 38,
     batches: [
-      { batchNumber: 'OMP-2407', mfgDate: daysAgo(75), expiryDate: daysFromNow(300), quantity: 190, purchasePrice: 26, supplier: 'Sun Pharmaceutical Industries' },
+      { batchNumber: 'OMP-2407', expiryDate: daysFromNow(300), quantity: 190, purchasePrice: 26, supplier: 'Sun Pharmaceutical Industries' },
     ],
-    movements: [{ date: daysAgo(2), type: 'Dispensed', qty: -14, note: 'RX-2036 partially dispensed' }],
+    movements: [],
   },
   {
     id: 'MED-008',
@@ -158,7 +194,7 @@ export const medicines = [
     reorderLevel: 100,
     unitPrice: 18,
     batches: [
-      { batchNumber: 'CET-2411', mfgDate: daysAgo(50), expiryDate: daysFromNow(400), quantity: 240, purchasePrice: 11, supplier: 'Cipla Ltd.' },
+      { batchNumber: 'CET-2411', expiryDate: daysFromNow(400), quantity: 240, purchasePrice: 11, supplier: 'Cipla Ltd.' },
     ],
     movements: [
       { date: daysAgo(1), type: 'Returned', qty: 1, note: 'RET-3003 restocked' },
@@ -180,10 +216,9 @@ export const medicines = [
     reorderLevel: 25,
     unitPrice: 165,
     batches: [
-      { batchNumber: 'SAL-2350', mfgDate: daysAgo(300), expiryDate: daysAgo(15), quantity: 0, purchasePrice: 120, supplier: 'Cipla Ltd.' },
+      { batchNumber: 'SAL-2350', expiryDate: daysAgo(15), quantity: 0, purchasePrice: 120, supplier: 'Cipla Ltd.' },
     ],
     movements: [
-      { date: daysAgo(4), type: 'Dispensed', qty: -1, note: 'RX-2033 dispensed' },
       { date: daysAgo(15), type: 'Expired', qty: -9, note: 'Batch SAL-2350 expired' },
     ],
   },
@@ -197,14 +232,15 @@ export const medicines = [
     manufacturer: 'Sanofi India',
     supplier: 'Sanofi India Ltd.',
     storage: 'Refrigerated (2-8°C)',
+    schedule: 'H',
     location: 'Cold Storage CS1',
     unit: 'Vial',
     reorderLevel: 20,
     unitPrice: 410,
     batches: [
-      { batchNumber: 'INS-2390', mfgDate: daysAgo(140), expiryDate: daysFromNow(18), quantity: 34, purchasePrice: 320, supplier: 'Sanofi India Ltd.' },
+      { batchNumber: 'INS-2390', expiryDate: daysFromNow(18), quantity: 34, purchasePrice: 320, supplier: 'Sanofi India Ltd.' },
     ],
-    movements: [{ date: daysAgo(5), type: 'Dispensed', qty: -1, note: 'RX-2032 dispensed' }],
+    movements: [],
   },
   {
     id: 'MED-011',
@@ -217,11 +253,16 @@ export const medicines = [
     supplier: 'Abbott Healthcare Pvt. Ltd.',
     storage: 'Room Temperature',
     location: 'Rack A1',
-    unit: 'Strip (10)',
+    unit: 'Tablet',
+    // Pack-only dispensing prototype: the one demo medicine with this rule.
+    // Medicines without these fields dispense as individual units, as before.
+    dispensingRule: 'pack',
+    packSize: 10,
+    packUnit: 'tablets',
     reorderLevel: 120,
     unitPrice: 28,
     batches: [
-      { batchNumber: 'IBU-2409', mfgDate: daysAgo(80), expiryDate: daysFromNow(360), quantity: 310, purchasePrice: 19, supplier: 'Abbott Healthcare Pvt. Ltd.' },
+      { batchNumber: 'IBU-2409', expiryDate: daysFromNow(360), quantity: 310, purchasePrice: 19, supplier: 'Abbott Healthcare Pvt. Ltd.' },
     ],
     movements: [{ date: daysAgo(5), type: 'Received', qty: 150, note: 'PO-1040 received' }],
   },
@@ -235,14 +276,15 @@ export const medicines = [
     manufacturer: 'Zydus Healthcare',
     supplier: 'Zydus Healthcare',
     storage: 'Room Temperature',
+    schedule: 'H1',
     location: 'Rack B4',
     unit: 'Vial',
     reorderLevel: 40,
     unitPrice: 95,
     batches: [
-      { batchNumber: 'CFT-2404', mfgDate: daysAgo(95), expiryDate: daysFromNow(25), quantity: 55, purchasePrice: 70, supplier: 'Zydus Healthcare' },
+      { batchNumber: 'CFT-2404', expiryDate: daysFromNow(25), quantity: 55, purchasePrice: 70, supplier: 'Zydus Healthcare' },
     ],
-    movements: [{ date: daysAgo(1), type: 'Dispensed', qty: -6, note: 'RX-2038 dispensed' }],
+    movements: [],
   },
   {
     id: 'MED-013',
@@ -259,7 +301,7 @@ export const medicines = [
     reorderLevel: 60,
     unitPrice: 32,
     batches: [
-      { batchNumber: 'VTD-2406', mfgDate: daysAgo(70), expiryDate: daysFromNow(500), quantity: 140, purchasePrice: 21, supplier: 'Mankind Pharma Ltd.' },
+      { batchNumber: 'VTD-2406', expiryDate: daysFromNow(500), quantity: 140, purchasePrice: 21, supplier: 'Mankind Pharma Ltd.' },
     ],
     movements: [],
   },
@@ -278,7 +320,7 @@ export const medicines = [
     reorderLevel: 200,
     unitPrice: 12,
     batches: [
-      { batchNumber: 'ORS-2413', mfgDate: daysAgo(40), expiryDate: daysFromNow(600), quantity: 480, purchasePrice: 7, supplier: 'Mankind Pharma Ltd.' },
+      { batchNumber: 'ORS-2413', expiryDate: daysFromNow(600), quantity: 480, purchasePrice: 7, supplier: 'Mankind Pharma Ltd.' },
     ],
     movements: [],
   },
@@ -297,7 +339,7 @@ export const medicines = [
     reorderLevel: 70,
     unitPrice: 42,
     batches: [
-      { batchNumber: 'OND-2408', mfgDate: daysAgo(65), expiryDate: daysFromNow(340), quantity: 95, purchasePrice: 29, supplier: 'Sun Pharmaceutical Industries' },
+      { batchNumber: 'OND-2408', expiryDate: daysFromNow(340), quantity: 95, purchasePrice: 29, supplier: 'Sun Pharmaceutical Industries' },
     ],
     movements: [],
   },
@@ -316,13 +358,9 @@ export const medicines = [
     reorderLevel: 40,
     unitPrice: 88,
     batches: [
-      { batchNumber: 'DCG-2340', mfgDate: daysAgo(400), expiryDate: daysAgo(20), quantity: 12, purchasePrice: 60, supplier: 'Cipla Ltd.' },
-      { batchNumber: 'DCG-2415', mfgDate: daysAgo(30), expiryDate: daysFromNow(450), quantity: 58, purchasePrice: 62, supplier: 'Cipla Ltd.' },
+      { batchNumber: 'DCG-2340', expiryDate: daysAgo(20), quantity: 12, purchasePrice: 60, supplier: 'Cipla Ltd.' },
+      { batchNumber: 'DCG-2415', expiryDate: daysFromNow(450), quantity: 58, purchasePrice: 62, supplier: 'Cipla Ltd.' },
     ],
     movements: [{ date: daysAgo(20), type: 'Expired', qty: -3, note: 'Batch DCG-2340 expired, pending disposal' }],
   },
 ];
-
-export function getMedicineById(id) {
-  return medicines.find((m) => m.id === id) || null;
-}
