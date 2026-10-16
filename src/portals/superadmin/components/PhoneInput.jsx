@@ -13,7 +13,7 @@ export const PhoneInput = ({ value, onChange, error, placeholder = '98765 43210'
         error ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus-within:border-teal-600'
       }`}
     >
-      <span className="pl-3 pr-1.5 py-2 text-xs font-mono font-semibold text-slate-500 select-none">+91</span>
+      <span className="pl-3 pr-1.5 py-2 text-xs font-mono font-bold text-slate-700 select-none">+91</span>
       <input
         type="tel"
         inputMode="numeric"
@@ -21,7 +21,7 @@ export const PhoneInput = ({ value, onChange, error, placeholder = '98765 43210'
         placeholder={placeholder}
         value={value}
         onChange={handleChange}
-        className="w-full py-2 pr-3 text-xs bg-transparent focus:outline-none font-mono"
+        className="w-full py-2 pr-3 text-xs bg-transparent text-slate-900 font-medium placeholder:text-slate-400 focus:outline-none font-mono"
       />
     </div>
   );

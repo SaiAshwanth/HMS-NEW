@@ -20,6 +20,9 @@ export const useUIStore = create((set) => ({
     isMobileNavOpen: false,
     setMobileNavOpen: (open) => set({ isMobileNavOpen: open }),
     toggleMobileNav: () => set((state) => ({ isMobileNavOpen: !state.isMobileNavOpen })),
+    isPatientRegisterModalOpen: false,
+    openPatientRegisterModal: () => set({ isPatientRegisterModalOpen: true }),
+    closePatientRegisterModal: () => set({ isPatientRegisterModalOpen: false }),
     activeSpecialityId: 'cardiology',
     setActiveSpecialityId: (id) => set({ activeSpecialityId: id }),
 }));

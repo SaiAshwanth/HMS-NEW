@@ -1,0 +1,993 @@
+import React, { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { useNavigate } from 'react-router-dom';
+import {
+  X,
+  UserPlus,
+  HeartPulse,
+  Users2,
+  Calendar,
+  Phone,
+  Mail,
+  MapPin,
+  AlertCircle,
+  CheckCircle2,
+  BedDouble,
+  ShieldAlert,
+  Copy,
+  Check,
+  ArrowRight,
+  Sparkles,
+  Lock,
+  User,
+  Stethoscope
+} from 'lucide-react';
+import { useUIStore } from '../../../stores/uiStore';
+import axiosInstance from '../../../axios/axios';
+import { HOSPITAL_DEPARTMENTS, initialDoctors, initialWardBeds } from '../../../portals/superadmin/data/mockData';
+import { PhoneInput } from '../../../portals/superadmin/components/PhoneInput';
+
+export const PatientRegisterModal = () => {
+  const navigate = useNavigate();
+  const {
+    isPatientRegisterModalOpen,
+    closePatientRegisterModal,
+    openAppointmentModal
+  } = useUIStore();
+
+  // Retrieve doctors and beds from localStorage (sync with superadmin) or fallback to mockData
+  const [doctorsList] = useState(() => {
+    try {
+      const saved = localStorage.getItem('lunar_doctors_v2');
+      return saved ? JSON.parse(saved) : initialDoctors;
+    } catch {
+      return initialDoctors;
+    }
+  });
+
+  const [wardBedsList, setWardBedsList] = useState(() => {
+    try {
+      const saved = localStorage.getItem('lunar_beds_v2');
+      return saved ? JSON.parse(saved) : initialWardBeds;
+    } catch {
+      return initialWardBeds;
+    }
+  });
+
+  // Section 1: Patient Personal Details
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [gender, setGender] = useState('Male');
+  const [dob, setDob] = useState('1990-01-01');
+  const [address, setAddress] = useState('');
+
+  // Section 2: Relative / Attendant Details
+  const [relativeName, setRelativeName] = useState('');
+  const [relativeRelation, setRelativeRelation] = useState('Spouse');
+  const [relativePhone, setRelativePhone] = useState('');
+
+  // Section 3: Clinical Intake & Blood Group
+  const [bloodGroup, setBloodGroup] = useState('');
+  const [department, setDepartment] = useState('General Internal Medicine');
+  const [assignedDoctorId, setAssignedDoctorId] = useState('');
+  const [admissionType, setAdmissionType] = useState('OPD');
+  const [selectedBed, setSelectedBed] = useState('');
+  const [chiefComplaint, setChiefComplaint] = useState('');
+  const [allergies, setAllergies] = useState('');
+  const [medicalNotes, setMedicalNotes] = useState('');
+
+  // Section 4: Patient Portal Login Credentials
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+
+  // Validation & UI State
+  const [errors, setErrors] = useState({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const [successData, setSuccessData] = useState(null);
+  const [copiedMRN, setCopiedMRN] = useState(false);
+
+  // Keyboard and Scroll Lock handlers
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && isPatientRegisterModalOpen) {
+        handleClose();
+      }
+    };
+    if (isPatientRegisterModalOpen) {
+      window.addEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = 'hidden';
+    }
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = 'unset';
+    };
+  }, [isPatientRegisterModalOpen]);
+
+  // Calculate age from DOB
+  const calculateAge = (birthDate) => {
+    if (!birthDate) return 0;
+    const diff = Date.now() - new Date(birthDate).getTime();
+    const ageDate = new Date(diff);
+    return Math.abs(ageDate.getUTCFullYear() - 1970);
+  };
+
+  const availableBeds = wardBedsList.filter((b) => b.status === 'Available');
+
+  const handleClose = () => {
+    closePatientRegisterModal();
+    setTimeout(() => {
+      setSubmitError('');
+      setErrors({});
+    }, 300);
+  };
+
+  const handleReset = () => {
+    setName('');
+    setPhone('');
+    setEmail('');
+    setGender('Male');
+    setDob('1990-01-01');
+    setAddress('');
+    setRelativeName('');
+    setRelativeRelation('Spouse');
+    setRelativePhone('');
+    setBloodGroup('');
+    setDepartment('General Internal Medicine');
+    setAssignedDoctorId('');
+    setAdmissionType('OPD');
+    setSelectedBed('');
+    setChiefComplaint('');
+    setAllergies('');
+    setMedicalNotes('');
+    setUsername('');
+    setPassword('');
+    setConfirmPassword('');
+    setErrors({});
+    setSubmitError('');
+    setSuccessData(null);
+  };
+
+  const handleCopyMRN = (mrn) => {
+    if (navigator?.clipboard) {
+      navigator.clipboard.writeText(mrn);
+      setCopiedMRN(true);
+      setTimeout(() => setCopiedMRN(false), 2000);
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setSubmitError('');
+    const newErrors = {};
+
+    // Exact Super Admin validations
+    if (!name.trim()) newErrors.name = 'Patient full name is required';
+    if (phone.length !== 10) newErrors.phone = 'Enter a valid 10-digit mobile number';
+    if (!dob) newErrors.dob = 'Date of birth is required';
+    if (!relativeName.trim()) newErrors.relativeName = 'Accompanying relative / attendant name is required';
+    if (relativePhone.length !== 10) newErrors.relativePhone = 'Enter a valid 10-digit mobile number';
+    if (!chiefComplaint.trim()) newErrors.chiefComplaint = 'Chief clinical complaint is required';
+    if (username.trim().length < 3 || username.trim().length > 50) {
+      newErrors.username = 'Username must be 3-50 characters';
+    }
+    if (!email.trim() || !/\S+@\S+\.\S+/.test(email)) {
+      newErrors.email = 'Valid email address is required';
+    }
+    if (!password || password.length < 6) {
+      newErrors.password = 'Password must be at least 6 characters';
+    }
+    if (confirmPassword !== password) {
+      newErrors.confirmPassword = 'Passwords do not match';
+    }
+
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors);
+      return;
+    }
+
+    const assignedDoctor = doctorsList.find((d) => d.id === assignedDoctorId);
+    setIsSubmitting(true);
+
+    let accountUserId = null;
+    let registeredViaApi = false;
+
+    try {
+      // 1. Send registration to backend auth API if available
+      try {
+        const response = await axiosInstance.post(
+          '/api/v1/patient-auth/register',
+          {
+            username: username.trim(),
+            email: email.trim(),
+            password,
+          },
+          { timeout: 5000 }
+        );
+        accountUserId = response.data?.data?.UserId || response.data?.data?.id;
+        registeredViaApi = true;
+      } catch (apiErr) {
+        if (apiErr.response?.data?.errors?.length) {
+          const fieldMap = {};
+          apiErr.response.data.errors.forEach((errItem) => {
+            if (errItem.field) fieldMap[errItem.field] = errItem.message;
+          });
+          setErrors(fieldMap);
+          setIsSubmitting(false);
+          setSubmitError(apiErr.response?.data?.message || 'Validation error from hospital authentication server.');
+          return;
+        } else if (apiErr.response?.status === 409 || apiErr.response?.data?.message?.includes('already exists')) {
+          setErrors({ username: 'This username or email is already registered.' });
+          setIsSubmitting(false);
+          setSubmitError('An account with this username or email already exists.');
+          return;
+        }
+        console.warn('Backend server offline or unreachable; proceeding with local hospital registration:', apiErr.message);
+      }
+
+      // 2. Build full patient clinical record matching Super Admin specs
+      const serial = Math.floor(1000 + Math.random() * 9000);
+      const newMRN = `LH-MRN-2026-${serial}`;
+      const newId = `pat-${Date.now()}`;
+      const nowStr = new Date().toLocaleString('en-IN', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+
+      const newPatient = {
+        id: newId,
+        mrn: newMRN,
+        userId: accountUserId,
+        name: name.trim(),
+        phone: `+91 ${phone}`,
+        email: email.trim(),
+        gender,
+        dob,
+        age: calculateAge(dob),
+        address: address.trim() || 'Address not documented',
+        relative: {
+          name: relativeName.trim(),
+          relationship: relativeRelation,
+          phone: `+91 ${relativePhone}`,
+        },
+        bloodGroup: bloodGroup || undefined,
+        emergencyContact: {
+          name: relativeName.trim(),
+          phone: `+91 ${relativePhone}`,
+        },
+        department,
+        assignedDoctorId: assignedDoctor?.id,
+        assignedDoctorName: assignedDoctor?.name,
+        admissionType,
+        wardBed: admissionType === 'Inpatient' ? selectedBed : undefined,
+        status: admissionType === 'Inpatient' ? 'Admitted' : admissionType === 'Emergency' ? 'Critical' : 'Active OPD',
+        chiefComplaint: chiefComplaint.trim(),
+        allergies: allergies.trim() || 'No known drug allergies (NKDA)',
+        medicalNotes: medicalNotes.trim() || undefined,
+        username: username.trim(),
+        registeredAt: nowStr,
+        isRegisteredViaApi: registeredViaApi,
+      };
+
+      // 3. Sync to localStorage so it instantly appears in Super Admin & Staff Portals
+      try {
+        const storedPatients = JSON.parse(localStorage.getItem('lunar_patients_v2') || '[]');
+        const updatedPatients = [newPatient, ...storedPatients];
+        localStorage.setItem('lunar_patients_v2', JSON.stringify(updatedPatients));
+
+        // Update bed if Inpatient
+        if (admissionType === 'Inpatient' && selectedBed) {
+          const storedBeds = JSON.parse(localStorage.getItem('lunar_beds_v2') || JSON.stringify(initialWardBeds));
+          const updatedBeds = storedBeds.map((bed) => {
+            if (bed.bedNumber === selectedBed || `${bed.ward} - ${bed.bedNumber}` === selectedBed) {
+              return {
+                ...bed,
+                status: 'Occupied',
+                patientId: newId,
+                patientName: newPatient.name,
+                admittedAt: nowStr,
+              };
+            }
+            return bed;
+          });
+          localStorage.setItem('lunar_beds_v2', JSON.stringify(updatedBeds));
+          setWardBedsList(updatedBeds);
+        }
+
+        // Add audit log
+        const storedLogs = JSON.parse(localStorage.getItem('lunar_audit_logs_v2') || '[]');
+        const newLog = {
+          id: `log-${Date.now()}`,
+          timestamp: nowStr,
+          portal: 'Patient Intake',
+          action: 'Patient Registered (Landing Page)',
+          details: `Registered ${newPatient.name} (${newMRN}) with login '${newPatient.username}', attendant ${newPatient.relative?.name}. Blood: ${newPatient.bloodGroup || 'Not specified'}. Admission: ${admissionType}.`,
+          user: 'Landing Intake Portal',
+        };
+        localStorage.setItem('lunar_audit_logs_v2', JSON.stringify([newLog, ...storedLogs]));
+      } catch (storageErr) {
+        console.error('Storage sync error:', storageErr);
+      }
+
+      // 4. Set Success State
+      setSuccessData(newPatient);
+    } catch (err) {
+      console.error('Patient registration error:', err);
+      setSubmitError(err.message || 'An unexpected error occurred while registering the patient.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  if (!isPatientRegisterModalOpen) return null;
+
+  return (
+    <AnimatePresence>
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 md:p-6 overflow-y-auto patient-registration-modal-scope">
+        {/* Scoped CSS guaranteeing visible, high-contrast dark text in all inputs and selects */}
+        <style>{`
+          .patient-registration-modal-scope input,
+          .patient-registration-modal-scope select,
+          .patient-registration-modal-scope textarea {
+            color: #0f172a !important;
+            background-color: #ffffff !important;
+          }
+          .patient-registration-modal-scope input::placeholder,
+          .patient-registration-modal-scope textarea::placeholder {
+            color: #94a3b8 !important;
+            opacity: 1 !important;
+          }
+          .patient-registration-modal-scope select option {
+            color: #0f172a !important;
+            background-color: #ffffff !important;
+          }
+          .patient-registration-modal-scope input[type="date"] {
+            color-scheme: light !important;
+            color: #0f172a !important;
+          }
+        `}</style>
+
+        {/* Backdrop */}
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          onClick={handleClose}
+          className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm cursor-pointer"
+        />
+
+        {/* Modal Card */}
+        <motion.div
+          initial={{ opacity: 0, scale: 0.95, y: 15 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          exit={{ opacity: 0, scale: 0.95, y: 15 }}
+          transition={{ type: 'spring', damping: 28, stiffness: 320 }}
+          className="relative w-full max-w-4xl my-auto z-10 max-h-[92vh] flex flex-col bg-white text-slate-900 rounded-2xl sm:rounded-3xl border border-teal-500/25 shadow-2xl overflow-hidden"
+        >
+          {/* Header */}
+          <div className="flex items-center justify-between px-6 py-4 bg-gradient-to-r from-slate-900 via-[#13383C] to-slate-900 text-white border-b border-teal-800/40 shrink-0">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-teal-600/90 border border-teal-400/30 flex items-center justify-center text-white shadow-md">
+                <UserPlus className="w-5 h-5 text-white" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-base sm:text-lg font-bold text-white leading-tight">
+                    Patient Registration · Lunar Hospitals
+                  </h2>
+                  <span className="hidden sm:inline-flex text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-300 border border-teal-400/30">
+                    Clinical Intake
+                  </span>
+                </div>
+                <p className="text-xs text-slate-300 mt-0.5">
+                  Complete official patient intake, generate Medical Record Number (MRN), & create patient portal access
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={handleClose}
+              className="p-1.5 text-slate-400 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
+              aria-label="Close modal"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Body: Form or Success Card */}
+          {successData ? (
+            /* ================= SUCCESS CONFIRMATION SCREEN ================= */
+            <div className="p-6 sm:p-8 overflow-y-auto space-y-6 text-slate-900">
+              <div className="text-center max-w-md mx-auto">
+                <div className="w-16 h-16 mx-auto rounded-2xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-600 shadow-inner mb-3">
+                  <CheckCircle2 className="w-9 h-9 text-teal-600" />
+                </div>
+                <h3 className="text-xl sm:text-2xl font-black text-slate-900 uppercase tracking-tight">
+                  Patient Registered Successfully!
+                </h3>
+                <p className="text-xs sm:text-sm text-slate-600 mt-1">
+                  The clinical intake profile has been created and synced with Lunar Hospitals medical database.
+                </p>
+              </div>
+
+              {/* Official MRN Digital Identity Card */}
+              <div className="max-w-xl mx-auto bg-gradient-to-br from-slate-900 via-slate-800 to-[#102a2d] text-white rounded-2xl p-6 border border-teal-500/30 shadow-xl relative overflow-hidden">
+                <div className="absolute top-0 right-0 w-48 h-48 bg-teal-500/10 rounded-full blur-3xl pointer-events-none" />
+
+                <div className="flex items-center justify-between pb-4 border-b border-white/10">
+                  <div>
+                    <span className="text-[10px] font-mono tracking-widest text-teal-300 uppercase">
+                      LUNAR HOSPITALS • MEDICAL RECORD
+                    </span>
+                    <h4 className="text-lg font-bold text-white mt-0.5">{successData.name}</h4>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-mono font-bold text-teal-300 bg-teal-950/80 px-2.5 py-1 rounded-md border border-teal-500/30">
+                      {successData.mrn}
+                    </span>
+                    <button
+                      onClick={() => handleCopyMRN(successData.mrn)}
+                      className="p-1.5 text-slate-300 hover:text-white bg-white/10 hover:bg-white/20 rounded-md transition-colors cursor-pointer"
+                      title="Copy MRN"
+                    >
+                      {copiedMRN ? <Check className="w-4 h-4 text-teal-300" /> : <Copy className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 pt-4 text-xs font-mono">
+                  <div>
+                    <span className="text-slate-400 block text-[10px] uppercase">Gender & Age</span>
+                    <span className="font-semibold text-slate-200">
+                      {successData.gender}, {successData.age} yrs
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px] uppercase">Blood Group</span>
+                    <span className="font-semibold text-amber-300">
+                      {successData.bloodGroup || 'Pending Screen'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px] uppercase">Admission Type</span>
+                    <span className="font-semibold text-teal-300">{successData.admissionType}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px] uppercase">Speciality</span>
+                    <span className="font-semibold text-slate-200 truncate block">
+                      {successData.department}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px] uppercase">Attending Doctor</span>
+                    <span className="font-semibold text-slate-200 truncate block">
+                      {successData.assignedDoctorName || 'To Be Assigned'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px] uppercase">Contact (+91)</span>
+                    <span className="font-semibold text-slate-200">{successData.phone}</span>
+                  </div>
+                </div>
+
+                {/* Login Notice */}
+                <div className="mt-5 pt-4 border-t border-white/10 flex items-center justify-between bg-white/5 p-3 rounded-xl">
+                  <div>
+                    <span className="text-[10px] text-teal-300 font-bold uppercase tracking-wider block">
+                      Patient Portal Login
+                    </span>
+                    <span className="text-xs text-slate-300">
+                      Username: <strong className="text-white font-mono">{successData.username}</strong>
+                    </span>
+                  </div>
+                  <span className="text-[10px] text-slate-400 bg-white/10 px-2 py-0.5 rounded">
+                    Password as configured
+                  </span>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-4">
+                <button
+                  onClick={() => {
+                    handleClose();
+                    navigate('/login');
+                  }}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-full transition-all shadow-md cursor-pointer"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>Proceed to Patient Login</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+
+                <button
+                  onClick={() => {
+                    handleClose();
+                    openAppointmentModal();
+                  }}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-full transition-all cursor-pointer"
+                >
+                  <Calendar className="w-3.5 h-3.5 text-teal-700" />
+                  <span>Book Appointment Now</span>
+                </button>
+
+                <button
+                  onClick={handleReset}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+                >
+                  <span>Register Another</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            /* ================= FORM BODY ================= */
+            <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-6 overflow-y-auto max-h-[80vh] text-slate-900">
+              {submitError && (
+                <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-2.5 text-rose-800 text-xs">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <div className="flex-1">
+                    <strong className="font-bold">Registration Notice:</strong> {submitError}
+                  </div>
+                </div>
+              )}
+
+              {/* SECTION 1: Patient Personal Details */}
+              <div className="bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-200">
+                <div className="flex items-center justify-between pb-2 mb-3.5 border-b border-slate-200">
+                  <span className="text-xs font-bold text-teal-900 uppercase tracking-wider flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-teal-600" />
+                    1. Patient Personal Details
+                  </span>
+                  <span className="text-[10px] text-slate-500 font-medium font-mono">
+                    Official Demographics
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5">
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-bold text-slate-800 mb-1">
+                      Full Name <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Ramesh K. Sharma"
+                      value={name}
+                      onChange={(e) => {
+                        setName(e.target.value);
+                        if (errors.name) setErrors((prev) => ({ ...prev, name: '' }));
+                      }}
+                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                        errors.name ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
+                      }`}
+                    />
+                    {errors.name && <p className="text-[11px] text-rose-500 mt-1">{errors.name}</p>}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800 mb-1">
+                      Gender <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                      value={gender}
+                      onChange={(e) => setGender(e.target.value)}
+                      className="w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 cursor-pointer"
+                    >
+                      <option value="Male" className="text-slate-900 bg-white">Male</option>
+                      <option value="Female" className="text-slate-900 bg-white">Female</option>
+                      <option value="Other" className="text-slate-900 bg-white">Other</option>
+                      <option value="Prefer not to say" className="text-slate-900 bg-white">Prefer not to say</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800 mb-1">
+                      Date of Birth <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={dob}
+                      max={new Date().toISOString().split('T')[0]}
+                      onChange={(e) => setDob(e.target.value)}
+                      style={{ colorScheme: 'light' }}
+                      className="w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 font-mono"
+                    />
+                    <div className="text-[10px] text-slate-600 mt-1 font-mono">
+                      Calculated Age: <strong className="text-teal-900 font-bold">{calculateAge(dob)} years</strong>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800 mb-1">
+                      Contact Phone (+91) <span className="text-rose-500">*</span>
+                    </label>
+                    <PhoneInput
+                      value={phone}
+                      onChange={(digits) => {
+                        setPhone(digits);
+                        if (errors.phone) setErrors((prev) => ({ ...prev, phone: '' }));
+                      }}
+                      error={errors.phone}
+                      bgClassName="bg-white"
+                    />
+                    {errors.phone && <p className="text-[11px] text-rose-500 mt-1">{errors.phone}</p>}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800 mb-1">
+                      Email Address <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      maxLength={150}
+                      placeholder="patient@gmail.com"
+                      value={email}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        if (errors.email) setErrors((prev) => ({ ...prev, email: '' }));
+                      }}
+                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                        errors.email ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
+                      }`}
+                    />
+                    {errors.email && <p className="text-[11px] text-rose-500 mt-1">{errors.email}</p>}
+                  </div>
+
+                  <div className="sm:col-span-3">
+                    <label className="block text-xs font-bold text-slate-800 mb-1">
+                      Residential Address (India)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="#142, 12th Main, Indiranagar, Bengaluru, Karnataka 560038"
+                      value={address}
+                      onChange={(e) => setAddress(e.target.value)}
+                      className="w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* SECTION 2: Accompanying Relative / Attendant Details */}
+              <div className="p-4 sm:p-5 bg-teal-50/70 rounded-2xl border border-teal-200">
+                <div className="flex items-center gap-2 pb-2 mb-3.5 border-b border-teal-200">
+                  <Users2 className="w-4 h-4 text-teal-700" />
+                  <span className="text-xs font-bold text-teal-900 uppercase tracking-wider">
+                    2. Accompanying Relative / Attendant Details
+                  </span>
+                  <span className="text-[10px] text-teal-900 bg-teal-100 px-2 py-0.5 rounded-full font-bold ml-auto border border-teal-300">
+                    Mandatory Triage
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800 mb-1">
+                      Relative Person Name <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Sunita Sharma"
+                      value={relativeName}
+                      onChange={(e) => {
+                        setRelativeName(e.target.value);
+                        if (errors.relativeName) setErrors((prev) => ({ ...prev, relativeName: '' }));
+                      }}
+                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                        errors.relativeName ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
+                      }`}
+                    />
+                    {errors.relativeName && <p className="text-[11px] text-rose-500 mt-1">{errors.relativeName}</p>}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800 mb-1">
+                      Relationship to Patient <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                      value={relativeRelation}
+                      onChange={(e) => setRelativeRelation(e.target.value)}
+                      className="w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 cursor-pointer"
+                    >
+                      <option value="Spouse" className="text-slate-900 bg-white">Spouse</option>
+                      <option value="Father" className="text-slate-900 bg-white">Father</option>
+                      <option value="Mother" className="text-slate-900 bg-white">Mother</option>
+                      <option value="Son" className="text-slate-900 bg-white">Son</option>
+                      <option value="Daughter" className="text-slate-900 bg-white">Daughter</option>
+                      <option value="Brother" className="text-slate-900 bg-white">Brother</option>
+                      <option value="Sister" className="text-slate-900 bg-white">Sister</option>
+                      <option value="Legal Guardian" className="text-slate-900 bg-white">Legal Guardian</option>
+                      <option value="Friend / Caregiver" className="text-slate-900 bg-white">Friend / Caregiver</option>
+                      <option value="Other Relative" className="text-slate-900 bg-white">Other Relative</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800 mb-1">
+                      Relative Phone (+91) <span className="text-rose-500">*</span>
+                    </label>
+                    <PhoneInput
+                      value={relativePhone}
+                      onChange={(digits) => {
+                        setRelativePhone(digits);
+                        if (errors.relativePhone) setErrors((prev) => ({ ...prev, relativePhone: '' }));
+                      }}
+                      error={errors.relativePhone}
+                      bgClassName="bg-white"
+                    />
+                    {errors.relativePhone && <p className="text-[11px] text-rose-500 mt-1">{errors.relativePhone}</p>}
+                  </div>
+                </div>
+              </div>
+
+              {/* SECTION 3: Clinical Intake & Blood Group */}
+              <div className="bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-200">
+                <div className="flex items-center gap-2 pb-2 mb-3.5 border-b border-slate-200">
+                  <HeartPulse className="w-4 h-4 text-teal-700" />
+                  <span className="text-xs font-bold text-teal-900 uppercase tracking-wider">
+                    3. Clinical Intake & Speciality
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  {/* Blood Group */}
+                  <div className="p-3 bg-amber-50/70 rounded-xl border border-amber-200">
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-xs font-bold text-slate-800">Blood Group</label>
+                      <span className="text-[10px] uppercase font-bold text-amber-800 bg-amber-100 px-1.5 py-0.2 rounded border border-amber-300">
+                        Optional
+                      </span>
+                    </div>
+                    <select
+                      value={bloodGroup}
+                      onChange={(e) => setBloodGroup(e.target.value)}
+                      className="w-full px-3 py-2 text-xs bg-white text-slate-900 font-semibold border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-600 cursor-pointer"
+                    >
+                      <option value="" className="text-slate-900 bg-white">-- Leave Optional / Not Tested --</option>
+                      <option value="A+" className="text-slate-900 bg-white">A+ (A Positive)</option>
+                      <option value="A-" className="text-slate-900 bg-white">A- (A Negative)</option>
+                      <option value="B+" className="text-slate-900 bg-white">B+ (B Positive)</option>
+                      <option value="B-" className="text-slate-900 bg-white">B- (B Negative)</option>
+                      <option value="AB+" className="text-slate-900 bg-white">AB+ (AB Positive)</option>
+                      <option value="AB-" className="text-slate-900 bg-white">AB- (AB Negative)</option>
+                      <option value="O+" className="text-slate-900 bg-white">O+ (O Positive)</option>
+                      <option value="O-" className="text-slate-900 bg-white">O- (O Negative)</option>
+                      <option value="Unknown / Not Tested" className="text-slate-900 bg-white">Unknown / Pending Lab Confirmation</option>
+                    </select>
+                    <p className="text-[10px] text-slate-600 mt-1">
+                      Can be verified on-site at Lunar Pathology Lab.
+                    </p>
+                  </div>
+
+                  {/* Department */}
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800 mb-1">
+                      Department / Speciality <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                      value={department}
+                      onChange={(e) => setDepartment(e.target.value)}
+                      className="w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 cursor-pointer"
+                    >
+                      {HOSPITAL_DEPARTMENTS.map((dept) => (
+                        <option key={dept} value={dept} className="text-slate-900 bg-white">
+                          {dept}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Doctor */}
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800 mb-1">
+                      Attending Specialist Doctor
+                    </label>
+                    <select
+                      value={assignedDoctorId}
+                      onChange={(e) => setAssignedDoctorId(e.target.value)}
+                      className="w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 cursor-pointer"
+                    >
+                      <option value="" className="text-slate-900 bg-white">-- Assign Doctor (or leave for triage) --</option>
+                      {doctorsList.map((d) => (
+                        <option key={d.id} value={d.id} className="text-slate-900 bg-white">
+                          {d.name} ({d.specialty}) — ₹{d.consultationFee}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Admission Type */}
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800 mb-1">
+                      Admission Type <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                      value={admissionType}
+                      onChange={(e) => setAdmissionType(e.target.value)}
+                      className="w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 cursor-pointer"
+                    >
+                      <option value="OPD" className="text-slate-900 bg-white">Outpatient (OPD)</option>
+                      <option value="Inpatient" className="text-slate-900 bg-white">Inpatient Admission (IPD)</option>
+                      <option value="Emergency" className="text-slate-900 bg-white">Trauma / Emergency Admission</option>
+                    </select>
+                  </div>
+
+                  {/* Ward Bed (if Inpatient) */}
+                  {admissionType === 'Inpatient' && (
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-bold text-slate-800 mb-1">
+                        Allocate Ward Bed (Available: {availableBeds.length} beds)
+                      </label>
+                      <select
+                        value={selectedBed}
+                        onChange={(e) => setSelectedBed(e.target.value)}
+                        className="w-full px-3 py-2 text-xs bg-white text-slate-900 font-mono font-medium border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 cursor-pointer"
+                      >
+                        <option value="" className="text-slate-900 bg-white">-- Select Available Ward Bed --</option>
+                        {availableBeds.map((b) => (
+                          <option key={b.id} value={`${b.ward} - ${b.bedNumber}`} className="text-slate-900 bg-white">
+                            {b.ward} — Bed #{b.bedNumber} (Sanitized)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {/* Chief Complaint */}
+                  <div className="sm:col-span-3">
+                    <label className="block text-xs font-bold text-slate-800 mb-1">
+                      Chief Clinical Complaint <span className="text-rose-500">*</span>
+                    </label>
+                    <textarea
+                      rows={2}
+                      required
+                      placeholder="Primary clinical symptoms, duration, acute triage severity..."
+                      value={chiefComplaint}
+                      onChange={(e) => {
+                        setChiefComplaint(e.target.value);
+                        if (errors.chiefComplaint) setErrors((prev) => ({ ...prev, chiefComplaint: '' }));
+                      }}
+                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                        errors.chiefComplaint ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
+                      }`}
+                    />
+                    {errors.chiefComplaint && (
+                      <p className="text-[11px] text-rose-500 mt-1">{errors.chiefComplaint}</p>
+                    )}
+                  </div>
+
+                  {/* Allergies */}
+                  <div className="sm:col-span-3">
+                    <label className="block text-xs font-bold text-slate-800 mb-1">
+                      Known Drug Allergies / Sensitivities
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Penicillin, Paracetamol, Latex (or type 'None')"
+                      value={allergies}
+                      onChange={(e) => setAllergies(e.target.value)}
+                      className="w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* SECTION 4: Patient Portal Login Credentials */}
+              <div className="p-4 sm:p-5 bg-slate-100/70 rounded-2xl border border-slate-200">
+                <div className="flex items-center gap-2 pb-2 mb-3.5 border-b border-slate-200">
+                  <ShieldAlert className="w-4 h-4 text-teal-700" />
+                  <span className="text-xs font-bold text-teal-900 uppercase tracking-wider">
+                    4. Patient Portal Login Credentials
+                  </span>
+                  <span className="text-[10px] text-slate-600 font-mono ml-auto">
+                    Self-Service Login
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800 mb-1">
+                      Username <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      minLength={3}
+                      maxLength={50}
+                      placeholder="e.g. ramesh.sharma"
+                      value={username}
+                      onChange={(e) => {
+                        setUsername(e.target.value);
+                        if (errors.username) setErrors((prev) => ({ ...prev, username: '' }));
+                      }}
+                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                        errors.username ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
+                      }`}
+                    />
+                    {errors.username && <p className="text-[11px] text-rose-500 mt-1">{errors.username}</p>}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800 mb-1">
+                      Password <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      placeholder="Min. 6 characters"
+                      value={password}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        if (errors.password) setErrors((prev) => ({ ...prev, password: '' }));
+                      }}
+                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                        errors.password ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
+                      }`}
+                    />
+                    {errors.password && <p className="text-[11px] text-rose-500 mt-1">{errors.password}</p>}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800 mb-1">
+                      Confirm Password <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      placeholder="Re-enter password"
+                      value={confirmPassword}
+                      onChange={(e) => {
+                        setConfirmPassword(e.target.value);
+                        if (errors.confirmPassword) setErrors((prev) => ({ ...prev, confirmPassword: '' }));
+                      }}
+                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                        errors.confirmPassword ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
+                      }`}
+                    />
+                    {errors.confirmPassword && (
+                      <p className="text-[11px] text-rose-500 mt-1">{errors.confirmPassword}</p>
+                    )}
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-slate-600 mt-2.5">
+                  These credentials allow the patient to access diagnostic reports, prescriptions, and follow-ups securely at{' '}
+                  <strong className="text-teal-800">/login</strong>.
+                </p>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  disabled={isSubmitting}
+                  className="px-4 py-2 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="inline-flex items-center gap-2 px-6 py-2.5 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition-colors shadow-md disabled:opacity-50 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  {isSubmitting ? 'Registering Patient...' : 'Register Patient at Lunar Hospitals'}
+                </button>
+              </div>
+            </form>
+          )}
+        </motion.div>
+      </div>
+    </AnimatePresence>
+  );
+};
+
+export default PatientRegisterModal;
