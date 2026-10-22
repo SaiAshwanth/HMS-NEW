@@ -2,13 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { MoreHorizontal, SlidersHorizontal, History, Boxes, Pencil, Plus, Download, ClipboardPlus, ArrowUpDown, ArrowUp, ArrowDown, ChevronLeft, ChevronRight } from 'lucide-react';
-import { usePharmacyStore } from '../store/pharmacyStore';
+import { usePharmacyStore, adjustmentDelta } from '../store/pharmacyStore';
 import { useToast } from '../components/Toast';
 import { Modal, Drawer } from '../components/Overlay';
-import { PageHeader, Button, StatusBadge, SearchInput, Select, Table, THead, Th, Tr, Td, EmptyState, FilterChip, PackOnlyBadge, isPackOnly, ColdChainBadge, ScheduleBadge, isColdChain } from '../components/PharmacyUI';
+import { PageHeader, Button, StatusBadge, SearchInput, Select, Table, THead, Th, Tr, Td, EmptyState, FilterChip, PackOnlyBadge, isPackOnly } from '../components/PharmacyUI';
 import { getMedicineStatus, getTotalStock, getNearestExpiry, getBatchStatus, getLatestPurchasePrice, getOnOrder } from '../utils/pharmacyHelpers';
 import { formatDate, daysUntil } from '../utils/date';
-import { MEDICINE_CATEGORIES, SCHEDULES } from '../data/medicines';
+import { MEDICINE_CATEGORIES } from '../data/medicines';
 import { cn } from '../../../utils/cn';
 import { downloadCsv } from '../utils/csv';
 
@@ -19,7 +19,6 @@ const STATUSES = ['In Stock', 'Low Stock', 'Critical', 'Out of Stock', 'Expiring
 // Dispensing workflow so it is tied to a prescription.
 // New stock arrives via Purchase Orders → Receive goods; these cover losses, returns and count fixes.
 const ADJUST_TYPES = ['Damaged', 'Expired', 'Lost', 'Returned', 'Correction'];
-const REMOVE_TYPES = new Set(['Dispensed', 'Damaged', 'Expired', 'Lost']);
 
 const inputCls = 'w-full px-3 py-2.5 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500';
 
@@ -50,7 +49,7 @@ const AdjustStockModal = ({ open, onClose, medicine }) => {
   const isCorrection = type === 'Correction';
   const parsed = Number(quantity);
   const isWhole = quantity.trim() !== '' && Number.isInteger(parsed);
-  const delta = !isWhole ? 0 : isCorrection ? parsed : REMOVE_TYPES.has(type) ? -Math.abs(parsed) : Math.abs(parsed);
+  const delta = !isWhole ? 0 : adjustmentDelta(type, parsed); // same rule the store saves with
   const isRemoval = delta < 0;
   const next = current + delta;
 
@@ -235,7 +234,7 @@ const DispensingTypeField = ({ name, rule, setRule, packSize, setPackSize, unit,
 // On-screen order of the Add form's validated fields (first invalid one gets focus).
 const FIELD_ORDER = ['name', 'strength', 'category', 'packSize', 'openingStock', 'batchNumber', 'expiryDate', 'location', 'reorderLevel', 'supplier', 'purchasePrice', 'unitPrice'];
 
-const EMPTY_MEDICINE = { name: '', strength: '', form: 'Tablet', category: '', schedule: 'None', storage: 'Room Temperature', rule: 'unit', packSize: '10', unit: 'Tablet', openingStock: '', batchNumber: '', expiryDate: '', supplier: '', location: '', reorderLevel: '', purchasePrice: '', unitPrice: '' };
+const EMPTY_MEDICINE = { name: '', strength: '', form: 'Tablet', category: '', rule: 'unit', packSize: '10', unit: 'Tablet', openingStock: '', batchNumber: '', expiryDate: '', supplier: '', location: '', reorderLevel: '', purchasePrice: '', unitPrice: '' };
 
 const AddMedicineModal = ({ open, onClose, onAdded, onViewExisting, initialName = '' }) => {
   const medicines = usePharmacyStore((s) => s.medicines);
@@ -334,8 +333,6 @@ const AddMedicineModal = ({ open, onClose, onAdded, onViewExisting, initialName 
       strength,
       form: f.form,
       category: f.category.trim(),
-      schedule: f.schedule,
-      storage: f.storage,
       unit: f.unit,
       dispensingRule: f.rule,
       packSize: isPack ? packSize : undefined,
@@ -802,8 +799,6 @@ const MedicineDrawer = ({ medicine, tab, setTab, onClose, onEdit, onAdjust, onOr
             <div className="text-xs text-slate-500">{medicine.genericName}</div>
             <div className="flex flex-wrap gap-1 mt-1.5">
               <PackOnlyBadge medicine={medicine} />
-              <ScheduleBadge medicine={medicine} />
-              <ColdChainBadge medicine={medicine} />
             </div>
           </Field>
           <Field label="Category">{medicine.category}</Field>
@@ -829,9 +824,7 @@ const MedicineDrawer = ({ medicine, tab, setTab, onClose, onEdit, onAdjust, onOr
         </div>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 px-1 mb-6">
-        <Field label="Schedule">{SCHEDULES.find((x) => x.value === (medicine.schedule || 'None'))?.label.split(' —')[0]}</Field>
-        <Field label="Storage">{medicine.storage}</Field>
+      <div className="grid grid-cols-2 gap-4 px-1 mb-6">
         <Field label="Total Batches">{medicine.batches.length}</Field>
         <Field label="Last Update">{medicine.movements[0] ? formatDate(medicine.movements[0].date) : '—'}</Field>
       </div>
@@ -895,8 +888,6 @@ export const Inventory = () => {
   const [status, setStatus] = useState(location.state?.status || 'All');
   const [supplier, setSupplier] = useState('All');
   const [loc, setLoc] = useState('All');
-  const [storageFilter, setStorageFilter] = useState('All');
-  const [scheduleFilter, setScheduleFilter] = useState('All');
   const [sort, setSort] = useState({ key: 'name', dir: 'asc' });
   const [page, setPage] = useState(1);
   const [drawerId, setDrawerId] = useState(location.state?.focusId || null);
@@ -919,11 +910,9 @@ export const Inventory = () => {
       if (status === 'Critical' ? !(getMedicineStatus(m) === 'Low Stock' && isCritical(m)) : status !== 'All' && getMedicineStatus(m) !== status) return false;
       if (supplier !== 'All' && m.supplier !== supplier) return false;
       if (loc !== 'All' && m.location !== loc) return false;
-      if (storageFilter === 'Cold chain' && !isColdChain(m)) return false;
-      if (scheduleFilter !== 'All' && (m.schedule || 'None') !== scheduleFilter) return false;
       return true;
     });
-  }, [medicines, search, category, status, supplier, loc, storageFilter, scheduleFilter]);
+  }, [medicines, search, category, status, supplier, loc]);
 
   // Sorting: status by urgency, expiry by nearest date (no expiry = last).
   const URGENCY = { Expired: 0, 'Out of Stock': 1, Critical: 2, 'Low Stock': 3, 'Expiring Soon': 4, 'In Stock': 5 };
@@ -942,7 +931,7 @@ export const Inventory = () => {
   const pageCount = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
   const pageItems = sorted.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
-  useEffect(() => setPage(1), [search, category, status, supplier, loc, storageFilter, scheduleFilter]);
+  useEffect(() => setPage(1), [search, category, status, supplier, loc]);
 
   const toggleSort = (key) => setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }));
   // Plain render function (not a component), so header buttons keep focus across re-renders.
@@ -959,9 +948,9 @@ export const Inventory = () => {
   };
 
   const exportCsv = () => downloadCsv(`inventory-${new Date().toISOString().slice(0, 10)}.csv`, sorted.map((m) => ({
-    ID: m.id, Medicine: m.name, Generic: m.genericName, Category: m.category, Form: m.form, Schedule: m.schedule || 'None',
+    ID: m.id, Medicine: m.name, Generic: m.genericName, Category: m.category, Form: m.form,
     Stock: getTotalStock(m), Unit: m.unit, 'Reorder level': m.reorderLevel, 'Nearest expiry': getNearestExpiry(m) || '',
-    Status: displayStatus(m), Supplier: m.supplier, Location: m.location, Storage: m.storage, 'Selling price': m.unitPrice,
+    Status: displayStatus(m), Supplier: m.supplier, Location: m.location, 'Selling price': m.unitPrice,
   })));
 
   const drawerMedicine = medicines.find((m) => m.id === drawerId) || null;
@@ -973,8 +962,6 @@ export const Inventory = () => {
     status !== 'All' && { key: 'status', label: `Status: ${status}`, clear: () => setStatus('All') },
     supplier !== 'All' && { key: 'sup', label: `Supplier: ${supplier}`, clear: () => setSupplier('All') },
     loc !== 'All' && { key: 'loc', label: `Location: ${loc}`, clear: () => setLoc('All') },
-    storageFilter !== 'All' && { key: 'storage', label: 'Cold chain only', clear: () => setStorageFilter('All') },
-    scheduleFilter !== 'All' && { key: 'schedule', label: `Schedule ${scheduleFilter === 'None' ? 'not set' : scheduleFilter}`, clear: () => setScheduleFilter('All') },
   ].filter(Boolean);
 
   const actionsFor = (m) => ({
@@ -1010,8 +997,6 @@ export const Inventory = () => {
           <Select value={status} onChange={setStatus} className="sm:w-40" label="Status" options={[{ value: 'All', label: 'All Statuses' }, ...STATUSES.map((s) => ({ value: s, label: s }))]} />
           <Select value={supplier} onChange={setSupplier} className="sm:w-48" label="Supplier" options={suppliers.map((s) => ({ value: s, label: s === 'All' ? 'All Suppliers' : s }))} />
           <Select value={loc} onChange={setLoc} className="sm:w-40" label="Location" options={locations.map((l) => ({ value: l, label: l === 'All' ? 'All Locations' : l }))} />
-          <Select value={storageFilter} onChange={setStorageFilter} className="sm:w-40" label="Storage" options={[{ value: 'All', label: 'All Storage' }, { value: 'Cold chain', label: 'Cold chain only' }]} />
-          <Select value={scheduleFilter} onChange={setScheduleFilter} className="sm:w-40" label="Schedule" options={[{ value: 'All', label: 'All Schedules' }, { value: 'H', label: 'Schedule H' }, { value: 'H1', label: 'Schedule H1' }, { value: 'X', label: 'Schedule X' }, { value: 'None', label: 'Schedule not set' }]} />
         </div>
       </div>
 
@@ -1049,8 +1034,6 @@ export const Inventory = () => {
                         <div className="text-[11px] text-slate-400 mt-0.5">{m.category} · {m.form}</div>
                         <div className="flex flex-wrap gap-1 mt-1">
                           <PackOnlyBadge medicine={m} />
-                          <ScheduleBadge medicine={m} />
-                          <ColdChainBadge medicine={m} />
                         </div>
                       </button>
                     </Td>
@@ -1079,8 +1062,6 @@ export const Inventory = () => {
                       <div className="text-xs text-slate-500">{m.genericName} · {m.category} · {m.form}</div>
                       <div className="flex flex-wrap gap-1 mt-1.5">
                         <PackOnlyBadge medicine={m} />
-                        <ScheduleBadge medicine={m} />
-                        <ColdChainBadge medicine={m} />
                       </div>
                     </button>
                     <InvBadge status={displayStatus(m)} />

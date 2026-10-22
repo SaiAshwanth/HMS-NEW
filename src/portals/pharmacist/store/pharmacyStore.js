@@ -3,8 +3,14 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import { pharmacyService } from '../services/pharmacyService';
 import { getUserDisplayName } from '../../../utils/format.jsx';
 
-const ADD_TYPES = new Set(['Stock Received', 'Manual Addition', 'Returned']);
-const REMOVE_TYPES = new Set(['Dispensed', 'Damaged', 'Expired', 'Lost']);
+// Adjust Stock: which way each type moves a batch. 'Returned' = sent back from hospital stock
+// to the supplier, so it REMOVES stock. Shared with the Adjust Stock form so the preview, the
+// review screen and the saved quantity always use the same calculation.
+const ADD_TYPES = new Set(['Stock Received', 'Manual Addition']);
+export const adjustmentDelta = (type, quantity) =>
+  type === 'Correction' ? quantity : ADD_TYPES.has(type) ? Math.abs(quantity) : -Math.abs(quantity);
+// How each adjustment is written to the movement history ('Returned' counts as a supplier return in Reports).
+const MOVEMENT_TYPE = { Correction: 'Adjusted', Returned: 'Supplier Return' };
 
 function nextId() {
   return Math.random().toString(36).slice(2, 9);
@@ -142,7 +148,7 @@ export const usePharmacyStore = create(persist((set, get) => ({
     const batch = medicine?.batches.find((b) => b.batchNumber === batchNumber);
     if (!medicine || !batch) return { ok: false, message: 'Select a medicine and batch.' };
 
-    const isRemoval = REMOVE_TYPES.has(type) || (type === 'Correction' && quantity < 0);
+    const isRemoval = adjustmentDelta(type, quantity) < 0;
     if (isRemoval && !reason?.trim()) {
       return { ok: false, message: 'A reason is required for negative stock adjustments.' };
     }
@@ -150,7 +156,7 @@ export const usePharmacyStore = create(persist((set, get) => ({
     if (!Number.isInteger(quantity) || quantity === 0 || (type !== 'Correction' && quantity < 0)) {
       return { ok: false, message: 'Enter a whole-number quantity greater than zero.' };
     }
-    const delta = type === 'Correction' ? quantity : ADD_TYPES.has(type) ? Math.abs(quantity) : -Math.abs(quantity);
+    const delta = adjustmentDelta(type, quantity);
     const nextQty = batch.quantity + delta;
     // Never silently clamp: removing more than the batch holds would make the
     // movement log disagree with the actual stock.
@@ -164,7 +170,7 @@ export const usePharmacyStore = create(persist((set, get) => ({
       return {
         ...m,
         batches: m.batches.map((b) => (b.batchNumber === batchNumber ? { ...b, quantity: nextQty } : b)),
-        movements: [{ date: today, type: type === 'Correction' ? 'Adjusted' : type, qty: delta, batch: batchNumber, note: reason || notes || 'Manual stock adjustment' }, ...m.movements],
+        movements: [{ date: today, type: MOVEMENT_TYPE[type] || type, qty: delta, batch: batchNumber, note: reason || notes || 'Manual stock adjustment' }, ...m.movements],
       };
     });
 
@@ -176,7 +182,7 @@ export const usePharmacyStore = create(persist((set, get) => ({
   // Creates a new medicine master record with its opening batch (if openingStock > 0).
   // Existing medicines never get a duplicate record — new stock for them arrives as a
   // new batch via receiveGoods (Purchase Orders → Goods Received).
-  addMedicine: ({ name, genericName, strength, form, category, unit, dispensingRule, packSize, packUnit, openingStock = 0, batchNumber, expiryDate, supplier, location, storage, schedule, reorderLevel, purchasePrice, unitPrice }) => {
+  addMedicine: ({ name, genericName, strength, form, category, unit, dispensingRule, packSize, packUnit, openingStock = 0, batchNumber, expiryDate, supplier, location, reorderLevel, purchasePrice, unitPrice }) => {
     const state = get();
     const norm = (v) => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
     if (!norm(name)) return { ok: false, message: 'Medicine name is required.' };
@@ -228,8 +234,6 @@ export const usePharmacyStore = create(persist((set, get) => ({
       form: form || 'Tablet',
       manufacturer: supplier || '',
       supplier: supplier || '',
-      storage: storage || 'Room Temperature',
-      schedule: schedule || 'None',
       location: (location || 'Main Storage').trim(),
       unit: unit || 'Strip (10)',
       ...(isPack ? { dispensingRule: 'pack', packSize, packUnit } : {}),
