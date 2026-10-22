@@ -2,26 +2,77 @@ import axiosInstance from '../axios/axios.js';
 
 /**
  * Doctor Profile API Service
- * Integrates backend doctor profile and registration endpoints:
- * - POST /doctor-auth/register  (SuperAdmin creates doctor login account -> returns UserId)
- * - POST /doctor-profiles       (SuperAdmin creates doctor profile using userId -> returns DoctorId)
- * - GET  /doctor-profiles       (SuperAdmin lists all doctor profiles)
- * - GET  /doctor-profiles/:id   (SuperAdmin views single doctor profile by DoctorId)
- * - GET  /admin-profile/doctors (Admin/SuperAdmin lists doctors roster)
- * - GET  /admin-profile/doctors/:key (Admin/SuperAdmin views single doctor by DoctorId or name)
+ * Integrates all documented endpoints from CareSphere HIMS Doctor APIs:
+ * Base URL: http://10.10.10.142:5000/api/v1
  *
- * IMPORTANT ID HANDLING:
- * - UserId: Doctor's login account identifier (returned by register; integer/string)
- * - DoctorId: Doctor's clinical profile identifier (returned by create doctor-profile; integer/string)
- * - NEVER substitute UserId for DoctorId in availability or appointments.
+ * Documented Endpoints:
+ * 1. POST   /doctor-auth/register  (Super Admin creates doctor account and profile in one request)
+ * 2. POST   /doctor-auth/login     (Doctor login using { usernameOrEmail, password })
+ * 3. GET    /doctor-profile        (Fetch the authenticated doctor's own profile)
+ * 4. PUT    /doctor-profile        (Update the authenticated doctor's complete profile)
+ * 5. GET    /doctor-profiles       (Super Admin lists doctors)
+ * 6. GET    /doctor-profiles/:key  (Super Admin retrieves a doctor by DoctorId or username)
+ * 7. PUT    /doctor-profiles/:key  (Super Admin updates a doctor's profile)
+ * 8. DELETE /doctor-profiles/:key  (Super Admin deletes a doctor)
+ *
+ * NOTE: POST /doctor-profiles is REMOVED per documentation. Registration creates account and profile in one call.
+ *
+ * ID CONVENTIONS:
+ * - DoctorId: Distinct clinical database identifier (used for availability slots, appointments, etc.)
+ * - UserId: User account login identifier
+ * NEVER substitute UserId for DoctorId or invent IDs!
  */
 
+/**
+ * Converts any time string (e.g. "09:00 AM", "2:00 PM", "14:00") into HH:mm 24-hour format
+ * @param {string} timeStr
+ * @returns {string} HH:mm
+ */
+export const convertTo24Hour = (timeStr) => {
+  if (!timeStr) return '';
+  const trimmed = String(timeStr).trim();
+  // If already in 24-hour HH:mm format
+  if (/^([01]\d|2[0-3]):[0-5]\d$/.test(trimmed)) {
+    return trimmed;
+  }
+  const match = trimmed.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+  if (!match) return trimmed;
+  let [_, hours, minutes, modifier] = match;
+  let h = parseInt(hours, 10);
+  const m = minutes.padStart(2, '0');
+  if (modifier) {
+    const mod = modifier.toUpperCase();
+    if (mod === 'PM' && h < 12) h += 12;
+    if (mod === 'AM' && h === 12) h = 0;
+  }
+  return `${String(h).padStart(2, '0')}:${m}`;
+};
+
+/**
+ * Parses a range string like "09:00 AM - 02:00 PM" or "09:00 - 14:00" into { startTime, endTime } in HH:mm
+ * @param {string} rangeStr
+ * @returns {{ opdStartTime: string, opdEndTime: string }}
+ */
+export const parseTimeRangeTo24H = (rangeStr) => {
+  if (!rangeStr) return { opdStartTime: '09:00', opdEndTime: '14:00' };
+  const parts = String(rangeStr).split(/\s*-\s*/);
+  if (parts.length >= 2) {
+    return {
+      opdStartTime: convertTo24Hour(parts[0]) || '09:00',
+      opdEndTime: convertTo24Hour(parts[1]) || '14:00',
+    };
+  }
+  return { opdStartTime: '09:00', opdEndTime: '14:00' };
+};
+
+/**
+ * Extracts error details and field validation mappings (HTTP 422: errors: [{ field, message }])
+ */
 export const extractDoctorApiError = (error, defaultMsg = 'An unexpected error occurred.') => {
   const status = error?.response?.status;
   const data = error?.response?.data;
   let message = data?.message || data?.Message || error?.message || defaultMsg;
 
-  // Extract field-level validation errors (HTTP 422: errors: [{ field, message }])
   const fieldErrors = {};
   if (Array.isArray(data?.errors)) {
     data.errors.forEach((err) => {
@@ -31,24 +82,25 @@ export const extractDoctorApiError = (error, defaultMsg = 'An unexpected error o
     });
   }
 
-  // Meaningful status-specific messaging
   if (!status) {
     if (error?.message === 'Network Error' || error?.code === 'ERR_NETWORK') {
       message =
-        'Network Error: Unable to reach backend server at http://10.10.10.78:5000. Verify the backend server is running and reachable.';
+        'Network Error: Unable to reach backend server at http://10.10.10.142:5000. Verify the backend server is running and reachable.';
     } else {
       message = error?.message || defaultMsg;
     }
   } else if (status === 401) {
-    message = 'Authentication required (HTTP 401). Please log in as Super Admin.';
+    message = data?.message || 'Authentication required (HTTP 401). Please log in again.';
   } else if (status === 403) {
-    message = data?.message || 'Access denied (HTTP 403): SuperAdmin privileges are required for this action.';
+    message = data?.message || 'Access denied (HTTP 403): Doctor / SuperAdmin privileges required.';
   } else if (status === 404) {
     message = data?.message || 'Doctor account or profile not found (HTTP 404).';
   } else if (status === 409) {
-    message = data?.message || 'A doctor account or profile with these details already exists (HTTP 409 Conflict).';
+    message = data?.message || 'A doctor with this username, email, or phone already exists (HTTP 409 Conflict).';
   } else if (status === 422) {
     message = data?.message || 'Validation failed (HTTP 422). Please correct the highlighted fields.';
+  } else if (status === 423) {
+    message = data?.message || 'This doctor account is currently locked (HTTP 423).';
   } else if (status === 500) {
     message = 'Internal server error (HTTP 500). Please try again later.';
   }
@@ -58,187 +110,258 @@ export const extractDoctorApiError = (error, defaultMsg = 'An unexpected error o
 
 export const doctorProfileService = {
   /**
-   * 1. Register doctor login account
+   * 1. Register a doctor (Super Admin)
+   * Single call: creates login account + profile in one request
    * POST /doctor-auth/register
-   * Auth: SuperAdmin
-   * @param {Object} payload - { username, email, password }
-   * @returns {Promise<{ userId: number|string, user: Object, raw: Object }>}
+   * Auth: SuperAdmin Bearer token
+   *
+   * Documented fields:
+   * - firstName (text, max 50, required)
+   * - lastName (text, max 50, optional)
+   * - gender (Male | Female | Other, required)
+   * - specialization (text, max 100, required)
+   * - yearsOfExperience (whole number 0-70, required)
+   * - qualificationDegree (text, max 255, required)
+   * - phone (text, max 20, required)
+   * - email (valid email, max 150, required)
+   * - consultationFee (number >= 0, 2 decimals, required)
+   * - availableDays (array of Mon Tue Wed Thu Fri Sat Sun, optional)
+   * - opdStartTime (HH:mm 24-hour, optional)
+   * - opdEndTime (HH:mm 24-hour, after start, optional)
+   * - opdCabin (text, max 50, optional)
+   * - dutyStatus (text, max 30, e.g. On Duty, optional)
+   * - registrationNumber (text, max 50, optional)
+   * - username (text, 3-50, required)
+   * - password (text, 6-128, required)
+   *
+   * Returns: 201 with DoctorId, UserId, Username, Message.
    */
-  registerDoctorAccount: async ({ username, email, password }) => {
-    const response = await axiosInstance.post('/doctor-auth/register', {
-      username: String(username).trim(),
-      email: String(email).trim(),
-      password,
-    });
+  registerDoctor: async (payload) => {
+    // Normalize time to HH:mm
+    const opdStartTime = payload.opdStartTime ? convertTo24Hour(payload.opdStartTime) : undefined;
+    const opdEndTime = payload.opdEndTime ? convertTo24Hour(payload.opdEndTime) : undefined;
 
-    const data = response.data;
-    const rawUser = data?.data?.user || data?.data || data?.user || {};
-    const userId =
-      data?.data?.UserId ??
-      data?.data?.userId ??
-      rawUser?.UserId ??
-      rawUser?.userId ??
-      data?.UserId ??
-      data?.userId ??
-      data?.data?.id ??
-      null;
-
-    return {
-      userId,
-      user: rawUser,
-      message: data?.message || 'Doctor login account created successfully.',
-      raw: data,
-    };
-  },
-
-  /**
-   * 2. Create doctor clinical profile
-   * POST /doctor-profiles
-   * Auth: SuperAdmin
-   * @param {Object} payload - { userId, firstName, lastName, phone, email, qualificationDegree, specialization, yearsOfExperience }
-   * @returns {Promise<{ doctorId: number|string, profile: Object, raw: Object }>}
-   */
-  createDoctorProfile: async ({
-    userId,
-    firstName,
-    lastName,
-    phone,
-    email,
-    qualificationDegree,
-    specialization,
-    yearsOfExperience,
-  }) => {
-    const numUserId = Number(userId);
-    if (!Number.isFinite(numUserId) || numUserId <= 0) {
-      throw new Error(`Invalid userId (${userId}). Profile creation requires a valid active doctor account UserId.`);
+    // Normalize availableDays to Array
+    let availableDays = payload.availableDays;
+    if (typeof availableDays === 'string') {
+      availableDays = availableDays.split(',').map((d) => d.trim()).filter(Boolean);
+    }
+    if (!Array.isArray(availableDays)) {
+      availableDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
     }
 
-    const payload = {
-      userId: numUserId,
-      firstName: String(firstName).trim(),
-      lastName: lastName ? String(lastName).trim() : null,
-      phone: String(phone).trim(),
-      email: String(email).trim(),
-      qualificationDegree: qualificationDegree ? String(qualificationDegree).trim() : undefined,
-      specialization: specialization ? String(specialization).trim() : undefined,
-      yearsOfExperience: Number.isFinite(Number(yearsOfExperience)) ? Number(yearsOfExperience) : undefined,
+    const cleanPhone = String(payload.phone || '').replace(/^\+91\s*/, '').trim();
+
+    const requestBody = {
+      firstName: String(payload.firstName || '').trim(),
+      lastName: payload.lastName ? String(payload.lastName).trim() : null,
+      gender: String(payload.gender || '').trim(),
+      specialization: String(payload.specialization || payload.specialty || '').trim(),
+      yearsOfExperience: Number(payload.yearsOfExperience ?? payload.experience ?? 0),
+      qualificationDegree: String(payload.qualificationDegree || payload.qualification || '').trim(),
+      phone: cleanPhone,
+      email: String(payload.email || '').trim(),
+      consultationFee: Number(payload.consultationFee || 0),
+      availableDays,
+      opdStartTime: opdStartTime || '09:00',
+      opdEndTime: opdEndTime || '14:00',
+      opdCabin: payload.opdCabin || payload.roomNumber || 'OPD Suite 201',
+      dutyStatus: payload.dutyStatus || payload.status || 'On Duty',
+      registrationNumber: payload.registrationNumber || payload.licenseNumber || null,
+      username: String(payload.username || '').trim(),
+      password: payload.password,
     };
 
-    const response = await axiosInstance.post('/doctor-profiles', payload);
-    const data = response.data;
-    const rawProfile = data?.data?.doctor || data?.data?.profile || data?.data || data;
+    const response = await axiosInstance.post('/doctor-auth/register', requestBody);
+    const resData = response.data;
+    const innerData = resData?.data || resData;
 
-    // Capture the real DoctorId returned by backend
+    // Capture backend DoctorId and UserId
     const doctorId =
-      data?.data?.DoctorId ??
-      data?.data?.doctorId ??
-      rawProfile?.DoctorId ??
-      rawProfile?.doctorId ??
-      data?.DoctorId ??
-      data?.doctorId ??
-      data?.data?.Id ??
-      data?.data?.id ??
+      innerData?.DoctorId ??
+      innerData?.doctorId ??
+      resData?.DoctorId ??
+      resData?.doctorId ??
       null;
 
-    if (!doctorId) {
-      console.warn('POST /doctor-profiles response did not include an explicit DoctorId:', data);
-    }
+    const userId =
+      innerData?.UserId ??
+      innerData?.userId ??
+      resData?.UserId ??
+      resData?.userId ??
+      null;
 
     return {
       doctorId: doctorId ? String(doctorId) : null,
-      profile: rawProfile,
-      message: data?.message || 'Doctor profile created successfully.',
-      raw: data,
+      userId: userId ? String(userId) : null,
+      username: innerData?.Username || innerData?.username || requestBody.username,
+      email: innerData?.Email || innerData?.email || requestBody.email,
+      message: resData?.message || innerData?.Message || 'Doctor registered successfully.',
+      raw: resData,
+      payload: requestBody,
     };
   },
 
   /**
-   * 3. List doctor profiles
+   * 2. Doctor Login
+   * POST /doctor-auth/login
+   * Auth: none
+   * Body: { usernameOrEmail, password }
+   * Returns: data: { token, user }
+   */
+  loginDoctor: async ({ usernameOrEmail, password }) => {
+    const response = await axiosInstance.post(
+      '/doctor-auth/login',
+      {
+        usernameOrEmail: String(usernameOrEmail).trim(),
+        password,
+      },
+      { skipAuth: true }
+    );
+    return response.data;
+  },
+
+  /**
+   * 3. Fetch authenticated doctor's own profile
+   * GET /doctor-profile
+   * Auth: Doctor token
+   * Returns: DoctorId, name, gender, phone, email, qualification, specialization, experience,
+   * ConsultationFee, AvailableDays ("Mon,Tue,Wed"), ShiftTime ("09:00-14:00"), OpdCabin, DutyStatus, RegistrationNumber.
+   */
+  getMyDoctorProfile: async () => {
+    const response = await axiosInstance.get('/doctor-profile');
+    const resData = response.data;
+    const profile = resData?.data || resData;
+    return profile;
+  },
+
+  /**
+   * 4. Update authenticated doctor's complete profile
+   * PUT /doctor-profile
+   * Auth: Doctor token
+   * Body: whole form without username/password
+   */
+  updateMyDoctorProfile: async (payload) => {
+    const cleanPhone = String(payload.phone || '').replace(/^\+91\s*/, '').trim();
+
+    let availableDays = payload.availableDays;
+    if (typeof availableDays === 'string') {
+      availableDays = availableDays.split(',').map((d) => d.trim()).filter(Boolean);
+    }
+
+    const opdStartTime = payload.opdStartTime ? convertTo24Hour(payload.opdStartTime) : undefined;
+    const opdEndTime = payload.opdEndTime ? convertTo24Hour(payload.opdEndTime) : undefined;
+
+    const requestBody = {
+      firstName: String(payload.firstName || '').trim(),
+      lastName: payload.lastName ? String(payload.lastName).trim() : null,
+      gender: String(payload.gender || '').trim(),
+      specialization: String(payload.specialization || payload.specialty || '').trim(),
+      yearsOfExperience: Number(payload.yearsOfExperience ?? payload.experience ?? 0),
+      qualificationDegree: String(payload.qualificationDegree || payload.qualification || '').trim(),
+      phone: cleanPhone,
+      email: String(payload.email || '').trim(),
+      consultationFee: Number(payload.consultationFee || 0),
+      availableDays: Array.isArray(availableDays) ? availableDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+      opdStartTime: opdStartTime || '09:00',
+      opdEndTime: opdEndTime || '14:00',
+      opdCabin: payload.opdCabin || payload.roomNumber || 'OPD Suite 201',
+      dutyStatus: payload.dutyStatus || payload.status || 'On Duty',
+      registrationNumber: payload.registrationNumber || payload.licenseNumber || null,
+    };
+
+    const response = await axiosInstance.put('/doctor-profile', requestBody);
+    return response.data;
+  },
+
+  /**
+   * 5. Super Admin lists all doctor profiles
    * GET /doctor-profiles
-   * Auth: SuperAdmin
-   * @returns {Promise<Array>} List of doctor profiles with DoctorId, UserId, etc.
+   * Auth: SuperAdmin token
+   * Returns: Array of doctors
    */
   getDoctorProfiles: async () => {
     const response = await axiosInstance.get('/doctor-profiles');
-    const data = response.data;
-    const list = Array.isArray(data?.data)
-      ? data.data
-      : Array.isArray(data)
-      ? data
+    const resData = response.data;
+    const list = Array.isArray(resData?.data)
+      ? resData.data
+      : Array.isArray(resData)
+      ? resData
       : [];
     return list;
   },
 
   /**
-   * 4. Get single doctor profile by DoctorId
-   * GET /doctor-profiles/:doctorId
-   * Auth: SuperAdmin
-   * @param {string|number} doctorId
-   * @returns {Promise<Object>}
+   * 6. Super Admin retrieves a doctor by DoctorId or username
+   * GET /doctor-profiles/:key
+   * Auth: SuperAdmin token
+   * :key = DoctorId (e.g. 12) or username
    */
-  getDoctorProfileById: async (doctorId) => {
-    const response = await axiosInstance.get(`/doctor-profiles/${encodeURIComponent(doctorId)}`);
-    return response.data?.data || response.data;
-  },
-
-  /**
-   * 5. Get doctors roster for Admin
-   * GET /admin-profile/doctors
-   * Auth: Admin / SuperAdmin
-   * @returns {Promise<Array>}
-   */
-  getAdminDoctors: async () => {
-    const response = await axiosInstance.get('/admin-profile/doctors');
-    const data = response.data;
-    return Array.isArray(data?.data)
-      ? data.data
-      : Array.isArray(data)
-      ? data
-      : [];
-  },
-
-  /**
-   * 6. Get single doctor by DoctorId or key for Admin
-   * GET /admin-profile/doctors/:key
-   * Auth: Admin / SuperAdmin
-   * @param {string|number} key
-   * @returns {Promise<Object>}
-   */
-  getAdminDoctorByKey: async (key) => {
-    const response = await axiosInstance.get(`/admin-profile/doctors/${encodeURIComponent(key)}`);
-    return response.data?.data || response.data;
-  },
-
-  /**
-   * 7. Fetch all registered doctor user accounts from backend
-   * GET /superadmin/users?roleName=Doctor
-   * Auth: SuperAdmin
-   * @returns {Promise<Array>} List of doctor accounts with authentic UserId, Username, Email, etc.
-   */
-  getDoctorAccounts: async () => {
-    try {
-      const response = await axiosInstance.get('/superadmin/users', {
-        params: { roleName: 'Doctor' },
-      });
-      const data = response.data;
-      const list = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
-      return list;
-    } catch (err) {
-      // If server does not filter by roleName, fetch all and filter
-      if (err.response?.status === 400 || err.response?.status === 404) {
-        const fallback = await axiosInstance.get('/superadmin/users');
-        const list = Array.isArray(fallback.data?.data)
-          ? fallback.data.data
-          : Array.isArray(fallback.data)
-          ? fallback.data
-          : [];
-        return list.filter((u) => {
-          const r = String(u.RoleName || u.roleName || u.role || '').toLowerCase();
-          return r === 'doctor';
-        });
-      }
-      throw err;
+  getDoctorProfileByKey: async (key) => {
+    if (!key) {
+      throw new Error('DoctorId or username is required to fetch doctor profile.');
     }
+    const response = await axiosInstance.get(`/doctor-profiles/${encodeURIComponent(key)}`);
+    return response.data?.data || response.data;
+  },
+
+  /**
+   * 7. Super Admin updates a doctor's profile
+   * PUT /doctor-profiles/:key
+   * Auth: SuperAdmin token
+   * :key = DoctorId (e.g. 12) or username
+   * Body: same complete form as PUT /doctor-profile
+   */
+  updateDoctorProfileByKey: async (key, payload) => {
+    if (!key) {
+      throw new Error('DoctorId or username is required to update doctor profile.');
+    }
+
+    const cleanPhone = String(payload.phone || '').replace(/^\+91\s*/, '').trim();
+
+    let availableDays = payload.availableDays;
+    if (typeof availableDays === 'string') {
+      availableDays = availableDays.split(',').map((d) => d.trim()).filter(Boolean);
+    }
+
+    const opdStartTime = payload.opdStartTime ? convertTo24Hour(payload.opdStartTime) : undefined;
+    const opdEndTime = payload.opdEndTime ? convertTo24Hour(payload.opdEndTime) : undefined;
+
+    const requestBody = {
+      firstName: String(payload.firstName || '').trim(),
+      lastName: payload.lastName ? String(payload.lastName).trim() : null,
+      gender: String(payload.gender || '').trim(),
+      specialization: String(payload.specialization || payload.specialty || '').trim(),
+      yearsOfExperience: Number(payload.yearsOfExperience ?? payload.experience ?? 0),
+      qualificationDegree: String(payload.qualificationDegree || payload.qualification || '').trim(),
+      phone: cleanPhone,
+      email: String(payload.email || '').trim(),
+      consultationFee: Number(payload.consultationFee || 0),
+      availableDays: Array.isArray(availableDays) ? availableDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+      opdStartTime: opdStartTime || '09:00',
+      opdEndTime: opdEndTime || '14:00',
+      opdCabin: payload.opdCabin || payload.roomNumber || 'OPD Suite 201',
+      dutyStatus: payload.dutyStatus || payload.status || 'On Duty',
+      registrationNumber: payload.registrationNumber || payload.licenseNumber || null,
+    };
+
+    const response = await axiosInstance.put(`/doctor-profiles/${encodeURIComponent(key)}`, requestBody);
+    return response.data;
+  },
+
+  /**
+   * 8. Super Admin deletes a doctor
+   * DELETE /doctor-profiles/:key
+   * Auth: SuperAdmin token
+   * :key = DoctorId or username
+   * Returns: 200 with Message
+   */
+  deleteDoctorProfileByKey: async (key) => {
+    if (!key) {
+      throw new Error('DoctorId or username is required to delete doctor.');
+    }
+    const response = await axiosInstance.delete(`/doctor-profiles/${encodeURIComponent(key)}`);
+    return response.data;
   },
 };
 

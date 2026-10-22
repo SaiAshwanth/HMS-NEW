@@ -14,7 +14,9 @@ import {
   CheckCircle2,
   Trash2,
   UserCheck,
-  Calendar
+  Calendar,
+  RefreshCw,
+  AlertCircle
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
 import { HOSPITAL_DEPARTMENTS } from '../data/mockData.js';
@@ -24,6 +26,9 @@ export const DoctorManagementView = () => {
   const [availabilityDoctor, setAvailabilityDoctor] = useState(null);
   const {
     doctors,
+    loadingDoctors,
+    doctorsError,
+    fetchDoctors,
     searchQuery,
     setSearchQuery,
     setIsDoctorModalOpen,
@@ -71,14 +76,43 @@ export const DoctorManagementView = () => {
           </p>
         </div>
 
-        <button
-          onClick={() => setIsDoctorModalOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm self-start sm:self-auto cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Register New Doctor</span>
-        </button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={fetchDoctors}
+            disabled={loadingDoctors}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
+            title="Reload Doctor Roster from Backend (GET /doctor-profiles)"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loadingDoctors ? 'animate-spin text-teal-600' : ''}`} />
+            <span>Sync API</span>
+          </button>
+
+          <button
+            onClick={() => setIsDoctorModalOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Register New Doctor</span>
+          </button>
+        </div>
       </div>
+
+      {/* Backend API Error Notice */}
+      {doctorsError && (
+        <div className="p-3.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-900 text-xs flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{doctorsError.message || 'Unable to sync with doctor roster backend.'}</span>
+          </div>
+          <button
+            onClick={fetchDoctors}
+            className="px-2.5 py-1 text-xs font-semibold text-rose-800 bg-rose-100 hover:bg-rose-200 rounded border border-rose-300 transition-colors cursor-pointer shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Filter & Search Bar */}
       <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-3">
@@ -182,11 +216,16 @@ export const DoctorManagementView = () => {
                   </span>
                 </div>
 
-                {/* Doctor Code Badge */}
+                {/* Doctor Code Badge & Gender */}
                 <div className="flex items-center gap-1.5 mb-3">
                   <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200">
                     {doc.doctorCode}
                   </span>
+                  {doc.gender && (
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                      {doc.gender}
+                    </span>
+                  )}
                 </div>
 
                 {/* Credentials & Details */}
@@ -283,7 +322,14 @@ export const DoctorManagementView = () => {
                 {filteredDoctors.map((doc) => (
                   <tr key={doc.id} className="hover:bg-slate-50/80 transition-colors">
                     <td className="py-3.5 px-4">
-                      <div className="font-bold text-slate-900">{doc.name}</div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-slate-900">{doc.name}</span>
+                        {doc.gender && (
+                          <span className="text-[10px] font-semibold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
+                            {doc.gender}
+                          </span>
+                        )}
+                      </div>
                       <div className="text-[11px] font-mono text-slate-400">{doc.doctorCode}</div>
                     </td>
                     <td className="py-3.5 px-3">

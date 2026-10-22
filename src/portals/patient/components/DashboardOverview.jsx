@@ -1,0 +1,1093 @@
+/**
+ * DashboardOverview.jsx — Light Aesthetic Dashboard (matching Landing Page)
+ * Hero greeting · Next appointment card · Quick actions · Interactive anatomy
+ * Health vitals rings · Activity stream · Symptom body map widget
+ */
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { motion } from 'framer-motion';
+import { usePatient } from '../context/PatientContext';
+import {
+  Calendar, Clock, Video, MapPin, ArrowRight, FileText,
+  CreditCard, Activity, Heart, Sparkles, Stethoscope,
+  TrendingUp, Zap,
+  AlertCircle, Phone, ShieldPlus, Star,
+} from 'lucide-react';
+
+import InteractiveAnatomy from './InteractiveAnatomy';
+
+// ── Design tokens (matching landing page) ────────────────────────────────────
+const TEAL = '#0D9488';
+const TEAL_DARK = '#0F766E';
+const CYAN = '#0891B2';
+const ROSE = '#E11D48';
+const AMBER = '#D97706';
+const GREEN = '#059669';
+const ff = "'Plus Jakarta Sans', system-ui, sans-serif";
+const ffMono = "'Space Grotesk', monospace";
+
+// ── Animated counter ───────────────────────────────────────────────────────────
+const AnimCounter = ({ target, suffix = '', duration = 1200 }) => {
+  const [val, setVal] = useState(0);
+  const mounted = useRef(false);
+  useEffect(() => {
+    if (mounted.current) return;
+    mounted.current = true;
+    const start = Date.now();
+    const num = parseFloat(String(target).replace(/[^0-9.]/g, ''));
+    const tick = () => {
+      const elapsed = Date.now() - start;
+      const progress = Math.min(elapsed / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setVal(Math.round(eased * num));
+      if (progress < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, [target, duration]);
+  return <span style={{ animation: 'counterUp 0.4s ease-out' }}>{val}{suffix}</span>;
+};
+
+const HealthRing = ({ value, max, color, label, icon: Icon, doctorName, doctorSpec, onBook }) => {
+  const [flipped, setFlipped] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const r = 22;
+  const circ = 2 * Math.PI * r;
+  const filled = (value / max) * circ;
+  const pct = Math.round((value / max) * 100);
+
+  return (
+    <div
+      onClick={() => { setFlipped(f => !f); }}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      style={{
+        perspective: 600,
+        width: 88, height: 90,
+        cursor: 'pointer',
+        flexShrink: 0,
+      }}
+    >
+      <motion.div
+        animate={{ rotateY: flipped ? 180 : 0 }}
+        transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+        style={{
+          width: '100%', height: '100%',
+          transformStyle: 'preserve-3d',
+          position: 'relative',
+        }}
+      >
+        {/* ── FRONT ── */}
+        <motion.div
+          animate={{
+            y: hovered && !flipped ? -4 : 0,
+            boxShadow: hovered && !flipped
+              ? `0 8px 24px ${color}40`
+              : `0 2px 8px ${color}18`,
+          }}
+          transition={{ type: 'spring', stiffness: 300, damping: 22 }}
+          style={{
+            position: 'absolute', inset: 0,
+            backfaceVisibility: 'hidden',
+            WebkitBackfaceVisibility: 'hidden',
+            background: `linear-gradient(145deg, #fff 60%, ${color}08)`,
+            border: `1.5px solid ${color}28`,
+            borderRadius: 12,
+            display: 'flex', flexDirection: 'column',
+            alignItems: 'center', justifyContent: 'center', gap: 2,
+            padding: '4px',
+          }}
+        >
+          {/* Glow ring */}
+          <div style={{ position: 'relative', width: 40, height: 40 }}>
+            {/* Ambient glow */}
+            <motion.div
+              animate={{ opacity: [0.3, 0.7, 0.3], scale: [1, 1.08, 1] }}
+              transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+              style={{
+                position: 'absolute', inset: -2,
+                borderRadius: '50%',
+                background: `radial-gradient(circle, ${color}30 0%, transparent 70%)`,
+                pointerEvents: 'none',
+              }}
+            />
+            <svg width={40} height={40} viewBox="0 0 40 40" style={{ transform: 'rotate(-90deg)' }}>
+              <circle cx={20} cy={20} r={14} fill="none" stroke={`${color}18`} strokeWidth={3.5} />
+              <motion.circle
+                cx={20} cy={20} r={14}
+                fill="none" stroke={`url(#ring-grad-${label.replace(/\s/g,'-')})`} strokeWidth={3.5}
+                strokeLinecap="round"
+                initial={{ strokeDasharray: `0 ${circ}` }}
+                animate={{ strokeDasharray: `${filled} ${circ - filled}` }}
+                transition={{ duration: 1.4, ease: [0.4, 0, 0.2, 1], delay: 0.2 }}
+              />
+              <defs>
+                <linearGradient id={`ring-grad-${label.replace(/\s/g,'-')}`} x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor={color} />
+                  <stop offset="100%" stopColor={`${color}99`} />
+                </linearGradient>
+              </defs>
+            </svg>
+            <div style={{
+              position: 'absolute', inset: 0,
+              display: 'flex', flexDirection: 'column',
+              alignItems: 'center', justifyContent: 'center', gap: 1,
+            }}>
+              <motion.div
+                animate={{ scale: hovered && !flipped ? [1, 1.2, 1] : 1 }}
+                transition={{ duration: 0.5 }}
+              >
+                <Icon size={9} color={color} />
+              </motion.div>
+              <span style={{ fontSize: 8, fontWeight: 800, color: '#0F172A', fontFamily: ffMono, lineHeight: 1 }}>
+                {value}
+              </span>
+            </div>
+          </div>
+
+          {/* Label */}
+          <span style={{ fontSize: 7, color: '#64748B', fontFamily: ffMono, textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 700, textAlign: 'center', lineHeight: 1.1 }}>
+            {label}
+          </span>
+
+          {/* % bar */}
+          <div style={{ width: '80%', height: 2, borderRadius: 2, background: '#F1F5F9', overflow: 'hidden' }}>
+            <motion.div
+              initial={{ width: 0 }}
+              animate={{ width: `${pct}%` }}
+              transition={{ duration: 1.2, ease: 'easeOut', delay: 0.4 }}
+              style={{ height: '100%', borderRadius: 2, background: color }}
+            />
+          </div>
+
+          {/* Tap hint */}
+          <span style={{ fontSize: 6.5, color: `${color}99`, fontFamily: ffMono, fontWeight: 600 }}>Tap to book</span>
+        </motion.div>
+
+        {/* ── BACK ── */}
+        <div style={{
+          position: 'absolute', inset: 0,
+          backfaceVisibility: 'hidden',
+          WebkitBackfaceVisibility: 'hidden',
+          transform: 'rotateY(180deg)',
+          background: `linear-gradient(145deg, ${color}18, ${color}08)`,
+          border: `1.5px solid ${color}50`,
+          borderRadius: 12,
+          display: 'flex', flexDirection: 'column',
+          alignItems: 'center', justifyContent: 'center', gap: 3,
+          padding: '6px',
+        }}>
+          <div style={{
+            width: 22, height: 22, borderRadius: '50%',
+            background: `${color}20`, border: `2px solid ${color}50`,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}>
+            <Icon size={10} color={color} />
+          </div>
+          <div style={{ textAlign: 'center' }}>
+            <div style={{ fontSize: 7, fontWeight: 800, color: '#0F172A', fontFamily: ffMono, lineHeight: 1.3 }}>{doctorName}</div>
+            <div style={{ fontSize: 6.5, color: color, fontFamily: ffMono, fontWeight: 700, marginTop: 1 }}>{doctorSpec}</div>
+          </div>
+          <motion.button
+            whileHover={{ scale: 1.06 }}
+            whileTap={{ scale: 0.94 }}
+            onClick={(e) => { e.stopPropagation(); onBook(); }}
+            style={{
+              background: color, border: 'none', borderRadius: 6,
+              padding: '3px 7px', color: '#fff',
+              fontSize: 7, fontFamily: ffMono, fontWeight: 700,
+              cursor: 'pointer', letterSpacing: '0.05em',
+              boxShadow: `0 2px 6px ${color}50`,
+            }}
+          >
+            Book Now →
+          </motion.button>
+        </div>
+      </motion.div>
+    </div>
+  );
+};
+
+// ── Appointment countdown ──────────────────────────────────────────────────────
+const Countdown = ({ dateStr }) => {
+  const [diff, setDiff] = useState(null);
+  useEffect(() => {
+    const calc = () => {
+      const ms = new Date(dateStr) - new Date();
+      if (ms <= 0) { setDiff(null); return; }
+      const d = Math.floor(ms / 86400000);
+      const h = Math.floor((ms % 86400000) / 3600000);
+      const m = Math.floor((ms % 3600000) / 60000);
+      setDiff({ d, h, m });
+    };
+    calc();
+    const id = setInterval(calc, 60000);
+    return () => clearInterval(id);
+  }, [dateStr]);
+  if (!diff) return null;
+  const seg = (v, l) => (
+    <div style={{ textAlign: 'center' }}>
+      <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A', fontFamily: ffMono, lineHeight: 1 }}>{String(v).padStart(2, '0')}</div>
+      <div style={{ fontSize: 8.5, color: '#64748B', fontFamily: ffMono, textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 600 }}>{l}</div>
+    </div>
+  );
+  const sep = <div style={{ fontSize: 14, color: '#94A3B8', fontFamily: ffMono, marginBottom: 8 }}>:</div>;
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+      {seg(diff.d, 'Days')}{sep}{seg(diff.h, 'Hrs')}{sep}{seg(diff.m, 'Min')}
+    </div>
+  );
+};
+
+// ── Stagger variants ───────────────────────────────────────────────────────────
+const staggerContainer = {
+  hidden: {},
+  visible: { transition: { staggerChildren: 0.1, delayChildren: 0.05 } },
+};
+const fadeUp = {
+  hidden: { opacity: 0, y: 28, rotateX: 12, scale: 0.96 },
+  visible: {
+    opacity: 1, y: 0, rotateX: 0, scale: 1,
+    transition: { duration: 0.55, ease: [0.22, 1, 0.36, 1] },
+  },
+};
+
+// ── 3D Tilt Card ──────────────────────────────────────────────────────────────
+const GCard = ({ children, glow, style = {}, className, ...rest }) => {
+  const ref = useRef(null);
+  const [tilt, setTilt] = useState({ x: 0, y: 0 });
+  const [hovered, setHovered] = useState(false);
+
+  const onMove = useCallback((e) => {
+    const el = ref.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const px = (e.clientX - rect.left) / rect.width - 0.5;
+    const py = (e.clientY - rect.top) / rect.height - 0.5;
+    setTilt({ x: py * -10, y: px * 10 });
+  }, []);
+
+  const onEnter = () => setHovered(true);
+  const onLeave = () => { setHovered(false); setTilt({ x: 0, y: 0 }); };
+
+  return (
+    <motion.div
+      ref={ref}
+      onMouseMove={onMove}
+      onMouseEnter={onEnter}
+      onMouseLeave={onLeave}
+      animate={{
+        rotateX: tilt.x,
+        rotateY: tilt.y,
+        y: hovered ? -4 : 0,
+        boxShadow: hovered
+          ? (glow ? `0 20px 40px ${glow}` : '0 16px 40px rgba(15,23,42,0.10)')
+          : '0 1px 3px rgba(15,23,42,0.04), 0 2px 10px rgba(15,23,42,0.02)',
+      }}
+      transition={{ type: 'spring', stiffness: 260, damping: 22 }}
+      style={{
+        background: '#FFFFFF',
+        border: '1px solid #E2E8F0',
+        borderRadius: 18,
+        maxWidth: '100%',
+        width: '100%',
+        boxSizing: 'border-box',
+        overflow: 'hidden',
+        transformStyle: 'preserve-3d',
+        perspective: 800,
+        willChange: 'transform',
+        ...style,
+      }}
+      className={className}
+      {...rest}
+    >
+      {children}
+    </motion.div>
+  );
+};
+
+// ── Quick action button (3D depth) ────────────────────────────────────────────
+const QuickAction = ({ icon: Icon, label, sublabel, color, onClick }) => {
+  const [hov, setHov] = useState(false);
+  return (
+    <motion.button
+      onHoverStart={() => setHov(true)}
+      onHoverEnd={() => setHov(false)}
+      whileHover={{ y: -6, rotateX: 4, rotateY: -2, scale: 1.02, boxShadow: `0 12px 28px ${color}28` }}
+      whileTap={{ scale: 0.96, rotateX: 0, rotateY: 0 }}
+      transition={{ type: 'spring', stiffness: 340, damping: 22 }}
+      onClick={onClick}
+      style={{
+        background: hov ? `${color}07` : '#FFFFFF',
+        border: `1px solid ${hov ? color + '40' : '#E2E8F0'}`,
+        borderRadius: 14, padding: '14px 14px',
+        cursor: 'pointer', textAlign: 'left',
+        display: 'flex', flexDirection: 'column', gap: 8,
+        fontFamily: ff,
+        transformStyle: 'preserve-3d',
+        perspective: 600,
+        willChange: 'transform',
+        transition: 'background 0.2s ease, border-color 0.2s ease',
+      }}
+    >
+      <motion.div
+        animate={{ rotateY: hov ? 360 : 0 }}
+        transition={{ duration: 0.6, ease: 'easeInOut' }}
+        style={{ width: 38, height: 38, borderRadius: 10, background: `${color}14`, border: `1px solid ${color}30`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+      >
+        <Icon size={18} color={color} />
+      </motion.div>
+      <div>
+        <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0F172A', lineHeight: 1.25 }}>{label}</div>
+        {sublabel && <div style={{ fontSize: 10.5, color: '#64748B', marginTop: 2, fontFamily: ffMono, fontWeight: 500 }}>{sublabel}</div>}
+      </div>
+    </motion.button>
+  );
+};
+
+// ── DashboardOverview ──────────────────────────────────────────────────────────
+const DashboardOverview = () => {
+  const { patient, appointments, reports, invoices, setActiveTab, startBookingWithDoctor, doctors } = usePatient();
+
+  const upcomingAppts = appointments.filter((a) => a.status === 'Upcoming');
+  const nextAppt = upcomingAppts[0];
+  const pendingInvoices = invoices.filter((i) => i.status === 'Pending');
+
+  // Dynamic greeting
+  const greeting = (() => {
+    const h = new Date().getHours();
+    return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  })();
+
+  const firstName = patient.fullName?.split(' ')[0] || 'Patient';
+
+  return (
+    <motion.div
+      variants={staggerContainer}
+      initial="hidden"
+      animate="visible"
+      style={{ display: 'flex', flexDirection: 'column', gap: 16, fontFamily: ff, width: '100%', maxWidth: '100%', overflowX: 'hidden', boxSizing: 'border-box' }}
+    >
+      {/* ════════════════════════════════════════════════════════════════════
+          ZONE A — Hero greeting
+         ════════════════════════════════════════════════════════════════════ */}
+      <motion.div variants={fadeUp}>
+        <GCard className="overview-hero-card" style={{ padding: '24px 28px', position: 'relative', overflow: 'hidden' }}>
+          {/* Subtle background glow */}
+          <div style={{
+            position: 'absolute', top: -60, right: -60, width: 240, height: 240,
+            borderRadius: '50%',
+            background: 'radial-gradient(circle, rgba(13,148,136,0.08) 0%, transparent 70%)',
+            pointerEvents: 'none',
+          }} />
+          <div style={{
+            position: 'absolute', bottom: -50, left: 30, width: 200, height: 200,
+            borderRadius: '50%',
+            background: 'radial-gradient(circle, rgba(8,145,178,0.06) 0%, transparent 70%)',
+            pointerEvents: 'none',
+          }} />
+
+          <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+            <div>
+              <div style={{ fontSize: 9.5, fontFamily: ffMono, fontWeight: 700, letterSpacing: '0.18em', textTransform: 'uppercase', color: TEAL, marginBottom: 6 }}>
+                Lunar Hospitals · Patient Dashboard
+              </div>
+              <h1 style={{
+                fontSize: 'clamp(22px,3.5vw,36px)', fontWeight: 800, color: '#0F172A',
+                margin: 0, lineHeight: 1.15, letterSpacing: '-0.025em',
+                fontFamily: ff,
+              }}>
+                {greeting},<br />
+                <span style={{ backgroundImage: `linear-gradient(135deg, ${TEAL}, ${CYAN})`, WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>
+                  {firstName}.
+                </span>
+              </h1>
+              <p style={{ fontSize: 13, color: '#64748B', marginTop: 8, lineHeight: 1.5 }}>
+                Here's your comprehensive health overview and upcoming appointments.
+              </p>
+            </div>
+
+            {/* Patient ID card */}
+            <div
+              className="patient-id-card"
+              style={{
+                background: '#F8FAFC', border: '1px solid #E2E8F0',
+                borderRadius: 14, padding: '12px 16px', maxWidth: '100%',
+                display: 'flex', alignItems: 'center', gap: 12, boxSizing: 'border-box',
+              }}
+            >
+              <motion.div
+                animate={{ boxShadow: [`0 0 0 0 rgba(13,148,136,0.4)`, `0 0 0 6px rgba(13,148,136,0)`, `0 0 0 0 rgba(13,148,136,0.4)`] }}
+                transition={{ duration: 2.5, repeat: Infinity }}
+                style={{
+                  width: 44, height: 44, borderRadius: 12, flexShrink: 0,
+                  background: `linear-gradient(135deg, ${TEAL}, ${CYAN})`,
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  fontSize: 18, fontWeight: 900, color: '#fff',
+                }}
+              >
+                {firstName.charAt(0)}
+              </motion.div>
+              <div>
+                <div style={{ fontSize: 9, fontFamily: ffMono, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.12em', fontWeight: 600 }}>Medical ID</div>
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#0F172A', fontFamily: ffMono }}>{patient.id}</div>
+                <div style={{ fontSize: 10.5, fontWeight: 700, color: TEAL, marginTop: 2 }}>Blood: {patient.bloodGroup}</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Metric strip */}
+          <div
+            className="metric-strip-grid"
+            style={{
+              display: 'grid', gap: 10, marginTop: 14,
+              paddingTop: 12, borderTop: '1px solid #F1F5F9',
+              width: '100%', maxWidth: '100%', boxSizing: 'border-box',
+            }}
+          >
+            {[
+              { label: 'Consultations', value: appointments.length, badge: `${upcomingAppts.length} upcoming`, color: TEAL, icon: Calendar, tab: 'appointments' },
+              { label: 'Lab Reports', value: reports.length, badge: 'All verified', color: CYAN, icon: FileText, tab: 'reports' },
+              { label: 'Pending Bills', value: `$${invoices.reduce((a, i) => a + (i.status === 'Pending' ? i.amount : 0), 0).toFixed(0)}`, badge: pendingInvoices.length > 0 ? `${pendingInvoices.length} due` : 'All paid', color: pendingInvoices.length > 0 ? ROSE : GREEN, icon: CreditCard, tab: 'payments' },
+              { label: 'Health Score', value: 87, badge: 'Optimal', color: GREEN, icon: TrendingUp, tab: 'profile' },
+            ].map((m) => {
+              const Icon = m.icon;
+              return (
+                <motion.button
+                  key={m.label}
+                  whileHover={{ y: -2, borderColor: m.color }}
+                  whileTap={{ scale: 0.98 }}
+                  onClick={() => setActiveTab(m.tab)}
+                  style={{
+                    background: '#F8FAFC', border: '1px solid #E2E8F0',
+                    borderRadius: 12, padding: '12px', cursor: 'pointer', textAlign: 'left',
+                    transition: 'all 0.18s ease',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
+                    <div style={{ width: 28, height: 28, borderRadius: 7, background: `${m.color}15`, border: `1px solid ${m.color}30`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <Icon size={14} color={m.color} />
+                    </div>
+                    <span style={{ fontSize: 9.5, fontFamily: ffMono, fontWeight: 700, color: m.color, background: `${m.color}12`, padding: '2px 8px', borderRadius: 10 }}>
+                      {m.badge}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 24, fontWeight: 800, color: '#0F172A', lineHeight: 1, fontFamily: ffMono }}>
+                    <AnimCounter target={m.value} />
+                  </div>
+                  <div style={{ fontSize: 11, color: '#64748B', marginTop: 4, fontWeight: 500 }}>{m.label}</div>
+                </motion.button>
+              );
+            })}
+          </div>
+        </GCard>
+      </motion.div>
+
+      {/* ════════════════════════════════════════════════════════════════════
+          ZONE B — Main two-column grid
+         ════════════════════════════════════════════════════════════════════ */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 16, width: '100%', maxWidth: '100%', boxSizing: 'border-box' }} className="lg:grid-cols-3-1">
+        <style>{`
+          .metric-strip-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr) !important;
+            gap: 8px !important;
+            margin-top: 10px !important;
+            padding-top: 10px !important;
+          }
+          .quick-actions-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr) !important;
+            gap: 10px !important;
+          }
+          .appointment-meta-grid {
+            display: grid;
+            grid-template-columns: 1fr !important;
+            gap: 6px !important;
+          }
+          .appt-hero-header {
+            flex-wrap: wrap !important;
+            gap: 8px !important;
+          }
+          .appt-countdown-box {
+            width: 100% !important;
+            text-align: left !important;
+            padding-top: 6px !important;
+            margin-top: 4px !important;
+            border-top: 1px dashed #E2E8F0 !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+          }
+          .overview-hero-card {
+            padding: 14px 14px !important;
+          }
+          .patient-id-card {
+            width: 100% !important;
+          }
+          .anatomy-card-wrapper {
+            padding: 14px !important;
+          }
+
+          @media (min-width: 640px) {
+            .appointment-meta-grid {
+              grid-template-columns: 1fr 1fr !important;
+            }
+            .appt-hero-header {
+              flex-wrap: nowrap !important;
+            }
+            .appt-countdown-box {
+              width: auto !important;
+              text-align: right !important;
+              padding-top: 0 !important;
+              margin-top: 0 !important;
+              border-top: none !important;
+              display: block !important;
+            }
+            .patient-id-card {
+              width: auto !important;
+            }
+          }
+
+          @media (min-width: 860px) {
+            .metric-strip-grid {
+              grid-template-columns: repeat(4, 1fr) !important;
+              gap: 10px !important;
+              margin-top: 14px !important;
+              padding-top: 12px !important;
+            }
+            .quick-actions-grid {
+              grid-template-columns: repeat(3, 1fr) !important;
+              gap: 10px !important;
+            }
+            .overview-hero-card {
+              padding: 20px 24px !important;
+            }
+            .anatomy-card-wrapper {
+              padding: 18px !important;
+            }
+          }
+
+          @media (min-width: 1024px) {
+            .lg\\:grid-cols-3-1 {
+              grid-template-columns: 2fr 1fr !important;
+            }
+          }
+        `}</style>
+
+        {/* ── Left column ── */}
+        <motion.div variants={staggerContainer} initial="hidden" animate="visible" style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, maxWidth: '100%', boxSizing: 'border-box' }}>
+
+          {/* Next appointment */}
+          <motion.div variants={fadeUp}>
+            <GCard style={{ padding: 0, overflow: 'hidden' }}>
+              {/* Top bar */}
+              <div style={{
+                padding: '14px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                borderBottom: '1px solid #F1F5F9',
+                background: '#F8FAFC',
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <div style={{ width: 26, height: 26, borderRadius: 7, background: '#CCFBF1', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Calendar size={13} color={TEAL} />
+                  </div>
+                  <span style={{ fontSize: 10.5, fontFamily: ffMono, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.12em', color: '#0F172A' }}>
+                    Upcoming Consultation
+                  </span>
+                </div>
+                <button onClick={() => setActiveTab('appointments')}
+                  style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 10, fontFamily: ffMono, fontWeight: 700, color: TEAL, background: 'none', border: 'none', cursor: 'pointer', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                  View All <ArrowRight size={11} />
+                </button>
+              </div>
+
+              <div className="appt-card-body" style={{ padding: '12px 14px', width: '100%', boxSizing: 'border-box' }}>
+                {nextAppt ? (
+                  <div>
+                    <div className="appt-hero-header" style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginBottom: 10 }}>
+                      <div style={{ position: 'relative', flexShrink: 0 }}>
+                        <img src={nextAppt.doctorAvatar} alt={nextAppt.doctorName}
+                          style={{ width: 56, height: 56, borderRadius: 12, objectFit: 'cover', border: `2px solid #CCFBF1` }} />
+                        <div style={{
+                          position: 'absolute', bottom: -3, right: -3, width: 14, height: 14, borderRadius: '50%',
+                          background: GREEN, border: '2px solid #FFFFFF',
+                        }} />
+                      </div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <h3 style={{ fontSize: 15, fontWeight: 700, color: '#0F172A', margin: 0, lineHeight: 1.2, wordBreak: 'break-word' }}>{nextAppt.doctorName}</h3>
+                        <p style={{ fontSize: 12, color: TEAL, margin: '3px 0 6px', fontWeight: 600 }}>{nextAppt.doctorSpecialty}</p>
+                        <span style={{
+                          fontSize: 9.5, fontFamily: ffMono, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em',
+                          padding: '3px 8px', borderRadius: 6,
+                          background: nextAppt.mode === 'Video Call' ? '#E0F2FE' : '#F0FDFA',
+                          color: nextAppt.mode === 'Video Call' ? CYAN : TEAL,
+                          border: `1px solid ${nextAppt.mode === 'Video Call' ? '#BAE6FD' : '#CCFBF1'}`,
+                        }}>
+                          {nextAppt.mode}
+                        </span>
+                      </div>
+                      <div className="appt-countdown-box" style={{ textAlign: 'right' }}>
+                        <div style={{ fontSize: 9.5, fontFamily: ffMono, color: '#64748B', textTransform: 'uppercase', marginBottom: 4, fontWeight: 600 }}>Countdown</div>
+                        <Countdown dateStr={nextAppt.date} />
+                      </div>
+                    </div>
+
+                    <div
+                      className="appointment-meta-grid"
+                      style={{
+                        display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6,
+                        padding: '9px 10px', borderRadius: 8,
+                        background: '#F8FAFC', border: '1px solid #E2E8F0',
+                        marginBottom: 10,
+                        width: '100%', boxSizing: 'border-box',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
+                        <Clock size={14} color={TEAL} style={{ flexShrink: 0 }} />
+                        <span style={{ fontSize: 12, color: '#475569', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{nextAppt.date} · {nextAppt.time}</span>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
+                        {nextAppt.mode === 'Video Call' ? <Video size={14} color={CYAN} style={{ flexShrink: 0 }} /> : <MapPin size={14} color={TEAL} style={{ flexShrink: 0 }} />}
+                        <span style={{ fontSize: 12, color: '#475569', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{nextAppt.location}</span>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', width: '100%', boxSizing: 'border-box' }}>
+                      <motion.button whileHover={{ y: -1 }} whileTap={{ scale: 0.98 }}
+                        onClick={() => setActiveTab('appointments')}
+                        style={{
+                          flex: '1 1 170px', minWidth: 0, padding: '10px', borderRadius: 10,
+                          background: `linear-gradient(135deg, ${TEAL}, ${TEAL_DARK})`,
+                          border: 'none', color: '#fff',
+                          fontSize: 11, fontFamily: ffMono, fontWeight: 700,
+                          textTransform: 'uppercase', letterSpacing: '0.08em', cursor: 'pointer',
+                          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+                          boxShadow: '0 2px 8px rgba(13,148,136,0.25)',
+                        }}>
+                        <Zap size={13} /> Manage Appointment
+                      </motion.button>
+                      <motion.button whileHover={{ y: -1 }} whileTap={{ scale: 0.98 }}
+                        onClick={() => setActiveTab('book')}
+                        style={{
+                          padding: '10px 16px', borderRadius: 10,
+                          background: '#FFFFFF', border: '1px solid #E2E8F0',
+                          color: '#0F172A', fontSize: 11, fontFamily: ffMono, fontWeight: 700,
+                          textTransform: 'uppercase', cursor: 'pointer',
+                          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+                          flexShrink: 0,
+                        }}>
+                        <Calendar size={13} color={TEAL} /> New
+                      </motion.button>
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{ textAlign: 'center', padding: '24px 0' }}>
+                    <AlertCircle size={34} color="#94A3B8" style={{ margin: '0 auto 10px' }} />
+                    <p style={{ fontSize: 13, color: '#64748B', marginBottom: 14 }}>No upcoming appointments scheduled</p>
+                    <motion.button whileHover={{ y: -1 }} whileTap={{ scale: 0.98 }}
+                      onClick={() => setActiveTab('book')}
+                      style={{
+                        padding: '10px 22px', borderRadius: 20,
+                        background: `linear-gradient(135deg, ${TEAL}, ${TEAL_DARK})`,
+                        border: 'none', color: '#fff',
+                        fontSize: 11, fontFamily: ffMono, fontWeight: 700,
+                        textTransform: 'uppercase', letterSpacing: '0.08em', cursor: 'pointer',
+                        display: 'inline-flex', alignItems: 'center', gap: 6,
+                        boxShadow: '0 3px 12px rgba(13,148,136,0.25)',
+                      }}>
+                      <Calendar size={13} /> Book Now
+                    </motion.button>
+                  </div>
+                )}
+              </div>
+            </GCard>
+          </motion.div>
+
+          {/* Quick Actions */}
+          <motion.div variants={fadeUp}>
+            <div style={{ marginBottom: 10 }}>
+              <span style={{ fontSize: 10, fontFamily: ffMono, fontWeight: 700, letterSpacing: '0.15em', textTransform: 'uppercase', color: '#64748B' }}>
+                Quick Actions
+              </span>
+            </div>
+            <motion.div
+              variants={staggerContainer}
+              className="quick-actions-grid"
+              style={{ display: 'grid', gap: 14, width: '100%', maxWidth: '100%', boxSizing: 'border-box' }}
+            >
+              <QuickAction icon={Calendar} label="Book Appointment" sublabel="See specialists" color={TEAL} onClick={() => setActiveTab('book')} />
+              <QuickAction icon={FileText} label="Medical Records" sublabel="Lab & reports" color={CYAN} onClick={() => setActiveTab('reports')} />
+              <QuickAction icon={Heart} label="Prescriptions" sublabel="Active meds" color={GREEN} onClick={() => setActiveTab('prescriptions')} />
+              <QuickAction icon={Activity} label="Lab Reports" sublabel="Latest results" color={AMBER} onClick={() => setActiveTab('reports')} />
+              <QuickAction icon={Stethoscope} label="Contact Doctor" sublabel="Message / Call" color={TEAL} onClick={() => setActiveTab('appointments')} />
+              <QuickAction icon={CreditCard} label="Pay Bills" sublabel={pendingInvoices.length > 0 ? `${pendingInvoices.length} pending` : 'All clear'} color={pendingInvoices.length > 0 ? ROSE : GREEN} onClick={() => setActiveTab('payments')} />
+            </motion.div>
+          </motion.div>
+
+          {/* ── Our Specialists ── */}
+          <motion.div variants={fadeUp}>
+            <GCard style={{ padding: 20 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Stethoscope size={15} color={TEAL} />
+                  <span style={{ fontSize: 11, fontFamily: ffMono, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.15em', color: '#0F172A' }}>Our Specialists</span>
+                </div>
+                <motion.button
+                  whileHover={{ x: 2 }} whileTap={{ scale: 0.97 }}
+                  onClick={() => setActiveTab('book')}
+                  style={{ fontSize: 10, fontFamily: ffMono, fontWeight: 700, color: TEAL, background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 3 }}
+                >
+                  View All <ArrowRight size={11} />
+                </motion.button>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                {[
+                  { name: 'Dr. Sarah Mills', spec: 'Cardiologist', exp: '14 yrs', color: ROSE, rating: '4.9' },
+                  { name: 'Dr. James Patel', spec: 'Neurologist', exp: '11 yrs', color: CYAN, rating: '4.8' },
+                  { name: 'Dr. Priya Nair', spec: 'Dermatologist', exp: '9 yrs', color: TEAL, rating: '4.7' },
+                  { name: 'Dr. Alan Torres', spec: 'Orthopedist', exp: '16 yrs', color: AMBER, rating: '4.9' },
+                ].map((doc) => (
+                  <motion.button
+                    key={doc.name}
+                    whileHover={{ y: -2, boxShadow: `0 4px 14px ${doc.color}18` }}
+                    whileTap={{ scale: 0.97 }}
+                    onClick={() => setActiveTab('book')}
+                    style={{
+                      background: '#FAFAFA', border: `1px solid #E2E8F0`,
+                      borderRadius: 12, padding: '12px 12px',
+                      cursor: 'pointer', textAlign: 'left',
+                      display: 'flex', flexDirection: 'column', gap: 6,
+                      transition: 'border-color 0.15s',
+                    }}
+                  >
+                    {/* Avatar placeholder */}
+                    <div style={{ width: 36, height: 36, borderRadius: 10, background: `${doc.color}18`, border: `1px solid ${doc.color}30`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <Stethoscope size={16} color={doc.color} />
+                    </div>
+                    <div>
+                      <div style={{ fontSize: 11.5, fontWeight: 700, color: '#0F172A', lineHeight: 1.2 }}>{doc.name}</div>
+                      <div style={{ fontSize: 10, color: '#64748B', fontFamily: ffMono, marginTop: 2 }}>{doc.spec}</div>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <span style={{ fontSize: 9.5, fontFamily: ffMono, color: '#94A3B8' }}>{doc.exp}</span>
+                      <span style={{ fontSize: 9.5, fontFamily: ffMono, color: AMBER, fontWeight: 700 }}>★ {doc.rating}</span>
+                    </div>
+                  </motion.button>
+                ))}
+              </div>
+            </GCard>
+          </motion.div>
+
+          {/* ── Hospital Services Banner ── */}
+          <motion.div variants={fadeUp}>
+            <div style={{
+              borderRadius: 14,
+              background: 'linear-gradient(135deg, #0F172A 0%, #1E3A5F 50%, #0D9488 100%)',
+              padding: '16px 18px', position: 'relative', overflow: 'hidden',
+            }}>
+              {/* Decorative blobs */}
+              <div style={{ position: 'absolute', top: -30, right: -30, width: 120, height: 120, borderRadius: '50%', background: 'rgba(13,148,136,0.15)' }} />
+              <div style={{ position: 'absolute', bottom: -20, left: 60, width: 80, height: 80, borderRadius: '50%', background: 'rgba(255,255,255,0.04)' }} />
+
+              <div style={{ fontSize: 9, fontFamily: ffMono, fontWeight: 700, color: 'rgba(255,255,255,0.55)', textTransform: 'uppercase', letterSpacing: '0.18em', marginBottom: 5 }}>
+                LunarHealth · 24 / 7
+              </div>
+              <div style={{ fontSize: 16, fontWeight: 800, color: '#fff', lineHeight: 1.2, marginBottom: 4 }}>
+                World-Class Care,<br />Right at Your Fingertips
+              </div>
+              <div style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.65)', fontFamily: ffMono, marginBottom: 10, lineHeight: 1.4 }}>
+                500+ specialists · 20 departments · NABH accredited
+              </div>
+
+              {/* Service pills */}
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 10 }}>
+                {['🏥 ICU', '🧬 Genomics', '🦷 Dental', '👁️ Eye Care', '🧠 Neuro', '❤️ Cardiac'].map((s) => (
+                  <span key={s} style={{
+                    fontSize: 10, fontFamily: ffMono, fontWeight: 600,
+                    color: '#fff', background: 'rgba(255,255,255,0.12)',
+                    border: '1px solid rgba(255,255,255,0.18)',
+                    borderRadius: 20, padding: '3px 10px',
+                  }}>{s}</span>
+                ))}
+              </div>
+
+              <motion.button
+                whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.97 }}
+                onClick={() => setActiveTab('book')}
+                style={{
+                  background: '#0D9488', border: 'none', borderRadius: 10,
+                  padding: '10px 20px', color: '#fff', fontFamily: ffMono,
+                  fontSize: 11, fontWeight: 700, cursor: 'pointer',
+                  letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: 6,
+                  boxShadow: '0 4px 14px rgba(13,148,136,0.4)',
+                }}
+              >
+                Book a Specialist <ArrowRight size={13} />
+              </motion.button>
+            </div>
+          </motion.div>
+
+        </motion.div>
+
+        {/* ── Right column ── */}
+        <motion.div variants={staggerContainer} initial="hidden" animate="visible" style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, maxWidth: '100%', width: '100%', boxSizing: 'border-box' }}>
+
+          {/* Health Vitals */}
+          <motion.div variants={fadeUp}>
+            <GCard style={{ padding: '10px 12px' }}>
+              {/* Header */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+                <motion.div
+                  animate={{ scale: [1, 1.15, 1, 1.08, 1] }}
+                  transition={{ duration: 1.5, repeat: Infinity, repeatDelay: 1.5 }}
+                >
+                  <Heart size={14} color={ROSE} fill={ROSE} />
+                </motion.div>
+                <span style={{ fontSize: 10, fontFamily: ffMono, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.15em', color: '#0F172A' }}>
+                  Health Vitals
+                </span>
+                <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ fontSize: 7.5, fontFamily: ffMono, color: '#94A3B8', fontWeight: 600, fontStyle: 'italic' }}>tap ring → book doctor</span>
+                  <motion.div animate={{ opacity: [1, 0.3, 1] }} transition={{ duration: 1.8, repeat: Infinity }}
+                    style={{ width: 5, height: 5, borderRadius: '50%', background: GREEN }} />
+                  <span style={{ fontSize: 8.5, fontFamily: ffMono, color: '#64748B', textTransform: 'uppercase', fontWeight: 600 }}>Live</span>
+                </div>
+              </div>
+
+              {/* 3D Flip Rings Grid */}
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: '6px 4px',
+                justifyItems: 'center',
+                marginBottom: 7,
+              }}>
+                <HealthRing
+                  value={72} max={120} color={ROSE} label="Heart Rate" icon={Heart} unit="bpm"
+                  doctorName="Dr. Marcus Vance" doctorSpec="Cardiology"
+                  onBook={() => startBookingWithDoctor(doctors.find(d => d.id === 'doc-1') || doctors[0])}
+                />
+                <HealthRing
+                  value={98} max={100} color={GREEN} label="SpO₂ %" icon={Activity} unit="%"
+                  doctorName="Dr. James Sterling" doctorSpec="General Medicine"
+                  onBook={() => startBookingWithDoctor(doctors.find(d => d.id === 'doc-5') || doctors[4])}
+                />
+                <HealthRing
+                  value={120} max={180} color={TEAL} label="BP Systolic" icon={TrendingUp} unit="mmHg"
+                  doctorName="Dr. Marcus Vance" doctorSpec="Cardiology"
+                  onBook={() => startBookingWithDoctor(doctors.find(d => d.id === 'doc-1') || doctors[0])}
+                />
+                <HealthRing
+                  value={parseInt(patient.weight) || 62} max={100} color={AMBER} label="Weight kg" icon={Sparkles} unit="kg"
+                  doctorName="Dr. James Sterling" doctorSpec="General Medicine"
+                  onBook={() => startBookingWithDoctor(doctors.find(d => d.id === 'doc-5') || doctors[4])}
+                />
+              </div>
+
+              {/* Status bar */}
+              <div style={{
+                padding: '5px 8px', borderRadius: 7,
+                background: 'linear-gradient(90deg, #F0FDFA, #F8FAFC)',
+                border: '1px solid #CCFBF1',
+                display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+              }}>
+                <span style={{ fontSize: 9.5, color: '#64748B', fontFamily: ffMono, fontWeight: 600 }}>Overall Status</span>
+                <motion.span
+                  animate={{ opacity: [1, 0.6, 1] }}
+                  transition={{ duration: 2, repeat: Infinity }}
+                  style={{ fontSize: 10, fontWeight: 700, color: GREEN, fontFamily: ffMono }}
+                >
+                  ● OPTIMAL
+                </motion.span>
+              </div>
+            </GCard>
+          </motion.div>
+
+          {/* Activity Stream */}
+          <motion.div variants={fadeUp}>
+            <GCard style={{ padding: '12px 14px' }}>
+              <div style={{ marginBottom: 5 }}>
+                <span style={{ fontSize: 10, fontFamily: ffMono, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.15em', color: '#0F172A' }}>
+                  Recent Activity
+                </span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
+                {[
+                  ...appointments.slice(0, 2).map((a) => ({ type: 'appointment', title: `${a.doctorSpecialty} Visit`, sub: a.date, color: TEAL, icon: Calendar })),
+                  ...reports.slice(0, 1).map((r) => ({ type: 'report', title: r.title.split(' ').slice(0, 3).join(' '), sub: r.date, color: CYAN, icon: FileText })),
+                  ...invoices.slice(0, 1).map((i) => ({ type: 'invoice', title: i.service.split(' ').slice(0, 3).join(' '), sub: i.date, color: i.status === 'Paid' ? GREEN : ROSE, icon: CreditCard })),
+                ].map((item, idx) => {
+                  const Icon = item.icon;
+                  const isLast = idx === 3;
+                  return (
+                    <motion.div key={idx} variants={fadeUp} style={{ display: 'flex', gap: 7, alignItems: 'flex-start', paddingBottom: isLast ? 0 : 5 }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0 }}>
+                        <div style={{ width: 22, height: 22, borderRadius: 6, background: `${item.color}14`, border: `1px solid ${item.color}28`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                          <Icon size={11} color={item.color} />
+                        </div>
+                        {!isLast && <div style={{ width: 1, flex: 1, minHeight: 8, background: '#E2E8F0', margin: '3px 0' }} />}
+                      </div>
+                      <div style={{ paddingBottom: isLast ? 0 : 2 }}>
+                        <div style={{ fontSize: 10.5, fontWeight: 600, color: '#0F172A', lineHeight: 1.2 }}>{item.title}</div>
+                        <div style={{ fontSize: 9, color: '#64748B', fontFamily: ffMono, marginTop: 1 }}>{item.sub}</div>
+                      </div>
+                    </motion.div>
+                  );
+                })}
+              </div>
+            </GCard>
+          </motion.div>
+
+          {/* Wellness Score */}
+          <motion.div variants={fadeUp}>
+            <GCard style={{ padding: 20 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+                <Star size={15} color={AMBER} fill={AMBER} />
+                <span style={{ fontSize: 11, fontFamily: ffMono, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.15em', color: '#0F172A' }}>Wellness Score</span>
+              </div>
+
+              {/* Big score circle */}
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: 12 }}>
+                <div style={{ position: 'relative', width: 90, height: 90 }}>
+                  <svg width={90} height={90} viewBox="0 0 90 90">
+                    <circle cx={45} cy={45} r={36} fill="none" stroke="#F1F5F9" strokeWidth={8} />
+                    <circle cx={45} cy={45} r={36} fill="none" stroke={`url(#ws-grad)`}
+                      strokeWidth={8} strokeLinecap="round"
+                      strokeDasharray={`${2 * Math.PI * 36 * 0.82} ${2 * Math.PI * 36}`}
+                      strokeDashoffset={0} transform="rotate(-90 45 45)" />
+                    <defs>
+                      <linearGradient id="ws-grad" x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0%" stopColor={TEAL} />
+                        <stop offset="100%" stopColor={GREEN} />
+                      </linearGradient>
+                    </defs>
+                  </svg>
+                  <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+                    <span style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', fontFamily: ffMono, lineHeight: 1 }}>82</span>
+                    <span style={{ fontSize: 9, color: '#64748B', fontFamily: ffMono, fontWeight: 600 }}>/100</span>
+                  </div>
+                </div>
+                <span style={{ fontSize: 11, fontWeight: 700, color: GREEN, fontFamily: ffMono, marginTop: 6 }}>EXCELLENT</span>
+              </div>
+
+              {/* Breakdown bars */}
+              {[
+                { label: 'Physical', value: 88, color: TEAL },
+                { label: 'Mental', value: 76, color: CYAN },
+                { label: 'Nutrition', value: 80, color: GREEN },
+                { label: 'Sleep', value: 84, color: AMBER },
+              ].map((b) => (
+                <div key={b.label} style={{ marginBottom: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                    <span style={{ fontSize: 10, color: '#64748B', fontFamily: ffMono, fontWeight: 600 }}>{b.label}</span>
+                    <span style={{ fontSize: 10, color: b.color, fontFamily: ffMono, fontWeight: 700 }}>{b.value}%</span>
+                  </div>
+                  <div style={{ height: 5, borderRadius: 3, background: '#F1F5F9', overflow: 'hidden' }}>
+                    <motion.div
+                      initial={{ width: 0 }}
+                      animate={{ width: `${b.value}%` }}
+                      transition={{ duration: 1, ease: 'easeOut', delay: 0.3 }}
+                      style={{ height: '100%', borderRadius: 3, background: b.color }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </GCard>
+          </motion.div>
+
+          {/* Quick Contact */}
+          <motion.div variants={fadeUp}>
+            <GCard style={{ padding: 20 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+                <Phone size={15} color={TEAL} />
+                <span style={{ fontSize: 11, fontFamily: ffMono, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.15em', color: '#0F172A' }}>Quick Contact</span>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {/* Emergency */}
+                <motion.a
+                  href="tel:108"
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.98 }}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 10,
+                    padding: '9px 12px', borderRadius: 10,
+                    background: 'linear-gradient(135deg, #FFF1F2, #FFE4E6)',
+                    border: '1px solid #FECDD3', textDecoration: 'none', cursor: 'pointer',
+                  }}
+                >
+                  <div style={{ width: 30, height: 30, borderRadius: 8, background: ROSE, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <ShieldPlus size={14} color="#fff" />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: '#0F172A' }}>Emergency</div>
+                    <div style={{ fontSize: 10, color: '#64748B', fontFamily: ffMono, fontWeight: 600 }}>Call 108 · 24 / 7</div>
+                  </div>
+                  <Phone size={14} color={ROSE} style={{ marginLeft: 'auto' }} />
+                </motion.a>
+
+                {/* Doctor Helpline */}
+                <motion.a
+                  href="tel:1800-LUNAR"
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.98 }}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 10,
+                    padding: '9px 12px', borderRadius: 10,
+                    background: 'linear-gradient(135deg, #F0FDFA, #CCFBF1)',
+                    border: '1px solid #99F6E4', textDecoration: 'none', cursor: 'pointer',
+                  }}
+                >
+                  <div style={{ width: 30, height: 30, borderRadius: 8, background: TEAL, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <Stethoscope size={14} color="#fff" />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: '#0F172A' }}>Doctor Helpline</div>
+                    <div style={{ fontSize: 10, color: '#64748B', fontFamily: ffMono, fontWeight: 600 }}>1800-LUNAR · Free</div>
+                  </div>
+                  <Phone size={14} color={TEAL} style={{ marginLeft: 'auto' }} />
+                </motion.a>
+
+                {/* Pharmacy */}
+                <motion.a
+                  href="tel:1800-PHARMA"
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.98 }}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 10,
+                    padding: '9px 12px', borderRadius: 10,
+                    background: 'linear-gradient(135deg, #FEFCE8, #FEF9C3)',
+                    border: '1px solid #FDE68A', textDecoration: 'none', cursor: 'pointer',
+                  }}
+                >
+                  <div style={{ width: 30, height: 30, borderRadius: 8, background: AMBER, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <Zap size={14} color="#fff" />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: '#0F172A' }}>Pharmacy</div>
+                    <div style={{ fontSize: 10, color: '#64748B', fontFamily: ffMono, fontWeight: 600 }}>Home delivery · 9AM–9PM</div>
+                  </div>
+                  <Phone size={14} color={AMBER} style={{ marginLeft: 'auto' }} />
+                </motion.a>
+              </div>
+            </GCard>
+          </motion.div>
+
+        </motion.div>
+      </div>
+
+      {/* ════════════════════════════════════════════════════════════════════
+          ZONE C — Full-Width Interactive Human Body Explorer & Symptom Body Map
+         ════════════════════════════════════════════════════════════════════ */}
+      <motion.div variants={fadeUp} style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box' }}>
+        <GCard className="anatomy-card-wrapper" style={{ padding: 14, width: '100%' }}>
+          <InteractiveAnatomy
+            onBookAppointment={() => setActiveTab('book')}
+            onSubmit={(p) => console.log('[BodyMap]', p)}
+          />
+        </GCard>
+      </motion.div>
+    </motion.div>
+  );
+};
+
+export default DashboardOverview;

@@ -1,7 +1,7 @@
 export const DOCTORS_DATA = [
     {
-        id: 'dr-arjun-mehra',
-        name: 'Dr. Arjun Mehra',
+        id: 'dr-samatha-mehra',
+        name: 'Dr. Samatha Arora',
         title: 'Chief Cardiologist & Chair of Heart Institute',
         speciality: 'Cardiology & Cardiac Sciences',
         specialityId: 'cardiology',
@@ -10,7 +10,7 @@ export const DOCTORS_DATA = [
         languages: ['English', 'Hindi', 'Telugu'],
         rating: 4.9,
         availableDays: ['Mon', 'Wed', 'Fri', 'Sat'],
-        image: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&w=600&q=80',
+        image: '/assets/doctor-profile.png',
         bio: 'Pioneered complex robotic angioplasties and minimally invasive TAVI valve repairs with over 4,500 successful interventional procedures.',
         quote: 'Precision in intervention is born from deep understanding of the patient.',
         keyTreatments: ['TAVI / TAVR Procedure', 'Complex Coronary Angioplasty', 'Cardiac Resynchronization Therapy'],

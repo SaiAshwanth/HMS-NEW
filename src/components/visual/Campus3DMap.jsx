@@ -74,18 +74,24 @@ export const Campus3DMap = ({ selectedZoneId, onSelectZone }) => {
         const container = containerRef.current;
         if (!container)
             return;
-        const width = container.clientWidth;
-        const height = container.clientHeight;
+        const width = container.clientWidth || 800;
+        const height = container.clientHeight || 500;
         const scene = new THREE.Scene();
         scene.fog = new THREE.FogExp2(0x0a100d, 0.035);
         const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 100);
         camera.position.set(7.5, 8.5, 11);
         camera.lookAt(0, 0.8, 0);
-        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-        renderer.setSize(width, height);
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-        renderer.shadowMap.enabled = true;
-        container.appendChild(renderer.domElement);
+        let renderer;
+        try {
+          renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+          renderer.setSize(width, height);
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+          renderer.shadowMap.enabled = true;
+          container.appendChild(renderer.domElement);
+        } catch (err) {
+          console.warn('Campus3DMap WebGL error:', err);
+          return;
+        }
         // Ambient & Directional Lighting
         const ambientLight = new THREE.AmbientLight(0xdcfce7, 0.8);
         scene.add(ambientLight);

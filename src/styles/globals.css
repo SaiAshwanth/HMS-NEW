@@ -278,3 +278,40 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* =========================================
+   Print Styles: Clean 1-Page Pass Layout
+   Hides 11 pages of background website clutter
+   ========================================= */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm 12mm;
+  }
+
+  *, *::before, *::after {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  header,
+  footer,
+  nav,
+  aside,
+  #ai-doctor-bot,
+  .no-print,
+  [data-no-print="true"],
+  .fixed.inset-0.bg-slate-950\/80 {
+    display: none !important;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    height: auto !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+}

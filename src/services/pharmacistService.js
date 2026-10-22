@@ -2,21 +2,24 @@ import axiosInstance from '../axios/axios.js';
 
 /**
  * Service for CareSphere HIMS Pharmacist APIs
- * Base URL: http://10.10.10.78:5000/api/v1
+ * Base URL: http://10.10.10.142:5000/api/v1
  *
  * Implements:
- * 1. Accounts & Login:
- *    - POST /pharmacist-auth/register (SuperAdmin: creates login account -> returns UserId)
- *    - POST /pharmacist-auth/login (Public: login -> returns { token, user })
- * 2. Pharmacist Self Portal:
- *    - GET /pharmacist-profile (Pharmacist: read-only own profile)
- * 3. SuperAdmin Management by userId:
- *    - POST /superadmin/pharmacists (SuperAdmin: create profile with userId in body -> returns PharmacistId)
- *    - PUT /superadmin/pharmacists (SuperAdmin: update profile with userId in body)
- * 4. SuperAdmin Management by PharmacistId:
- *    - GET /superadmin/pharmacists (SuperAdmin: list pharmacists array)
- *    - GET /superadmin/pharmacists/:pharmacistId (SuperAdmin: get details by PharmacistId in URL)
- *    - PUT /superadmin/pharmacists/:pharmacistId (SuperAdmin: update name, phone, email by PharmacistId in URL)
+ * 1. POST   /pharmacist-auth/register  (Super Admin: creates login account and profile in one call)
+ * 2. POST   /pharmacist-auth/login     (Public: login -> returns { data: { token, user } })
+ * 3. GET    /pharmacist-profile        (Pharmacist token: fetch own profile)
+ * 4. PUT    /pharmacist-profile        (Pharmacist token: update own profile { firstName, lastName, phone, email })
+ * 5. GET    /superadmin/pharmacists    (Super Admin: list all pharmacists)
+ * 6. GET    /superadmin/pharmacists/:id (Super Admin: get one pharmacist by PharmacistId)
+ * 7. PUT    /superadmin/pharmacists/:id (Super Admin: update name, phone, email by PharmacistId)
+ * 8. PUT    /superadmin/pharmacists    (Super Admin: update name, phone, shifts using userId in body)
+ *
+ * NOTE: POST /superadmin/pharmacists has been REMOVED per specification.
+ *
+ * IMPORTANT ID CONVENTIONS:
+ * - PharmacistId: Clinical database identifier for pharmacist profile
+ * - UserId: Login account user identifier
+ * NEVER confuse or substitute PharmacistId for UserId!
  */
 
 /**
@@ -28,19 +31,27 @@ export const extractPharmacistApiError = (error, defaultMsg = 'An unexpected err
   const data = error?.response?.data;
   let message = data?.message || data?.Message || error?.message || defaultMsg;
 
-  // Specific status message overrides if backend message is generic or absent
-  if (status === 401 && (!data?.message || data.message === 'Unauthorized')) {
-    message = 'Authentication required. Please log in with authorized credentials.';
-  } else if (status === 403 && (!data?.message || data.message === 'Forbidden')) {
-    message = 'Access forbidden: Only SuperAdmin users can perform this administrative action.';
-  } else if (status === 404 && (!data?.message || data.message === 'Not Found')) {
-    message = 'Pharmacist account or profile not found (HTTP 404).';
-  } else if (status === 409 && (!data?.message || data.message === 'Conflict')) {
-    message = 'Account or profile already exists (HTTP 409 conflict).';
-  } else if (status === 422 && (!data?.message || data.message === 'Unprocessable Entity')) {
-    message = 'Validation failed. Please correct the highlighted form errors.';
+  if (!status) {
+    if (error?.message === 'Network Error' || error?.code === 'ERR_NETWORK') {
+      message =
+        'Network Error: Unable to reach backend server at http://10.10.10.142:5000. Verify the backend server is running and reachable.';
+    } else {
+      message = error?.message || defaultMsg;
+    }
+  } else if (status === 401) {
+    message = data?.message || 'Authentication required (HTTP 401). Please log in with authorized credentials.';
+  } else if (status === 403) {
+    message = data?.message || 'Access forbidden (HTTP 403): Insufficient permissions or inactive account.';
+  } else if (status === 404) {
+    message = data?.message || 'Pharmacist account or profile not found (HTTP 404).';
+  } else if (status === 409) {
+    message = data?.message || 'A pharmacist with this username, email, or phone already exists (HTTP 409 conflict).';
+  } else if (status === 422) {
+    message = data?.message || 'Validation failed (HTTP 422). Please correct the highlighted form errors.';
   } else if (status === 423) {
     message = data?.message || 'This pharmacist account is currently locked (HTTP 423).';
+  } else if (status === 500) {
+    message = 'Internal server error (HTTP 500). Please try again later.';
   }
 
   const fieldErrors = {};
@@ -86,118 +97,146 @@ export const validateShiftTimes = (startTime, endTime) => {
 
 export const pharmacistService = {
   /**
-   * 1. Create pharmacist login account
+   * 1. Register a pharmacist (Super Admin)
+   * Single call: creates login account + pharmacist profile in one request
    * POST /pharmacist-auth/register
-   * Auth: SuperAdmin
-   * @param {Object} accountData - { username, email, password }
-   * @returns {Promise<{ userId: number|string, raw: Object }>}
+   * Auth: SuperAdmin token
+   *
+   * Documented fields:
+   * - firstName (text, max 75, required)
+   * - lastName (text, max 75, optional)
+   * - phone (text, max 20, required)
+   * - email (valid email, max 150, required)
+   * - shiftStartTime (HH:mm 24-hour, required)
+   * - shiftEndTime (HH:mm 24-hour, after start, required)
+   * - username (text, 3-50, required)
+   * - password (text, 6-128, required)
+   *
+   * Returns: 201 with PharmacistId, UserId, Username, Email, Message.
    */
-  registerPharmacistAccount: async ({ username, email, password }) => {
+  registerPharmacist: async ({
+    firstName,
+    lastName,
+    phone,
+    email,
+    shiftStartTime,
+    shiftEndTime,
+    username,
+    password,
+  }) => {
+    // Validate shift times before dispatch
+    const timeCheck = validateShiftTimes(shiftStartTime, shiftEndTime);
+    if (!timeCheck.valid) {
+      const err = new Error(timeCheck.error);
+      err.fieldErrors = { shiftEndTime: timeCheck.error };
+      err.status = 422;
+      throw err;
+    }
+
+    const cleanPhone = String(phone || '').replace(/^\+91\s*/, '').trim();
+
     const payload = {
-      username: username?.trim(),
-      email: email?.trim(),
+      firstName: String(firstName || '').trim(),
+      lastName: lastName ? String(lastName).trim() : null,
+      phone: cleanPhone,
+      email: String(email || '').trim(),
+      shiftStartTime: String(shiftStartTime || '09:00').trim(),
+      shiftEndTime: String(shiftEndTime || '17:00').trim(),
+      username: String(username || '').trim(),
       password,
     };
+
     const response = await axiosInstance.post('/pharmacist-auth/register', payload);
     const data = response.data;
     const innerData = data?.data || data;
 
-    // Capture User ID (never conflate with PharmacistId)
-    const userId = innerData?.UserId ?? innerData?.userId ?? innerData?.id;
+    // Capture PharmacistId and UserId (distinct)
+    const pharmacistId =
+      innerData?.PharmacistId ??
+      innerData?.pharmacistId ??
+      data?.PharmacistId ??
+      data?.pharmacistId ??
+      null;
+
+    const userId =
+      innerData?.UserId ??
+      innerData?.userId ??
+      data?.UserId ??
+      data?.userId ??
+      null;
+
     return {
-      userId,
-      message: data?.message || 'Pharmacist account created successfully.',
+      pharmacistId: pharmacistId ? String(pharmacistId) : null,
+      userId: userId ? String(userId) : null,
+      username: innerData?.Username || innerData?.username || payload.username,
+      email: innerData?.Email || innerData?.email || payload.email,
+      message: data?.message || innerData?.Message || 'Pharmacist registered successfully.',
       raw: data,
     };
   },
 
   /**
-   * 2. Create pharmacist profile
-   * POST /superadmin/pharmacists
-   * Auth: SuperAdmin
-   * Body: { userId, firstName, lastName, phone, shiftStartTime, shiftEndTime }
-   * Returns: 201 with PharmacistId
-   * @param {Object} profileData
-   * @returns {Promise<{ pharmacistId: number|string, raw: Object }>}
+   * 2. Pharmacist login
+   * POST /pharmacist-auth/login
+   * Auth: none
+   * Body: { usernameOrEmail, password }
+   * Returns: data: { token, user }
    */
-  createPharmacistProfile: async ({
-    userId,
-    firstName,
-    lastName,
-    phone,
-    shiftStartTime,
-    shiftEndTime,
-  }) => {
-    // Client-side time validation
-    const timeCheck = validateShiftTimes(shiftStartTime, shiftEndTime);
-    if (!timeCheck.valid) {
-      const err = new Error(timeCheck.error);
-      err.fieldErrors = { shiftEndTime: timeCheck.error };
-      err.status = 422;
-      throw err;
-    }
-
-    const payload = {
-      userId: Number(userId),
-      firstName: firstName?.trim(),
-      lastName: lastName?.trim() || null,
-      phone: phone?.trim(),
-      shiftStartTime: shiftStartTime?.trim(),
-      shiftEndTime: shiftEndTime?.trim(),
-    };
-
-    const response = await axiosInstance.post('/superadmin/pharmacists', payload);
-    const data = response.data;
-    const innerData = data?.data || data;
-
-    const pharmacistId = innerData?.PharmacistId ?? innerData?.pharmacistId ?? innerData?.id;
-    return {
-      pharmacistId,
-      message: data?.message || 'Pharmacist profile created successfully.',
-      raw: data,
-    };
-  },
-
-  /**
-   * 3. Update pharmacist profile by userId
-   * PUT /superadmin/pharmacists
-   * Auth: SuperAdmin
-   * Body: { userId, firstName, lastName, phone, shiftStartTime, shiftEndTime }
-   */
-  updatePharmacistProfileByUserId: async ({
-    userId,
-    firstName,
-    lastName,
-    phone,
-    shiftStartTime,
-    shiftEndTime,
-  }) => {
-    const timeCheck = validateShiftTimes(shiftStartTime, shiftEndTime);
-    if (!timeCheck.valid) {
-      const err = new Error(timeCheck.error);
-      err.fieldErrors = { shiftEndTime: timeCheck.error };
-      err.status = 422;
-      throw err;
-    }
-
-    const payload = {
-      userId: Number(userId),
-      firstName: firstName?.trim(),
-      lastName: lastName !== undefined && lastName !== null ? lastName.trim() : null,
-      phone: phone?.trim(),
-      shiftStartTime: shiftStartTime?.trim(),
-      shiftEndTime: shiftEndTime?.trim(),
-    };
-
-    const response = await axiosInstance.put('/superadmin/pharmacists', payload);
+  loginPharmacist: async ({ usernameOrEmail, password }) => {
+    const response = await axiosInstance.post(
+      '/pharmacist-auth/login',
+      {
+        usernameOrEmail: String(usernameOrEmail).trim(),
+        password,
+      },
+      { skipAuth: true }
+    );
     return response.data;
   },
 
   /**
-   * 4. List pharmacists
+   * 3. Pharmacist view own profile
+   * GET /pharmacist-profile
+   * Auth: Pharmacist token
+   * Returns: PharmacistId, UserId, FirstName, LastName, Phone, Email, ShiftStartTime, ShiftEndTime (times as HH:mm)
+   */
+  getMyProfile: async () => {
+    const response = await axiosInstance.get('/pharmacist-profile');
+    const data = response.data;
+    const profile = data?.data || data;
+    return {
+      profile,
+      message: data?.message || 'Profile loaded.',
+      raw: data,
+    };
+  },
+
+  /**
+   * 4. Pharmacist update own profile
+   * PUT /pharmacist-profile
+   * Auth: Pharmacist token
+   * Body: { firstName, lastName, phone, email }
+   * Rules: Required: firstName, phone, email. lastName optional. Send all four: a field left out is saved as empty.
+   * Shift times cannot be changed here (assigned by Super Admin).
+   */
+  updateMyProfile: async ({ firstName, lastName, phone, email }) => {
+    const cleanPhone = String(phone || '').replace(/^\+91\s*/, '').trim();
+    const payload = {
+      firstName: String(firstName || '').trim(),
+      lastName: lastName ? String(lastName).trim() : '',
+      phone: cleanPhone,
+      email: String(email || '').trim(),
+    };
+
+    const response = await axiosInstance.put('/pharmacist-profile', payload);
+    return response.data;
+  },
+
+  /**
+   * 5. Super Admin: List all pharmacists
    * GET /superadmin/pharmacists
-   * Auth: SuperAdmin
-   * Returns: array of { PharmacistId, UserId, Username, Email, FirstName, LastName, Phone, IsActive }
+   * Auth: SuperAdmin token
+   * Returns: Array of pharmacists with PharmacistId, UserId, name, phone, email, ShiftStartTime, ShiftEndTime
    */
   getPharmacists: async () => {
     const response = await axiosInstance.get('/superadmin/pharmacists');
@@ -211,10 +250,10 @@ export const pharmacistService = {
   },
 
   /**
-   * 5. Get one pharmacist details
-   * GET /superadmin/pharmacists/:pharmacistId
-   * Auth: SuperAdmin
-   * @param {string|number} pharmacistId - Must be PharmacistId in the URL
+   * 6. Super Admin: View one pharmacist
+   * GET /superadmin/pharmacists/:id
+   * Auth: SuperAdmin token
+   * :id = PharmacistId (e.g. 4)
    */
   getPharmacistById: async (pharmacistId) => {
     if (!pharmacistId) {
@@ -231,20 +270,23 @@ export const pharmacistService = {
   },
 
   /**
-   * 6. Update pharmacist name, phone, email by PharmacistId
-   * PUT /superadmin/pharmacists/:pharmacistId
-   * Auth: SuperAdmin
+   * 7. Super Admin: Update name, phone, email by PharmacistId
+   * PUT /superadmin/pharmacists/:id
+   * Auth: SuperAdmin token
+   * :id = PharmacistId
    * Body: { firstName, lastName, phone, email }
+   * Rules: :id = PharmacistId. Required: firstName, phone. lastName and email optional.
    */
   updatePharmacistByPharmacistId: async (pharmacistId, { firstName, lastName, phone, email }) => {
     if (!pharmacistId) {
       throw new Error('PharmacistId is required in URL to update pharmacist.');
     }
+    const cleanPhone = String(phone || '').replace(/^\+91\s*/, '').trim();
     const payload = {
-      firstName: firstName?.trim(),
-      lastName: lastName !== undefined && lastName !== null ? lastName.trim() : null,
-      phone: phone?.trim(),
-      email: email ? email.trim() : null,
+      firstName: String(firstName || '').trim(),
+      lastName: lastName !== undefined && lastName !== null ? String(lastName).trim() : null,
+      phone: cleanPhone,
+      email: email ? String(email).trim() : null,
     };
 
     const response = await axiosInstance.put(
@@ -255,20 +297,46 @@ export const pharmacistService = {
   },
 
   /**
-   * 7. Pharmacist get own profile (read-only)
-   * GET /pharmacist-profile
-   * Auth: Pharmacist
-   * Returns: { PharmacistId, UserId, FirstName, LastName, Phone, ShiftStartTime, ShiftEndTime }
+   * 8. Super Admin: Update name, phone, shift times
+   * PUT /superadmin/pharmacists
+   * Auth: SuperAdmin token
+   * Body: { userId, firstName, lastName, phone, shiftStartTime, shiftEndTime }
+   * Rules: No id in URL. userId in body is the pharmacist's UserId, not the PharmacistId.
+   * All fields required except lastName.
    */
-  getMyProfile: async () => {
-    const response = await axiosInstance.get('/pharmacist-profile');
-    const data = response.data;
-    const profile = data?.data || data;
-    return {
-      profile,
-      message: data?.message || 'Profile loaded.',
-      raw: data,
+  updatePharmacistProfileByUserId: async ({
+    userId,
+    firstName,
+    lastName,
+    phone,
+    shiftStartTime,
+    shiftEndTime,
+  }) => {
+    const numUserId = Number(userId);
+    if (!Number.isFinite(numUserId) || numUserId <= 0) {
+      throw new Error(`Invalid userId (${userId}). Shift times update requires pharmacist's UserId in the request body.`);
+    }
+
+    const timeCheck = validateShiftTimes(shiftStartTime, shiftEndTime);
+    if (!timeCheck.valid) {
+      const err = new Error(timeCheck.error);
+      err.fieldErrors = { shiftEndTime: timeCheck.error };
+      err.status = 422;
+      throw err;
+    }
+
+    const cleanPhone = String(phone || '').replace(/^\+91\s*/, '').trim();
+    const payload = {
+      userId: numUserId,
+      firstName: String(firstName || '').trim(),
+      lastName: lastName !== undefined && lastName !== null ? String(lastName).trim() : null,
+      phone: cleanPhone,
+      shiftStartTime: String(shiftStartTime).trim(),
+      shiftEndTime: String(shiftEndTime).trim(),
     };
+
+    const response = await axiosInstance.put('/superadmin/pharmacists', payload);
+    return response.data;
   },
 };
 

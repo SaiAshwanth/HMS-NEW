@@ -1,44 +1,59 @@
 import axios from 'axios';
 
-// 1. Define your global Base URL here
-// In development, route through Vite proxy (/api/v1) to prevent CORS and IP mismatch blocks.
-// In production or when VITE_API_BASE_URL is explicitly configured, use that URL.
-
-const BASE_URL =
-  import.meta.env?.VITE_API_BASE_URL ||
-  (import.meta.env?.DEV ? '/api/v1' : 'http://10.10.10.78:5000/api/v1');
-
+// 1. Centralized Base URL configuration
+const BASE_URL = import.meta.env?.VITE_API_BASE_URL || 'http://10.10.10.10:5000/api/v1';
 
 // 2. Create the Axios instance
 const axiosInstance = axios.create({
   baseURL: BASE_URL,
   headers: {
     'Content-Type': 'application/json',
+    'ngrok-skip-browser-warning': 'true',
   },
 });
 
-// 3. Request Interceptor: Automatically attach the token to every outgoing request
+// 3. Request Interceptor: Attach Bearer token when appropriate, prevent duplicate /api/v1, support public calls without token
 axiosInstance.interceptors.request.use(
   (config) => {
-    // If request URL starts with /api/v1, strip it to prevent duplication with baseURL
-    if (config.url && config.url.startsWith('/api/v1')) {
-      config.url = config.url.replace(/^\/api\/v1/, '');
+    // Prevent duplicate /api/v1 if the request URL already starts with /api/v1
+    if (config.url) {
+      if (config.url.startsWith('/api/v1/')) {
+        config.url = config.url.replace(/^\/api\/v1/, '');
+      } else if (config.url === '/api/v1' || config.url === '/api/v1/') {
+        config.url = '';
+      }
     }
 
-    // Retrieve the token from sessionStorage or localStorage
-    const token =
-      sessionStorage.getItem('authToken') ||
-      localStorage.getItem('authToken') ||
-      sessionStorage.getItem('token') ||
-      localStorage.getItem('token');
+    // Auto-detect public auth endpoints to avoid sending stale tokens
+    const isPublicAuthUrl =
+      typeof config.url === 'string' &&
+      (config.url.includes('login') ||
+        config.url.includes('register') ||
+        config.url.includes('forgot-password'));
 
-    // If token exists, attach it to the Authorization header
-    if (token) {
+    // Check if request explicitly opts out of Authorization (e.g. public registration/login)
+    const shouldSkipAuth =
+      config.skipAuth === true ||
+      config.headers?.skipAuth === true ||
+      config.headers?.Authorization === false ||
+      config.headers?.Authorization === null ||
+      config.headers?.Authorization === '' ||
+      isPublicAuthUrl;
+
+    if (shouldSkipAuth) {
+      if (config.headers) {
+        delete config.headers.Authorization;
+        delete config.headers.skipAuth;
+      }
+      return config;
+    }
+
+    // Retrieve the token from sessionStorage
+    const token = sessionStorage.getItem('authToken');
+
+    // Attach Bearer token if present
+    if (token && (!config.headers.Authorization || config.headers.Authorization === true)) {
       config.headers.Authorization = `Bearer ${token}`;
-    }
-
-    if (!config.headers['Content-Type']) {
-      config.headers['Content-Type'] = 'application/json';
     }
 
     return config;
@@ -48,12 +63,15 @@ axiosInstance.interceptors.request.use(
   }
 );
 
-// 4. Response Interceptor: a 401 means the token is missing/expired/invalid — clear the
-// session and send the user back to login (per API guide: "on 401, send the user back to login").
+// 4. Response Interceptor: Handle session expiration (401) and network errors
 axiosInstance.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401 && typeof window !== 'undefined') {
+    const isAuthEndpoint =
+      error.config?.url?.includes('login') ||
+      error.config?.url?.includes('register');
+
+    if (error.response?.status === 401 && !isAuthEndpoint && typeof window !== 'undefined') {
       sessionStorage.removeItem('authToken');
       sessionStorage.removeItem('refreshToken');
       sessionStorage.removeItem('authUser');
@@ -64,7 +82,7 @@ axiosInstance.interceptors.response.use(
       }
     } else if (error.message === 'Network Error' || !error.response) {
       error.networkDiagnostic =
-        'Backend server at http://10.10.10.78:5000 is unreachable or network connection dropped.';
+        'Backend server at http://10.10.10.142:5000/api/v1 is unreachable or network connection dropped.';
     }
     return Promise.reject(error);
   }
