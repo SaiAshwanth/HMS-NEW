@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useUIStore } from '../../stores/uiStore';
 import { DOCTORS_DATA } from '../../features/doctors/data/doctors';
@@ -368,6 +369,10 @@ const renderSymptomIcon = (iconName) => {
 // 5. MAIN AI DOCTOR BOT COMPONENT
 // ==========================================
 export const AIDoctorBot = () => {
+    const location = useLocation();
+    if (location.pathname === '/login') {
+        return null;
+    }
     const [isOpen, setIsOpen] = useState(false);
     const [isExpanded, setIsExpanded] = useState(false);
     const [activeTab, setActiveTab] = useState('triage');

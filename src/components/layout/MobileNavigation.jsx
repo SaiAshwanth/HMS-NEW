@@ -5,13 +5,13 @@ import { MAIN_NAV_ITEMS } from '../../constants/navigation';
 import { HOSPITAL_INFO } from '../../constants/hospital';
 import { useUIStore } from '../../stores/uiStore';
 import { Button } from '../ui/Button';
-import { X, Calendar, PhoneCall, Search, ShieldAlert, ChevronRight, User, Building2, Stethoscope } from 'lucide-react';
+import { X, Calendar, PhoneCall, Search, ShieldAlert, ChevronRight, User, Building2, Stethoscope, UserPlus } from 'lucide-react';
 import { LunarLogo } from '../visual/LunarLogo';
 
 export const MobileNavigation = () => {
-  const { isMobileNavOpen, setMobileNavOpen, openAppointmentModal, toggleCommandPalette } = useUIStore();
+  const { isMobileNavOpen, setMobileNavOpen, openAppointmentModal, openPatientRegisterModal, toggleCommandPalette } = useUIStore();
   return (<AnimatePresence>
-    {isMobileNavOpen && (<>6
+    {isMobileNavOpen && (<>
       {/* Backdrop */}
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setMobileNavOpen(false)} className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md lg:hidden" />
 
@@ -33,22 +33,30 @@ export const MobileNavigation = () => {
           </div>
 
           {/* Quick Actions Bar */}
-          <div className="my-6 grid grid-cols-2 gap-3">
+          <div className="my-6 grid grid-cols-3 gap-2">
             <button onClick={() => {
               setMobileNavOpen(false);
               toggleCommandPalette();
-            }} className="p-3 bg-slate-900/90 border border-slate-800 rounded-xl text-left hover:border-cyan-500/40">
+            }} className="p-2.5 bg-slate-900/90 border border-slate-800 rounded-xl text-left hover:border-cyan-500/40 cursor-pointer">
               <Search className="w-4 h-4 text-cyan-400 mb-1" />
-              <div className="text-xs font-semibold text-slate-200">Search Care</div>
-              <div className="text-[10px] text-slate-400">Doctors & Specialties</div>
+              <div className="text-xs font-semibold text-slate-200">Search</div>
+              <div className="text-[9px] text-slate-400 truncate">Doctors</div>
             </button>
             <button onClick={() => {
               setMobileNavOpen(false);
               openAppointmentModal();
-            }} className="p-3 bg-cyan-950/40 border border-cyan-500/30 rounded-xl text-left hover:border-cyan-400/60">
+            }} className="p-2.5 bg-cyan-950/40 border border-cyan-500/30 rounded-xl text-left hover:border-cyan-400/60 cursor-pointer">
               <Calendar className="w-4 h-4 text-cyan-400 mb-1" />
               <div className="text-xs font-semibold text-cyan-200">Book Visit</div>
-              <div className="text-[10px] text-cyan-400/80">Instant Booking</div>
+              <div className="text-[9px] text-cyan-400/80 truncate">Appointments</div>
+            </button>
+            <button onClick={() => {
+              setMobileNavOpen(false);
+              openPatientRegisterModal();
+            }} className="p-2.5 bg-teal-950/40 border border-teal-500/30 rounded-xl text-left hover:border-teal-400/60 cursor-pointer">
+              <UserPlus className="w-4 h-4 text-emerald-400 mb-1" />
+              <div className="text-xs font-semibold text-teal-200">Register</div>
+              <div className="text-[9px] text-teal-400/80 truncate">New Patient</div>
             </button>
           </div>
 

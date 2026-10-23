@@ -12,6 +12,7 @@ import { Footer } from '../components/layout/Footer';
 import { MobileNavigation } from '../components/layout/MobileNavigation';
 import { CommandPalette } from '../components/layout/CommandPalette';
 import { AppointmentModal } from '../features/appointments/components/AppointmentModal';
+import { PatientRegisterModal } from '../features/patient-registration/components/PatientRegisterModal';
 import { AIDoctorBot } from '../components/layout/AIDoctorBot';
 import { ScrollProgressBar } from '../components/motion/ScrollProgressBar';
 import { MarqueeTicker } from '../components/motion/MarqueeTicker';
@@ -143,6 +144,7 @@ export function App() {
               <MobileNavigation />
               <CommandPalette />
               <AppointmentModal />
+              <PatientRegisterModal />
               <AIDoctorBot />
 
               <Routes>
