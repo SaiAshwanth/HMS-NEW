@@ -561,9 +561,8 @@ export const PatientRegisterModal = () => {
                         setName(e.target.value);
                         if (errors.name) setErrors((prev) => ({ ...prev, name: '' }));
                       }}
-                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                        errors.name ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
-                      }`}
+                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.name ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
+                        }`}
                     />
                     {errors.name && <p className="text-[11px] text-rose-500 mt-1">{errors.name}</p>}
                   </div>
@@ -632,9 +631,8 @@ export const PatientRegisterModal = () => {
                         setEmail(e.target.value);
                         if (errors.email) setErrors((prev) => ({ ...prev, email: '' }));
                       }}
-                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                        errors.email ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
-                      }`}
+                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.email ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
+                        }`}
                     />
                     {errors.email && <p className="text-[11px] text-rose-500 mt-1">{errors.email}</p>}
                   </div>
@@ -680,9 +678,8 @@ export const PatientRegisterModal = () => {
                         setRelativeName(e.target.value);
                         if (errors.relativeName) setErrors((prev) => ({ ...prev, relativeName: '' }));
                       }}
-                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                        errors.relativeName ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
-                      }`}
+                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.relativeName ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
+                        }`}
                     />
                     {errors.relativeName && <p className="text-[11px] text-rose-500 mt-1">{errors.relativeName}</p>}
                   </div>
@@ -854,9 +851,8 @@ export const PatientRegisterModal = () => {
                         setChiefComplaint(e.target.value);
                         if (errors.chiefComplaint) setErrors((prev) => ({ ...prev, chiefComplaint: '' }));
                       }}
-                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                        errors.chiefComplaint ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
-                      }`}
+                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.chiefComplaint ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
+                        }`}
                     />
                     {errors.chiefComplaint && (
                       <p className="text-[11px] text-rose-500 mt-1">{errors.chiefComplaint}</p>
@@ -907,9 +903,8 @@ export const PatientRegisterModal = () => {
                         setUsername(e.target.value);
                         if (errors.username) setErrors((prev) => ({ ...prev, username: '' }));
                       }}
-                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                        errors.username ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
-                      }`}
+                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.username ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
+                        }`}
                     />
                     {errors.username && <p className="text-[11px] text-rose-500 mt-1">{errors.username}</p>}
                   </div>
@@ -927,9 +922,8 @@ export const PatientRegisterModal = () => {
                         setPassword(e.target.value);
                         if (errors.password) setErrors((prev) => ({ ...prev, password: '' }));
                       }}
-                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                        errors.password ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
-                      }`}
+                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.password ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
+                        }`}
                     />
                     {errors.password && <p className="text-[11px] text-rose-500 mt-1">{errors.password}</p>}
                   </div>
@@ -947,9 +941,8 @@ export const PatientRegisterModal = () => {
                         setConfirmPassword(e.target.value);
                         if (errors.confirmPassword) setErrors((prev) => ({ ...prev, confirmPassword: '' }));
                       }}
-                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                        errors.confirmPassword ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
-                      }`}
+                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.confirmPassword ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
+                        }`}
                     />
                     {errors.confirmPassword && (
                       <p className="text-[11px] text-rose-500 mt-1">{errors.confirmPassword}</p>

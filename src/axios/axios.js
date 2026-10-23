@@ -1,8 +1,7 @@
 import axios from 'axios';
 
 // 1. Define your global Base URL here
-// const BASE_URL = import.meta.env?.VITE_API_BASE_URL || 'http://192.168.0.105:5000/api/v1';
-const BASE_URL = 'http://192.168.0.105:5000';
+const BASE_URL = 'https://calculate-gurgling-passport.ngrok-free.dev';
 
 // 2. Create the Axios instance
 const axiosInstance = axios.create({
@@ -10,6 +9,7 @@ const axiosInstance = axios.create({
 
   headers: {
     'Content-Type': 'application/json',
+    'ngrok-skip-browser-warning': 'true',
   },
 });
 
