@@ -69,6 +69,13 @@ export const Header = () => {
             </Link>
 
             <Link 
+              to="/register" 
+              className="hidden md:inline-flex items-center justify-center px-3.5 py-2 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-full transition-all cursor-pointer shadow-xs whitespace-nowrap"
+            >
+              Sign Up
+            </Link>
+
+            <Link 
               to="/login" 
               className="hidden sm:inline-flex items-center justify-center px-4 py-2 text-xs font-semibold text-white bg-teal-800 hover:bg-teal-900 border border-teal-800 rounded-full transition-all cursor-pointer shadow-xs whitespace-nowrap"
             >

@@ -17,18 +17,97 @@ import {
   pharmacistService,
   extractPharmacistApiError
 } from '../../../services/pharmacistService.js';
+import {
+  doctorProfileService,
+  extractDoctorApiError,
+  parseTimeRangeTo24H,
+  convertTo24Hour
+} from '../../../services/doctorProfileService.js';
 
 const HMSContext = createContext(undefined);
+
+// Normalizes doctor record from backend or local data into standard UI format
+export const normalizeDoctorRecord = (d) => {
+  if (!d) return null;
+  const doctorId = d.DoctorId ?? d.doctorId ?? d.id;
+  const userId = d.UserId ?? d.userId ?? null;
+
+  // Name formatting
+  let name = d.name || '';
+  if (!name && (d.firstName || d.FirstName)) {
+    const f = d.firstName || d.FirstName || '';
+    const l = d.lastName || d.LastName || '';
+    name = `Dr. ${f}${l ? ' ' + l : ''}`.trim();
+  } else if (name && !name.startsWith('Dr.')) {
+    name = `Dr. ${name}`;
+  }
+
+  // Parse availableDays
+  let availableDays = d.AvailableDays ?? d.availableDays;
+  if (typeof availableDays === 'string') {
+    availableDays = availableDays.split(',').map((s) => s.trim()).filter(Boolean);
+  }
+  if (!Array.isArray(availableDays) || availableDays.length === 0) {
+    availableDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+  }
+
+  // Parse shift times
+  const shiftTime = d.ShiftTime ?? d.shiftTime ?? '';
+  let opdStartTime = d.opdStartTime || '09:00';
+  let opdEndTime = d.opdEndTime || '14:00';
+  if (shiftTime && shiftTime.includes('-')) {
+    const [s, e] = shiftTime.split('-');
+    if (s) opdStartTime = convertTo24Hour(s.trim());
+    if (e) opdEndTime = convertTo24Hour(e.trim());
+  }
+
+  const opdTimings = d.opdTimings || `${opdStartTime} - ${opdEndTime}`;
+
+  return {
+    ...d,
+    id: String(doctorId),
+    DoctorId: String(doctorId),
+    doctorId: String(doctorId),
+    userId: userId ? String(userId) : null,
+    UserId: userId ? String(userId) : null,
+    name: name || 'Dr. Medical Specialist',
+    firstName: d.firstName || d.FirstName || '',
+    lastName: d.lastName || d.LastName || '',
+    gender: d.gender || d.Gender || 'Male',
+    specialty: d.specialization || d.specialty || 'General Medicine',
+    specialization: d.specialization || d.specialty || 'General Medicine',
+    experience: Number(d.yearsOfExperience ?? d.experience ?? 0),
+    yearsOfExperience: Number(d.yearsOfExperience ?? d.experience ?? 0),
+    qualification: d.qualificationDegree || d.qualification || '',
+    qualificationDegree: d.qualificationDegree || d.qualification || '',
+    phone: d.phone || d.Phone || '',
+    email: d.email || d.Email || '',
+    consultationFee: Number(d.consultationFee ?? d.ConsultationFee ?? 1000),
+    availableDays,
+    opdStartTime,
+    opdEndTime,
+    opdTimings,
+    roomNumber: d.opdCabin || d.OpdCabin || d.roomNumber || 'OPD Suite 201',
+    opdCabin: d.opdCabin || d.OpdCabin || d.roomNumber || 'OPD Suite 201',
+    status: d.dutyStatus || d.DutyStatus || d.status || 'On Duty',
+    dutyStatus: d.dutyStatus || d.DutyStatus || d.status || 'On Duty',
+    licenseNumber: d.registrationNumber || d.RegistrationNumber || d.licenseNumber || '',
+    registrationNumber: d.registrationNumber || d.RegistrationNumber || d.licenseNumber || '',
+    username: d.username || d.Username || '',
+    doctorCode: d.doctorCode || `LH-DOC-${doctorId || Math.floor(8000 + Math.random() * 1000)}`,
+  };
+};
 
 // Maps the CareSphere API's { success, message, errors: [{field, message}] } envelope into
 // a display message plus a field->message map for inline form errors (422 validation).
 const extractApiError = (error, fallbackMessage) => {
+  const status = error.response?.status;
   const message = error.response?.data?.message || error.message || fallbackMessage;
   const fieldErrors = {};
   (error.response?.data?.errors || []).forEach((e) => {
     if (e?.field) fieldErrors[e.field] = e.message;
   });
-  return { message, fieldErrors };
+  return { message, fieldErrors, status };
 };
 
 export const HMSProvider = ({ children }) => {
@@ -44,11 +123,21 @@ export const HMSProvider = ({ children }) => {
   const [doctors, setDoctors] = useState(() => {
     try {
       const saved = localStorage.getItem('lunar_doctors_v2');
-      return saved ? JSON.parse(saved) : initialDoctors;
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const clean = parsed.filter((d) => !d.profilePending && d.id !== 'doc-user-29');
+          if (clean.length > 0) return clean.map(normalizeDoctorRecord);
+        }
+      }
+      return initialDoctors.map(normalizeDoctorRecord);
     } catch {
-      return initialDoctors;
+      return initialDoctors.map(normalizeDoctorRecord);
     }
   });
+
+  const [loadingDoctors, setLoadingDoctors] = useState(false);
+  const [doctorsError, setDoctorsError] = useState(null);
 
   const [pharmacists, setPharmacists] = useState(() => {
     try {
@@ -126,6 +215,7 @@ export const HMSProvider = ({ children }) => {
   const [isPharmacistModalOpen, setIsPharmacistModalOpen] = useState(false);
   const [selectedPatientForDetail, setSelectedPatientForDetail] = useState(null);
   const [selectedDoctorForDetail, setSelectedDoctorForDetail] = useState(null);
+  const [doctorToEdit, setDoctorToEdit] = useState(null);
 
   const [toast, setToast] = useState(null);
 
@@ -256,31 +346,77 @@ export const HMSProvider = ({ children }) => {
     });
   }, []);
 
-  // Patient Registration. The API only accepts { username, email, password } for the account
-  // (POST /patient-auth/register, no profile endpoint exists) — everything else the admin fills
-  // in (DOB, address, relative, clinical notes, etc.) is Lunar-only and stored locally.
+  // Patient Registration (POST /patient-auth/register with SuperAdmin Bearer token).
+  // Creates both login account and patient profile in one single call.
+  // Real backend IDs (UserId, PatientId, PatientMRN) are captured and kept distinct.
   const registerPatient = async (patientData) => {
-    const { username, email, password, ...profileData } = patientData;
+    const payload = {
+      username: String(patientData.username || '').trim(),
+      password: patientData.password,
+      email: String(patientData.email || '').trim(),
+      fullName: String(patientData.name || patientData.fullName || '').trim(),
+      gender: patientData.gender,
+      dateOfBirth: patientData.dob || patientData.dateOfBirth,
+      phone: String(patientData.phone || '').trim(),
+      address: String(patientData.address || '').trim(),
+      relativeName: String(patientData.relative?.name || patientData.relativeName || '').trim(),
+      relativeRelationship: String(patientData.relative?.relationship || patientData.relativeRelation || patientData.relativeRelationship || '').trim(),
+      relativePhone: String(patientData.relative?.phone || patientData.relativePhone || '').trim(),
+    };
 
-    let accountUserId;
+    if (patientData.bloodGroup && patientData.bloodGroup !== '-- Leave Optional / Not Tested --' && patientData.bloodGroup !== 'Unknown / Not Tested') {
+      payload.bloodGroup = patientData.bloodGroup;
+    }
+    if (patientData.allergies && patientData.allergies.trim()) {
+      payload.allergies = patientData.allergies.trim();
+    }
+    if (patientData.height) {
+      const h = Number(String(patientData.height).replace(/[^0-9.]/g, ''));
+      if (!isNaN(h) && h > 0) payload.height = h;
+    }
+    if (patientData.weight) {
+      const w = Number(String(patientData.weight).replace(/[^0-9.]/g, ''));
+      if (!isNaN(w) && w > 0) payload.weight = w;
+    }
+    if (patientData.department && patientData.department.trim()) {
+      payload.department = patientData.department.trim();
+    }
+    if (patientData.assignedDoctorId || patientData.doctorId) {
+      const dId = Number(patientData.assignedDoctorId || patientData.doctorId);
+      if (!isNaN(dId) && dId > 0) payload.doctorId = dId;
+    }
+    if (patientData.admissionType && patientData.admissionType.trim()) {
+      payload.admissionType = patientData.admissionType.trim();
+    }
+    if (patientData.chiefComplaint && patientData.chiefComplaint.trim()) {
+      payload.chiefComplaint = patientData.chiefComplaint.trim();
+    }
+
+    let responseData;
     try {
-      const response = await axiosInstance.post('/api/v1/patient-auth/register', {
-        username: username.trim(),
-        email: email.trim(),
-        password,
-      });
-      accountUserId = response.data?.data?.UserId;
+      const response = await axiosInstance.post('/patient-auth/register', payload);
+      responseData = response.data?.data || response.data;
     } catch (error) {
-      const { message, fieldErrors } = extractApiError(error, 'Could not create patient login account.');
-      showToast('Patient Registration Failed', message, 'error');
+      const { message, fieldErrors, status } = extractApiError(error, 'Could not register patient.');
+      if (status === 401) {
+        showToast('Session Expired', 'Super Admin session has expired. Please log in again.', 'error');
+      } else if (status === 403) {
+        showToast('Unauthorized', 'Super Admin privileges required to register patient through this console.', 'error');
+      } else if (status === 409) {
+        showToast('Duplicate Patient', message || 'A patient with this username, email, or phone already exists.', 'error');
+      } else {
+        showToast('Patient Registration Failed', message, 'error');
+      }
       const err = new Error(message);
       err.fieldErrors = fieldErrors;
+      err.status = status;
       throw err;
     }
 
-    const serial = Math.floor(1000 + Math.random() * 9000);
-    const newMRN = `LH-MRN-2026-${serial}`;
-    const newId = `pat-${Date.now()}`;
+    const realUserId = String(responseData?.UserId || responseData?.userId || '');
+    const realPatientId = String(responseData?.PatientId || responseData?.patientId || '');
+    const realMRN = String(responseData?.PatientMRN || responseData?.patientMRN || responseData?.mrn || '');
+
     const nowStr = new Date().toLocaleString('en-IN', {
       year: 'numeric',
       month: '2-digit',
@@ -290,26 +426,41 @@ export const HMSProvider = ({ children }) => {
     });
 
     const newPatient = {
-      ...profileData,
-      username: username.trim(),
-      email: email.trim(),
-      userId: accountUserId,
-      id: newId,
-      mrn: newMRN,
+      ...patientData,
+      username: payload.username,
+      email: payload.email,
+      name: payload.fullName,
+      fullName: payload.fullName,
+      phone: payload.phone,
+      address: payload.address,
+      gender: payload.gender,
+      dob: payload.dateOfBirth,
+      bloodGroup: payload.bloodGroup,
+      relative: {
+        name: payload.relativeName,
+        relationship: payload.relativeRelationship,
+        phone: payload.relativePhone,
+      },
+      userId: realUserId,
+      UserId: realUserId,
+      id: realPatientId || realUserId,
+      PatientId: realPatientId,
+      mrn: realMRN,
+      PatientMRN: realMRN,
       registeredAt: nowStr,
     };
 
     setPatients((prev) => [newPatient, ...prev]);
 
-    if (profileData.admissionType === 'Inpatient' && profileData.wardBed) {
+    if (patientData.admissionType === 'Inpatient' && patientData.wardBed) {
       setWardBeds((prev) =>
         prev.map((bed) => {
-          if (bed.bedNumber === profileData.wardBed || `${bed.ward} - ${bed.bedNumber}` === profileData.wardBed) {
+          if (bed.bedNumber === patientData.wardBed || `${bed.ward} - ${bed.bedNumber}` === patientData.wardBed) {
             return {
               ...bed,
               status: 'Occupied',
-              patientId: newId,
-              patientName: profileData.name,
+              patientId: realPatientId || realUserId,
+              patientName: payload.fullName,
               admittedAt: nowStr,
             };
           }
@@ -321,12 +472,12 @@ export const HMSProvider = ({ children }) => {
     logAudit(
       'Patient',
       'Patient Registered at Lunar Hospitals',
-      `Registered ${newPatient.name} (${newMRN}) with login username '${newPatient.username}' and attendant ${newPatient.relative?.name} (${newPatient.relative?.relationship}, ${newPatient.relative?.phone}). Blood Group: ${newPatient.bloodGroup || 'Not specified'}`
+      `Registered ${newPatient.name} (${realMRN || 'ID: ' + realPatientId}) with login username '${newPatient.username}' and attendant ${newPatient.relative?.name}.`
     );
 
     showToast(
       'Patient Registered Successfully',
-      `${newPatient.name} assigned Medical Record ID ${newMRN} with portal login '${newPatient.username}'.`,
+      `MRN: ${realMRN || 'Generated'} · Patient ID: ${realPatientId} · User ID: ${realUserId}`,
       'success'
     );
 
@@ -365,122 +516,26 @@ export const HMSProvider = ({ children }) => {
     showToast('Patient Discharged', `${patient.name} successfully discharged. Assigned bed marked for cleaning.`, 'info');
   };
 
-  // Doctor Registration: two real API calls. (1) POST /doctor-auth/register creates the login
-  // account from { username, email, password } and returns a UserId. (2) POST /doctor-profiles
-  // (SuperAdmin-only) saves the clinical profile against that UserId. Everything else the admin
-  // fills in (fee, room, OPD days/timings, license, status) has no backend field and stays local.
-  const registerDoctor = async (doctorData) => {
-    const { username, email, password, firstName, lastName, phone, specialty, qualification, experience, ...localExtras } = doctorData;
-
-    let accountUserId;
+  // Fetch Doctors roster from CareSphere HIMS (GET /doctor-profiles)
+  const fetchDoctors = useCallback(async () => {
+    setLoadingDoctors(true);
+    setDoctorsError(null);
     try {
-      const response = await axiosInstance.post('/api/v1/doctor-auth/register', {
-        username: username.trim(),
-        email: email.trim(),
-        password,
-      });
-      accountUserId = response.data?.data?.UserId;
-    } catch (error) {
-      const { message, fieldErrors } = extractApiError(error, 'Could not create doctor login account.');
-      showToast('Doctor Registration Failed', message, 'error');
-      const err = new Error(message);
-      err.fieldErrors = fieldErrors;
-      throw err;
+      const list = await doctorProfileService.getDoctorProfiles();
+      if (Array.isArray(list) && list.length > 0) {
+        const normalized = list.map(normalizeDoctorRecord);
+        setDoctors(normalized);
+        return normalized;
+      }
+      return [];
+    } catch (err) {
+      const parsed = extractDoctorApiError(err, 'Failed to fetch doctor roster from backend.');
+      setDoctorsError(parsed);
+      return [];
+    } finally {
+      setLoadingDoctors(false);
     }
-
-    let backendDoctorId = null;
-    let profileSaveSuccess = false;
-    let profileErrorMessage = null;
-    try {
-      const profileResponse = await axiosInstance.post('/api/v1/doctor-profiles', {
-        userId: accountUserId ?? null,
-        firstName: firstName.trim(),
-        lastName: lastName?.trim() || undefined,
-        phone: phone.trim(),
-        email: email.trim(),
-        qualificationDegree: qualification?.trim() || undefined,
-        specialization: specialty || undefined,
-        yearsOfExperience: Number.isFinite(experience) ? experience : undefined,
-      });
-
-      const pData = profileResponse.data?.data || profileResponse.data;
-      backendDoctorId =
-        pData?.DoctorId ??
-        pData?.doctorId ??
-        pData?.Id ??
-        pData?.id ??
-        null;
-      profileSaveSuccess = true;
-    } catch (error) {
-      const { message } = extractApiError(error, 'Could not save doctor profile details.');
-      profileErrorMessage = message;
-      showToast('Doctor Profile Save Failed', `Login account was created (User ID #${accountUserId}), but profile details failed to save: ${message}`, 'warning');
-    }
-
-    const codeNum = Math.floor(8030 + Math.random() * 500);
-    const docCode = `LH-DOC-${codeNum}`;
-    const newId = `doc-${Date.now()}`;
-    const today = new Date().toISOString().split('T')[0];
-
-    const newDoctor = {
-      ...localExtras,
-      firstName,
-      lastName,
-      specialty,
-      qualification,
-      experience,
-      phone: phone.trim(),
-      email: email.trim(),
-      username: username.trim(),
-      userId: accountUserId ? String(accountUserId) : null,
-      DoctorId: backendDoctorId ? String(backendDoctorId) : null,
-      doctorId: backendDoctorId ? String(backendDoctorId) : null,
-      hasBackendProfile: profileSaveSuccess && Boolean(backendDoctorId),
-      profileError: profileErrorMessage,
-      id: newId,
-      doctorCode: docCode,
-      joinedDate: today,
-      patientsCountToday: 0,
-    };
-
-    setDoctors((prev) => [newDoctor, ...prev]);
-
-    logAudit(
-      'Doctor',
-      'Doctor Registered at Lunar Hospitals',
-      `Registered ${newDoctor.name} (${docCode}) in ${newDoctor.specialty} with login username '${newDoctor.username}' (Auth User #${accountUserId}${backendDoctorId ? `, Doctor #${backendDoctorId}` : ''}). ${newDoctor.experience} yrs exp, ${newDoctor.qualification}. Contact: ${newDoctor.phone}`
-    );
-
-    showToast(
-      'Doctor Registered Successfully',
-      `${newDoctor.name} added to Lunar Hospitals ${newDoctor.specialty} roster (${docCode}) with portal login '${newDoctor.username}'.`,
-      'success'
-    );
-
-    return newDoctor;
-  };
-
-  const updateDoctor = (id, updates) => {
-    setDoctors((prev) =>
-      prev.map((d) => {
-        if (d.id === id) {
-          const updated = { ...d, ...updates };
-          logAudit('Doctor', 'Doctor Roster Updated', `Updated schedule and details for ${d.name} (${d.doctorCode})`);
-          return updated;
-        }
-        return d;
-      })
-    );
-    showToast('Doctor Updated', 'Doctor credentials and consultation fees updated.', 'info');
-  };
-
-  const deleteDoctor = (id) => {
-    const doctor = doctors.find((d) => d.id === id);
-    if (!doctor) return;
-    setDoctors((prev) => prev.filter((d) => d.id !== id));
-    logAudit('Doctor', 'Doctor Removed', `Deactivated ${doctor.name} (${doctor.doctorCode}) from Lunar Hospitals roster`);
-    showToast('Doctor Deactivated', `${doctor.name} removed from active roster.`, 'warning');
-  };
+  }, []);
 
   // Fetch Pharmacists from CareSphere HIMS (GET /superadmin/pharmacists)
   const fetchPharmacists = useCallback(async () => {
@@ -501,9 +556,215 @@ export const HMSProvider = ({ children }) => {
     }
   }, []);
 
+  // Fetch initial rosters on mount
+  useEffect(() => {
+    fetchDoctors();
+    fetchPharmacists();
+  }, [fetchDoctors, fetchPharmacists]);
+
+  // Doctor Registration (CareSphere HIMS API):
+  // Single call: POST /doctor-auth/register creates login account + profile in one request.
+  // Backend returns DoctorId and UserId, which are captured and kept distinct.
+  const registerDoctor = async (doctorData) => {
+    const {
+      username,
+      email,
+      password,
+      firstName,
+      lastName,
+      gender,
+      specialty,
+      specialization,
+      qualification,
+      qualificationDegree,
+      experience,
+      yearsOfExperience,
+      phone,
+      consultationFee,
+      roomNumber,
+      opdCabin,
+      status,
+      dutyStatus,
+      licenseNumber,
+      registrationNumber,
+      selectedDays,
+      availableDays,
+      opdTimings,
+      opdStartTime: rawOpdStartTime,
+      opdEndTime: rawOpdEndTime,
+    } = doctorData;
+
+    // Parse times to HH:mm
+    let opdStartTime = rawOpdStartTime ? convertTo24Hour(rawOpdStartTime) : '';
+    let opdEndTime = rawOpdEndTime ? convertTo24Hour(rawOpdEndTime) : '';
+    if (!opdStartTime || !opdEndTime) {
+      const parsed = parseTimeRangeTo24H(opdTimings);
+      opdStartTime = opdStartTime || parsed.opdStartTime;
+      opdEndTime = opdEndTime || parsed.opdEndTime;
+    }
+
+    const cleanPhone = (phone || '').replace(/^\+91\s*/, '').trim();
+
+    const payload = {
+      firstName: (firstName || '').trim(),
+      lastName: lastName ? lastName.trim() : null,
+      gender: gender || 'Male',
+      specialization: (specialty || specialization || 'Cardiology').trim(),
+      yearsOfExperience: Number(experience ?? yearsOfExperience ?? 10),
+      qualificationDegree: (qualification || qualificationDegree || 'MBBS').trim(),
+      phone: cleanPhone,
+      email: (email || '').trim(),
+      consultationFee: Number(consultationFee ?? 1000),
+      availableDays: Array.isArray(availableDays) ? availableDays : (Array.isArray(selectedDays) ? selectedDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']),
+      opdStartTime: opdStartTime || '09:00',
+      opdEndTime: opdEndTime || '14:00',
+      opdCabin: (roomNumber || opdCabin || 'OPD Suite 201').trim(),
+      dutyStatus: dutyStatus || status || 'On Duty',
+      registrationNumber: (registrationNumber || licenseNumber || '').trim() || null,
+      username: (username || '').trim(),
+      password,
+    };
+
+    let result;
+    try {
+      result = await doctorProfileService.registerDoctor(payload);
+    } catch (error) {
+      const parsed = extractDoctorApiError(error, 'Could not register doctor.');
+      showToast('Doctor Registration Failed', parsed.message, 'error');
+      const err = new Error(parsed.message);
+      err.fieldErrors = parsed.fieldErrors;
+      err.status = parsed.status;
+      throw err;
+    }
+
+    const { doctorId, userId } = result;
+
+    const normalizedNewDoctor = normalizeDoctorRecord({
+      ...payload,
+      id: doctorId || `doc-${Date.now()}`,
+      DoctorId: doctorId,
+      doctorId: doctorId,
+      UserId: userId,
+      userId: userId,
+      joinedDate: new Date().toISOString().split('T')[0],
+      patientsCountToday: 0,
+    });
+
+    setDoctors((prev) => [normalizedNewDoctor, ...prev]);
+
+    logAudit(
+      'Doctor',
+      'Doctor Registered at Lunar Hospitals',
+      `Registered ${normalizedNewDoctor.name} (${normalizedNewDoctor.doctorCode}) in ${normalizedNewDoctor.specialty} with login '${normalizedNewDoctor.username}' (Doctor ID #${doctorId}, User ID #${userId}). Contact: ${cleanPhone}`
+    );
+
+    showToast(
+      'Doctor Registered Successfully',
+      `${normalizedNewDoctor.name} registered (Doctor ID: #${doctorId || 'Generated'}, User ID: #${userId || 'Generated'}) with portal login '${normalizedNewDoctor.username}'.`,
+      'success'
+    );
+
+    // Refresh live list if backend is reachable
+    try {
+      await fetchDoctors();
+    } catch {}
+
+    return normalizedNewDoctor;
+  };
+
+  // Update Doctor Profile (Super Admin: PUT /doctor-profiles/:key)
+  // Sends complete payload without username/password
+  const updateDoctor = async (keyOrId, updates) => {
+    const existing = doctors.find(
+      (d) => d.id === keyOrId || d.DoctorId === keyOrId || d.doctorId === keyOrId || d.username === keyOrId
+    );
+    const key = existing?.DoctorId || existing?.doctorId || existing?.username || keyOrId;
+    const merged = { ...existing, ...updates };
+
+    let opdStartTime = merged.opdStartTime ? convertTo24Hour(merged.opdStartTime) : '';
+    let opdEndTime = merged.opdEndTime ? convertTo24Hour(merged.opdEndTime) : '';
+    if (!opdStartTime || !opdEndTime) {
+      const parsed = parseTimeRangeTo24H(merged.opdTimings);
+      opdStartTime = opdStartTime || parsed.opdStartTime;
+      opdEndTime = opdEndTime || parsed.opdEndTime;
+    }
+
+    const cleanPhone = String(merged.phone || '').replace(/^\+91\s*/, '').trim();
+
+    let fName = merged.firstName;
+    let lName = merged.lastName;
+    if (!fName && merged.name) {
+      const cleanName = merged.name.replace(/^Dr\.?\s*/i, '').trim();
+      const parts = cleanName.split(' ');
+      fName = parts[0] || 'Doctor';
+      lName = parts.slice(1).join(' ') || null;
+    }
+
+    const payload = {
+      firstName: fName || 'Doctor',
+      lastName: lName !== undefined ? lName : null,
+      gender: merged.gender || 'Male',
+      specialization: merged.specialization || merged.specialty || 'General Medicine',
+      yearsOfExperience: Number(merged.yearsOfExperience ?? merged.experience ?? 0),
+      qualificationDegree: merged.qualificationDegree || merged.qualification || 'MBBS',
+      phone: cleanPhone,
+      email: merged.email || '',
+      consultationFee: Number(merged.consultationFee || 0),
+      availableDays: Array.isArray(merged.availableDays) ? merged.availableDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+      opdStartTime: opdStartTime || '09:00',
+      opdEndTime: opdEndTime || '14:00',
+      opdCabin: merged.opdCabin || merged.roomNumber || 'OPD Suite 201',
+      dutyStatus: merged.dutyStatus || merged.status || 'On Duty',
+      registrationNumber: merged.registrationNumber || merged.licenseNumber || null,
+    };
+
+    try {
+      await doctorProfileService.updateDoctorProfileByKey(key, payload);
+      showToast('Doctor Updated', 'Doctor credentials and consultation fees updated.', 'info');
+    } catch (err) {
+      const parsed = extractDoctorApiError(err, 'Failed to update doctor profile.');
+      showToast('Update Failed', parsed.message, 'error');
+      throw parsed;
+    }
+
+    // Refresh list from backend or update locally
+    try {
+      await fetchDoctors();
+    } catch {
+      setDoctors((prev) =>
+        prev.map((d) => {
+          if (d.id === keyOrId || d.DoctorId === keyOrId || d.doctorId === keyOrId) {
+            return normalizeDoctorRecord({ ...d, ...merged, ...payload });
+          }
+          return d;
+        })
+      );
+    }
+
+    logAudit('Doctor', 'Doctor Roster Updated', `Updated schedule and details for ${merged.name || key}`);
+  };
+
+  // Delete Doctor (Super Admin: DELETE /doctor-profiles/:key)
+  const deleteDoctor = async (keyOrId) => {
+    const existing = doctors.find((d) => d.id === keyOrId || d.DoctorId === keyOrId || d.doctorId === keyOrId);
+    const key = existing?.DoctorId || existing?.doctorId || existing?.username || keyOrId;
+
+    try {
+      await doctorProfileService.deleteDoctorProfileByKey(key);
+      showToast('Doctor Deactivated', `${existing?.name || 'Doctor'} removed from active roster.`, 'warning');
+    } catch (err) {
+      const parsed = extractDoctorApiError(err, 'Failed to delete doctor.');
+      showToast('Deactivation Failed', parsed.message, 'error');
+      throw parsed;
+    }
+
+    setDoctors((prev) => prev.filter((d) => d.id !== keyOrId && d.DoctorId !== keyOrId && d.doctorId !== keyOrId));
+    logAudit('Doctor', 'Doctor Removed', `Deactivated ${existing?.name || keyOrId} from Lunar Hospitals roster`);
+  };
+
   // Pharmacist Registration (CareSphere HIMS API):
-  // 1. POST /pharmacist-auth/register -> returns account UserId
-  // 2. POST /superadmin/pharmacists -> creates profile using userId in body -> returns PharmacistId
+  // Single call: POST /pharmacist-auth/register creates login account + profile in one request.
+  // Backend returns PharmacistId and UserId, which are captured and kept distinct.
   const registerPharmacist = async (pharmacistData) => {
     const {
       username,
@@ -527,59 +788,60 @@ export const HMSProvider = ({ children }) => {
 
     const cleanPhone = (phone || '').replace(/^\+91\s*/, '').trim();
 
-    // Step 1: Create Login Account (POST /pharmacist-auth/register)
-    let accountUserId;
+    let res;
     try {
-      const accRes = await pharmacistService.registerPharmacistAccount({
-        username: username.trim(),
-        email: email.trim(),
-        password,
-      });
-      accountUserId = accRes.userId;
-    } catch (error) {
-      const { message, fieldErrors, status } = extractPharmacistApiError(
-        error,
-        'Could not create pharmacist login account.'
-      );
-      showToast('Pharmacist Registration Failed', message, 'error');
-      const err = new Error(message);
-      err.fieldErrors = fieldErrors;
-      err.status = status;
-      throw err;
-    }
-
-    // Step 2: Create Pharmacist Profile (POST /superadmin/pharmacists)
-    let createdPharmacistId;
-    try {
-      const profRes = await pharmacistService.createPharmacistProfile({
-        userId: Number(accountUserId),
+      res = await pharmacistService.registerPharmacist({
         firstName: fName,
         lastName: lName,
         phone: cleanPhone,
+        email: email.trim(),
         shiftStartTime: shiftStartTime || '09:00',
         shiftEndTime: shiftEndTime || '17:00',
+        username: username.trim(),
+        password,
       });
-      createdPharmacistId = profRes.pharmacistId;
     } catch (error) {
-      const { message, fieldErrors, status } = extractPharmacistApiError(
-        error,
-        'Account created, but pharmacist profile setup failed.'
-      );
-      showToast('Profile Creation Failed', message, 'error');
-      const err = new Error(message);
-      err.fieldErrors = fieldErrors;
-      err.status = status;
+      const parsed = extractPharmacistApiError(error, 'Could not register pharmacist.');
+      showToast('Pharmacist Registration Failed', parsed.message, 'error');
+      const err = new Error(parsed.message);
+      err.fieldErrors = parsed.fieldErrors;
+      err.status = parsed.status;
       throw err;
     }
 
-    // Refresh live pharmacists list from backend
-    try {
-      await fetchPharmacists();
-    } catch {}
+    const createdPharmacistId = res.pharmacistId;
+    const accountUserId = res.userId;
 
     const fullName = `${fName} ${lName || ''}`.trim();
     const codeNum = Math.floor(5010 + Math.random() * 500);
     const pharmacistCode = `LH-PHM-${codeNum}`;
+
+    const newPharmacist = {
+      PharmacistId: createdPharmacistId,
+      pharmacistId: createdPharmacistId,
+      id: createdPharmacistId ? String(createdPharmacistId) : `phm-${Date.now()}`,
+      UserId: accountUserId,
+      userId: accountUserId,
+      Username: username.trim(),
+      username: username.trim(),
+      Email: email.trim(),
+      email: email.trim(),
+      FirstName: fName,
+      firstName: fName,
+      LastName: lName,
+      lastName: lName,
+      name: fullName,
+      Phone: cleanPhone,
+      phone: cleanPhone,
+      ShiftStartTime: shiftStartTime || '09:00',
+      shiftStartTime: shiftStartTime || '09:00',
+      ShiftEndTime: shiftEndTime || '17:00',
+      shiftEndTime: shiftEndTime || '17:00',
+      pharmacistCode,
+      IsActive: true,
+    };
+
+    setPharmacists((prev) => [newPharmacist, ...prev]);
 
     logAudit(
       'Pharmacist',
@@ -589,23 +851,16 @@ export const HMSProvider = ({ children }) => {
 
     showToast(
       'Pharmacist Registered Successfully',
-      `${fullName} registered as Pharmacist #${createdPharmacistId} (Account User #${accountUserId}) with portal login '${username.trim()}'.`,
+      `${fullName} registered as Pharmacist #${createdPharmacistId} (User ID #${accountUserId}) with portal login '${username.trim()}'.`,
       'success'
     );
 
-    return {
-      PharmacistId: createdPharmacistId,
-      UserId: accountUserId,
-      Username: username.trim(),
-      Email: email.trim(),
-      FirstName: fName,
-      LastName: lName,
-      Phone: cleanPhone,
-      ShiftStartTime: shiftStartTime || '09:00',
-      ShiftEndTime: shiftEndTime || '17:00',
-      pharmacistCode,
-      IsActive: true,
-    };
+    // Refresh live pharmacists list from backend if reachable
+    try {
+      await fetchPharmacists();
+    } catch {}
+
+    return newPharmacist;
   };
 
   // Update Pharmacist Profile (SuperAdmin)
@@ -869,6 +1124,9 @@ export const HMSProvider = ({ children }) => {
       setIsDoctorModalOpen,
       isPharmacistModalOpen,
       setIsPharmacistModalOpen,
+      loadingDoctors,
+      doctorsError,
+      fetchDoctors,
       loadingPharmacists,
       pharmacistsError,
       fetchPharmacists,
@@ -879,6 +1137,8 @@ export const HMSProvider = ({ children }) => {
       setSelectedPatientForDetail,
       selectedDoctorForDetail,
       setSelectedDoctorForDetail,
+      doctorToEdit,
+      setDoctorToEdit,
       toast,
       showToast,
       dismissToast,
@@ -908,6 +1168,9 @@ export const HMSProvider = ({ children }) => {
     [
       patients,
       doctors,
+      loadingDoctors,
+      doctorsError,
+      fetchDoctors,
       pharmacists,
       loadingPharmacists,
       pharmacistsError,
@@ -930,6 +1193,8 @@ export const HMSProvider = ({ children }) => {
       isPharmacistModalOpen,
       selectedPatientForDetail,
       selectedDoctorForDetail,
+      doctorToEdit,
+      setDoctorToEdit,
       toast,
       showToast,
       dismissToast,

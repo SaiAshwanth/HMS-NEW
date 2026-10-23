@@ -37,7 +37,9 @@ export const AdminDoctorDetailModal = () => {
     selectedDoctor.yearsOfExperience ??
     selectedDoctor.experience ??
     0;
-  const docId = selectedDoctor.DoctorId || selectedDoctor.doctorId || selectedDoctor.id || selectedDoctor.Id || 'N/A';
+  const hasDoctorId = Boolean(selectedDoctor.DoctorId || selectedDoctor.doctorId);
+  const activeDoctorId = selectedDoctor.DoctorId || selectedDoctor.doctorId;
+  const activeUserId = selectedDoctor.userId || selectedDoctor.UserId;
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
@@ -45,7 +47,9 @@ export const AdminDoctorDetailModal = () => {
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center font-bold text-xs border border-teal-200">
+            <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs border ${
+              hasDoctorId ? 'bg-teal-50 text-teal-700 border-teal-200' : 'bg-amber-50 text-amber-700 border-amber-200'
+            }`}>
               <Stethoscope className="w-4 h-4" />
             </div>
             <div>
@@ -72,7 +76,16 @@ export const AdminDoctorDetailModal = () => {
           <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Physician ID</div>
-              <div className="text-sm font-mono font-bold text-slate-900">#{docId}</div>
+              {hasDoctorId ? (
+                <div className="text-sm font-mono font-bold text-slate-900">
+                  Doctor ID #{activeDoctorId}
+                  {activeUserId && <span className="text-[10px] text-slate-400 block font-normal">User #{activeUserId}</span>}
+                </div>
+              ) : (
+                <div className="text-xs font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 inline-block mt-0.5">
+                  No Profile {activeUserId && `(User #${activeUserId})`}
+                </div>
+              )}
             </div>
             <div>
               <div className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Specialty</div>

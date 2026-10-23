@@ -28,8 +28,8 @@ export const DoctorLogin = () => {
     }
   }, [isAuthenticated, navigate]);
 
-  const [emailOrPhone, setEmailOrPhone] = useState('dr.samatha@lunarhospitals.com');
-  const [password, setPassword] = useState('LunarDoc2026!');
+  const [emailOrPhone, setEmailOrPhone] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -37,7 +37,7 @@ export const DoctorLogin = () => {
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotSuccess, setForgotSuccess] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMessage('');
 
@@ -47,16 +47,14 @@ export const DoctorLogin = () => {
     }
 
     setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
-      login(emailOrPhone, password);
+    try {
+      await login(emailOrPhone.trim(), password);
       navigate('/portal/doctor');
-    }, 600);
-  };
-
-  const handleQuickDemo = () => {
-    login('dr.samatha@lunarhospitals.com', 'LunarDoc2026!');
-    navigate('/portal/doctor');
+    } catch (err) {
+      setErrorMessage(err.message || 'Doctor login failed. Please verify credentials.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleForgotSubmit = (e) => {

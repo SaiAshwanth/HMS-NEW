@@ -32,7 +32,12 @@ export const PatientRegistrationModal = () => {
   const [email, setEmail] = useState('');
   const [gender, setGender] = useState('Male');
   const [dob, setDob] = useState('1990-01-01');
+  // Residential address (required by backend)
   const [address, setAddress] = useState('');
+
+  // Physical stats (optional)
+  const [height, setHeight] = useState('');
+  const [weight, setWeight] = useState('');
 
   // Relative / Attendant person coming with patient (Crucial user requirement)
   const [relativeName, setRelativeName] = useState('');
@@ -75,15 +80,23 @@ export const PatientRegistrationModal = () => {
     e.preventDefault();
     const newErrors = {};
 
+    const todayStr = new Date().toISOString().split('T')[0];
+
     if (!name.trim()) newErrors.name = 'Patient full name is required';
+    if (!gender) newErrors.gender = 'Gender is required (Male, Female, or Other)';
+    if (!dob) {
+      newErrors.dob = 'Date of birth is required';
+    } else if (dob > todayStr) {
+      newErrors.dob = 'Date of birth cannot be in the future';
+    }
     if (phone.length !== 10) newErrors.phone = 'Enter a valid 10-digit mobile number';
-    if (!dob) newErrors.dob = 'Date of birth is required';
+    if (!address.trim()) newErrors.address = 'Residential address is required';
     if (!relativeName.trim()) newErrors.relativeName = 'Accompanying relative / attendant name is required';
     if (relativePhone.length !== 10) newErrors.relativePhone = 'Enter a valid 10-digit mobile number';
     if (!chiefComplaint.trim()) newErrors.chiefComplaint = 'Chief clinical complaint is required';
     if (username.trim().length < 3 || username.trim().length > 50) newErrors.username = 'Username must be 3-50 characters';
-    if (!email.trim()) newErrors.email = 'Login email is required';
-    if (!password || password.length < 6) newErrors.password = 'Password must be at least 6 characters';
+    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) newErrors.email = 'Valid login email is required';
+    if (!password || password.length < 6 || password.length > 128) newErrors.password = 'Password must be 6-128 characters';
     if (confirmPassword !== password) newErrors.confirmPassword = 'Passwords do not match';
 
     if (Object.keys(newErrors).length > 0) {
@@ -91,36 +104,36 @@ export const PatientRegistrationModal = () => {
       return;
     }
 
-    const assignedDoctor = doctors.find((d) => d.id === assignedDoctorId);
+    const assignedDoctor = doctors.find((d) => String(d.id) === String(assignedDoctorId));
 
     setIsSubmitting(true);
     try {
       await registerPatient({
         name: name.trim(),
-        phone: `+91 ${phone}`,
+        fullName: name.trim(),
+        phone: phone.startsWith('+') ? phone : `+91${phone}`,
         email: email.trim(),
         gender,
         dob,
         age: calculateAge(dob),
-        address: address.trim() || 'Address not documented',
+        address: address.trim(),
         relative: {
           name: relativeName.trim(),
           relationship: relativeRelation,
-          phone: `+91 ${relativePhone}`,
+          phone: relativePhone.startsWith('+') ? relativePhone : `+91${relativePhone}`,
         },
-        bloodGroup: bloodGroup ? bloodGroup : undefined, // Optional!
-        emergencyContact: {
-          name: relativeName.trim(),
-          phone: `+91 ${relativePhone}`,
-        },
+        bloodGroup: bloodGroup ? bloodGroup : undefined, // Optional
+        height: height ? Number(height) : undefined,
+        weight: weight ? Number(weight) : undefined,
         department,
         assignedDoctorId: assignedDoctor?.id,
+        doctorId: assignedDoctor?.id,
         assignedDoctorName: assignedDoctor?.name,
         admissionType,
         wardBed: admissionType === 'Inpatient' ? selectedBed : undefined,
         status: admissionType === 'Inpatient' ? 'Admitted' : admissionType === 'Emergency' ? 'Critical' : 'Active OPD',
         chiefComplaint: chiefComplaint.trim(),
-        allergies: allergies.trim() || 'No known drug allergies (NKDA)',
+        allergies: allergies.trim() || undefined,
         medicalNotes: medicalNotes.trim() || undefined,
         username: username.trim(),
         password,
@@ -130,6 +143,7 @@ export const PatientRegistrationModal = () => {
     } catch (err) {
       // registerPatient already surfaced a toast; map any field-level (422) errors onto the form.
       if (err.fieldErrors) setErrors((prev) => ({ ...prev, ...err.fieldErrors }));
+      if (err.message) setErrors((prev) => ({ ...prev, general: err.message }));
     } finally {
       setIsSubmitting(false);
     }
@@ -161,6 +175,13 @@ export const PatientRegistrationModal = () => {
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-6 space-y-6 max-h-[82vh] overflow-y-auto">
+          {errors.general && (
+            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2.5">
+              <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
+              <span>{errors.general}</span>
+            </div>
+          )}
+
           {/* Section 1: Patient Personal Details */}
           <div>
             <div className="flex items-center gap-2 pb-2 mb-3 border-b border-slate-100">
@@ -203,7 +224,6 @@ export const PatientRegistrationModal = () => {
                   <option value="Male">Male</option>
                   <option value="Female">Female</option>
                   <option value="Other">Other</option>
-                  <option value="Prefer not to say">Prefer not to say</option>
                 </select>
               </div>
 
@@ -216,12 +236,18 @@ export const PatientRegistrationModal = () => {
                   required
                   value={dob}
                   max={new Date().toISOString().split('T')[0]}
-                  onChange={(e) => setDob(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 font-mono"
+                  onChange={(e) => {
+                    setDob(e.target.value);
+                    if (errors.dob) setErrors((prev) => ({ ...prev, dob: '' }));
+                  }}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-mono ${
+                    errors.dob ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  }`}
                 />
                 <div className="text-[10px] text-slate-500 mt-1">
                   Calculated Age: <span className="font-semibold text-slate-700">{calculateAge(dob)} years</span>
                 </div>
+                {errors.dob && <p className="text-[11px] text-rose-500 mt-1">{errors.dob}</p>}
               </div>
 
               <div>
@@ -262,15 +288,22 @@ export const PatientRegistrationModal = () => {
 
               <div className="sm:col-span-3">
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Residential Address (India)
+                  Residential Address (India) <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
+                  required
                   placeholder="#142, 12th Main, Indiranagar, Bengaluru, Karnataka 560038"
                   value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                  onChange={(e) => {
+                    setAddress(e.target.value);
+                    if (errors.address) setErrors((prev) => ({ ...prev, address: '' }));
+                  }}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                    errors.address ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  }`}
                 />
+                {errors.address && <p className="text-[11px] text-rose-500 mt-1">{errors.address}</p>}
               </div>
             </div>
           </div>
@@ -464,6 +497,32 @@ export const PatientRegistrationModal = () => {
                   className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
                 />
                 {errors.chiefComplaint && <p className="text-[11px] text-rose-500 mt-1">{errors.chiefComplaint}</p>}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Height (cm)
+                </label>
+                <input
+                  type="number"
+                  placeholder="e.g. 172"
+                  value={height}
+                  onChange={(e) => setHeight(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Weight (kg)
+                </label>
+                <input
+                  type="number"
+                  placeholder="e.g. 68"
+                  value={weight}
+                  onChange={(e) => setWeight(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                />
               </div>
 
               <div className="sm:col-span-3">

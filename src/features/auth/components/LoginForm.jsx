@@ -102,13 +102,25 @@ const LoginForm = ({ onSubmit, isLoading }) => {
         type="submit"
         disabled={isLoading}
         // Reduced padding y from py-4 to py-3.5
-        className="w-full bg-teal-700 hover:bg-teal-800 text-white font-bold py-3.5 px-6 rounded-full transition-colors flex justify-center items-center gap-2 uppercase tracking-wide text-sm disabled:opacity-70 disabled:cursor-not-allowed"
+        className="w-full bg-teal-700 hover:bg-teal-800 text-white font-bold py-3.5 px-6 rounded-full transition-colors flex justify-center items-center gap-2 uppercase tracking-wide text-sm disabled:opacity-70 disabled:cursor-not-allowed cursor-pointer"
       >
         {isLoading ? 'Authenticating...' : 'Secure Login'}
         {!isLoading && (
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
         )}
       </button>
+
+      {role === 'patient' && (
+        <div className="mt-4 text-center">
+          <span className="text-xs text-gray-500">New patient to Lunar Hospitals? </span>
+          <Link
+            to="/register"
+            className="text-xs font-bold text-teal-700 hover:text-teal-900 underline decoration-teal-400"
+          >
+            Create an Account / Register
+          </Link>
+        </div>
+      )}
     </form>
   );
 };

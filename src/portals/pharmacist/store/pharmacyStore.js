@@ -69,6 +69,12 @@ export const usePharmacyStore = create(persist((set, get) => ({
     }
   },
 
+  updateProfile: async (payload) => {
+    const res = await pharmacyService.updateMyProfile(payload);
+    await get().loadProfile();
+    return res;
+  },
+
   clearProfile: () => { actorFromProfile = ''; set({ profile: null, profileStatus: 'idle' }); },
 
   finishLoading: () => set({ isLoading: false }),

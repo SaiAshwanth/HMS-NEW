@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Stethoscope,
@@ -10,23 +10,30 @@ import {
   DollarSign,
   Award,
   CheckCircle2,
-  CalendarCheck
+  CalendarCheck,
+  User,
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
 import { HOSPITAL_DEPARTMENTS } from '../data/mockData.js';
 import { PhoneInput } from './PhoneInput.jsx';
 import { TimeRangePicker } from './TimeRangePicker.jsx';
 
-export const DoctorRegistrationModal = () => {
+export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {}) => {
   const {
     isDoctorModalOpen,
     setIsDoctorModalOpen,
-    registerDoctor
+    registerDoctor,
+    updateDoctor,
+    doctorToEdit: contextDoctorToEdit,
+    setDoctorToEdit: contextSetDoctorToEdit,
   } = useHMS();
+
+  const editingDoctor = propDoctorToEdit || contextDoctorToEdit;
 
   // Form states
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
+  const [gender, setGender] = useState('');
   const [specialty, setSpecialty] = useState('Cardiology');
   const [experience, setExperience] = useState(10);
   const [qualification, setQualification] = useState('');
@@ -49,7 +56,71 @@ export const DoctorRegistrationModal = () => {
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Populate form when editing an existing doctor; reset when registering
+  useEffect(() => {
+    if (!isDoctorModalOpen) return;
+
+    if (editingDoctor) {
+      const rawName = editingDoctor.name || '';
+      const cleanName = rawName.replace(/^Dr\.?\s*/i, '').trim();
+      const nameParts = cleanName.split(' ');
+      const parsedFirst = editingDoctor.firstName || nameParts[0] || '';
+      const parsedLast = editingDoctor.lastName || nameParts.slice(1).join(' ') || '';
+
+      setFirstName(parsedFirst);
+      setLastName(parsedLast);
+      setGender(editingDoctor.gender || '');
+      setSpecialty(editingDoctor.specialty || 'Cardiology');
+      setExperience(editingDoctor.experience !== undefined ? editingDoctor.experience : 10);
+      setQualification(editingDoctor.qualification || '');
+      setPhone(
+        editingDoctor.phone
+          ? editingDoctor.phone.replace('+91', '').replace(/[^0-9]/g, '').slice(-10)
+          : ''
+      );
+      setEmail(editingDoctor.email || '');
+      setConsultationFee(editingDoctor.consultationFee !== undefined ? editingDoctor.consultationFee : 1000);
+      setRoomNumber(editingDoctor.roomNumber || 'OPD Suite 201');
+      setLicenseNumber(editingDoctor.licenseNumber || '');
+      setOpdTimings(editingDoctor.opdTimings || '09:00 AM - 02:00 PM');
+      setSelectedDays(
+        Array.isArray(editingDoctor.availableDays) && editingDoctor.availableDays.length > 0
+          ? editingDoctor.availableDays
+          : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']
+      );
+      setStatus(editingDoctor.status || 'On Duty');
+      setUsername(editingDoctor.username || '');
+      setPassword('');
+      setConfirmPassword('');
+      setErrors({});
+    } else {
+      setFirstName('');
+      setLastName('');
+      setGender('');
+      setSpecialty('Cardiology');
+      setExperience(10);
+      setQualification('');
+      setPhone('');
+      setEmail('');
+      setConsultationFee(1000);
+      setRoomNumber('OPD Suite 201');
+      setLicenseNumber('');
+      setOpdTimings('09:00 AM - 02:00 PM');
+      setSelectedDays(['Mon', 'Tue', 'Wed', 'Thu', 'Fri']);
+      setStatus('On Duty');
+      setUsername('');
+      setPassword('');
+      setConfirmPassword('');
+      setErrors({});
+    }
+  }, [editingDoctor, isDoctorModalOpen]);
+
   if (!isDoctorModalOpen) return null;
+
+  const handleClose = () => {
+    setIsDoctorModalOpen(false);
+    if (contextSetDoctorToEdit) contextSetDoctorToEdit(null);
+  };
 
   const daysOfWeek = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -68,13 +139,20 @@ export const DoctorRegistrationModal = () => {
     const newErrors = {};
 
     if (!firstName.trim()) newErrors.firstName = 'First name is required';
+    if (!gender) newErrors.gender = 'Gender is required (Male, Female, or Other)';
     if (!qualification.trim()) newErrors.qualification = 'Medical qualification is required';
     if (phone.length !== 10) newErrors.phone = 'Enter a valid 10-digit mobile number';
     if (!email.trim()) newErrors.email = 'Official email is required';
     if (experience < 0) newErrors.experience = 'Experience cannot be negative';
-    if (username.trim().length < 3 || username.trim().length > 50) newErrors.username = 'Username must be 3-50 characters';
-    if (!password || password.length < 6) newErrors.password = 'Password must be at least 6 characters';
-    if (confirmPassword !== password) newErrors.confirmPassword = 'Passwords do not match';
+
+    if (!editingDoctor) {
+      if (username.trim().length < 3 || username.trim().length > 50) newErrors.username = 'Username must be 3-50 characters';
+      if (!password || password.length < 6) newErrors.password = 'Password must be at least 6 characters';
+      if (confirmPassword !== password) newErrors.confirmPassword = 'Passwords do not match';
+    } else if (password) {
+      if (password.length < 6) newErrors.password = 'Password must be at least 6 characters';
+      if (confirmPassword !== password) newErrors.confirmPassword = 'Passwords do not match';
+    }
 
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
@@ -83,29 +161,59 @@ export const DoctorRegistrationModal = () => {
 
     setIsSubmitting(true);
     try {
-      await registerDoctor({
-        name: `Dr. ${firstName.trim()}${lastName.trim() ? ` ${lastName.trim()}` : ''}`,
-        firstName: firstName.trim(),
-        lastName: lastName.trim(),
-        specialty,
-        experience: Number(experience),
-        qualification: qualification.trim(),
-        phone: `+91 ${phone}`,
-        email: email.trim(),
-        consultationFee: Number(consultationFee),
-        availableDays: selectedDays,
-        opdTimings,
-        roomNumber: roomNumber.trim(),
-        status,
-        licenseNumber: licenseNumber.trim() || `KMC/${Math.floor(10000 + Math.random() * 90000)}/2016`,
-        username: username.trim(),
-        password,
-      });
-
-      setIsDoctorModalOpen(false);
+      if (editingDoctor) {
+        await updateDoctor(editingDoctor.id, {
+          name: `Dr. ${firstName.trim()}${lastName.trim() ? ` ${lastName.trim()}` : ''}`,
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          gender,
+          specialty,
+          experience: Number(experience),
+          qualification: qualification.trim(),
+          phone: `+91 ${phone}`,
+          email: email.trim(),
+          consultationFee: Number(consultationFee),
+          availableDays: selectedDays,
+          opdTimings,
+          roomNumber: roomNumber.trim(),
+          status,
+          licenseNumber: licenseNumber.trim(),
+        });
+        handleClose();
+      } else {
+        await registerDoctor({
+          name: `Dr. ${firstName.trim()}${lastName.trim() ? ` ${lastName.trim()}` : ''}`,
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          gender,
+          specialty,
+          experience: Number(experience),
+          qualification: qualification.trim(),
+          phone: `+91 ${phone}`,
+          email: email.trim(),
+          consultationFee: Number(consultationFee),
+          availableDays: selectedDays,
+          opdTimings,
+          roomNumber: roomNumber.trim(),
+          status,
+          licenseNumber: licenseNumber.trim() || `KMC/${Math.floor(10000 + Math.random() * 90000)}/2016`,
+          username: username.trim(),
+          password,
+        });
+        handleClose();
+      }
     } catch (err) {
-      // registerDoctor already surfaced a toast; map any field-level (422) errors onto the form.
-      if (err.fieldErrors) setErrors((prev) => ({ ...prev, ...err.fieldErrors }));
+      // Map any backend field-level (422) errors onto the form
+      if (err.fieldErrors) {
+        const mappedErrors = { ...err.fieldErrors };
+        if (err.fieldErrors.specialization) mappedErrors.specialty = err.fieldErrors.specialization;
+        if (err.fieldErrors.yearsOfExperience) mappedErrors.experience = err.fieldErrors.yearsOfExperience;
+        if (err.fieldErrors.qualificationDegree) mappedErrors.qualification = err.fieldErrors.qualificationDegree;
+        if (err.fieldErrors.opdCabin) mappedErrors.roomNumber = err.fieldErrors.opdCabin;
+        if (err.fieldErrors.dutyStatus) mappedErrors.status = err.fieldErrors.dutyStatus;
+        if (err.fieldErrors.registrationNumber) mappedErrors.licenseNumber = err.fieldErrors.registrationNumber;
+        setErrors((prev) => ({ ...prev, ...mappedErrors }));
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -121,15 +229,19 @@ export const DoctorRegistrationModal = () => {
               <Stethoscope className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-white leading-tight">Doctor Registration · Lunar Hospitals</h2>
+              <h2 className="text-base font-bold text-white leading-tight">
+                {editingDoctor ? 'Edit Doctor Profile · Lunar Hospitals' : 'Doctor Registration · Lunar Hospitals'}
+              </h2>
               <p className="text-xs text-slate-300">
-                Register Specialist Physician & Faculty (NMC / State Council)
+                {editingDoctor
+                  ? `Editing Specialist Physician (${editingDoctor.doctorCode || editingDoctor.name})`
+                  : 'Register Specialist Physician & Faculty (NMC / State Council)'}
               </p>
             </div>
           </div>
           <button
-            onClick={() => setIsDoctorModalOpen(false)}
-            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
+            onClick={handleClose}
+            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -180,6 +292,29 @@ export const DoctorRegistrationModal = () => {
                   onChange={(e) => setLastName(e.target.value)}
                   className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
                 />
+              </div>
+
+              {/* Gender Dropdown */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Gender <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  value={gender}
+                  onChange={(e) => {
+                    setGender(e.target.value);
+                    if (errors.gender) setErrors((prev) => ({ ...prev, gender: '' }));
+                  }}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-medium ${
+                    errors.gender ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-200 focus:border-teal-600 text-slate-800'
+                  }`}
+                >
+                  <option value="">Select Gender</option>
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Other">Other</option>
+                </select>
+                {errors.gender && <p className="text-[11px] text-rose-500 mt-1">{errors.gender}</p>}
               </div>
 
               <div>
@@ -377,99 +512,112 @@ export const DoctorRegistrationModal = () => {
           </div>
 
           {/* Section 3: Doctor Portal Login Credentials */}
-          <div className="p-4 bg-slate-900/[0.03] rounded-xl border border-slate-200">
-            <div className="flex items-center gap-2 pb-2 mb-3 border-b border-slate-200">
-              <span className="text-xs font-bold text-teal-800 uppercase tracking-wider flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-teal-600"></span>
-                Doctor Portal Login Credentials
+          {!editingDoctor ? (
+            <div className="p-4 bg-slate-900/[0.03] rounded-xl border border-slate-200">
+              <div className="flex items-center gap-2 pb-2 mb-3 border-b border-slate-200">
+                <span className="text-xs font-bold text-teal-800 uppercase tracking-wider flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-teal-600"></span>
+                  Doctor Portal Login Credentials
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Username <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    minLength={3}
+                    maxLength={50}
+                    placeholder="e.g. radhakrishnan.k"
+                    value={username}
+                    onChange={(e) => {
+                      setUsername(e.target.value);
+                      if (errors.username) setErrors((prev) => ({ ...prev, username: '' }));
+                    }}
+                    className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                      errors.username ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                    }`}
+                  />
+                  {errors.username && <p className="text-[11px] text-rose-500 mt-1">{errors.username}</p>}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Password <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    placeholder="Min. 6 characters"
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (errors.password) setErrors((prev) => ({ ...prev, password: '' }));
+                    }}
+                    className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                      errors.password ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                    }`}
+                  />
+                  {errors.password && <p className="text-[11px] text-rose-500 mt-1">{errors.password}</p>}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Confirm Password <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    placeholder="Re-enter password"
+                    value={confirmPassword}
+                    onChange={(e) => {
+                      setConfirmPassword(e.target.value);
+                      if (errors.confirmPassword) setErrors((prev) => ({ ...prev, confirmPassword: '' }));
+                    }}
+                    className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                      errors.confirmPassword ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                    }`}
+                  />
+                  {errors.confirmPassword && <p className="text-[11px] text-rose-500 mt-1">{errors.confirmPassword}</p>}
+                </div>
+              </div>
+              <p className="text-[10px] text-slate-500 mt-2">
+                These credentials create the doctor's login for the doctor portal (same username/password they'll use at /login).
+              </p>
+            </div>
+          ) : (
+            <div className="p-3 bg-teal-50/40 rounded-xl border border-teal-100 flex items-center justify-between text-xs">
+              <span className="text-teal-900 font-medium">
+                Portal Login: <strong className="font-mono">{username || editingDoctor?.username || 'Existing Account'}</strong>
               </span>
+              <span className="text-[11px] text-teal-700">Account credentials are preserved</span>
             </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Username <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  minLength={3}
-                  maxLength={50}
-                  placeholder="e.g. radhakrishnan.k"
-                  value={username}
-                  onChange={(e) => {
-                    setUsername(e.target.value);
-                    if (errors.username) setErrors((prev) => ({ ...prev, username: '' }));
-                  }}
-                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.username ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                  }`}
-                />
-                {errors.username && <p className="text-[11px] text-rose-500 mt-1">{errors.username}</p>}
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Password <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="password"
-                  required
-                  placeholder="Min. 6 characters"
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    if (errors.password) setErrors((prev) => ({ ...prev, password: '' }));
-                  }}
-                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.password ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                  }`}
-                />
-                {errors.password && <p className="text-[11px] text-rose-500 mt-1">{errors.password}</p>}
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Confirm Password <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="password"
-                  required
-                  placeholder="Re-enter password"
-                  value={confirmPassword}
-                  onChange={(e) => {
-                    setConfirmPassword(e.target.value);
-                    if (errors.confirmPassword) setErrors((prev) => ({ ...prev, confirmPassword: '' }));
-                  }}
-                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.confirmPassword ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                  }`}
-                />
-                {errors.confirmPassword && <p className="text-[11px] text-rose-500 mt-1">{errors.confirmPassword}</p>}
-              </div>
-            </div>
-            <p className="text-[10px] text-slate-500 mt-2">
-              These credentials create the doctor's login for the doctor portal (same username/password they'll use at /login).
-            </p>
-          </div>
+          )}
 
           {/* Action Buttons */}
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
             <button
               type="button"
-              onClick={() => setIsDoctorModalOpen(false)}
+              onClick={handleClose}
               disabled={isSubmitting}
-              className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors disabled:opacity-50"
+              className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="inline-flex items-center gap-2 px-5 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50"
+              className="inline-flex items-center gap-2 px-5 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
-              {isSubmitting ? 'Registering...' : 'Register Doctor at Lunar Hospitals'}
+              {isSubmitting
+                ? 'Saving...'
+                : editingDoctor
+                ? 'Save Doctor Changes'
+                : 'Register Doctor at Lunar Hospitals'}
             </button>
           </div>
         </form>

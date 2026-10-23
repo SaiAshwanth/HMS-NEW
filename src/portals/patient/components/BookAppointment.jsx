@@ -12,7 +12,7 @@ const BookAppointment = () => {
 
   const [step, setStep] = useState(() => selectedDoctorForBooking ? 2 : 1);
   const [selectedDoctor, setSelectedDoctor] = useState(() => selectedDoctorForBooking || doctors[0] || null);
-  const [selectedDate, setSelectedDate] = useState('2026-09-30');
+  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [selectedSlot, setSelectedSlot] = useState(() => (selectedDoctorForBooking?.timeSlots?.[0]) || (doctors[0]?.timeSlots?.[0]) || '');
   const [appointmentMode, setAppointmentMode] = useState('In-Person');
   const [reason, setReason] = useState('');

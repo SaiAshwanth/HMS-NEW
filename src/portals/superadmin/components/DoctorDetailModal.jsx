@@ -11,7 +11,9 @@ import {
   Calendar,
   Clock,
   Trash2,
-  CheckCircle2
+  CheckCircle2,
+  User,
+  Edit2
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
 import { DoctorAvailabilityModal } from '../../../components/doctors/DoctorAvailabilityModal';
@@ -21,6 +23,8 @@ export const DoctorDetailModal = () => {
   const {
     selectedDoctorForDetail,
     setSelectedDoctorForDetail,
+    setDoctorToEdit,
+    setIsDoctorModalOpen,
     updateDoctor,
     deleteDoctor,
     appointments,
@@ -52,6 +56,11 @@ export const DoctorDetailModal = () => {
                 <span className="font-mono text-xs text-teal-300 bg-teal-900/50 px-2 py-0.5 rounded border border-teal-700/50">
                   {doc.doctorCode}
                 </span>
+                {doc.gender && (
+                  <span className="text-[11px] font-semibold text-teal-100 bg-teal-800/80 px-2 py-0.5 rounded border border-teal-600/60">
+                    {doc.gender}
+                  </span>
+                )}
               </div>
               <div className="text-xs text-slate-300">
                 {doc.specialty} · {doc.experience} Years Clinical Experience · Lunar Hospitals
@@ -60,7 +69,7 @@ export const DoctorDetailModal = () => {
           </div>
           <button
             onClick={() => setSelectedDoctorForDetail(null)}
-            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
+            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -144,6 +153,13 @@ export const DoctorDetailModal = () => {
                 <span className="text-slate-500">OPD Fee:</span>
                 <span className="font-mono font-bold text-teal-800">{formatINR(doc.consultationFee)}</span>
               </div>
+              {doc.gender && (
+                <div className="flex items-center gap-2 sm:col-span-2 pt-1 border-t border-slate-100">
+                  <User className="w-3.5 h-3.5 text-slate-400" />
+                  <span className="text-slate-500">Gender:</span>
+                  <span className="font-medium text-slate-800">{doc.gender}</span>
+                </div>
+              )}
             </div>
           </div>
 
@@ -206,17 +222,31 @@ export const DoctorDetailModal = () => {
                 setSelectedDoctorForDetail(null);
               }
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" />
             Deactivate Doctor
           </button>
-          <button
-            onClick={() => setSelectedDoctorForDetail(null)}
-            className="px-4 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg transition-colors"
-          >
-            Close Roster Record
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setDoctorToEdit(doc);
+                setSelectedDoctorForDetail(null);
+                setIsDoctorModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors cursor-pointer shadow-2xs"
+            >
+              <Edit2 className="w-3.5 h-3.5" />
+              <span>Edit Doctor</span>
+            </button>
+            <button
+              onClick={() => setSelectedDoctorForDetail(null)}
+              className="px-4 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+            >
+              Close Roster Record
+            </button>
+          </div>
         </div>
       </div>
 

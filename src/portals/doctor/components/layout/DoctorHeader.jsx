@@ -295,7 +295,7 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
                 onClick={() => {
                   setIsProfileMenuOpen(false);
                   logout();
-                  navigate('/portal/doctor/login');
+                  navigate('/login');
                 }}
                 className="w-full flex items-center gap-2 px-4 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50 transition-colors text-left cursor-pointer"
               >

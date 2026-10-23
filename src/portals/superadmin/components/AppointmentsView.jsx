@@ -136,18 +136,28 @@ export const AppointmentsView = () => {
   const [statusFieldErrors, setStatusFieldErrors] = useState({});
   const [statusGeneralError, setStatusGeneralError] = useState('');
 
-  // Helper to extract numeric ID for registered doctors/patients
-  const getEntityNumericId = useCallback((entity, prefix = '') => {
-    if (!entity) return '';
-    if (entity.DoctorId) return entity.DoctorId;
-    if (entity.doctorId) return entity.doctorId;
-    if (entity.PatientId) return entity.PatientId;
-    if (entity.patientId) return entity.patientId;
-    // Only fall back to userId if entity is explicitly a patient or user without clinical doctor profile
-    if (entity.patientCode && entity.userId) return entity.userId;
-    if (typeof entity.id === 'number') return entity.id;
-    const match = String(entity.id || '').match(/\d+/);
-    return match ? parseInt(match[0], 10) : '';
+  // Helper to extract strict backend DoctorId for registered doctors
+  // NEVER falls back to UserId or regex digits from doc.id!
+  const getDoctorDoctorId = useCallback((doctor) => {
+    if (!doctor) return '';
+    const raw = doctor.DoctorId ?? doctor.doctorId;
+    if (raw !== undefined && raw !== null && raw !== '') {
+      const num = Number(raw);
+      if (Number.isFinite(num) && num > 0) return String(num);
+      if (typeof raw === 'string' && raw.trim() !== '') return raw.trim();
+    }
+    return '';
+  }, []);
+
+  // Helper to extract numeric ID for registered patients
+  const getPatientNumericId = useCallback((patient) => {
+    if (!patient) return '';
+    if (patient.PatientId) return String(patient.PatientId);
+    if (patient.patientId) return String(patient.patientId);
+    if (patient.patientCode && patient.userId) return String(patient.userId);
+    if (typeof patient.id === 'number') return String(patient.id);
+    const match = String(patient.id || '').match(/\d+/);
+    return match ? match[0] : '';
   }, []);
 
   // Fetch appointments from API (GET /superadmin/appointments)
@@ -318,8 +328,8 @@ export const AppointmentsView = () => {
 
     // Client-side validation
     const errors = {};
-    if (!bookForm.doctorId || String(bookForm.doctorId).trim() === '') {
-      errors.doctorId = 'Doctor is required.';
+    if (!bookForm.doctorId || String(bookForm.doctorId).trim() === '' || isNaN(Number(bookForm.doctorId)) || Number(bookForm.doctorId) <= 0) {
+      errors.doctorId = 'Valid attending doctor with backend Doctor ID is required.';
     }
     if (!bookForm.patientId || String(bookForm.patientId).trim() === '') {
       errors.patientId = 'Patient is required.';
@@ -763,10 +773,10 @@ export const AppointmentsView = () => {
             >
               <option value="All">All Doctors</option>
               {doctors.map((d) => {
-                const numId = getEntityNumericId(d);
+                const docId = getDoctorDoctorId(d);
                 return (
-                  <option key={d.id} value={numId}>
-                    {d.name} (ID: {numId}) · {d.specialty}
+                  <option key={d.id} value={docId || `disabled-${d.id}`} disabled={!docId}>
+                    {d.name} {docId ? `(Doc ID #${docId})` : '(No Profile)'} · {d.specialty}
                   </option>
                 );
               })}
@@ -783,10 +793,10 @@ export const AppointmentsView = () => {
             >
               <option value="All">All Patients</option>
               {patients.map((p) => {
-                const numId = getEntityNumericId(p);
+                const patId = getPatientNumericId(p);
                 return (
-                  <option key={p.id} value={numId}>
-                    {p.name} (ID: {numId}) · {p.mrn}
+                  <option key={p.id} value={patId}>
+                    {p.name} (ID: {patId}) · {p.mrn}
                   </option>
                 );
               })}
@@ -1118,10 +1128,10 @@ export const AppointmentsView = () => {
                   >
                     <option value="">-- Choose Attending Doctor --</option>
                     {doctors.map((d) => {
-                      const numId = getEntityNumericId(d);
+                      const docId = getDoctorDoctorId(d);
                       return (
-                        <option key={d.id} value={numId}>
-                          {d.name} (Doc ID #{numId}) — {d.specialty}
+                        <option key={d.id} value={docId} disabled={!docId}>
+                          {d.name} {docId ? `(Doctor ID #${docId})` : '(Profile Required — No Doctor ID)'} — {d.specialty}
                         </option>
                       );
                     })}
@@ -1168,10 +1178,10 @@ export const AppointmentsView = () => {
                   >
                     <option value="">-- Choose Registered Patient --</option>
                     {patients.map((p) => {
-                      const numId = getEntityNumericId(p);
+                      const patId = getPatientNumericId(p);
                       return (
-                        <option key={p.id} value={numId}>
-                          {p.name} (Patient ID #{numId}) · {p.mrn} · {p.phone}
+                        <option key={p.id} value={patId}>
+                          {p.name} (Patient ID #{patId}) · {p.mrn} · {p.phone}
                         </option>
                       );
                     })}

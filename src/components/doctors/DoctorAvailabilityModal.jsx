@@ -77,10 +77,6 @@ export const DoctorAvailabilityModal = ({
       if (Number.isFinite(num) && num > 0) return String(num);
       if (typeof raw === 'string' && raw.trim() !== '') return raw.trim();
     }
-    // 2. Known seed database doctors doc-1 -> Doctor 1, doc-2 -> Doctor 2
-    if (doctor.id === 'doc-1') return '1';
-    if (doctor.id === 'doc-2') return '2';
-
     // Strictly DO NOT fall back to doctor.userId or doctor.id!
     return null;
   }, [doctor]);

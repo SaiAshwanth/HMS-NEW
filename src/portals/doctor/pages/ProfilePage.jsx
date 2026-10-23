@@ -27,6 +27,9 @@ import {
 export const ProfilePage = () => {
   const {
     activeDoctor,
+    fetchProfile,
+    loadingProfile,
+    profileError,
     updateDoctorProfile,
     availability,
     updateWeeklySlot,
@@ -37,21 +40,29 @@ export const ProfilePage = () => {
   } = useDoctorStore();
 
   const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [profileData, setProfileData] = useState({
     ...activeDoctor,
-    name: activeDoctor?.name && activeDoctor.name !== 'Dr. Arjun Mehra' ? activeDoctor.name : 'Dr. Samatha Arora',
-    email: activeDoctor?.email && !activeDoctor.email.includes('arjun') ? activeDoctor.email : 'dr.samatha@lunarhospitals.com',
-    avatar: activeDoctor?.avatar && !activeDoctor.avatar.includes('unsplash') ? activeDoctor.avatar : '/assets/doctor-profile.png',
+    name: activeDoctor?.name || 'Doctor',
+    email: activeDoctor?.email || '',
+    avatar: activeDoctor?.avatar || '/assets/doctor-profile.png',
   });
+
+  // Load live doctor profile from GET /doctor-profile on mount
+  useEffect(() => {
+    if (fetchProfile) {
+      fetchProfile();
+    }
+  }, [fetchProfile]);
 
   useEffect(() => {
     if (activeDoctor) {
       setProfileData((prev) => ({
         ...prev,
         ...activeDoctor,
-        name: activeDoctor.name && activeDoctor.name !== 'Dr. Arjun Mehra' ? activeDoctor.name : 'Dr. Samatha Arora',
-        email: activeDoctor.email && !activeDoctor.email.includes('arjun') ? activeDoctor.email : 'dr.samatha@lunarhospitals.com',
-        avatar: activeDoctor.avatar && !activeDoctor.avatar.includes('unsplash') ? activeDoctor.avatar : '/assets/doctor-profile.png',
+        name: activeDoctor.name || prev.name || 'Doctor',
+        email: activeDoctor.email || prev.email || '',
+        avatar: activeDoctor.avatar || prev.avatar || '/assets/doctor-profile.png',
       }));
     }
   }, [activeDoctor]);
@@ -64,13 +75,19 @@ export const ProfilePage = () => {
   const [leaveReason, setLeaveReason] = useState('European Society of Cardiology Congress');
   const [coveringDoctor, setCoveringDoctor] = useState('Dr. Maya Rao (Neurology/CCU)');
 
-  const handleProfileSave = (e) => {
+  const handleProfileSave = async (e) => {
     e.preventDefault();
-    setIsEditingProfile(false);
-    if (updateDoctorProfile) {
-      updateDoctorProfile(profileData);
+    setIsSubmitting(true);
+    try {
+      if (updateDoctorProfile) {
+        await updateDoctorProfile(profileData);
+      }
+      setIsEditingProfile(false);
+    } catch (err) {
+      console.error('Doctor profile update error:', err);
+    } finally {
+      setIsSubmitting(false);
     }
-    addToast('Doctor profile and clinical credentials updated.', 'success');
   };
 
   const handleLeaveSubmit = (e) => {
@@ -160,10 +177,11 @@ export const ProfilePage = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-xl shadow-xs inline-flex items-center gap-1.5 transition-all cursor-pointer"
+                  disabled={isSubmitting}
+                  className="px-5 py-2 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-xl shadow-xs inline-flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  <span>Save Profile</span>
+                  <span>{isSubmitting ? 'Saving Profile...' : 'Save Profile'}</span>
                 </button>
               </div>
             </div>
@@ -207,6 +225,22 @@ export const ProfilePage = () => {
                   onChange={(e) => setProfileData({ ...profileData, registrationNumber: e.target.value })}
                   className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs bg-white font-mono font-medium focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:outline-none"
                 />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Gender *
+                </label>
+                <select
+                  required
+                  value={profileData.gender || 'Male'}
+                  onChange={(e) => setProfileData({ ...profileData, gender: e.target.value })}
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:outline-none"
+                >
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Other">Other</option>
+                </select>
               </div>
 
               <div>
