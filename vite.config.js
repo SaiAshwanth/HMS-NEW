@@ -9,7 +9,7 @@ export default defineConfig({
         port: 5173,
         proxy: {
             '/api': {
-                target: 'http://192.168.0.196:5000',
+                target: 'https://calculate-gurgling-passport.ngrok-free.dev',
                 changeOrigin: true,
                 secure: false,
             },
