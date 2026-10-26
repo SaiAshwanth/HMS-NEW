@@ -1,10 +1,12 @@
 
 import axios from 'axios';
 
+// 1. Base API URL
 const BASE_URL =
   import.meta.env.VITE_API_BASE_URL ||
-  'https://4pcz775c-5000.inc1.devtunnels.ms';
+  'https://4pcz775c-5000.inc1.devtunnels.ms/api/v1';
 
+// 2. Create Axios instance
 const axiosInstance = axios.create({
   baseURL: BASE_URL,
   headers: {
@@ -13,12 +15,16 @@ const axiosInstance = axios.create({
   },
 });
 
+// 3. Request interceptor: normalize URL and attach token
+
 axiosInstance.interceptors.request.use(
   (config) => {
+    // Prevent duplicate /api/v1 prefixes
     if (typeof config.url === 'string') {
-      config.url = config.url.replace(/^\/?api\/v1(?=\/|$)/, '');
+      config.url = config.url.replace(/^\/api\/v1(?=\/|$)/, '');
     }
 
+    // Skip authentication only when explicitly requested
     const shouldSkipAuth =
       config.skipAuth === true ||
       config.headers?.Authorization === false ||
@@ -31,6 +37,7 @@ axiosInstance.interceptors.request.use(
       return config;
     }
 
+    // Get the current session token
     const token =
       typeof window !== 'undefined'
         ? sessionStorage.getItem('authToken')
@@ -47,6 +54,8 @@ axiosInstance.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
+
+// 4. Response interceptor: handle authentication and network errors
 axiosInstance.interceptors.response.use(
   (response) => response,
   (error) => {
@@ -64,6 +73,7 @@ axiosInstance.interceptors.response.use(
       sessionStorage.removeItem('refreshToken');
       sessionStorage.removeItem('authUser');
 
+      // Only redirect when the current page is not already the login page
       if (window.location.pathname !== '/login') {
         window.location.href = '/login';
       }
@@ -77,3 +87,4 @@ axiosInstance.interceptors.response.use(
 );
 
 export default axiosInstance;
+ 
