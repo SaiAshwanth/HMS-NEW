@@ -1,7 +1,7 @@
 import axios from 'axios';
 
-// 1. Define your global Base URL here (supports Vercel env variable override)
-const BASE_URL = import.meta.env?.VITE_API_BASE_URL || 'https://calculate-gurgling-passport.ngrok-free.dev';
+// 1. Define your global Base URL here
+const BASE_URL = 'https://calculate-gurgling-passport.ngrok-free.dev';
 
 // 2. Create the Axios instance
 const axiosInstance = axios.create({
