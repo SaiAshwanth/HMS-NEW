@@ -249,8 +249,8 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
               <span className="block text-xs font-bold text-slate-800 leading-tight">
                 {activeDoctor.name}
               </span>
-              <span className="block text-[10px] text-slate-400 font-medium leading-tight">
-                MD, DM (Cardiology)
+              <span className="block text-[10px] text-slate-400 font-medium leading-tight truncate max-w-[140px]">
+                {activeDoctor.specialization || activeDoctor.qualificationDegree || 'Cardiology'}
               </span>
             </div>
             <ChevronDown className="w-3 h-3 text-slate-400" />

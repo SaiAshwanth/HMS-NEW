@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useDoctorStore } from '../stores/useDoctorStore';
 import { Link, useNavigate } from 'react-router-dom';
+import { DOCTORS_DATA } from '../../../features/doctors/data/doctors';
 import {
   Lock,
   Mail,
@@ -17,6 +18,26 @@ import {
   Zap,
 } from 'lucide-react';
 
+// Dynamic Doctor Demo Options (Live Backend API + Hospital Specialists)
+const DEMO_DOCTORS = [
+  {
+    id: 'dr-radhakrishnan',
+    name: 'Dr. Radhakrishnan K',
+    speciality: 'Cardiology',
+    title: 'Senior Consultant Cardiologist',
+    username: 'radhakrishnan.k',
+    password: 'Doctor@123',
+    isLiveApi: true,
+    badge: 'Live Backend API',
+    image: '/assets/doctor-profile.png',
+  },
+  ...DOCTORS_DATA.map((doc) => ({
+    ...doc,
+    isLiveApi: false,
+    badge: doc.specialityId || 'Specialist',
+  })),
+];
+
 export const DoctorLogin = () => {
   const { login, resetPassword, isAuthenticated } = useDoctorStore();
   const navigate = useNavigate();
@@ -28,8 +49,11 @@ export const DoctorLogin = () => {
     }
   }, [isAuthenticated, navigate]);
 
-  const [emailOrPhone, setEmailOrPhone] = useState('dr.samatha@lunarhospitals.com');
-  const [password, setPassword] = useState('LunarDoc2026!');
+  const [selectedDoctorIndex, setSelectedDoctorIndex] = useState(0);
+  const activeDemoDoctor = DEMO_DOCTORS[selectedDoctorIndex] || DEMO_DOCTORS[0];
+
+  const [emailOrPhone, setEmailOrPhone] = useState('radhakrishnan.k');
+  const [password, setPassword] = useState('Doctor@123');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -37,7 +61,22 @@ export const DoctorLogin = () => {
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotSuccess, setForgotSuccess] = useState(false);
 
-  const handleSubmit = (e) => {
+  // Dynamic doctor selection changes
+  const handleSelectDoctor = (index) => {
+    setSelectedDoctorIndex(index);
+    const doc = DEMO_DOCTORS[index];
+    if (doc) {
+      if (doc.isLiveApi) {
+        setEmailOrPhone('radhakrishnan.k');
+        setPassword('Doctor@123');
+      } else {
+        setEmailOrPhone(`${doc.id.replace('dr-', '')}@lunarhospitals.com`);
+        setPassword('LunarDoc2026!');
+      }
+    }
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMessage('');
 
@@ -47,16 +86,80 @@ export const DoctorLogin = () => {
     }
 
     setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
-      login(emailOrPhone, password);
+    try {
+      await login(emailOrPhone.trim(), password, { allowFallbackOnNetworkError: true });
       navigate('/portal/doctor');
-    }, 600);
+    } catch (err) {
+      setErrorMessage(err.message || 'Login failed. Please check your credentials.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const handleQuickDemo = () => {
-    login('dr.samatha@lunarhospitals.com', 'LunarDoc2026!');
-    navigate('/portal/doctor');
+  /**
+   * handleQuickDemo: Logs in dynamically with the chosen doctor's name, specialization,
+   * and clinical data (either via live API or dynamic clinical doctor metadata).
+   */
+  const handleQuickDemo = async (customDoctor = null) => {
+    setIsLoading(true);
+    setErrorMessage('');
+
+    // Dynamic doctor data resolution
+    const targetDoc =
+      customDoctor && typeof customDoctor === 'object' && customDoctor.name
+        ? customDoctor
+        : activeDemoDoctor;
+
+    try {
+      if (targetDoc.isLiveApi || targetDoc.username === 'radhakrishnan.k') {
+        // 1. Live Backend API Login (CareSphere HIMS / DevTunnel)
+        await login(targetDoc.username || 'radhakrishnan.k', targetDoc.password || 'Doctor@123', {
+          allowFallbackOnNetworkError: true,
+          doctorData: targetDoc,
+        });
+      } else {
+        // 2. Dynamic Clinical Doctor Data Login (using doctor's specific metadata)
+        const dynamicDoctorPayload = {
+          id: targetDoc.id || `dr-${targetDoc.name.toLowerCase().replace(/[^a-z0-9]/g, '-')}`,
+          name: targetDoc.name,
+          firstName: targetDoc.name.replace(/^Dr\.\s*/, '').split(' ')[0] || targetDoc.name,
+          lastName: targetDoc.name.replace(/^Dr\.\s*/, '').split(' ').slice(1).join(' ') || '',
+          title: targetDoc.title || 'Consultant Physician',
+          specialization: targetDoc.speciality || targetDoc.specialization || 'General Medicine',
+          department: targetDoc.speciality || targetDoc.department || 'General Medicine',
+          departmentId: targetDoc.specialityId || 'general',
+          qualifications: targetDoc.qualifications || ['MD', 'DM'],
+          qualificationDegree: Array.isArray(targetDoc.qualifications)
+            ? targetDoc.qualifications.join(', ')
+            : targetDoc.qualifications || 'MBBS, MD',
+          yearsOfExperience: targetDoc.experience || 12,
+          experienceYears: targetDoc.experience || 12,
+          email: `${(targetDoc.id || 'doctor').replace('dr-', '')}@lunarhospitals.com`,
+          phone: '+91 98765 43210',
+          availableDays: targetDoc.availableDays || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+          avatar: targetDoc.image || targetDoc.avatar || '/assets/doctor-profile.png',
+          bio: targetDoc.bio || '',
+          languages: targetDoc.languages || ['English', 'Hindi'],
+          rating: targetDoc.rating || 4.9,
+          status: 'On Duty',
+          dutyStatus: 'On Duty',
+          roomNumber: 'OPD Suite 302',
+          opdCabin: 'OPD Suite 302',
+          consultationFee: 1000,
+        };
+
+        await login(dynamicDoctorPayload.email, 'LunarDoc2026!', {
+          isDemo: true,
+          doctorData: dynamicDoctorPayload,
+        });
+      }
+
+      navigate('/portal/doctor');
+    } catch (err) {
+      setErrorMessage(err.message || 'Login failed.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleForgotSubmit = (e) => {
@@ -109,23 +212,66 @@ export const DoctorLogin = () => {
 
         {/* Login Card */}
         <div className="bg-white p-7 sm:p-8 rounded-3xl shadow-[0_12px_40px_rgb(0,0,0,0.06)] border border-gray-100">
-          {/* Quick Demo One-Click Direct Access */}
+          {/* Quick Doctor Selector Carousel / Tabs */}
+          <div className="mb-3">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                Select Physician Profile:
+              </span>
+              <span className="text-[10px] text-teal-700 font-semibold">
+                {DEMO_DOCTORS.length} Available
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5 no-scrollbar -mx-1 px-1">
+              {DEMO_DOCTORS.map((doc, idx) => (
+                <button
+                  key={doc.id}
+                  type="button"
+                  onClick={() => handleSelectDoctor(idx)}
+                  className={`px-2.5 py-1 rounded-xl text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer shrink-0 border ${
+                    selectedDoctorIndex === idx
+                      ? 'bg-teal-800 text-white border-teal-800 shadow-2xs'
+                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  {doc.name.replace('Dr. ', '')}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Quick Demo One-Click Direct Access with Dynamic Doctor Name Data */}
           <div className="mb-6 p-4 bg-gradient-to-r from-teal-50 via-emerald-50 to-teal-50 border border-teal-200/90 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3 shadow-xs">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-teal-800 text-teal-200 flex items-center justify-center shrink-0">
-                <Stethoscope className="w-5 h-5" />
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-teal-800 text-teal-200 flex items-center justify-center shrink-0 overflow-hidden border border-teal-700">
+                {activeDemoDoctor.image ? (
+                  <img
+                    src={activeDemoDoctor.image}
+                    alt={activeDemoDoctor.name}
+                    className="w-full h-full object-cover object-top"
+                    onError={(e) => {
+                      e.currentTarget.src = '/assets/doctor-profile.png';
+                    }}
+                  />
+                ) : (
+                  <Stethoscope className="w-5 h-5" />
+                )}
               </div>
-              <div>
-                <p className="text-xs font-black text-teal-950">Dr. Samatha Arora (Cardiology)</p>
-                <p className="text-[10px] text-teal-700">Immediate Direct Access • No Password Needed</p>
+              <div className="min-w-0">
+                <p className="text-xs font-black text-teal-950 truncate">
+                  {activeDemoDoctor.name}
+                </p>
+                <p className="text-[10px] text-teal-700 truncate">
+                  {activeDemoDoctor.speciality || activeDemoDoctor.specialization || 'Cardiology'} • {activeDemoDoctor.badge}
+                </p>
               </div>
             </div>
             <motion.button
               whileHover={{ scale: 1.03 }}
               whileTap={{ scale: 0.97 }}
               type="button"
-              onClick={handleQuickDemo}
-              className="w-full sm:w-auto text-xs font-black bg-teal-800 hover:bg-teal-900 text-white px-4 py-2.5 rounded-xl shadow-sm transition-all cursor-pointer flex items-center justify-center gap-1.5"
+              onClick={() => handleQuickDemo(activeDemoDoctor)}
+              className="w-full sm:w-auto text-xs font-black bg-teal-800 hover:bg-teal-900 text-white px-4 py-2.5 rounded-xl shadow-sm transition-all cursor-pointer flex items-center justify-center gap-1.5 shrink-0"
             >
               <span>Instant Enter Portal</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -147,7 +293,7 @@ export const DoctorLogin = () => {
             {/* Email / Doctor ID */}
             <div>
               <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-                Hospital Email / Doctor ID *
+                Doctor Username or Email *
               </label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -156,7 +302,7 @@ export const DoctorLogin = () => {
                   required
                   value={emailOrPhone}
                   onChange={(e) => setEmailOrPhone(e.target.value)}
-                  placeholder="e.g. dr.samatha@lunarhospitals.com"
+                  placeholder="e.g. radhakrishnan.k or doctor@hospital.com"
                   className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-teal-700 text-xs text-gray-900 placeholder:text-gray-400"
                 />
               </div>

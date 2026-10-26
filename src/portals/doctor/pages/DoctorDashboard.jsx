@@ -68,6 +68,7 @@ export const DoctorDashboard = () => {
     activeDoctor,
     activeTab,
     setActiveTab,
+    fetchProfile,
     appointments,
     admittedPatients,
     activeEmergencyCase,
@@ -85,6 +86,13 @@ export const DoctorDashboard = () => {
   const [newPatientName, setNewPatientName] = useState('');
   const [newPatientPurpose, setNewPatientPurpose] = useState('General Consultation');
   const [newPatientTime, setNewPatientTime] = useState('04:30 PM');
+
+  // Load latest doctor profile from GET /doctor-profile on mount
+  useEffect(() => {
+    if (isAuthenticated && fetchProfile) {
+      fetchProfile();
+    }
+  }, [isAuthenticated, fetchProfile]);
 
   // Update the greeting dynamically every minute so transitions happen without a page refresh
   useEffect(() => {

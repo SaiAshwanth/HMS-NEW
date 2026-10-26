@@ -289,7 +289,7 @@ export const authService = {
     // 5. DOCTOR LOGIN
     else if (role === 'doctor') {
       try {
-        const response = await axiosInstance.post('/api/v1/doctor-auth/login', {
+        const response = await axiosInstance.post('/doctor-auth/login', {
           usernameOrEmail: usernameOrEmail.trim(),
           password
         });
@@ -297,17 +297,30 @@ export const authService = {
         const json = response.data;
         const token = json.data?.token || json.data?.accessToken;
         
-        if ((json.success || json.data?.StatusCode === 200) && token) {
+        if ((json.success || json.data?.StatusCode === 200 || response.status === 200) && token) {
+          sessionStorage.setItem('doctorToken', token);
+          sessionStorage.setItem('authToken', token);
+          const userData = json.data?.user || json.data?.doctor || json.data || {};
+          sessionStorage.setItem('doctorUser', JSON.stringify(userData));
           return {
-            user: { ...(json.data?.doctor || json.data), role }, 
+            user: { ...userData, role }, 
             token: token,
             refreshToken: json.data?.refreshToken,
-            message: json.data?.Message || json.message
+            message: json.data?.Message || json.message || 'Login successful'
           };
         } else {
            throw new Error(json.data?.Message || json.message || 'Invalid username/email or password');
         }
       } catch (error) {
+        if (error.response?.status === 401) {
+          throw new Error('Invalid username/email or password.');
+        }
+        if (error.response?.status === 403) {
+          throw new Error('Doctor account is inactive. Please contact hospital administration.');
+        }
+        if (error.response?.status === 423) {
+          throw new Error('Doctor account is locked. Please contact IT support.');
+        }
         if (error.response?.status === 500) {
            throw new Error('Something went wrong. Please try again.');
         }

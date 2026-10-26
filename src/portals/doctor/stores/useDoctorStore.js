@@ -9,24 +9,162 @@ import {
   INITIAL_AVAILABILITY,
   CLINICAL_STATS,
 } from '../data/mockDoctorData';
+import { doctorService } from '../services/doctorService';
+
+const hasToken = doctorService.hasDoctorToken();
 
 export const useDoctorStore = create((set, get) => ({
   // Authentication State
-  isAuthenticated: true,
+  isAuthenticated: hasToken,
   activeDoctor: DEFAULT_DOCTOR,
-  doctorStatus: DEFAULT_DOCTOR.status,
+  doctorStatus: DEFAULT_DOCTOR.status || 'Available (OPD)',
+  isLoadingProfile: false,
+  isUpdatingProfile: false,
+  profileError: null,
+  validationErrors: [],
 
-  setDoctorStatus: (status) => set({ doctorStatus: status }),
-  updateDoctorProfile: (updates) =>
-    set((state) => ({ activeDoctor: { ...state.activeDoctor, ...updates } })),
+  setDoctorStatus: async (status) => {
+    set((state) => ({
+      doctorStatus: status,
+      activeDoctor: { ...state.activeDoctor, status, dutyStatus: status },
+    }));
 
-  login: (email, password) => {
-    set({ isAuthenticated: true, activeDoctor: DEFAULT_DOCTOR });
-    get().addToast('Welcome back, Dr. Samatha Arora. Clinical workstation loaded.', 'success');
-    return { success: true };
+    // If authenticated, sync duty status to backend API
+    if (doctorService.hasDoctorToken()) {
+      try {
+        await doctorService.updateProfile({
+          ...get().activeDoctor,
+          dutyStatus: status,
+        });
+      } catch (err) {
+        console.warn('Duty status API sync error:', err.message);
+      }
+    }
+  },
+
+  fetchProfile: async () => {
+    if (!doctorService.hasDoctorToken()) return;
+    set({ isLoadingProfile: true, profileError: null });
+    try {
+      const res = await doctorService.getProfile();
+      if (res && res.data) {
+        set((state) => ({
+          activeDoctor: {
+            ...state.activeDoctor,
+            ...res.data,
+            name: res.data.name || state.activeDoctor.name,
+            department: res.data.specialization || state.activeDoctor.department,
+            status: res.data.dutyStatus || state.activeDoctor.status,
+            avatar: state.activeDoctor.avatar || '/assets/doctor-profile.png',
+          },
+          doctorStatus: res.data.dutyStatus || state.doctorStatus,
+          isLoadingProfile: false,
+        }));
+        return res.data;
+      }
+    } catch (err) {
+      console.warn('Backend fetch profile notice:', err.message);
+      set({ isLoadingProfile: false, profileError: err.message });
+    }
+  },
+
+  updateDoctorProfile: async (updates) => {
+    set({ isUpdatingProfile: true, validationErrors: [] });
+    try {
+      const res = await doctorService.updateProfile(updates);
+      const updatedData = res.data || updates;
+      const fullName = (updatedData.name || `${updatedData.firstName || ''} ${updatedData.lastName || ''}`).trim();
+
+      set((state) => ({
+        activeDoctor: {
+          ...state.activeDoctor,
+          ...updatedData,
+          name: fullName || state.activeDoctor.name,
+          department: updatedData.specialization || state.activeDoctor.department,
+          status: updatedData.dutyStatus || state.activeDoctor.status,
+        },
+        doctorStatus: updatedData.dutyStatus || state.doctorStatus,
+        isUpdatingProfile: false,
+      }));
+
+      get().addToast('Doctor profile and clinical credentials updated.', 'success');
+      return { success: true, data: updatedData };
+    } catch (err) {
+      set({ isUpdatingProfile: false });
+      if (err.errors) {
+        set({ validationErrors: err.errors });
+      }
+      get().addToast(err.message || 'Failed to update doctor profile.', 'error');
+      throw err;
+    }
+  },
+
+  login: async (usernameOrEmail, password, options = {}) => {
+    // 1. Quick demo / custom doctor bypass
+    if (options.isDemo) {
+      sessionStorage.setItem('doctorToken', 'demo-doctor-token');
+      sessionStorage.setItem('authToken', 'demo-doctor-token');
+      const docToSet = options.doctorData
+        ? {
+            ...DEFAULT_DOCTOR,
+            ...options.doctorData,
+            name: options.doctorData.name || DEFAULT_DOCTOR.name,
+            specialization: options.doctorData.speciality || options.doctorData.specialization || DEFAULT_DOCTOR.specialization,
+            department: options.doctorData.speciality || options.doctorData.department || DEFAULT_DOCTOR.department,
+            avatar: options.doctorData.image || options.doctorData.avatar || DEFAULT_DOCTOR.avatar,
+            dutyStatus: options.doctorData.dutyStatus || options.doctorData.status || 'On Duty',
+            status: options.doctorData.status || options.doctorData.dutyStatus || 'Available (OPD)',
+          }
+        : DEFAULT_DOCTOR;
+
+      set({
+        isAuthenticated: true,
+        activeDoctor: docToSet,
+        doctorStatus: docToSet.dutyStatus || docToSet.status || 'Available (OPD)',
+      });
+      get().addToast(`Clinical workstation loaded for ${docToSet.name}.`, 'info');
+      return { success: true };
+    }
+
+    // 2. Real API login
+    try {
+      const res = await doctorService.login(usernameOrEmail, password);
+      set({ isAuthenticated: true });
+      get().addToast(`Welcome back, ${res.user?.name || res.user?.username || 'Doctor'}. Clinical workstation loaded.`, 'success');
+
+      // Attempt to load profile from backend
+      try {
+        await get().fetchProfile();
+      } catch (profErr) {
+        console.warn('Post-login profile fetch error:', profErr.message);
+      }
+
+      return { success: true };
+    } catch (error) {
+      // If network is offline and fallback is permitted
+      if (options.allowFallbackOnNetworkError && (error.message.includes('connect') || error.message.includes('Network Error'))) {
+        sessionStorage.setItem('doctorToken', 'demo-doctor-token');
+        sessionStorage.setItem('authToken', 'demo-doctor-token');
+        const fallbackDoc = options.doctorData
+          ? {
+              ...DEFAULT_DOCTOR,
+              ...options.doctorData,
+              name: options.doctorData.name || DEFAULT_DOCTOR.name,
+              specialization: options.doctorData.speciality || options.doctorData.specialization || DEFAULT_DOCTOR.specialization,
+              department: options.doctorData.speciality || options.doctorData.department || DEFAULT_DOCTOR.department,
+              avatar: options.doctorData.image || options.doctorData.avatar || DEFAULT_DOCTOR.avatar,
+            }
+          : DEFAULT_DOCTOR;
+        set({ isAuthenticated: true, activeDoctor: fallbackDoc });
+        get().addToast(`Backend unreachable: running in clinical fallback preview for ${fallbackDoc.name}.`, 'info');
+        return { success: true, offline: true };
+      }
+      throw error;
+    }
   },
 
   logout: () => {
+    doctorService.logout();
     set({ isAuthenticated: false, activeTab: 'dashboard' });
     get().addToast('Signed out of Doctor Portal successfully.', 'info');
   },
