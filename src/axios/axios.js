@@ -1,6 +1,9 @@
 import axios from 'axios';
 
-const BASE_URL = 'http://10.10.10.46:5000';  
+const BASE_URL =
+  import.meta.env.VITE_API_BASE_URL ||
+  'https://4pcz775c-5000.inc1.devtunnels.ms/';
+
 
 const axiosInstance = axios.create({
   baseURL: BASE_URL,
