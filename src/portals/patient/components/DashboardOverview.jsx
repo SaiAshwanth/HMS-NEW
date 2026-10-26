@@ -357,7 +357,7 @@ const DashboardOverview = () => {
     return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
   })();
 
-  const firstName = patient.fullName?.split(' ')[0] || 'Patient';
+  const firstName = patient?.fullName?.split(' ')?.[0] || 'Patient';
 
   return (
     <motion.div
@@ -428,8 +428,8 @@ const DashboardOverview = () => {
               </motion.div>
               <div>
                 <div style={{ fontSize: 9, fontFamily: ffMono, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.12em', fontWeight: 600 }}>Medical ID</div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: '#0F172A', fontFamily: ffMono }}>{patient.id}</div>
-                <div style={{ fontSize: 10.5, fontWeight: 700, color: TEAL, marginTop: 2 }}>Blood: {patient.bloodGroup}</div>
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#0F172A', fontFamily: ffMono }}>{patient?.id}</div>
+                <div style={{ fontSize: 10.5, fontWeight: 700, color: TEAL, marginTop: 2 }}>Blood: {patient?.bloodGroup}</div>
               </div>
             </div>
           </div>
@@ -877,7 +877,7 @@ const DashboardOverview = () => {
                   onBook={() => startBookingWithDoctor(doctors.find(d => d.id === 'doc-1') || doctors[0])}
                 />
                 <HealthRing
-                  value={parseInt(patient.weight) || 62} max={100} color={AMBER} label="Weight kg" icon={Sparkles} unit="kg"
+                  value={parseInt(patient?.weight) || 62} max={100} color={AMBER} label="Weight kg" icon={Sparkles} unit="kg"
                   doctorName="Dr. James Sterling" doctorSpec="General Medicine"
                   onBook={() => startBookingWithDoctor(doctors.find(d => d.id === 'doc-5') || doctors[4])}
                 />

@@ -9,15 +9,15 @@ const LoginPage = () => {
   const navigate = useNavigate();
 
   const handleLoginSubmit = async (credentials) => {
+    console.log(credentials,"credentials")
     try {
       await login(credentials.email, credentials.password, credentials.role);
       
       if (credentials.role === 'doctor') {
         useDoctorStore.getState().login(credentials.email, credentials.password);
       }
-      
-      // Dynamically navigate to the respective role portal path
-      navigate(`/portal/${credentials.role}`, { replace: true });
+   
+      navigate(`/portal/${credentials?.role}`, { replace: true });
       
     } catch (err) {
       console.error(err);
