@@ -1,5 +1,5 @@
 import React from 'react';
-import { Search, ChevronDown, Inbox, Package, Snowflake } from 'lucide-react';
+import { Search, ChevronDown, Inbox, Package } from 'lucide-react';
 import { cn } from '../../../utils/cn';
 import { toneClasses, toneDot } from '../utils/statusStyles';
 
@@ -15,24 +15,6 @@ export const PackOnlyBadge = ({ medicine, showSize = false, className }) =>
       {showSize && <span className="font-medium text-slate-500">· {medicine.packSize} {medicine.packUnit} / pack</span>}
     </span>
   ) : null;
-
-// Medicines that must stay in the cold chain (fridge or freezer).
-export const isColdChain = (medicine) => /refrigerat|frozen|2-8/i.test(medicine?.storage || '');
-export const ColdChainBadge = ({ medicine, className }) =>
-  isColdChain(medicine) ? (
-    <span title={medicine.storage} className={cn('inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-sky-50 text-sky-700 ring-1 ring-sky-600/15', className)}>
-      <Snowflake className="w-3 h-3" aria-hidden="true" /> Cold chain
-    </span>
-  ) : null;
-
-// Schedule H / H1 / X marker (Indian drug schedules).
-export const isRestrictedSchedule = (medicine) => ['H1', 'X'].includes(medicine?.schedule);
-export const ScheduleBadge = ({ medicine, className }) => {
-  const s = medicine?.schedule;
-  if (!s || s === 'None') return null;
-  const tone = s === 'X' ? 'bg-rose-50 text-rose-700 ring-rose-600/20' : s === 'H1' ? 'bg-amber-50 text-amber-800 ring-amber-600/20' : 'bg-slate-100 text-slate-600 ring-slate-500/15';
-  return <span title={`Schedule ${s}`} className={cn('inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold ring-1', tone, className)}>Sch {s}</span>;
-};
 
 export const Card = ({ className, children, ...props }) => (
   <div className={cn('bg-white rounded-2xl border border-slate-200 shadow-sm', className)} {...props}>
