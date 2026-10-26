@@ -1,0 +1,470 @@
+import React from 'react';
+import {
+  Users,
+  Stethoscope,
+  BedDouble,
+  CalendarCheck,
+  Activity,
+  HeartPulse,
+  UserPlus,
+  ShieldCheck,
+  ChevronRight,
+  TrendingUp,
+  AlertTriangle,
+  Building2,
+  Clock,
+  Sparkles,
+  Users2,
+  Pill
+} from 'lucide-react';
+import { useHMS } from '../context/HMSContext.jsx';
+
+export const DashboardOverview = () => {
+  const {
+    patients,
+    doctors,
+    wardBeds,
+    appointments,
+    auditLogs,
+    setIsPatientModalOpen,
+    setIsDoctorModalOpen,
+    setIsPharmacistModalOpen,
+    setSelectedPatientForDetail,
+    setSelectedDoctorForDetail,
+    setActiveModule,
+    formatINR
+  } = useHMS();
+
+  // Metrics
+  const totalPatients = patients.length;
+  const admittedPatients = patients.filter((p) => p.status === 'Admitted' || p.status === 'Critical').length;
+  const activeOpdPatients = patients.filter((p) => p.status === 'Active OPD').length;
+
+  const totalDoctors = doctors.length;
+  const doctorsOnDuty = doctors.filter((d) => d.status === 'On Duty' || d.status === 'Available').length;
+
+  const totalBeds = wardBeds.length;
+  const occupiedBeds = wardBeds.filter((b) => b.status === 'Occupied').length;
+  const bedOccupancyRate = Math.round((occupiedBeds / totalBeds) * 100);
+
+  const icuBeds = wardBeds.filter((b) => b.ward === 'ICU');
+  const icuOccupied = icuBeds.filter((b) => b.status === 'Occupied').length;
+
+  const erBeds = wardBeds.filter((b) => b.ward === 'Emergency');
+  const erOccupied = erBeds.filter((b) => b.status === 'Occupied').length;
+
+  return (
+    <div className="space-y-6">
+      {/* Top Banner / Welcome with Quick Scenario Actions */}
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-slate-900 via-slate-800 to-teal-950 p-6 text-white shadow-md">
+        <div className="relative z-10 flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-6">
+          <div className="space-y-2 min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-teal-500/20 text-teal-300 border border-teal-500/30 shrink-0">
+                <ShieldCheck className="w-3 h-3 text-teal-300" />
+                Lunar Hospitals · Super Admin Console
+              </span>
+              <span className="text-xs text-slate-400">· Central Campus (India)</span>
+            </div>
+            <h1 className="text-xl md:text-2xl font-bold tracking-tight text-white leading-snug break-words">
+              Lunar Hospitals Operations & Clinical Governance
+            </h1>
+            <p className="text-xs md:text-sm text-slate-300 max-w-2xl 2xl:max-w-xl leading-relaxed">
+              Centralized patient registration, physician rostering, ward allocation, role-based access control (RBAC), and department-level access mapping.
+            </p>
+          </div>
+
+          {/* Direct CTA shortcuts for the two core user scenarios */}
+          <div className="flex flex-wrap items-center gap-2.5 2xl:shrink-0">
+            <button
+              onClick={() => setIsPatientModalOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-slate-900 bg-teal-400 hover:bg-teal-300 rounded-xl transition-all shadow-sm active:scale-98 shrink-0"
+            >
+              <UserPlus className="w-4 h-4 text-slate-900" />
+              <span>Register Patient</span>
+            </button>
+            <button
+              onClick={() => setIsDoctorModalOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-slate-800/90 hover:bg-slate-700 border border-slate-700 rounded-xl transition-all shadow-sm active:scale-98 shrink-0"
+            >
+              <Stethoscope className="w-4 h-4 text-teal-400" />
+              <span>Register Doctor</span>
+            </button>
+            <button
+              onClick={() => setIsPharmacistModalOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-slate-800/90 hover:bg-slate-700 border border-slate-700 rounded-xl transition-all shadow-sm active:scale-98 shrink-0"
+            >
+              <Pill className="w-4 h-4 text-teal-400" />
+              <span>Register Pharmacist</span>
+            </button>
+            <button
+              onClick={() => setActiveModule('users')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-teal-300 bg-slate-800/90 hover:bg-slate-700 border border-teal-500/30 rounded-xl transition-all shadow-sm active:scale-98 shrink-0 cursor-pointer"
+            >
+              <Users className="w-4 h-4 text-teal-400" />
+              <span>Manage Users</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="absolute right-0 top-0 -mt-12 -mr-12 w-64 h-64 rounded-full bg-teal-500/10 blur-3xl pointer-events-none"></div>
+      </div>
+
+      {/* KPI Cards Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* Card 1: Patients */}
+        <div
+          onClick={() => setActiveModule('patients')}
+          className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs hover:border-teal-300 hover:shadow-xs transition-all cursor-pointer group"
+        >
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-xs font-semibold text-slate-500">Total Registered Patients</span>
+            <div className="w-8 h-8 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center group-hover:bg-teal-600 group-hover:text-white transition-colors">
+              <Users className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="flex items-baseline gap-2">
+            <span className="text-2xl font-bold font-mono text-slate-900 tabular-nums">
+              {totalPatients}
+            </span>
+            <span className="text-xs text-slate-500">active records</span>
+          </div>
+          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+            <span>{admittedPatients} Admitted</span>
+            <span>·</span>
+            <span>{activeOpdPatients} OPD Outpatients</span>
+          </div>
+        </div>
+
+        {/* Card 2: Doctors */}
+        <div
+          onClick={() => setActiveModule('doctors')}
+          className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs hover:border-teal-300 hover:shadow-xs transition-all cursor-pointer group"
+        >
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-xs font-semibold text-slate-500">Attending Physicians</span>
+            <div className="w-8 h-8 rounded-lg bg-sky-50 text-sky-700 flex items-center justify-center group-hover:bg-sky-600 group-hover:text-white transition-colors">
+              <Stethoscope className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="flex items-baseline gap-2">
+            <span className="text-2xl font-bold font-mono text-slate-900 tabular-nums">
+              {doctorsOnDuty}
+            </span>
+            <span className="text-xs text-slate-500">/ {totalDoctors} on roster</span>
+          </div>
+          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+            <span className="text-emerald-700 font-medium">● Available & On Duty</span>
+            <span>{totalDoctors - doctorsOnDuty} Surgery/Leave</span>
+          </div>
+        </div>
+
+        {/* Card 3: Bed Occupancy */}
+        <div
+          onClick={() => setActiveModule('beds')}
+          className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs hover:border-teal-300 hover:shadow-xs transition-all cursor-pointer group"
+        >
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-xs font-semibold text-slate-500">Ward Bed Occupancy</span>
+            <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center group-hover:bg-amber-600 group-hover:text-white transition-colors">
+              <BedDouble className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="flex items-baseline gap-2">
+            <span className="text-2xl font-bold font-mono text-slate-900 tabular-nums">
+              {bedOccupancyRate}%
+            </span>
+            <span className="text-xs text-slate-500">
+              ({occupiedBeds}/{totalBeds} beds)
+            </span>
+          </div>
+          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+            <span>ICU: {icuOccupied}/{icuBeds.length}</span>
+            <span>·</span>
+            <span>ER: {erOccupied}/{erBeds.length}</span>
+          </div>
+        </div>
+
+        {/* Card 4: Appointments Today */}
+        <div
+          onClick={() => setActiveModule('appointments')}
+          className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs hover:border-teal-300 hover:shadow-xs transition-all cursor-pointer group"
+        >
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-xs font-semibold text-slate-500">OPD Appointments</span>
+            <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-700 flex items-center justify-center group-hover:bg-indigo-600 group-hover:text-white transition-colors">
+              <CalendarCheck className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="flex items-baseline gap-2">
+            <span className="text-2xl font-bold font-mono text-slate-900 tabular-nums">
+              {appointments.length}
+            </span>
+            <span className="text-xs text-slate-500">scheduled today</span>
+          </div>
+          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+            <span className="text-teal-700 font-medium">Active Consultations</span>
+            <span>Live Tokens</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Grid: Live Bed Monitor + Recent Registrations */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2 space-y-6">
+          {/* Recent Patient Intake Panel */}
+          <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+            <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Users className="w-4 h-4 text-teal-700" />
+                <div>
+                  <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                    Recent Patient Admissions & Registrations
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Includes accompanying relatives, optional blood group records, and assigned doctors
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setActiveModule('patients')}
+                className="text-xs font-semibold text-teal-700 hover:text-teal-800 flex items-center gap-1"
+              >
+                <span>View All ({patients.length})</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
+                    <th className="py-2.5 px-4">Patient / MRN</th>
+                    <th className="py-2.5 px-3">Accompanying Relative</th>
+                    <th className="py-2.5 px-3">Blood Group</th>
+                    <th className="py-2.5 px-3">Department / Doctor</th>
+                    <th className="py-2.5 px-3">Admission</th>
+                    <th className="py-2.5 px-4 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-xs">
+                  {patients.slice(0, 5).map((p) => (
+                    <tr
+                      key={p.id}
+                      onClick={() => setSelectedPatientForDetail(p)}
+                      className="hover:bg-slate-50/80 cursor-pointer transition-colors"
+                    >
+                      <td className="py-3 px-4">
+                        <div className="font-semibold text-slate-900">{p.name}</div>
+                        <div className="text-[11px] text-slate-500 font-mono flex items-center gap-1.5 mt-0.5">
+                          <span>{p.mrn}</span>
+                          <span>·</span>
+                          <span>{p.gender}</span>
+                          <span>·</span>
+                          <span>{p.age}y</span>
+                        </div>
+                      </td>
+                      <td className="py-3 px-3">
+                        <div className="flex items-center gap-1.5 font-medium text-slate-800">
+                          <Users2 className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                          <span>{p.relative?.name}</span>
+                        </div>
+                        <div className="text-[10px] text-slate-500 mt-0.5">
+                          {p.relative?.relationship} · <span className="font-mono">{p.relative?.phone}</span>
+                        </div>
+                      </td>
+                      <td className="py-3 px-3">
+                        {p.bloodGroup ? (
+                          <span className="font-mono font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded border border-rose-200 text-xs">
+                            {p.bloodGroup}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-slate-400 italic">
+                            Optional (Not Set)
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 px-3">
+                        <div className="text-slate-800 font-medium truncate max-w-[140px]">
+                          {p.assignedDoctorName || 'Duty Physician'}
+                        </div>
+                        <div className="text-[10px] text-slate-500 truncate max-w-[140px]">
+                          {p.department}
+                        </div>
+                      </td>
+                      <td className="py-3 px-3">
+                        <span
+                          className={`text-[10px] font-semibold px-2 py-0.5 rounded-full inline-block ${
+                            p.status === 'Critical'
+                              ? 'bg-rose-100 text-rose-800'
+                              : p.status === 'Admitted'
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-teal-100 text-teal-800'
+                          }`}
+                        >
+                          {p.status}
+                        </span>
+                        {p.wardBed && (
+                          <div className="text-[10px] text-slate-500 font-mono mt-0.5">
+                            {p.wardBed}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <span className="text-xs font-semibold text-teal-700 hover:text-teal-900">
+                          View Dossier
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Doctors On Duty Roster Snippet */}
+          <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+            <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Stethoscope className="w-4 h-4 text-sky-700" />
+                <div>
+                  <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                    Lunar Hospitals Attending Specialists
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Faculty qualifications, Indian medical council licenses, and OPD consultation fees (₹)
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setActiveModule('doctors')}
+                className="text-xs font-semibold text-teal-700 hover:text-teal-800 flex items-center gap-1"
+              >
+                <span>View Full Roster ({doctors.length})</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {doctors.slice(0, 4).map((doc) => (
+                <div
+                  key={doc.id}
+                  onClick={() => setSelectedDoctorForDetail(doc)}
+                  className="p-3 rounded-xl border border-slate-200 hover:border-teal-300 hover:bg-slate-50/60 transition-all cursor-pointer flex items-start gap-3"
+                >
+                  <div className="w-9 h-9 rounded-lg bg-teal-50 text-teal-800 flex items-center justify-center font-bold text-xs shrink-0 border border-teal-200">
+                    Dr
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-bold text-slate-900 truncate">{doc.name}</h4>
+                      <span className="text-[10px] font-mono font-bold text-teal-800 bg-teal-50 px-1.5 py-0.2 rounded">
+                        {formatINR(doc.consultationFee)}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-600 truncate">{doc.specialty}</div>
+                    <div className="text-[10px] text-slate-500 mt-1 flex items-center gap-2">
+                      <span className="font-semibold">{doc.experience} yrs exp</span>
+                      <span>·</span>
+                      <span className="truncate">{doc.licenseNumber}</span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 mt-0.5 font-mono truncate">
+                      {doc.phone} · {doc.roomNumber}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Right Column: Live Ward Bed Matrix */}
+        <div className="space-y-6">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-2xs p-4 space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <BedDouble className="w-4 h-4 text-teal-700" />
+                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                  Live Ward Status
+                </h3>
+              </div>
+              <button
+                onClick={() => setActiveModule('beds')}
+                className="text-[11px] text-teal-700 hover:text-teal-800 font-semibold"
+              >
+                Manage Beds
+              </button>
+            </div>
+
+            <div className="space-y-2.5">
+              {['ICU', 'Emergency', 'General Ward A', 'Pediatrics'].map((wardName) => {
+                const beds = wardBeds.filter((b) => b.ward === wardName);
+                const occupied = beds.filter((b) => b.status === 'Occupied').length;
+                const pct = beds.length > 0 ? Math.round((occupied / beds.length) * 100) : 0;
+
+                return (
+                  <div key={wardName} className="p-2.5 rounded-lg bg-slate-50 border border-slate-200/80 text-xs">
+                    <div className="flex justify-between items-center mb-1">
+                      <span className="font-semibold text-slate-800">{wardName}</span>
+                      <span className="font-mono text-slate-600 font-medium">
+                        {occupied} / {beds.length} beds ({pct}%)
+                      </span>
+                    </div>
+                    <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          pct >= 80 ? 'bg-rose-500' : pct >= 50 ? 'bg-amber-500' : 'bg-teal-500'
+                        }`}
+                        style={{ width: `${pct}%` }}
+                      ></div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center justify-between text-[11px] text-slate-500 pt-2 border-t border-slate-100">
+              <span className="flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-emerald-500"></span> Available
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-rose-500"></span> Occupied
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-amber-500"></span> Cleaning
+              </span>
+            </div>
+          </div>
+
+          {/* Audit Logs */}
+          <div className="bg-white rounded-xl border border-slate-200 shadow-2xs p-4 space-y-3">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <Clock className="w-4 h-4 text-slate-500" />
+                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                  Lunar Hospitals Audit Trail
+                </h3>
+              </div>
+              <button
+                onClick={() => setActiveModule('audit')}
+                className="text-[11px] text-teal-700 hover:text-teal-800 font-semibold"
+              >
+                Full Log
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {auditLogs.slice(0, 5).map((log) => (
+                <div key={log.id} className="relative pl-4 border-l-2 border-slate-200 text-xs">
+                  <div className="text-[10px] text-slate-600 font-mono">{log.timestamp}</div>
+                  <div className="font-semibold text-slate-800">{log.action}</div>
+                  <div className="text-[11px] text-slate-600 mt-0.5 line-clamp-2">{log.details}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

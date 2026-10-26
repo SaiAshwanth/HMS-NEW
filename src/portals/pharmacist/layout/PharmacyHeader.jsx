@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
-import { Menu, Search, Bell, HelpCircle, ChevronDown, LogOut, User, Settings, Pill, FileText, RotateCcw } from 'lucide-react';
+import { Menu, Search, Bell, HelpCircle, ChevronDown, LogOut, User, Settings, Pill, FileText, RotateCcw, Edit3, Save, AlertCircle } from 'lucide-react';
 import { PHARMACY_NAV, isNavActive } from '../constants/pharmacyNav';
 import { usePharmacyStore } from '../store/pharmacyStore';
 import { useClickOutside } from '../hooks/useClickOutside';
@@ -45,6 +45,7 @@ export const PharmacyHeader = ({ onOpenMenu }) => {
   const p = usePharmacyStore((s) => s.profile);
   const profileStatus = usePharmacyStore((s) => s.profileStatus);
   const loadProfile = usePharmacyStore((s) => s.loadProfile);
+  const updateProfile = usePharmacyStore((s) => s.updateProfile);
   const clearProfile = usePharmacyStore((s) => s.clearProfile);
   useEffect(() => { loadProfile(); }, [loadProfile]);
   const displayName = (p && `${p.firstName} ${p.lastName}`.trim()) || getUserDisplayName(user);
@@ -57,6 +58,67 @@ export const PharmacyHeader = ({ onOpenMenu }) => {
   const [profileOpen, setProfileOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+
+  // Edit profile state
+  const [isEditing, setIsEditing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [editForm, setEditForm] = useState({ firstName: '', lastName: '', phone: '', email: '' });
+  const [editErrors, setEditErrors] = useState({});
+  const [editGeneralError, setEditGeneralError] = useState('');
+
+  useEffect(() => {
+    if (settingsOpen && p) {
+      setEditForm({
+        firstName: p.firstName || '',
+        lastName: p.lastName || '',
+        phone: p.phone || '',
+        email: p.email || email || '',
+      });
+      setEditErrors({});
+      setEditGeneralError('');
+      setIsEditing(false);
+    }
+  }, [settingsOpen, p, email]);
+
+  const handleSaveProfile = async (e) => {
+    if (e) e.preventDefault();
+    setEditErrors({});
+    setEditGeneralError('');
+
+    const newErrors = {};
+    if (!editForm.firstName.trim()) newErrors.firstName = 'First name is required (max 75 chars)';
+    if (!editForm.phone.trim()) newErrors.phone = 'Phone number is required';
+    if (!editForm.email.trim()) newErrors.email = 'Email address is required';
+
+    if (Object.keys(newErrors).length > 0) {
+      setEditErrors(newErrors);
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      await updateProfile({
+        firstName: editForm.firstName.trim(),
+        lastName: editForm.lastName.trim() || '',
+        phone: editForm.phone.trim(),
+        email: editForm.email.trim(),
+      });
+      toast('Profile updated successfully.', 'success');
+      setIsEditing(false);
+    } catch (err) {
+      const data = err?.response?.data;
+      if (data?.errors && Array.isArray(data.errors)) {
+        const fieldMap = {};
+        data.errors.forEach((e) => {
+          if (e.field) fieldMap[e.field] = e.message;
+        });
+        setEditErrors(fieldMap);
+      }
+      setEditGeneralError(data?.message || err?.message || 'Failed to update pharmacist profile.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   const inputRef = useRef(null);
   const searchRef = useRef(null);
@@ -226,10 +288,39 @@ export const PharmacyHeader = ({ onOpenMenu }) => {
         </div>
       </div>
 
-      <Modal open={settingsOpen} onClose={() => setSettingsOpen(false)} title="My Profile" size="sm" footer={<>
-        <Button variant="ghost" icon={RotateCcw} onClick={() => setConfirmReset(true)} className="mr-auto text-rose-700 hover:bg-rose-50">Reset demo data</Button>
-        <Button onClick={() => setSettingsOpen(false)}>Done</Button>
-      </>}>
+      <Modal
+        open={settingsOpen}
+        onClose={() => { if (!isSaving) { setSettingsOpen(false); setIsEditing(false); } }}
+        title={isEditing ? 'Edit Profile' : 'My Profile'}
+        size="sm"
+        footer={
+          isEditing ? (
+            <>
+              <Button variant="ghost" onClick={() => setIsEditing(false)} disabled={isSaving}>
+                Cancel
+              </Button>
+              <Button icon={Save} onClick={handleSaveProfile} loading={isSaving} disabled={isSaving}>
+                {isSaving ? 'Saving…' : 'Save Changes'}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                variant="ghost"
+                icon={RotateCcw}
+                onClick={() => setConfirmReset(true)}
+                className="mr-auto text-rose-700 hover:bg-rose-50"
+              >
+                Reset demo data
+              </Button>
+              <Button variant="outline" icon={Edit3} onClick={() => setIsEditing(true)}>
+                Edit Profile
+              </Button>
+              <Button onClick={() => setSettingsOpen(false)}>Done</Button>
+            </>
+          )
+        }
+      >
         <div className="space-y-4 text-sm">
           {profileStatus === 'loading' && <p className="text-xs text-slate-500" role="status">Loading your profile…</p>}
           {profileStatus === 'missing' && (
@@ -241,17 +332,111 @@ export const PharmacyHeader = ({ onOpenMenu }) => {
               <button onClick={loadProfile} className="font-semibold underline shrink-0">Retry</button>
             </div>
           )}
-          <div className="grid grid-cols-2 gap-4">
-            <ProfileRow label="Name">{displayName}</ProfileRow>
-            <ProfileRow label="Pharmacist ID">{p?.pharmacistId ?? '—'}</ProfileRow>
-            <ProfileRow label="Username">{username || '—'}</ProfileRow>
-            <ProfileRow label="Phone">{p?.phone || '—'}</ProfileRow>
-            <ProfileRow label="Shift">{p?.shiftStart && p?.shiftEnd ? `${p.shiftStart} – ${p.shiftEnd}` : '—'}</ProfileRow>
-            <ProfileRow label="Pharmacy">Main Pharmacy</ProfileRow>
-          </div>
-          <ProfileRow label="Email"><span className="break-all">{email || '—'}</span></ProfileRow>
-          <p className="text-xs text-slate-500">Only the SuperAdmin can change your name, phone or shift.</p>
-          <p className="text-xs text-slate-500">Pharmacy data is saved in this browser. Reset restores the original demo inventory, prescriptions and orders.</p>
+
+          {editGeneralError && (
+            <div className="flex items-start gap-2.5 p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800" role="alert">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <span>{editGeneralError}</span>
+            </div>
+          )}
+
+          {isEditing ? (
+            <form onSubmit={handleSaveProfile} className="space-y-3.5">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                    First Name <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={editForm.firstName}
+                    onChange={(e) => setEditForm((f) => ({ ...f, firstName: e.target.value }))}
+                    className={cn(
+                      'w-full px-3 py-1.5 text-xs rounded-lg border bg-white focus:outline-none focus:ring-2',
+                      editErrors.firstName ? 'border-rose-400 focus:ring-rose-200' : 'border-slate-300 focus:ring-teal-500/30'
+                    )}
+                    placeholder="First Name"
+                    maxLength={75}
+                  />
+                  {editErrors.firstName && <p className="text-[10px] text-rose-600 mt-0.5">{editErrors.firstName}</p>}
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                    Last Name
+                  </label>
+                  <input
+                    type="text"
+                    value={editForm.lastName}
+                    onChange={(e) => setEditForm((f) => ({ ...f, lastName: e.target.value }))}
+                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                    placeholder="Last Name"
+                    maxLength={75}
+                  />
+                  {editErrors.lastName && <p className="text-[10px] text-rose-600 mt-0.5">{editErrors.lastName}</p>}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                  Phone Number <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={editForm.phone}
+                  onChange={(e) => setEditForm((f) => ({ ...f, phone: e.target.value }))}
+                  className={cn(
+                    'w-full px-3 py-1.5 text-xs rounded-lg border bg-white focus:outline-none focus:ring-2',
+                    editErrors.phone ? 'border-rose-400 focus:ring-rose-200' : 'border-slate-300 focus:ring-teal-500/30'
+                  )}
+                  placeholder="e.g. 9876543210"
+                  maxLength={20}
+                />
+                {editErrors.phone && <p className="text-[10px] text-rose-600 mt-0.5">{editErrors.phone}</p>}
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                  Email Address <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="email"
+                  value={editForm.email}
+                  onChange={(e) => setEditForm((f) => ({ ...f, email: e.target.value }))}
+                  className={cn(
+                    'w-full px-3 py-1.5 text-xs rounded-lg border bg-white focus:outline-none focus:ring-2',
+                    editErrors.email ? 'border-rose-400 focus:ring-rose-200' : 'border-slate-300 focus:ring-teal-500/30'
+                  )}
+                  placeholder="e.g. pharmacist@lunarhospitals.in"
+                  maxLength={150}
+                />
+                {editErrors.email && <p className="text-[10px] text-rose-600 mt-0.5">{editErrors.email}</p>}
+              </div>
+
+              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-600 space-y-1">
+                <div className="font-semibold text-slate-700">Assigned Shift (Super Admin Managed)</div>
+                <div>{p?.shiftStart && p?.shiftEnd ? `${p.shiftStart} – ${p.shiftEnd}` : 'Standard Shift'}</div>
+                <div className="text-[10px] text-slate-400">Shift schedules are assigned centrally by Super Administration.</div>
+              </div>
+            </form>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-4">
+                <ProfileRow label="Name">{displayName}</ProfileRow>
+                <ProfileRow label="Pharmacist ID">{p?.pharmacistId ?? p?.PharmacistId ?? '—'}</ProfileRow>
+                <ProfileRow label="User ID">{p?.userId ?? p?.UserId ?? '—'}</ProfileRow>
+                <ProfileRow label="Username">{username || '—'}</ProfileRow>
+                <ProfileRow label="Phone">{p?.phone || '—'}</ProfileRow>
+                <ProfileRow label="Shift">{p?.shiftStart && p?.shiftEnd ? `${p.shiftStart} – ${p.shiftEnd}` : '—'}</ProfileRow>
+              </div>
+              <ProfileRow label="Email"><span className="break-all">{p?.email || email || '—'}</span></ProfileRow>
+              <p className="text-xs text-slate-500">
+                Shift times are assigned by Super Admin. You can update your name, phone number, and email.
+              </p>
+              <p className="text-xs text-slate-400">
+                Pharmacy data is saved in this browser. Reset restores the original demo inventory, prescriptions and orders.
+              </p>
+            </>
+          )}
         </div>
       </Modal>
       <ConfirmDialog

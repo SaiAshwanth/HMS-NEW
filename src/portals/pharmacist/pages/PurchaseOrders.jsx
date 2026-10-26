@@ -396,12 +396,12 @@ export const PurchaseOrders = () => {
                     <StatusBadge status={po.status} />
                   </div>
                 </Td>
-                <Td className="hidden md:table-cell">{po.supplierName}</Td>
-                <Td className="hidden lg:table-cell whitespace-nowrap">{formatDate(po.orderDate)}</Td>
-                <Td className="hidden md:table-cell whitespace-nowrap">{formatDate(po.expectedDelivery)}</Td>
-                <Td className="hidden lg:table-cell">{po.items.length}</Td>
-                <Td className="hidden md:table-cell font-medium whitespace-nowrap tabular-nums">{formatCurrency(po.totalAmount)}</Td>
-                <Td className="hidden md:table-cell"><StatusBadge status={po.status} /></Td>
+                <Td className="md:table-cell">{po.supplierName}</Td>
+                <Td className="lg:table-cell whitespace-nowrap">{formatDate(po.orderDate)}</Td>
+                <Td className="md:table-cell whitespace-nowrap">{formatDate(po.expectedDelivery)}</Td>
+                <Td className="lg:table-cell">{po.items.length}</Td>
+                <Td className="md:table-cell font-medium whitespace-nowrap tabular-nums">{formatCurrency(po.totalAmount)}</Td>
+                <Td className="md:table-cell"><StatusBadge status={po.status} /></Td>
                 <Td>
                   <div className="flex items-center justify-end gap-1">
                     <IconButton icon={Eye} label="View order" onClick={() => setActiveId(po.id)} />

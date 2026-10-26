@@ -420,7 +420,7 @@ export const Prescriptions = () => {
       ) : (
         <>
           {/* Desktop: table */}
-          <Table className="hidden xl:block bg-white">
+          <Table className="xl:block bg-white">
             <THead>
               <Th className="px-3">Prescription</Th>
               <Th className="px-3">Patient</Th>

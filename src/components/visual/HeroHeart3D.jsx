@@ -32,16 +32,22 @@ export const HeroHeart3D = ({ scrollProgress = 0, activeOrganId = null, onSelect
         const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
         camera.position.set(0, 0.15, 8.2);
         // 3. WebGL Renderer
-        const renderer = new THREE.WebGLRenderer({
+        let renderer;
+        try {
+          renderer = new THREE.WebGLRenderer({
             antialias: true,
             alpha: true,
             powerPreference: 'high-performance',
-        });
-        renderer.setSize(width, height);
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-        renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.35;
-        container.appendChild(renderer.domElement);
+          });
+          renderer.setSize(width, height);
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+          renderer.toneMapping = THREE.ACESFilmicToneMapping;
+          renderer.toneMappingExposure = 1.35;
+          container.appendChild(renderer.domElement);
+        } catch (err) {
+          console.warn('WebGL is not supported or context could not be created:', err);
+          return;
+        }
         // 4. Studio Lighting
         const ambientLight = new THREE.AmbientLight(0xffffff, 1.45);
         scene.add(ambientLight);

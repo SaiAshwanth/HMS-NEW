@@ -1,18 +1,142 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { HMSProvider, useHMS } from '../context/HMSContext.jsx';
+import { Header } from '../components/Header.jsx';
+import { Sidebar } from '../components/Sidebar.jsx';
+import { DashboardOverview } from '../components/DashboardOverview.jsx';
+import { PatientManagementView } from '../components/PatientManagementView.jsx';
+import { DoctorManagementView } from '../components/DoctorManagementView.jsx';
+import { RolesManagementView } from '../components/RolesManagementView.jsx';
+import { UserManagementView } from '../components/UserManagementView.jsx';
+import { WardBedManagementView } from '../components/WardBedManagementView.jsx';
+import { AppointmentsView } from '../components/AppointmentsView.jsx';
+import { PharmacyView } from '../components/PharmacyView.jsx';
+import { AuditLogsView } from '../components/AuditLogsView.jsx';
+import { ModulePlaceholder } from '../components/ModulePlaceholder.jsx';
+import { PatientRegistrationModal } from '../components/PatientRegistrationModal.jsx';
+import { DoctorRegistrationModal } from '../components/DoctorRegistrationModal.jsx';
+import { PharmacistRegistrationModal } from '../components/PharmacistRegistrationModal.jsx';
+import { PharmacistDetailModal } from '../components/PharmacistDetailModal.jsx';
+import { PatientDetailModal } from '../components/PatientDetailModal.jsx';
+import { DoctorDetailModal } from '../components/DoctorDetailModal.jsx';
+import { CheckCircle2, AlertTriangle, Info, X } from 'lucide-react';
 
-const PatientDashboard = () => {
+const SuperAdminDashboardContent = () => {
+  const {
+    activeModule,
+    toast,
+    dismissToast,
+    selectedPharmacistForDetail,
+    setSelectedPharmacistForDetail,
+    fetchPharmacists
+  } = useHMS();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const token = sessionStorage.getItem('authToken');
+    const raw = sessionStorage.getItem('authUser');
+    let userRole = null;
+    try {
+      userRole = raw ? JSON.parse(raw)?.role : null;
+    } catch {}
+
+    if (!token) {
+      navigate('/login', { replace: true });
+    } else if (userRole && userRole !== 'super_admin' && userRole !== 'superadmin') {
+      navigate(`/portal/${userRole}`, { replace: true });
+    }
+  }, [navigate]);
+
+  const renderActiveModule = () => {
+    switch (activeModule) {
+      case 'dashboard':
+        return <DashboardOverview />;
+      case 'users':
+        return <UserManagementView />;
+      case 'patients':
+        return <PatientManagementView />;
+      case 'doctors':
+        return <DoctorManagementView />;
+      case 'roles':
+        return <RolesManagementView />;
+      case 'beds':
+        return <WardBedManagementView />;
+      case 'appointments':
+        return <AppointmentsView />;
+      case 'pharmacy':
+        return <PharmacyView />;
+      case 'audit':
+        return <AuditLogsView />;
+      default:
+        return <ModulePlaceholder title={`Module: ${activeModule}`} />;
+    }
+  };
+
   return (
-    <div className="min-h-screen bg-[#f8fcfb] flex flex-col items-center justify-center p-4">
-      <div className="bg-white p-8 rounded-3xl shadow-sm border border-gray-100 text-center max-w-lg w-full">
-        <span className="bg-teal-50 text-teal-800 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider">Patient Portal</span>
-        <h1 className="text-3xl font-black text-gray-900 mt-4 mb-2">This is super admin Portal</h1>
-        <p className="text-gray-500 mb-6 text-sm">Manage your appointments, prescriptions, and medical records securely.</p>
-        <Link to="/" className="inline-block bg-teal-700 hover:bg-teal-800 text-white font-bold py-2.5 px-6 rounded-full text-xs uppercase tracking-wide transition-colors">
-          Back to Home
-        </Link>
+    <div className="flex h-screen w-screen overflow-hidden bg-slate-100 text-slate-900">
+      {/* Super Admin Navigation Sidebar */}
+      <Sidebar />
+
+      {/* Main Workspace Frame */}
+      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
+        {/* Top Header */}
+        <Header />
+
+        {/* Scrollable Viewport Canvas */}
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+          <div className="max-w-7xl mx-auto space-y-6">
+            {renderActiveModule()}
+          </div>
+        </main>
       </div>
+
+      {/* Primary Modals */}
+      <PatientRegistrationModal />
+      <DoctorRegistrationModal />
+      <PharmacistRegistrationModal />
+      <PharmacistDetailModal
+        isOpen={Boolean(selectedPharmacistForDetail)}
+        onClose={() => setSelectedPharmacistForDetail(null)}
+        pharmacist={selectedPharmacistForDetail}
+        onUpdated={fetchPharmacists}
+      />
+      <PatientDetailModal />
+      <DoctorDetailModal />
+
+      {/* Toast Alert Feedback */}
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-50 animate-in fade-in slide-in-from-bottom-5 duration-200">
+          <div className="flex items-start gap-3 p-4 bg-slate-900 text-white rounded-xl shadow-2xl border border-slate-800 max-w-md">
+            {toast.type === 'success' ? (
+              <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+            ) : toast.type === 'warning' ? (
+              <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+            ) : (
+              <Info className="w-5 h-5 text-teal-400 shrink-0 mt-0.5" />
+            )}
+            <div className="flex-1 min-w-0">
+              <h4 className="text-xs font-bold text-white">{toast.title}</h4>
+              <p className="text-[11px] text-slate-300 mt-0.5 leading-relaxed">{toast.message}</p>
+            </div>
+            <button
+              onClick={dismissToast}
+              className="p-1 text-slate-400 hover:text-white rounded-md transition-colors"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
-export default PatientDashboard;
+
+export const SuperAdminDashboard = () => {
+  return (
+    <HMSProvider>
+      <SuperAdminDashboardContent />
+    </HMSProvider>
+  );
+};
+
+export default SuperAdminDashboard;

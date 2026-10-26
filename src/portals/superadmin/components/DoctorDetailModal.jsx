@@ -1,0 +1,261 @@
+import React, { useState } from 'react';
+import {
+  X,
+  Stethoscope,
+  GraduationCap,
+  Award,
+  Phone,
+  Mail,
+  Building,
+  DollarSign,
+  Calendar,
+  Clock,
+  Trash2,
+  CheckCircle2,
+  User,
+  Edit2
+} from 'lucide-react';
+import { useHMS } from '../context/HMSContext.jsx';
+import { DoctorAvailabilityModal } from '../../../components/doctors/DoctorAvailabilityModal';
+
+export const DoctorDetailModal = () => {
+  const [isAvailabilityOpen, setIsAvailabilityOpen] = useState(false);
+  const {
+    selectedDoctorForDetail,
+    setSelectedDoctorForDetail,
+    setDoctorToEdit,
+    setIsDoctorModalOpen,
+    updateDoctor,
+    deleteDoctor,
+    appointments,
+    patients,
+    formatINR
+  } = useHMS();
+
+  if (!selectedDoctorForDetail) return null;
+
+  const doc = selectedDoctorForDetail;
+
+  const docAppointments = appointments.filter((a) => a.doctorId === doc.id);
+  const assignedPatients = patients.filter((p) => p.assignedDoctorId === doc.id);
+
+  const statuses = ['On Duty', 'Available', 'In Surgery', 'On Leave'];
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
+      <div className="relative w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-6">
+        {/* Header */}
+        <div className="flex items-center justify-between px-6 py-4 bg-slate-900 text-white">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-teal-600 flex items-center justify-center font-bold text-white">
+              <Stethoscope className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-base font-bold text-white">{doc.name}</h3>
+                <span className="font-mono text-xs text-teal-300 bg-teal-900/50 px-2 py-0.5 rounded border border-teal-700/50">
+                  {doc.doctorCode}
+                </span>
+                {doc.gender && (
+                  <span className="text-[11px] font-semibold text-teal-100 bg-teal-800/80 px-2 py-0.5 rounded border border-teal-600/60">
+                    {doc.gender}
+                  </span>
+                )}
+              </div>
+              <div className="text-xs text-slate-300">
+                {doc.specialty} · {doc.experience} Years Clinical Experience · Lunar Hospitals
+              </div>
+            </div>
+          </div>
+          <button
+            onClick={() => setSelectedDoctorForDetail(null)}
+            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Content */}
+        <div className="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
+          {/* Status Switcher */}
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+            <div>
+              <span className="text-xs font-semibold text-slate-700 block">Duty Status</span>
+              <span className="text-[11px] text-slate-500">Live clinical availability at Lunar Hospitals</span>
+            </div>
+            <div className="flex gap-1">
+              {statuses.map((s) => {
+                const isCurrent = doc.status === s;
+                return (
+                  <button
+                    key={s}
+                    onClick={() => updateDoctor(doc.id, { status: s })}
+                    className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors ${
+                      isCurrent
+                        ? 'bg-teal-600 text-white shadow-xs'
+                        : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {s}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Academic & Professional Credentials */}
+          <div className="space-y-3">
+            <span className="text-xs font-bold text-slate-800 uppercase tracking-wider block">
+              Qualifications & Council Registration
+            </span>
+            <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-2 text-xs">
+              <div className="flex items-start gap-2.5">
+                <GraduationCap className="w-4 h-4 text-teal-600 shrink-0 mt-0.5" />
+                <div>
+                  <span className="text-slate-500 block text-[10px]">Medical Qualifications / Super-Specialty</span>
+                  <span className="font-semibold text-slate-800 text-xs">{doc.qualification}</span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2.5 pt-2 border-t border-slate-200/60">
+                <Award className="w-4 h-4 text-teal-600 shrink-0" />
+                <div>
+                  <span className="text-slate-500 block text-[10px]">State Medical Council / NMC Registration ID</span>
+                  <span className="font-mono font-medium text-slate-800">{doc.licenseNumber}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Contact Details */}
+          <div className="space-y-3">
+            <span className="text-xs font-bold text-slate-800 uppercase tracking-wider block">
+              Official Contact & Consultation Fee (₹ INR)
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+              <div className="flex items-center gap-2">
+                <Phone className="w-3.5 h-3.5 text-slate-400" />
+                <span className="text-slate-500">Phone:</span>
+                <span className="font-mono font-medium text-slate-800">{doc.phone}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Mail className="w-3.5 h-3.5 text-slate-400" />
+                <span className="text-slate-500">Email:</span>
+                <span className="font-medium text-slate-800 truncate">{doc.email}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Building className="w-3.5 h-3.5 text-slate-400" />
+                <span className="text-slate-500">Cabin:</span>
+                <span className="font-medium text-slate-800">{doc.roomNumber}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="font-bold text-teal-700 text-sm">₹</span>
+                <span className="text-slate-500">OPD Fee:</span>
+                <span className="font-mono font-bold text-teal-800">{formatINR(doc.consultationFee)}</span>
+              </div>
+              {doc.gender && (
+                <div className="flex items-center gap-2 sm:col-span-2 pt-1 border-t border-slate-100">
+                  <User className="w-3.5 h-3.5 text-slate-400" />
+                  <span className="text-slate-500">Gender:</span>
+                  <span className="font-medium text-slate-800">{doc.gender}</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* OPD Schedule */}
+          <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-2 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-slate-700 flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-teal-600" />
+                OPD Schedule & Clinic Timings
+              </span>
+              <span className="font-mono text-slate-700 font-medium">{doc.opdTimings}</span>
+            </div>
+            <div className="flex flex-wrap gap-1 pt-1">
+              {doc.availableDays?.map((d) => (
+                <span
+                  key={d}
+                  className="px-2 py-0.5 text-[10px] font-semibold bg-white text-teal-800 border border-teal-200 rounded"
+                >
+                  {d}
+                </span>
+              ))}
+            </div>
+
+            <div className="pt-2 border-t border-slate-200/60 flex items-center justify-between">
+              <span className="text-[11px] text-slate-500">Live Doctor Availability API</span>
+              <button
+                type="button"
+                onClick={() => setIsAvailabilityOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors cursor-pointer"
+              >
+                <Calendar className="w-3.5 h-3.5 text-teal-600" />
+                <span>Manage Availability Schedule (API)</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Current Clinical Workload */}
+          <div className="grid grid-cols-2 gap-3 text-center text-xs">
+            <div className="p-3 rounded-xl bg-teal-50/50 border border-teal-100">
+              <span className="text-xl font-bold font-mono text-teal-800 block">
+                {assignedPatients.length}
+              </span>
+              <span className="text-[11px] text-slate-600">Assigned Inpatients</span>
+            </div>
+            <div className="p-3 rounded-xl bg-slate-100 border border-slate-200">
+              <span className="text-xl font-bold font-mono text-slate-800 block">
+                {docAppointments.length}
+              </span>
+              <span className="text-[11px] text-slate-600">Appointments Today</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="flex items-center justify-between px-6 py-3 bg-slate-50 border-t border-slate-200">
+          <button
+            onClick={() => {
+              if (confirm(`Remove ${doc.name} from Lunar Hospitals roster?`)) {
+                deleteDoctor(doc.id);
+                setSelectedDoctorForDetail(null);
+              }
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            Deactivate Doctor
+          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setDoctorToEdit(doc);
+                setSelectedDoctorForDetail(null);
+                setIsDoctorModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors cursor-pointer shadow-2xs"
+            >
+              <Edit2 className="w-3.5 h-3.5" />
+              <span>Edit Doctor</span>
+            </button>
+            <button
+              onClick={() => setSelectedDoctorForDetail(null)}
+              className="px-4 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+            >
+              Close Roster Record
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Doctor Availability Slots Modal */}
+      <DoctorAvailabilityModal
+        isOpen={isAvailabilityOpen}
+        onClose={() => setIsAvailabilityOpen(false)}
+        doctor={doc}
+      />
+    </div>
+  );
+};

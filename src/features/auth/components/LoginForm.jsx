@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import RoleSelector from './RoleSelector';
 
 const LoginForm = ({ onSubmit, isLoading }) => {
   const [role, setRole] = useState('patient');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -14,7 +17,7 @@ const LoginForm = ({ onSubmit, isLoading }) => {
   return (
     // Reduced container padding from p-8 to p-7
     <form onSubmit={handleSubmit} className="w-full max-w-2xl mx-auto bg-white p-7 rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-gray-100">
-      
+
       {/* Reduced bottom margin from mb-6 to mb-5 */}
       <div className="mb-5 border-b border-gray-100 pb-4 flex justify-between items-center">
         <h2 className="text-xl font-extrabold text-gray-900 tracking-tight uppercase">
@@ -28,23 +31,39 @@ const LoginForm = ({ onSubmit, isLoading }) => {
 
       {/* Reduced bottom margin from mb-6 to mb-5 */}
       <div className="mb-5">
-         <RoleSelector selectedRole={role} onRoleChange={setRole} />
+        <RoleSelector selectedRole={role} onRoleChange={setRole} />
       </div>
+
+      {role === 'doctor' && (
+        <div className="mb-5 p-3.5 bg-teal-50/70 border border-teal-200/80 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-teal-600 animate-pulse shrink-0" />
+            <span className="text-teal-950 font-semibold">Physician & Consultant Workstation</span>
+          </div>
+          <Link
+            to="/portal/doctor/login"
+            className="text-teal-800 hover:text-teal-950 font-bold underline decoration-teal-400 flex items-center gap-1 cursor-pointer shrink-0"
+          >
+            <span>Open Dedicated Doctor Login (1-Click Demo)</span>
+            <span>→</span>
+          </Link>
+        </div>
+      )}
 
       {/* Reduced gap from gap-5 to gap-4 and bottom margin to mb-6 */}
       <div className="grid grid-cols-1 gap-4 mb-6">
         <div>
           <label className="block text-xs font-bold text-gray-700 mb-1.5 uppercase tracking-wider">
-            Email Address *
+            Username or Email *
           </label>
           <input
-            type="email"
+            type="text"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             // Reduced padding y from py-3 to py-2.5
             className="w-full px-4 py-2.5 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-teal-700 focus:border-transparent transition-all text-gray-900 placeholder:text-gray-400"
-            placeholder="Enter your registered email"
+            placeholder="Enter your username or registered email"
           />
         </div>
 
@@ -52,15 +71,30 @@ const LoginForm = ({ onSubmit, isLoading }) => {
           <label className="block text-xs font-bold text-gray-700 mb-1.5 uppercase tracking-wider">
             Password *
           </label>
-          <input
-            type="password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            // Reduced padding y from py-3 to py-2.5
-            className="w-full px-4 py-2.5 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-teal-700 focus:border-transparent transition-all text-gray-900 placeholder:text-gray-400"
-            placeholder="Enter your password"
-          />
+          <div className="relative">
+            <input
+              type={showPassword ? 'text' : 'password'}
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              // Reduced padding y from py-3 to py-2.5; pr-11 to prevent text under toggle icon
+              className="w-full pl-4 pr-11 py-2.5 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-teal-700 focus:border-transparent transition-all text-gray-900 placeholder:text-gray-400"
+              placeholder="Enter your password"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 focus:outline-none transition-colors cursor-pointer"
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              title={showPassword ? 'Hide password' : 'Show password'}
+            >
+              {showPassword ? (
+                <EyeOff className="w-4 h-4 text-gray-500" />
+              ) : (
+                <Eye className="w-4 h-4 text-gray-400" />
+              )}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -68,13 +102,25 @@ const LoginForm = ({ onSubmit, isLoading }) => {
         type="submit"
         disabled={isLoading}
         // Reduced padding y from py-4 to py-3.5
-        className="w-full bg-teal-700 hover:bg-teal-800 text-white font-bold py-3.5 px-6 rounded-full transition-colors flex justify-center items-center gap-2 uppercase tracking-wide text-sm disabled:opacity-70 disabled:cursor-not-allowed"
+        className="w-full bg-teal-700 hover:bg-teal-800 text-white font-bold py-3.5 px-6 rounded-full transition-colors flex justify-center items-center gap-2 uppercase tracking-wide text-sm disabled:opacity-70 disabled:cursor-not-allowed cursor-pointer"
       >
         {isLoading ? 'Authenticating...' : 'Secure Login'}
         {!isLoading && (
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
         )}
       </button>
+
+      {role === 'patient' && (
+        <div className="mt-4 text-center">
+          <span className="text-xs text-gray-500">New patient to Lunar Hospitals? </span>
+          <Link
+            to="/register"
+            className="text-xs font-bold text-teal-700 hover:text-teal-900 underline decoration-teal-400"
+          >
+            Create an Account / Register
+          </Link>
+        </div>
+      )}
     </form>
   );
 };

@@ -1,0 +1,627 @@
+import React, { useState, useEffect } from 'react';
+import {
+  X,
+  Stethoscope,
+  GraduationCap,
+  Clock,
+  Phone,
+  Mail,
+  Building,
+  DollarSign,
+  Award,
+  CheckCircle2,
+  CalendarCheck,
+  User,
+} from 'lucide-react';
+import { useHMS } from '../context/HMSContext.jsx';
+import { HOSPITAL_DEPARTMENTS } from '../data/mockData.js';
+import { PhoneInput } from './PhoneInput.jsx';
+import { TimeRangePicker } from './TimeRangePicker.jsx';
+
+export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {}) => {
+  const {
+    isDoctorModalOpen,
+    setIsDoctorModalOpen,
+    registerDoctor,
+    updateDoctor,
+    doctorToEdit: contextDoctorToEdit,
+    setDoctorToEdit: contextSetDoctorToEdit,
+  } = useHMS();
+
+  const editingDoctor = propDoctorToEdit || contextDoctorToEdit;
+
+  // Form states
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [gender, setGender] = useState('');
+  const [specialty, setSpecialty] = useState('Cardiology');
+  const [experience, setExperience] = useState(10);
+  const [qualification, setQualification] = useState('');
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+
+  // Additional Indian HMS properties
+  const [consultationFee, setConsultationFee] = useState(1000); // in INR ₹
+  const [roomNumber, setRoomNumber] = useState('OPD Suite 201');
+  const [licenseNumber, setLicenseNumber] = useState('');
+  const [opdTimings, setOpdTimings] = useState('09:00 AM - 02:00 PM');
+  const [selectedDays, setSelectedDays] = useState(['Mon', 'Tue', 'Wed', 'Thu', 'Fri']);
+  const [status, setStatus] = useState('On Duty');
+
+  // Doctor portal login credentials
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+
+  const [errors, setErrors] = useState({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Populate form when editing an existing doctor; reset when registering
+  useEffect(() => {
+    if (!isDoctorModalOpen) return;
+
+    if (editingDoctor) {
+      const rawName = editingDoctor.name || '';
+      const cleanName = rawName.replace(/^Dr\.?\s*/i, '').trim();
+      const nameParts = cleanName.split(' ');
+      const parsedFirst = editingDoctor.firstName || nameParts[0] || '';
+      const parsedLast = editingDoctor.lastName || nameParts.slice(1).join(' ') || '';
+
+      setFirstName(parsedFirst);
+      setLastName(parsedLast);
+      setGender(editingDoctor.gender || '');
+      setSpecialty(editingDoctor.specialty || 'Cardiology');
+      setExperience(editingDoctor.experience !== undefined ? editingDoctor.experience : 10);
+      setQualification(editingDoctor.qualification || '');
+      setPhone(
+        editingDoctor.phone
+          ? editingDoctor.phone.replace('+91', '').replace(/[^0-9]/g, '').slice(-10)
+          : ''
+      );
+      setEmail(editingDoctor.email || '');
+      setConsultationFee(editingDoctor.consultationFee !== undefined ? editingDoctor.consultationFee : 1000);
+      setRoomNumber(editingDoctor.roomNumber || 'OPD Suite 201');
+      setLicenseNumber(editingDoctor.licenseNumber || '');
+      setOpdTimings(editingDoctor.opdTimings || '09:00 AM - 02:00 PM');
+      setSelectedDays(
+        Array.isArray(editingDoctor.availableDays) && editingDoctor.availableDays.length > 0
+          ? editingDoctor.availableDays
+          : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']
+      );
+      setStatus(editingDoctor.status || 'On Duty');
+      setUsername(editingDoctor.username || '');
+      setPassword('');
+      setConfirmPassword('');
+      setErrors({});
+    } else {
+      setFirstName('');
+      setLastName('');
+      setGender('');
+      setSpecialty('Cardiology');
+      setExperience(10);
+      setQualification('');
+      setPhone('');
+      setEmail('');
+      setConsultationFee(1000);
+      setRoomNumber('OPD Suite 201');
+      setLicenseNumber('');
+      setOpdTimings('09:00 AM - 02:00 PM');
+      setSelectedDays(['Mon', 'Tue', 'Wed', 'Thu', 'Fri']);
+      setStatus('On Duty');
+      setUsername('');
+      setPassword('');
+      setConfirmPassword('');
+      setErrors({});
+    }
+  }, [editingDoctor, isDoctorModalOpen]);
+
+  if (!isDoctorModalOpen) return null;
+
+  const handleClose = () => {
+    setIsDoctorModalOpen(false);
+    if (contextSetDoctorToEdit) contextSetDoctorToEdit(null);
+  };
+
+  const daysOfWeek = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+  const toggleDay = (day) => {
+    if (selectedDays.includes(day)) {
+      if (selectedDays.length > 1) {
+        setSelectedDays(selectedDays.filter((d) => d !== day));
+      }
+    } else {
+      setSelectedDays([...selectedDays, day]);
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    const newErrors = {};
+
+    if (!firstName.trim()) newErrors.firstName = 'First name is required';
+    if (!gender) newErrors.gender = 'Gender is required (Male, Female, or Other)';
+    if (!qualification.trim()) newErrors.qualification = 'Medical qualification is required';
+    if (phone.length !== 10) newErrors.phone = 'Enter a valid 10-digit mobile number';
+    if (!email.trim()) newErrors.email = 'Official email is required';
+    if (experience < 0) newErrors.experience = 'Experience cannot be negative';
+
+    if (!editingDoctor) {
+      if (username.trim().length < 3 || username.trim().length > 50) newErrors.username = 'Username must be 3-50 characters';
+      if (!password || password.length < 6) newErrors.password = 'Password must be at least 6 characters';
+      if (confirmPassword !== password) newErrors.confirmPassword = 'Passwords do not match';
+    } else if (password) {
+      if (password.length < 6) newErrors.password = 'Password must be at least 6 characters';
+      if (confirmPassword !== password) newErrors.confirmPassword = 'Passwords do not match';
+    }
+
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors);
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      if (editingDoctor) {
+        await updateDoctor(editingDoctor.id, {
+          name: `Dr. ${firstName.trim()}${lastName.trim() ? ` ${lastName.trim()}` : ''}`,
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          gender,
+          specialty,
+          experience: Number(experience),
+          qualification: qualification.trim(),
+          phone: `+91 ${phone}`,
+          email: email.trim(),
+          consultationFee: Number(consultationFee),
+          availableDays: selectedDays,
+          opdTimings,
+          roomNumber: roomNumber.trim(),
+          status,
+          licenseNumber: licenseNumber.trim(),
+        });
+        handleClose();
+      } else {
+        await registerDoctor({
+          name: `Dr. ${firstName.trim()}${lastName.trim() ? ` ${lastName.trim()}` : ''}`,
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          gender,
+          specialty,
+          experience: Number(experience),
+          qualification: qualification.trim(),
+          phone: `+91 ${phone}`,
+          email: email.trim(),
+          consultationFee: Number(consultationFee),
+          availableDays: selectedDays,
+          opdTimings,
+          roomNumber: roomNumber.trim(),
+          status,
+          licenseNumber: licenseNumber.trim() || `KMC/${Math.floor(10000 + Math.random() * 90000)}/2016`,
+          username: username.trim(),
+          password,
+        });
+        handleClose();
+      }
+    } catch (err) {
+      // Map any backend field-level (422) errors onto the form
+      if (err.fieldErrors) {
+        const mappedErrors = { ...err.fieldErrors };
+        if (err.fieldErrors.specialization) mappedErrors.specialty = err.fieldErrors.specialization;
+        if (err.fieldErrors.yearsOfExperience) mappedErrors.experience = err.fieldErrors.yearsOfExperience;
+        if (err.fieldErrors.qualificationDegree) mappedErrors.qualification = err.fieldErrors.qualificationDegree;
+        if (err.fieldErrors.opdCabin) mappedErrors.roomNumber = err.fieldErrors.opdCabin;
+        if (err.fieldErrors.dutyStatus) mappedErrors.status = err.fieldErrors.dutyStatus;
+        if (err.fieldErrors.registrationNumber) mappedErrors.licenseNumber = err.fieldErrors.registrationNumber;
+        setErrors((prev) => ({ ...prev, ...mappedErrors }));
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
+      <div className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-6">
+        {/* Header */}
+        <div className="flex items-center justify-between px-6 py-4 bg-slate-900 text-white border-b border-slate-800">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-teal-600 flex items-center justify-center text-white">
+              <Stethoscope className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-white leading-tight">
+                {editingDoctor ? 'Edit Doctor Profile · Lunar Hospitals' : 'Doctor Registration · Lunar Hospitals'}
+              </h2>
+              <p className="text-xs text-slate-300">
+                {editingDoctor
+                  ? `Editing Specialist Physician (${editingDoctor.doctorCode || editingDoctor.name})`
+                  : 'Register Specialist Physician & Faculty (NMC / State Council)'}
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={handleClose}
+            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Form Body */}
+        <form onSubmit={handleSubmit} className="p-6 space-y-5 max-h-[82vh] overflow-y-auto">
+          {/* Main Credentials */}
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
+              <span className="text-xs font-bold text-teal-800 uppercase tracking-wider flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-teal-600"></span>
+                Doctor Credentials & Speciality
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  First Name <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={50}
+                  placeholder="e.g. Radhakrishnan"
+                  value={firstName}
+                  onChange={(e) => {
+                    setFirstName(e.target.value);
+                    if (errors.firstName) setErrors((prev) => ({ ...prev, firstName: '' }));
+                  }}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                    errors.firstName ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  }`}
+                />
+                {errors.firstName && <p className="text-[11px] text-rose-500 mt-1">{errors.firstName}</p>}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Last Name <span className="text-slate-400 font-normal">(Optional)</span>
+                </label>
+                <input
+                  type="text"
+                  maxLength={50}
+                  placeholder="e.g. K."
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                />
+              </div>
+
+              {/* Gender Dropdown */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Gender <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  value={gender}
+                  onChange={(e) => {
+                    setGender(e.target.value);
+                    if (errors.gender) setErrors((prev) => ({ ...prev, gender: '' }));
+                  }}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-medium ${
+                    errors.gender ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-200 focus:border-teal-600 text-slate-800'
+                  }`}
+                >
+                  <option value="">Select Gender</option>
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Other">Other</option>
+                </select>
+                {errors.gender && <p className="text-[11px] text-rose-500 mt-1">{errors.gender}</p>}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Medical Department / Speciality <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  value={specialty}
+                  onChange={(e) => setSpecialty(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 font-medium"
+                >
+                  {HOSPITAL_DEPARTMENTS.map((dept) => (
+                    <option key={dept} value={dept}>
+                      {dept}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Experience (Years) <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  max="60"
+                  required
+                  placeholder="e.g. 14"
+                  value={experience}
+                  onChange={(e) => setExperience(Number(e.target.value))}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Qualification / Degrees <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. MBBS, MD (Medicine), DM (Cardiology, AIIMS)"
+                  value={qualification}
+                  onChange={(e) => {
+                    setQualification(e.target.value);
+                    if (errors.qualification) setErrors((prev) => ({ ...prev, qualification: '' }));
+                  }}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                    errors.qualification ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  }`}
+                />
+                {errors.qualification && <p className="text-[11px] text-rose-500 mt-1">{errors.qualification}</p>}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Phone Number (+91) <span className="text-rose-500">*</span>
+                </label>
+                <PhoneInput
+                  value={phone}
+                  onChange={(digits) => {
+                    setPhone(digits);
+                    if (errors.phone) setErrors((prev) => ({ ...prev, phone: '' }));
+                  }}
+                  error={errors.phone}
+                />
+                {errors.phone && <p className="text-[11px] text-rose-500 mt-1">{errors.phone}</p>}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Official Email Address <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="email"
+                  required
+                  maxLength={150}
+                  placeholder="doctor.name@lunarhospitals.in"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (errors.email) setErrors((prev) => ({ ...prev, email: '' }));
+                  }}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                    errors.email ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  }`}
+                />
+                {errors.email && <p className="text-[11px] text-rose-500 mt-1">{errors.email}</p>}
+              </div>
+            </div>
+          </div>
+
+          {/* Section 2: OPD Roster, Consultation & Logistics */}
+          <div className="pt-2">
+            <div className="flex items-center gap-2 pb-2 mb-3 border-b border-slate-100">
+              <span className="text-xs font-bold text-teal-800 uppercase tracking-wider flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-teal-600"></span>
+                OPD Roster & Consultation Fee (₹ INR)
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Consultation Fee (₹ INR) <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 text-xs font-bold">₹</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="50"
+                    value={consultationFee}
+                    onChange={(e) => setConsultationFee(Number(e.target.value))}
+                    className="w-full pl-7 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 font-mono font-bold"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  OPD Cabin / Room No.
+                </label>
+                <input
+                  type="text"
+                  placeholder="OPD Suite 204"
+                  value={roomNumber}
+                  onChange={(e) => setRoomNumber(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Duty Status
+                </label>
+                <select
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                >
+                  <option value="On Duty">On Duty</option>
+                  <option value="Available">Available</option>
+                  <option value="In Surgery">In Surgery</option>
+                  <option value="On Leave">On Leave</option>
+                </select>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Available OPD Days
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {daysOfWeek.map((day) => {
+                    const isSelected = selectedDays.includes(day);
+                    return (
+                      <button
+                        type="button"
+                        key={day}
+                        onClick={() => toggleDay(day)}
+                        className={`px-2.5 py-1 text-xs font-semibold rounded-md border transition-colors ${
+                          isSelected
+                            ? 'bg-teal-600 text-white border-teal-600'
+                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        {day}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  OPD Timings Slot
+                </label>
+                <TimeRangePicker value={opdTimings} onChange={setOpdTimings} />
+              </div>
+
+              <div className="sm:col-span-3">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  State Medical Council / NMC Registration Number
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. KMC/84210/2014, TSMC/77192/2012, or NMC-54289"
+                  value={licenseNumber}
+                  onChange={(e) => setLicenseNumber(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 font-mono"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Section 3: Doctor Portal Login Credentials */}
+          {!editingDoctor ? (
+            <div className="p-4 bg-slate-900/[0.03] rounded-xl border border-slate-200">
+              <div className="flex items-center gap-2 pb-2 mb-3 border-b border-slate-200">
+                <span className="text-xs font-bold text-teal-800 uppercase tracking-wider flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-teal-600"></span>
+                  Doctor Portal Login Credentials
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Username <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    minLength={3}
+                    maxLength={50}
+                    placeholder="e.g. radhakrishnan.k"
+                    value={username}
+                    onChange={(e) => {
+                      setUsername(e.target.value);
+                      if (errors.username) setErrors((prev) => ({ ...prev, username: '' }));
+                    }}
+                    className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                      errors.username ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                    }`}
+                  />
+                  {errors.username && <p className="text-[11px] text-rose-500 mt-1">{errors.username}</p>}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Password <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    placeholder="Min. 6 characters"
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (errors.password) setErrors((prev) => ({ ...prev, password: '' }));
+                    }}
+                    className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                      errors.password ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                    }`}
+                  />
+                  {errors.password && <p className="text-[11px] text-rose-500 mt-1">{errors.password}</p>}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Confirm Password <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    placeholder="Re-enter password"
+                    value={confirmPassword}
+                    onChange={(e) => {
+                      setConfirmPassword(e.target.value);
+                      if (errors.confirmPassword) setErrors((prev) => ({ ...prev, confirmPassword: '' }));
+                    }}
+                    className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                      errors.confirmPassword ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                    }`}
+                  />
+                  {errors.confirmPassword && <p className="text-[11px] text-rose-500 mt-1">{errors.confirmPassword}</p>}
+                </div>
+              </div>
+              <p className="text-[10px] text-slate-500 mt-2">
+                These credentials create the doctor's login for the doctor portal (same username/password they'll use at /login).
+              </p>
+            </div>
+          ) : (
+            <div className="p-3 bg-teal-50/40 rounded-xl border border-teal-100 flex items-center justify-between text-xs">
+              <span className="text-teal-900 font-medium">
+                Portal Login: <strong className="font-mono">{username || editingDoctor?.username || 'Existing Account'}</strong>
+              </span>
+              <span className="text-[11px] text-teal-700">Account credentials are preserved</span>
+            </div>
+          )}
+
+          {/* Action Buttons */}
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={handleClose}
+              disabled={isSubmitting}
+              className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="inline-flex items-center gap-2 px-5 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              {isSubmitting
+                ? 'Saving...'
+                : editingDoctor
+                ? 'Save Doctor Changes'
+                : 'Register Doctor at Lunar Hospitals'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};

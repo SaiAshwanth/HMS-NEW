@@ -1011,7 +1011,7 @@ export const Inventory = () => {
       ) : (
         <>
           {/* Desktop: table */}
-          <Table className="hidden xl:block bg-white">
+          <Table className="xl:block bg-white">
             <THead>
               {sortTh('name', 'Medicine', 'px-3')}
               {sortTh('stock', 'Stock', 'px-3')}
