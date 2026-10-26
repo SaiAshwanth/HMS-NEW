@@ -264,7 +264,7 @@ export const HMSProvider = ({ children }) => {
 
     let accountUserId;
     try {
-      const response = await axiosInstance.post('/api/v1/patient-auth/register', {
+      const response = await axiosInstance.post('/api/v1/patient-profile', {
         username: username.trim(),
         email: email.trim(),
         password,
