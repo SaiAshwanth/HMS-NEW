@@ -5,14 +5,17 @@ import { fileURLToPath, URL } from 'node:url';
 // https://vite.dev/config/
 export default defineConfig({
     server: {
-        host: '0.0.0.0',
-        port: 5173,
-    },
-    plugins: [react(), tailwindcss()],
-    server: {
         host: true,
         port: 5173,
+        proxy: {
+            '/api': {
+                target: 'http://192.168.0.196:5000',
+                changeOrigin: true,
+                secure: false,
+            },
+        },
     },
+    plugins: [react(), tailwindcss()],
     resolve: {
         alias: {
             '@': fileURLToPath(new URL('./src', import.meta.url)),
