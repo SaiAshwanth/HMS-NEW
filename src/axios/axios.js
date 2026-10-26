@@ -1,7 +1,9 @@
 import axios from 'axios';
 
-// 1. Define your global Base URL here
-const BASE_URL = 'https://calculate-gurgling-passport.ngrok-free.dev';
+// 1. Centralized Base URL configuration
+// Using an empty string directs requests to the current frontend origin (e.g. http://localhost:5173 or 5174),
+// which Vite proxies to http://192.168.0.196:5000 to eliminate browser CORS errors.
+const BASE_URL = import.meta.env?.VITE_API_BASE_URL || '';
 
 // 2. Create the Axios instance
 const axiosInstance = axios.create({
@@ -13,15 +15,32 @@ const axiosInstance = axios.create({
   },
 });
 
-// 3. Request Interceptor: Automatically attach the token to every outgoing request
+// 3. Request Interceptor: Normalize URLs and attach auth token
 axiosInstance.interceptors.request.use(
   (config) => {
+    // Normalize request path so that all requests cleanly route through /api/v1
+    if (config.url) {
+      let cleanUrl = config.url.startsWith('/') ? config.url : `/${config.url}`;
+
+      // Clean up any accidental duplicate prefixes
+      cleanUrl = cleanUrl.replace(/^\/api\/v1\/api\/v1/, '/api/v1');
+
+      // If missing /api prefix (e.g. /superadmin/users or /pharmacist-profile), route via /api/v1
+      if (!cleanUrl.startsWith('/api')) {
+        cleanUrl = `/api/v1${cleanUrl}`;
+      }
+
+      config.url = cleanUrl;
+    }
+
     // Retrieve the token from sessionStorage
     const token = sessionStorage.getItem('authToken');
 
-    // If token exists, attach it to the Authorization header[cite: 13, 14]
-    if (token) {
+    // If token exists and auth is not skipped, attach it to the Authorization header
+    if (token && !config.skipAuth && config.headers?.Authorization !== false) {
       config.headers.Authorization = `Bearer ${token}`;
+    } else if (config.skipAuth || config.headers?.Authorization === false) {
+      delete config.headers.Authorization;
     }
 
     return config;

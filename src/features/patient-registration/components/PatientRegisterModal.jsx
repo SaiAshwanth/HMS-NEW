@@ -163,10 +163,11 @@ export const PatientRegisterModal = () => {
     setSubmitError('');
     const newErrors = {};
 
-    // Exact Super Admin validations
+    // Exact CareSphere & Super Admin validations
     if (!name.trim()) newErrors.name = 'Patient full name is required';
     if (phone.length !== 10) newErrors.phone = 'Enter a valid 10-digit mobile number';
     if (!dob) newErrors.dob = 'Date of birth is required';
+    if (!address.trim()) newErrors.address = 'Residential address is required';
     if (!relativeName.trim()) newErrors.relativeName = 'Accompanying relative / attendant name is required';
     if (relativePhone.length !== 10) newErrors.relativePhone = 'Enter a valid 10-digit mobile number';
     if (!chiefComplaint.trim()) newErrors.chiefComplaint = 'Chief clinical complaint is required';
@@ -192,45 +193,95 @@ export const PatientRegisterModal = () => {
     setIsSubmitting(true);
 
     let accountUserId = null;
+    let apiPatientMRN = null;
+    let apiPatientId = null;
     let registeredViaApi = false;
 
     try {
-      // 1. Send registration to backend auth API if available
+      // 1. Prepare clean, sanitized payload matching CareSphere HIMS API specification
+      const validBloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+      const cleanBloodGroup = validBloodGroups.includes(bloodGroup) ? bloodGroup : null;
+      const cleanGender = ['Male', 'Female', 'Other'].includes(gender) ? gender : 'Other';
+
+      let parsedDoctorId = undefined;
+      if (assignedDoctor?.DoctorId && !isNaN(Number(assignedDoctor.DoctorId))) {
+        parsedDoctorId = Number(assignedDoctor.DoctorId);
+      } else if (assignedDoctorId && !isNaN(Number(assignedDoctorId))) {
+        parsedDoctorId = Number(assignedDoctorId);
+      }
+
+      const registrationPayload = {
+        username: username.trim(),
+        password: password,
+        email: email.trim(),
+        fullName: name.trim(),
+        gender: cleanGender,
+        dateOfBirth: dob,
+        phone: phone.trim(),
+        address: address.trim(),
+        bloodGroup: cleanBloodGroup,
+        allergies: allergies.trim() || null,
+        relativeName: relativeName.trim(),
+        relativeRelationship: relativeRelation,
+        relativePhone: relativePhone.trim(),
+        department: department || undefined,
+        doctorId: parsedDoctorId,
+        admissionType: admissionType === 'Inpatient' ? 'Inpatient' : admissionType === 'Emergency' ? 'Emergency' : 'Outpatient (OPD)',
+        chiefComplaint: chiefComplaint.trim() || undefined,
+      };
+
+      // 2. Dispatch to backend auth API (Auth: none for landing page self-signup)
       try {
         const response = await axiosInstance.post(
-          '/api/v1/patient-auth/register',
+          '/patient-auth/register',
+          registrationPayload,
           {
-            username: username.trim(),
-            email: email.trim(),
-            password,
-          },
-          { timeout: 5000 }
+            skipAuth: true, // Guarantees no Authorization header is attached per CareSphere spec
+            headers: { Authorization: false },
+            timeout: 12000,
+          }
         );
-        accountUserId = response.data?.data?.UserId || response.data?.data?.id;
+
+        const resData = response.data?.data || {};
+        accountUserId = resData.UserId || resData.id || resData.userId || null;
+        apiPatientMRN = resData.PatientMRN || resData.patientMRN || null;
+        apiPatientId = resData.PatientId || resData.patientId || null;
         registeredViaApi = true;
       } catch (apiErr) {
         if (apiErr.response?.data?.errors?.length) {
           const fieldMap = {};
           apiErr.response.data.errors.forEach((errItem) => {
-            if (errItem.field) fieldMap[errItem.field] = errItem.message;
+            if (errItem.field) {
+              let formKey = errItem.field;
+              if (formKey === 'fullName') formKey = 'name';
+              if (formKey === 'dateOfBirth') formKey = 'dob';
+              fieldMap[formKey] = errItem.message;
+            }
           });
           setErrors(fieldMap);
           setIsSubmitting(false);
           setSubmitError(apiErr.response?.data?.message || 'Validation error from hospital authentication server.');
           return;
-        } else if (apiErr.response?.status === 409 || apiErr.response?.data?.message?.includes('already exists')) {
-          setErrors({ username: 'This username or email is already registered.' });
+        } else if (
+          apiErr.response?.status === 409 ||
+          apiErr.response?.data?.message?.includes('already exists') ||
+          apiErr.response?.data?.message?.includes('already used')
+        ) {
           setIsSubmitting(false);
-          setSubmitError('An account with this username or email already exists.');
+          setSubmitError(apiErr.response?.data?.message || 'Username, email, or mobile number is already registered.');
+          return;
+        } else if (apiErr.response?.status === 403) {
+          setIsSubmitting(false);
+          setSubmitError('Authentication error: Unauthorized registration request.');
           return;
         }
         console.warn('Backend server offline or unreachable; proceeding with local hospital registration:', apiErr.message);
       }
 
-      // 2. Build full patient clinical record matching Super Admin specs
+      // 3. Build full patient clinical record matching Super Admin specs
       const serial = Math.floor(1000 + Math.random() * 9000);
-      const newMRN = `LH-MRN-2026-${serial}`;
-      const newId = `pat-${Date.now()}`;
+      const newMRN = apiPatientMRN || `LH-MRN-2026-${serial}`;
+      const newId = apiPatientId ? String(apiPatientId) : `pat-${Date.now()}`;
       const nowStr = new Date().toLocaleString('en-IN', {
         year: 'numeric',
         month: '2-digit',
@@ -243,6 +294,7 @@ export const PatientRegisterModal = () => {
         id: newId,
         mrn: newMRN,
         userId: accountUserId,
+        patientId: apiPatientId,
         name: name.trim(),
         phone: `+91 ${phone}`,
         email: email.trim(),
@@ -639,15 +691,21 @@ export const PatientRegisterModal = () => {
 
                   <div className="sm:col-span-3">
                     <label className="block text-xs font-bold text-slate-800 mb-1">
-                      Residential Address (India)
+                      Residential Address (India) <span className="text-rose-500">*</span>
                     </label>
                     <input
                       type="text"
+                      required
                       placeholder="#142, 12th Main, Indiranagar, Bengaluru, Karnataka 560038"
                       value={address}
-                      onChange={(e) => setAddress(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                      onChange={(e) => {
+                        setAddress(e.target.value);
+                        if (errors.address) setErrors((prev) => ({ ...prev, address: '' }));
+                      }}
+                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.address ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
+                        }`}
                     />
+                    {errors.address && <p className="text-[11px] text-rose-500 mt-1">{errors.address}</p>}
                   </div>
                 </div>
               </div>
