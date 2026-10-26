@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Search,
   Bell,
@@ -18,6 +18,7 @@ import { getUserDisplayName, formatRoleLabel, getUserInitials } from '../../../u
 
 export const Header = () => {
   const {
+    activeModule,
     searchQuery,
     setSearchQuery,
     setIsPatientModalOpen,
@@ -28,6 +29,7 @@ export const Header = () => {
 
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleLogout = () => {
     logout();
@@ -36,6 +38,31 @@ export const Header = () => {
 
   const [showProfileDropdown, setShowProfileDropdown] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
+  const notificationRef = useRef(null);
+
+  // Close notification popup on outside click (mouse or touch)
+  useEffect(() => {
+    if (!showNotifications) return;
+
+    const handleOutsideClick = (event) => {
+      if (notificationRef.current && !notificationRef.current.contains(event.target)) {
+        setShowNotifications(false);
+      }
+    };
+
+    document.addEventListener('pointerdown', handleOutsideClick);
+    document.addEventListener('mousedown', handleOutsideClick);
+
+    return () => {
+      document.removeEventListener('pointerdown', handleOutsideClick);
+      document.removeEventListener('mousedown', handleOutsideClick);
+    };
+  }, [showNotifications]);
+
+  // Close popup when switching portal sections or navigating
+  useEffect(() => {
+    setShowNotifications(false);
+  }, [activeModule, location.pathname]);
 
   const displayName = getUserDisplayName(user);
   const displayRole = formatRoleLabel(user?.role);
@@ -97,11 +124,13 @@ export const Header = () => {
         <div className="h-6 w-px bg-slate-200 hidden sm:block"></div>
 
         {/* Activity & System Notifications */}
-        <div className="relative">
+        <div ref={notificationRef} className="relative">
           <button
-            onClick={() => setShowNotifications(!showNotifications)}
+            onClick={() => setShowNotifications((prev) => !prev)}
             className="relative p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"
             title="Hospital Activity Log"
+            aria-expanded={showNotifications}
+            aria-label="Hospital Activity Log"
           >
             <Bell className="w-4 h-4" />
             <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-rose-500 rounded-full ring-2 ring-white"></span>
