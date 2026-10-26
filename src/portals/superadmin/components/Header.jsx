@@ -18,6 +18,7 @@ import { getUserDisplayName, formatRoleLabel, getUserInitials } from '../../../u
 
 export const Header = () => {
   const {
+    activeModule,
     setIsPatientModalOpen,
     setIsDoctorModalOpen,
     setIsPharmacistModalOpen,

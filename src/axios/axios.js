@@ -4,7 +4,7 @@ import axios from 'axios';
 // 1. Base API URL
 const BASE_URL =
   import.meta.env.VITE_API_BASE_URL ||
-  'https://4pcz775c-5000.inc1.devtunnels.ms/api/v1';
+  'https://w827bccp-5000.inc1.devtunnels.ms/api/v1';
 
 // 2. Create Axios instance
 const axiosInstance = axios.create({
@@ -87,4 +87,3 @@ axiosInstance.interceptors.response.use(
 );
 
 export default axiosInstance;
- 
