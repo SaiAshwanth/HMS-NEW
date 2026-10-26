@@ -332,7 +332,7 @@ const PatientHeader = () => {
               >
                 <div style={{ padding: '10px 12px', borderBottom: '1px solid #F1F5F9', marginBottom: 4 }}>
                   <p style={{ fontSize: 12.5, fontWeight: 700, color: '#0F172A', margin: '0 0 2px' }}>{patient?.fullName}</p>
-                  <p style={{ fontSize: 10.5, color: '#64748B', fontFamily: 'monospace', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{patient.email}</p>
+                  <p style={{ fontSize: 10.5, color: '#64748B', fontFamily: 'monospace', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{patient?.email}</p>
                 </div>
                 {[
                   { icon: User, label: 'View Profile', tab: 'profile' },

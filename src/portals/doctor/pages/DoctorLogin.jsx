@@ -69,6 +69,10 @@ export const DoctorLogin = () => {
     }, 2000);
   };
 
+  const handleQuickDemo=()=>{
+    
+  }
+
   return (
     <div className="min-h-screen bg-[#f8fcfb] flex flex-col justify-center items-center py-12 px-4 sm:px-6 relative overflow-hidden font-sans">
       {/* Subtle Background Watermark */}
