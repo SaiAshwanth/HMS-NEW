@@ -25,18 +25,18 @@ const isMoney = (v) => /^\d+(\.\d{1,2})?$/.test(String(v).trim()) && Number(v) >
 
 
 // Same numbers Inventory shows: usable (non-expired) stock and the reorder level.
-// Suggested order refills to twice the reorder level, minus what is already on order.
+// A new line starts at the reorder level (at least 1); the pharmacist can change it.
 const stockInfo = (m, orders) => {
   const stock = getTotalStock(m);
   const onOrder = getOnOrder(m, orders).qty;
-  return { stock, onOrder, suggested: Math.max(1, m.reorderLevel * 2 - stock - onOrder) };
+  return { stock, onOrder, suggested: Math.max(1, m.reorderLevel) };
 };
 
 
 // Under each order line: the same stock figures Inventory shows, so the quantity can be checked.
-const LineStock = ({ medicine, orders, quantity, supplierName, onUseSuggested }) => {
+const LineStock = ({ medicine, orders, supplierName }) => {
   if (!medicine) return null;
-  const { stock, onOrder, suggested } = stockInfo(medicine, orders);
+  const { stock, onOrder } = stockInfo(medicine, orders);
   const units = unitPlural(medicine.unit);
   const low = stock <= medicine.reorderLevel;
   return (
@@ -46,10 +46,6 @@ const LineStock = ({ medicine, orders, quantity, supplierName, onUseSuggested })
       In stock <span className={low ? 'font-semibold text-rose-700' : 'font-semibold text-slate-700'}>{stock}</span> {units}
       {' · '}Reorder level <span className="font-semibold text-slate-700">{medicine.reorderLevel}</span>
       {onOrder > 0 && <>{' · '}Already on order <span className="font-semibold text-slate-700">{onOrder}</span></>}
-      {' · '}Suggested <span className="font-semibold text-slate-700">{suggested}</span>
-      {String(quantity) !== String(suggested) && (
-        <button type="button" onClick={onUseSuggested} className="ml-2 font-semibold text-teal-700 hover:text-teal-800 hover:underline">Use {suggested}</button>
-      )}
     </p>
     {medicine.supplier && supplierName && medicine.supplier !== supplierName && (
       <p className="text-xs font-medium text-amber-700">Usually supplied by {medicine.supplier} — check this supplier stocks it.</p>
@@ -291,9 +287,7 @@ const CreatePOModal = ({ open, onClose, prefillMedicineId }) => {
             <LineStock
               medicine={med}
               orders={purchaseOrders}
-              quantity={item.quantity}
               supplierName={supplierName}
-              onUseSuggested={() => updatePurchaseOrderItem(item.id, 'quantity', String(stockInfo(med, purchaseOrders).suggested))}
             />
             {(qtyBad || priceBad) && (
               <p className="col-span-full -mt-1 text-xs font-medium text-rose-700">

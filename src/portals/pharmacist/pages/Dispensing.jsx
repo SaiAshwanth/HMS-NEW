@@ -1,10 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
-import { ScanLine, Printer, ShieldAlert, UserCheck, FileText, PackageSearch, ClipboardCheck, ChevronRight, ChevronLeft, AlertTriangle, CheckCircle2, PackageCheck, PauseCircle, Package, Info, PackageX, ArrowRight } from 'lucide-react';
+import { ScanLine, Printer, UserCheck, FileText, PackageSearch, ClipboardCheck, ChevronRight, ChevronLeft, AlertTriangle, CheckCircle2, PackageCheck, PauseCircle, Package, Info, PackageX, ArrowRight } from 'lucide-react';
 import { usePharmacyStore } from '../store/pharmacyStore';
 import { useToast } from '../components/Toast';
-import { PageHeader, Card, Button, StatusBadge, EmptyState, Table, THead, Th, Tr, Td, PackOnlyBadge, isPackOnly, ScheduleBadge, isRestrictedSchedule } from '../components/PharmacyUI';
+import { PageHeader, Card, Button, StatusBadge, EmptyState, Table, THead, Th, Tr, Td, PackOnlyBadge, isPackOnly } from '../components/PharmacyUI';
 import { getBatchStatus, getTotalStock } from '../utils/pharmacyHelpers';
 import { stockLevelFor, TONE } from './Inventory';
 import { formatDate } from '../utils/date';
@@ -258,7 +258,6 @@ export const Dispensing = () => {
   const [dispensed, setDispensed] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [slip, setSlip] = useState(null); // what was actually dispensed, for the receipt/labels
-  const [restrictedChecked, setRestrictedChecked] = useState(false);
   const profile = usePharmacyStore((s) => s.profile);
   const { user } = useAuth();
   const pharmacist = (profile && `${profile.firstName} ${profile.lastName}`.trim()) || getUserDisplayName(user);
@@ -395,9 +394,6 @@ export const Dispensing = () => {
     } else setConfirming(false);
   };
 
-  // Schedule H1 / X: the pharmacist must confirm the prescription before dispensing.
-  const restrictedLines = resolvedLines.filter((l) => l.qty > 0 && isRestrictedSchedule(l.medicine));
-  const needsRestrictedCheck = restrictedLines.length > 0 && !restrictedChecked;
 
   const step = STEPS[stepIndex].key;
 
@@ -646,22 +642,6 @@ export const Dispensing = () => {
               <div className="flex justify-end mt-3">
                 <div className="text-sm font-bold text-slate-800">Total: ₹{totalAmount.toLocaleString('en-IN')}</div>
               </div>
-              {restrictedLines.length > 0 && (
-                <div className="mt-5 rounded-lg border border-amber-300 bg-amber-50 p-4">
-                  <div className="flex items-center gap-2 text-sm font-bold text-amber-900">
-                    <ShieldAlert className="w-4 h-4" aria-hidden="true" /> Restricted medicine check
-                  </div>
-                  <ul className="mt-2 space-y-1 text-sm text-amber-900">
-                    {restrictedLines.map((l) => (
-                      <li key={l.medicineId} className="flex items-center gap-2"><ScheduleBadge medicine={l.medicine} /> {l.name} × {l.qty}</li>
-                    ))}
-                  </ul>
-                  <label className="mt-3 flex items-start gap-2 text-sm text-amber-900 cursor-pointer">
-                    <input type="checkbox" checked={restrictedChecked} onChange={(e) => setRestrictedChecked(e.target.checked)} className="mt-0.5 w-4 h-4 rounded border-amber-400 text-teal-700 focus:ring-teal-500" />
-                    <span>I have checked the original prescription from {rx.doctorName} ({rx.id}). This dispensing will be recorded in the Schedule H1/X register.</span>
-                  </label>
-                </div>
-              )}
             </div>
           )}
         </Card>
@@ -673,7 +653,7 @@ export const Dispensing = () => {
           {stepIndex < STEPS.length - 1 ? (
             <Button onClick={goNext} disabled={(step === 'patient' && !patientVerified) || (step === 'availability' && (hasQtyError || hasUnconfirmed))}>Continue</Button>
           ) : (
-            <Button icon={PackageCheck} onClick={handleConfirm} loading={confirming} disabled={hasQtyError || hasUnconfirmed || needsRestrictedCheck || resolvedLines.every((l) => l.qty === 0)}>Dispense Prescription</Button>
+            <Button icon={PackageCheck} onClick={handleConfirm} loading={confirming} disabled={hasQtyError || hasUnconfirmed || resolvedLines.every((l) => l.qty === 0)}>Dispense Prescription</Button>
           )}
         </div>
       )}
