@@ -3,11 +3,12 @@
  * AtmosphericBackground + centered white glass card + Framer Motion animations
  */
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePatient } from '../context/PatientContext';
+import { useAuth } from '../../../features/auth/hooks/useAuth';
 import ForgotPasswordModal from './ForgotPasswordModal';
-import { Lock, Mail, Phone, Shield, ArrowRight, AlertCircle, Eye, EyeOff, Activity, Home } from 'lucide-react';
+import { Lock, Mail, User, Shield, ArrowRight, AlertCircle, Eye, EyeOff, Activity, Home } from 'lucide-react';
 import AtmosphericBackground from './AtmosphericBackground';
 
 const TEAL = '#0D9488';
@@ -57,26 +58,37 @@ const GlassInput = ({ id, type, value, onChange, placeholder, icon: Icon, rightS
 
 // ── PatientLogin ─────────────────────────────────────────────────────────────
 const PatientLogin = () => {
+  const navigate = useNavigate();
+  const { login } = useAuth();
   const { loginUser, setActiveTab } = usePatient();
-  const [loginMethod, setLoginMethod] = useState('email');
-  const [identifier, setIdentifier] = useState('eleanor.vance@lunarhealth.org');
-  const [password, setPassword] = useState('password123');
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [isForgotOpen, setIsForgotOpen] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg('');
-    if (!identifier.trim()) { setErrorMsg(`Please enter your ${loginMethod === 'email' ? 'email' : 'mobile number'}.`); return; }
-    if (!password || password.length < 6) { setErrorMsg('Password must be at least 6 characters.'); return; }
+    if (!identifier.trim()) {
+      setErrorMsg('Please enter your username or registered email address.');
+      return;
+    }
+    if (!password || password.length < 6) {
+      setErrorMsg('Password must be at least 6 characters.');
+      return;
+    }
     setIsLoading(true);
-    setTimeout(() => {
+    try {
+      await login(identifier.trim(), password, 'patient');
+      loginUser(identifier.trim(), password);
+      setActiveTab('dashboard');
+    } catch (err) {
+      setErrorMsg(err.message || 'Invalid username/email or password.');
+    } finally {
       setIsLoading(false);
-      const ok = loginUser(identifier, password);
-      if (!ok) setErrorMsg('Invalid credentials. Please check and try again.');
-    }, 950);
+    }
   };
 
   return (
@@ -127,10 +139,7 @@ const PatientLogin = () => {
 
             <button
               type="button"
-              onClick={() => {
-                loginUser('eleanor.vance@lunarhealth.org', 'password123');
-                setActiveTab('dashboard');
-              }}
+              onClick={() => navigate('/')}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -174,46 +183,19 @@ const PatientLogin = () => {
             </p>
           </div>
 
-          {/* Method toggle */}
-          <div style={{
-            display: 'flex', gap: 4, padding: 4,
-            background: '#F1F5F9', borderRadius: 14,
-            marginBottom: 20,
-          }}>
-            {['email', 'phone'].map((m) => (
-              <motion.button
-                key={m}
-                onClick={() => { setLoginMethod(m); setIdentifier(''); setErrorMsg(''); }}
-                whileTap={{ scale: 0.97 }}
-                style={{
-                  flex: 1, padding: '9px', borderRadius: 10, border: 'none', cursor: 'pointer',
-                  fontSize: 11.5, fontFamily: ffMono, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em',
-                  background: loginMethod === m ? '#FFFFFF' : 'transparent',
-                  color: loginMethod === m ? '#0F172A' : '#64748B',
-                  boxShadow: loginMethod === m ? '0 2px 6px rgba(15,23,42,0.08)' : 'none',
-                  transition: 'all 0.18s ease',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-                }}
-              >
-                {m === 'email' ? <Mail size={13} color={loginMethod === m ? TEAL : '#64748B'} /> : <Phone size={13} color={loginMethod === m ? TEAL : '#64748B'} />}
-                {m === 'email' ? 'Email' : 'Phone'}
-              </motion.button>
-            ))}
-          </div>
-
           {/* Form */}
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div>
               <label htmlFor="login-identifier" style={{ fontSize: 10, fontFamily: ffMono, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.12em', color: '#475569', display: 'block', marginBottom: 7 }}>
-                {loginMethod === 'email' ? 'Email Address' : 'Mobile Number'}
+                Username or Registered Email
               </label>
               <GlassInput
                 id="login-identifier"
-                type={loginMethod === 'email' ? 'email' : 'tel'}
+                type="text"
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
-                placeholder={loginMethod === 'email' ? 'you@example.com' : '+1 (555) 000-0000'}
-                icon={loginMethod === 'email' ? Mail : Phone}
+                placeholder="e.g. patient11 or patient@example.com"
+                icon={User}
               />
             </div>
             <div>

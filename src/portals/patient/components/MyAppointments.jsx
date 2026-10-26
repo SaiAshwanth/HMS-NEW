@@ -12,7 +12,7 @@ const MyAppointments = () => {
   const { appointments, cancelAppointment, rescheduleAppointment, setActiveTab } = usePatient();
   const [activeFilter, setActiveFilter] = useState('Upcoming');
   const [rescheduleModalAppt, setRescheduleModalAppt] = useState(null);
-  const [newRescheduleDate, setNewRescheduleDate] = useState('2026-10-10');
+  const [newRescheduleDate, setNewRescheduleDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [newRescheduleTime, setNewRescheduleTime] = useState('02:00 PM');
   const [summaryNotesAppt, setSummaryNotesAppt] = useState(null);
 
@@ -226,6 +226,7 @@ const MyAppointments = () => {
                 <input
                   type="date"
                   required
+                  min={new Date().toISOString().split('T')[0]}
                   value={newRescheduleDate}
                   onChange={(e) => setNewRescheduleDate(e.target.value)}
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 text-sm focus:outline-none focus:ring-2"

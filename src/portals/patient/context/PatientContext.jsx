@@ -1,6 +1,7 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import axiosInstance from '../../../axios/axios';
 
-const PatientContext = createContext();
+export const PatientContext = createContext();
 
 const initialPatientProfile = {
   id: 'PAT-2026-8842',
@@ -436,9 +437,13 @@ const initialPrescriptions = [
 ];
 
 export const PatientProvider = ({ children }) => {
-  const [isAuthenticated, setIsAuthenticated] = useState(true); // Default logged-in for smooth navigation
+  const [isAuthenticated, setIsAuthenticated] = useState(() => {
+    return typeof window !== 'undefined' && Boolean(sessionStorage.getItem('authToken'));
+  });
   const [activeTab, setActiveTab] = useState('dashboard'); // 'dashboard', 'book', 'appointments', 'reports', 'prescriptions', 'payments', 'profile', 'login', 'register'
-  const [patient, setPatient] = useState(initialPatientProfile);
+  const [patient, setPatient] = useState(null); // Loaded from live backend GET /patient-profile
+  const [isProfileLoading, setIsProfileLoading] = useState(false);
+  const [profileError, setProfileError] = useState(null);
   const [doctors] = useState(initialDoctors);
   const [appointments, setAppointments] = useState(initialAppointments);
   const [reports] = useState(initialReports);
@@ -447,15 +452,99 @@ export const PatientProvider = ({ children }) => {
   const [notifications, setNotifications] = useState(initialNotifications);
   const [selectedDoctorForBooking, setSelectedDoctorForBooking] = useState(null);
 
+  const fetchProfile = useCallback(async () => {
+    const token = typeof window !== 'undefined' ? sessionStorage.getItem('authToken') : null;
+    if (!token) {
+      setPatient(null);
+      return;
+    }
+
+    setIsProfileLoading(true);
+    setProfileError(null);
+    try {
+      const response = await axiosInstance.get('/patient-profile');
+      const data = response.data?.data || response.data;
+      if (data) {
+        const normalized = {
+          ...data,
+          id: data.PatientId || data.id,
+          PatientId: data.PatientId,
+          UserId: data.UserId,
+          PatientMRN: data.PatientMRN,
+          fullName: data.FullName || [data.FirstName, data.LastName].filter(Boolean).join(' ') || data.fullName || '',
+          firstName: data.FirstName || '',
+          lastName: data.LastName || '',
+          gender: data.Gender || data.gender || 'Male',
+          dob: data.DateOfBirth || data.dob || '',
+          dateOfBirth: data.DateOfBirth || data.dob || '',
+          phone: data.Phone || data.phone || '',
+          email: data.Email || data.email || '',
+          address: data.Address || data.address || '',
+          bloodGroup: data.BloodGroup || data.bloodGroup || '',
+          height: data.Height !== null && data.Height !== undefined ? String(data.Height) : '',
+          weight: data.Weight !== null && data.Weight !== undefined ? String(data.Weight) : '',
+          allergies: data.Allergies
+            ? (typeof data.Allergies === 'string'
+                ? (data.Allergies.toLowerCase() === 'none' ? [] : data.Allergies.split(',').map((a) => a.trim()).filter(Boolean))
+                : data.Allergies)
+            : [],
+          emergencyContact: {
+            name: data.RelativeName || '',
+            relation: data.RelativeRelationship || '',
+            phone: data.RelativePhone || '',
+          },
+          relativeName: data.RelativeName || '',
+          relativeRelationship: data.RelativeRelationship || '',
+          relativePhone: data.RelativePhone || '',
+        };
+        setPatient(normalized);
+      }
+    } catch (err) {
+      const msg = err.response?.data?.message || err.networkDiagnostic || err.message || 'Failed to load profile from backend.';
+      setProfileError(msg);
+      // DO NOT silently overwrite with fake mock data!
+    } finally {
+      setIsProfileLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const handleAuth = () => {
+      const token = typeof window !== 'undefined' ? sessionStorage.getItem('authToken') : null;
+      setIsAuthenticated(Boolean(token));
+      if (token) {
+        fetchProfile();
+      } else {
+        setPatient(null);
+      }
+    };
+
+    handleAuth();
+
+    window.addEventListener('storage', handleAuth);
+    window.addEventListener('auth-change', handleAuth);
+    return () => {
+      window.removeEventListener('storage', handleAuth);
+      window.removeEventListener('auth-change', handleAuth);
+    };
+  }, [fetchProfile]);
+
   const loginUser = (_email, _password) => {
     setIsAuthenticated(true);
     setActiveTab('dashboard');
+    fetchProfile();
     return true;
   };
 
   const logoutUser = () => {
+    sessionStorage.removeItem('authToken');
+    sessionStorage.removeItem('refreshToken');
+    sessionStorage.removeItem('authUser');
+    window.dispatchEvent(new Event('auth-change'));
+    window.dispatchEvent(new Event('storage'));
     setIsAuthenticated(false);
     setActiveTab('login');
+    setPatient(null);
   };
 
   const registerUser = (userData) => {
@@ -603,7 +692,10 @@ export const PatientProvider = ({ children }) => {
       toggleMedicationActive,
       markAllNotificationsRead,
       updateProfile,
-      startBookingWithDoctor
+      startBookingWithDoctor,
+      fetchProfile,
+      isProfileLoading,
+      profileError
     }}>
       {children}
     </PatientContext.Provider>

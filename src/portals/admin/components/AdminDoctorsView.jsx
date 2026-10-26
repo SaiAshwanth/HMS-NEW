@@ -211,24 +211,43 @@ export const AdminDoctorsView = () => {
               doc.yearsOfExperience ??
               doc.experience ??
               0;
-            const docId = doc.DoctorId || doc.doctorId || doc.id || doc.Id || `DOC-${idx + 1}`;
+            const hasDoctorId = Boolean(doc.DoctorId || doc.doctorId);
+            const activeDoctorId = doc.DoctorId || doc.doctorId;
+            const activeUserId = doc.userId || doc.UserId;
 
             return (
               <div
-                key={doc.DoctorId || idx}
+                key={activeDoctorId || doc.id || idx}
                 onClick={() => setSelectedDoctor(doc)}
-                className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs hover:border-teal-300 hover:shadow-xs transition-all cursor-pointer flex flex-col justify-between"
+                className={`bg-white rounded-xl border p-4 shadow-2xs hover:shadow-xs transition-all cursor-pointer flex flex-col justify-between ${
+                  hasDoctorId ? 'border-slate-200 hover:border-teal-300' : 'border-amber-200 bg-amber-50/10'
+                }`}
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-800 flex items-center justify-center font-bold text-sm shrink-0 border border-teal-200">
+                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm shrink-0 border ${
+                        hasDoctorId ? 'bg-teal-50 text-teal-800 border-teal-200' : 'bg-amber-50 text-amber-800 border-amber-200'
+                      }`}>
                         Dr
                       </div>
                       <div className="min-w-0">
                         <h4 className="text-xs font-bold text-slate-900 truncate">{docName}</h4>
-                        <div className="text-[11px] font-mono text-slate-400 mt-0.5">
-                          ID: #{docId}
+                        <div className="flex items-center gap-1.5 mt-0.5">
+                          {hasDoctorId ? (
+                            <span className="text-[11px] font-mono font-bold text-emerald-800">
+                              Doc #{activeDoctorId}
+                            </span>
+                          ) : (
+                            <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 px-1 py-0.2 rounded border border-amber-200">
+                              No Profile
+                            </span>
+                          )}
+                          {activeUserId && (
+                            <span className="text-[10px] font-mono text-slate-400">
+                              (User #{activeUserId})
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -314,16 +333,40 @@ export const AdminDoctorsView = () => {
                     doc.yearsOfExperience ??
                     doc.experience ??
                     0;
-                  const docId = doc.DoctorId || doc.doctorId || doc.id || doc.Id || `DOC-${idx + 1}`;
+                  const hasDoctorId = Boolean(doc.DoctorId || doc.doctorId);
+                  const activeDoctorId = doc.DoctorId || doc.doctorId;
+                  const activeUserId = doc.userId || doc.UserId;
 
                   return (
                     <tr
-                      key={doc.DoctorId || idx}
+                      key={activeDoctorId || doc.id || idx}
                       onClick={() => setSelectedDoctor(doc)}
                       className="hover:bg-slate-50/80 cursor-pointer transition-colors"
                     >
                       <td className="py-3.5 px-4 font-mono font-semibold text-slate-800">
-                        #{docId}
+                        {hasDoctorId ? (
+                          <div className="space-y-0.5">
+                            <span className="font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 inline-block text-[11px]">
+                              Doc #{activeDoctorId}
+                            </span>
+                            {activeUserId && (
+                              <div className="text-[10px] text-slate-400">
+                                User #{activeUserId}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="space-y-0.5">
+                            <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 inline-block">
+                              No Profile
+                            </span>
+                            {activeUserId && (
+                              <div className="text-[10px] text-slate-400">
+                                User #{activeUserId}
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3.5 px-4">
                         <div className="font-bold text-slate-900">{docName}</div>

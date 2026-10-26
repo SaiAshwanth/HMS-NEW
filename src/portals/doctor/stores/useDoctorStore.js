@@ -9,26 +9,204 @@ import {
   INITIAL_AVAILABILITY,
   CLINICAL_STATS,
 } from '../data/mockDoctorData';
+import {
+  doctorProfileService,
+  extractDoctorApiError,
+  convertTo24Hour,
+  parseTimeRangeTo24H,
+} from '../../../services/doctorProfileService.js';
+import { authService } from '../../../features/auth/services/authService.js';
+
+export const normalizeDoctorProfileResponse = (raw) => {
+  if (!raw) return DEFAULT_DOCTOR;
+  const doctorId = raw.DoctorId ?? raw.doctorId ?? raw.id;
+  const userId = raw.UserId ?? raw.userId ?? null;
+
+  let name = raw.name || '';
+  if (!name && (raw.firstName || raw.FirstName)) {
+    const f = raw.firstName || raw.FirstName || '';
+    const l = raw.lastName || raw.LastName || '';
+    name = `Dr. ${f}${l ? ' ' + l : ''}`.trim();
+  } else if (name && !name.startsWith('Dr.')) {
+    name = `Dr. ${name}`;
+  }
+
+  let availableDays = raw.AvailableDays ?? raw.availableDays;
+  if (typeof availableDays === 'string') {
+    availableDays = availableDays.split(',').map((s) => s.trim()).filter(Boolean);
+  }
+  if (!Array.isArray(availableDays) || availableDays.length === 0) {
+    availableDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+  }
+
+  const shiftTime = raw.ShiftTime ?? raw.shiftTime ?? '';
+  let opdStartTime = raw.opdStartTime || '09:00';
+  let opdEndTime = raw.opdEndTime || '14:00';
+  if (shiftTime && shiftTime.includes('-')) {
+    const [s, e] = shiftTime.split('-');
+    if (s) opdStartTime = convertTo24Hour(s.trim());
+    if (e) opdEndTime = convertTo24Hour(e.trim());
+  }
+
+  const qualification = raw.qualification ?? raw.qualificationDegree ?? 'MBBS, MD';
+  const specialization = raw.specialization ?? raw.specialty ?? 'Cardiology';
+  const experience = Number(raw.experience ?? raw.yearsOfExperience ?? 10);
+  const consultationFee = Number(raw.ConsultationFee ?? raw.consultationFee ?? 1000);
+  const opdCabin = raw.OpdCabin ?? raw.opdCabin ?? raw.roomNumber ?? 'OPD Suite 201';
+  const dutyStatus = raw.DutyStatus ?? raw.dutyStatus ?? raw.status ?? 'On Duty';
+  const registrationNumber = raw.RegistrationNumber ?? raw.registrationNumber ?? '';
+
+  return {
+    ...DEFAULT_DOCTOR,
+    id: String(doctorId || DEFAULT_DOCTOR.id),
+    DoctorId: String(doctorId || ''),
+    doctorId: String(doctorId || ''),
+    UserId: userId ? String(userId) : null,
+    userId: userId ? String(userId) : null,
+    name: name || DEFAULT_DOCTOR.name,
+    firstName: raw.firstName || raw.FirstName || '',
+    lastName: raw.lastName || raw.LastName || '',
+    gender: raw.gender || raw.Gender || 'Male',
+    phone: raw.phone || raw.Phone || DEFAULT_DOCTOR.phone,
+    email: raw.email || raw.Email || DEFAULT_DOCTOR.email,
+    qualification,
+    qualificationDegree: qualification,
+    qualifications: Array.isArray(raw.qualifications) ? raw.qualifications : [qualification],
+    specialization,
+    specialty: specialization,
+    department: specialization,
+    title: `Senior Consultant - ${specialization}`,
+    experience,
+    experienceYears: experience,
+    consultationFee,
+    ConsultationFee: consultationFee,
+    availableDays,
+    AvailableDays: availableDays,
+    shiftTime: `${opdStartTime}-${opdEndTime}`,
+    ShiftTime: `${opdStartTime}-${opdEndTime}`,
+    opdStartTime,
+    opdEndTime,
+    roomNumber: opdCabin,
+    opdCabin,
+    OpdCabin: opdCabin,
+    status: dutyStatus,
+    dutyStatus,
+    DutyStatus: dutyStatus,
+    registrationNumber,
+    RegistrationNumber: registrationNumber,
+  };
+};
 
 export const useDoctorStore = create((set, get) => ({
   // Authentication State
-  isAuthenticated: true,
+  isAuthenticated: typeof window !== 'undefined' && Boolean(sessionStorage.getItem('authToken')) && (() => {
+    try {
+      const u = JSON.parse(sessionStorage.getItem('authUser') || '{}');
+      return u?.role === 'doctor';
+    } catch {
+      return false;
+    }
+  })(),
   activeDoctor: DEFAULT_DOCTOR,
   doctorStatus: DEFAULT_DOCTOR.status,
+  loadingProfile: false,
+  profileError: null,
 
   setDoctorStatus: (status) => set({ doctorStatus: status }),
-  updateDoctorProfile: (updates) =>
-    set((state) => ({ activeDoctor: { ...state.activeDoctor, ...updates } })),
 
-  login: (email, password) => {
-    set({ isAuthenticated: true, activeDoctor: DEFAULT_DOCTOR });
-    get().addToast('Welcome back, Dr. Samatha Arora. Clinical workstation loaded.', 'success');
-    return { success: true };
+  fetchProfile: async () => {
+    set({ loadingProfile: true, profileError: null });
+    try {
+      const data = await doctorProfileService.getMyDoctorProfile();
+      if (data) {
+        const normalized = normalizeDoctorProfileResponse(data);
+        set({ activeDoctor: normalized, doctorStatus: normalized.status });
+        return normalized;
+      }
+    } catch (err) {
+      const parsed = extractDoctorApiError(err, 'Failed to retrieve doctor profile from backend.');
+      set({ profileError: parsed });
+    } finally {
+      set({ loadingProfile: false });
+    }
+  },
+
+  updateDoctorProfile: async (updates) => {
+    const current = get().activeDoctor;
+    const merged = { ...current, ...updates };
+
+    let fName = merged.firstName;
+    let lName = merged.lastName;
+    if (!fName && merged.name) {
+      const cleanName = merged.name.replace(/^Dr\.?\s*/i, '').trim();
+      const parts = cleanName.split(' ');
+      fName = parts[0] || 'Doctor';
+      lName = parts.slice(1).join(' ') || null;
+    }
+
+    let opdStartTime = merged.opdStartTime ? convertTo24Hour(merged.opdStartTime) : '09:00';
+    let opdEndTime = merged.opdEndTime ? convertTo24Hour(merged.opdEndTime) : '14:00';
+
+    const payload = {
+      firstName: fName || 'Doctor',
+      lastName: lName || null,
+      gender: merged.gender || 'Male',
+      specialization: merged.specialization || merged.specialty || 'Cardiology',
+      yearsOfExperience: Number(merged.experience ?? merged.experienceYears ?? 10),
+      qualificationDegree: merged.qualificationDegree || merged.qualification || 'MBBS',
+      phone: String(merged.phone || '').replace(/^\+91\s*/, '').trim(),
+      email: String(merged.email || '').trim(),
+      consultationFee: Number(merged.consultationFee ?? merged.ConsultationFee ?? 1000),
+      availableDays: Array.isArray(merged.availableDays) ? merged.availableDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+      opdStartTime,
+      opdEndTime,
+      opdCabin: merged.opdCabin || merged.roomNumber || 'OPD Suite 201',
+      dutyStatus: merged.dutyStatus || merged.status || 'On Duty',
+      registrationNumber: merged.registrationNumber || null,
+    };
+
+    try {
+      await doctorProfileService.updateMyDoctorProfile(payload);
+      get().addToast('Doctor profile and clinical credentials updated on backend.', 'success');
+      // Verify persistence via fresh GET request
+      await get().fetchProfile();
+    } catch (err) {
+      const parsed = extractDoctorApiError(err, 'Failed to update profile on backend.');
+      get().addToast(`Profile update warning: ${parsed.message}`, 'warning');
+      // Update locally
+      set({ activeDoctor: { ...current, ...updates } });
+      throw parsed;
+    }
+  },
+
+  login: async (usernameOrEmail, password) => {
+    try {
+      const res = await authService.login(usernameOrEmail, password, 'doctor');
+      sessionStorage.setItem('authToken', res.token);
+      if (res.refreshToken) sessionStorage.setItem('refreshToken', res.refreshToken);
+      sessionStorage.setItem('authUser', JSON.stringify({ role: 'doctor', ...res.user }));
+      set({ isAuthenticated: true });
+      get().addToast(`Welcome back, ${res.user?.firstName || 'Doctor'}. Clinical workstation loaded.`, 'success');
+      await get().fetchProfile();
+      return { success: true };
+    } catch (err) {
+      const msg = err.message || 'Doctor login failed';
+      get().addToast(msg, 'error');
+      throw err;
+    }
   },
 
   logout: () => {
+    sessionStorage.removeItem('authToken');
+    sessionStorage.removeItem('refreshToken');
+    sessionStorage.removeItem('authUser');
+    sessionStorage.clear();
     set({ isAuthenticated: false, activeTab: 'dashboard' });
     get().addToast('Signed out of Doctor Portal successfully.', 'info');
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('auth-change'));
+      window.dispatchEvent(new Event('storage'));
+    }
   },
 
   resetPassword: (email) => {
