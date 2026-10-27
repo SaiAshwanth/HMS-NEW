@@ -57,6 +57,12 @@ export const DoctorLogin = () => {
     }
   };
 
+  const fillCareSphereCredentials = () => {
+    setEmailOrPhone('radhakrishnan.k');
+    setPassword('Doctor@123');
+    setErrorMessage('');
+  };
+
   const handleForgotSubmit = (e) => {
     e.preventDefault();
     if (!forgotEmail.trim()) return;
@@ -107,26 +113,26 @@ export const DoctorLogin = () => {
 
         {/* Login Card */}
         <div className="bg-white p-7 sm:p-8 rounded-3xl shadow-[0_12px_40px_rgb(0,0,0,0.06)] border border-gray-100">
-          {/* Quick Demo One-Click Direct Access */}
-          <div className="mb-6 p-4 bg-gradient-to-r from-teal-50 via-emerald-50 to-teal-50 border border-teal-200/90 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3 shadow-xs">
+          {/* CareSphere Documented Doctor Credentials */}
+          <div className="mb-6 p-4 bg-teal-50/70 border border-teal-200/90 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3 shadow-xs">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-teal-800 text-teal-200 flex items-center justify-center shrink-0">
                 <Stethoscope className="w-5 h-5" />
               </div>
               <div>
-                <p className="text-xs font-black text-teal-950">Dr. Samatha Arora (Cardiology)</p>
-                <p className="text-[10px] text-teal-700">Immediate Direct Access • No Password Needed</p>
+                <p className="text-xs font-black text-teal-950">Dr. Radhakrishnan K</p>
+                <p className="text-[10px] text-teal-700">CareSphere HIMS API · POST /doctor-auth/login</p>
               </div>
             </div>
             <motion.button
               whileHover={{ scale: 1.03 }}
               whileTap={{ scale: 0.97 }}
               type="button"
-              onClick={handleQuickDemo}
-              className="w-full sm:w-auto text-xs font-black bg-teal-800 hover:bg-teal-900 text-white px-4 py-2.5 rounded-xl shadow-sm transition-all cursor-pointer flex items-center justify-center gap-1.5"
+              onClick={fillCareSphereCredentials}
+              className="w-full sm:w-auto text-xs font-black bg-teal-800 hover:bg-teal-900 text-white px-3.5 py-2 rounded-xl shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1.5"
             >
-              <span>Instant Enter Portal</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <Zap className="w-3.5 h-3.5 text-teal-300" />
+              <span>Fill CareSphere Login</span>
             </motion.button>
           </div>
 

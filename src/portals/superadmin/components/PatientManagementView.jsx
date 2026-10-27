@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Users,
   UserPlus,
@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
 import { HOSPITAL_DEPARTMENTS } from '../data/mockData.js';
+import { Pagination } from './Pagination.jsx';
 
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 const inputCls =
@@ -153,30 +154,56 @@ export const PatientManagementView = () => {
   const [selectedStatus, setSelectedStatus] = useState('All');
   const [patientToEdit, setPatientToEdit] = useState(null);
 
+  // Pagination state (10 records per page by default)
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
   // Filter patients
-  const filteredPatients = patients.filter((p) => {
-    const q = searchQuery.toLowerCase();
-    const matchesSearch =
-      !q ||
-      p.name?.toLowerCase().includes(q) ||
-      p.mrn?.toLowerCase().includes(q) ||
-      p.phone?.toLowerCase().includes(q) ||
-      p.relative?.name?.toLowerCase().includes(q) ||
-      p.department?.toLowerCase().includes(q);
+  const filteredPatients = useMemo(() => {
+    return patients.filter((p) => {
+      const q = searchQuery.toLowerCase();
+      const matchesSearch =
+        !q ||
+        p.name?.toLowerCase().includes(q) ||
+        p.mrn?.toLowerCase().includes(q) ||
+        p.phone?.toLowerCase().includes(q) ||
+        p.relative?.name?.toLowerCase().includes(q) ||
+        p.department?.toLowerCase().includes(q);
 
-    const matchesDept = selectedDept === 'All' || p.department === selectedDept;
+      const matchesDept = selectedDept === 'All' || p.department === selectedDept;
 
-    const matchesBloodGroup =
-      selectedBloodGroup === 'All'
-        ? true
-        : selectedBloodGroup === 'None'
-        ? !p.bloodGroup
-        : p.bloodGroup === selectedBloodGroup;
+      const matchesBloodGroup =
+        selectedBloodGroup === 'All'
+          ? true
+          : selectedBloodGroup === 'None'
+          ? !p.bloodGroup
+          : p.bloodGroup === selectedBloodGroup;
 
-    const matchesStatus = selectedStatus === 'All' || p.status === selectedStatus;
+      const matchesStatus = selectedStatus === 'All' || p.status === selectedStatus;
 
-    return matchesSearch && matchesDept && matchesBloodGroup && matchesStatus;
-  });
+      return matchesSearch && matchesDept && matchesBloodGroup && matchesStatus;
+    });
+  }, [patients, searchQuery, selectedDept, selectedBloodGroup, selectedStatus]);
+
+  // Reset to page 1 whenever search query or filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, selectedDept, selectedBloodGroup, selectedStatus]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredPatients.length / pageSize));
+
+  // Automatically adjust current page if total pages decreases (e.g. after discharge)
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [totalPages, currentPage]);
+
+  // Slice paginated slice of patients
+  const paginatedPatients = useMemo(() => {
+    const startIndex = (currentPage - 1) * pageSize;
+    return filteredPatients.slice(startIndex, startIndex + pageSize);
+  }, [filteredPatients, currentPage, pageSize]);
 
   const departments = ['All', ...HOSPITAL_DEPARTMENTS];
 
@@ -314,7 +341,7 @@ export const PatientManagementView = () => {
                   </td>
                 </tr>
               ) : (
-                filteredPatients.map((p) => (
+                paginatedPatients.map((p) => (
                   <tr key={p.id} className="hover:bg-slate-50/80 transition-colors group">
                     <td className="py-3.5 px-4">
                       <div className="font-bold text-slate-900 flex items-center gap-2">
@@ -426,6 +453,19 @@ export const PatientManagementView = () => {
             </tbody>
           </table>
         </div>
+
+        {/* Pagination Controls */}
+        <Pagination
+          currentPage={currentPage}
+          totalRecords={filteredPatients.length}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={(newSize) => {
+            setPageSize(newSize);
+            setCurrentPage(1);
+          }}
+          recordLabel="patients"
+        />
       </div>
 
       {patientToEdit && <PatientEditModal patient={patientToEdit} onClose={() => setPatientToEdit(null)} />}

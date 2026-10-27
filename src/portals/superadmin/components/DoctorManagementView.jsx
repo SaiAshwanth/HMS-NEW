@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Stethoscope,
   GraduationCap,
@@ -21,6 +21,7 @@ import {
 import { useHMS } from '../context/HMSContext.jsx';
 import { HOSPITAL_DEPARTMENTS } from '../data/mockData.js';
 import { DoctorAvailabilityModal } from '../../../components/doctors/DoctorAvailabilityModal';
+import { Pagination } from './Pagination.jsx';
 
 export const DoctorManagementView = () => {
   const [availabilityDoctor, setAvailabilityDoctor] = useState(null);
@@ -41,24 +42,50 @@ export const DoctorManagementView = () => {
   const [selectedStatus, setSelectedStatus] = useState('All');
   const [viewMode, setViewMode] = useState('grid');
 
+  // Pagination state (10 records per page by default)
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
   const specialties = ['All', ...HOSPITAL_DEPARTMENTS];
 
-  const filteredDoctors = doctors.filter((doc) => {
-    const q = searchQuery.toLowerCase();
-    const matchesSearch =
-      !q ||
-      doc.name?.toLowerCase().includes(q) ||
-      doc.specialty?.toLowerCase().includes(q) ||
-      doc.qualification?.toLowerCase().includes(q) ||
-      doc.phone?.toLowerCase().includes(q) ||
-      doc.email?.toLowerCase().includes(q) ||
-      doc.doctorCode?.toLowerCase().includes(q);
+  const filteredDoctors = useMemo(() => {
+    return doctors.filter((doc) => {
+      const q = searchQuery.toLowerCase();
+      const matchesSearch =
+        !q ||
+        doc.name?.toLowerCase().includes(q) ||
+        doc.specialty?.toLowerCase().includes(q) ||
+        doc.qualification?.toLowerCase().includes(q) ||
+        doc.phone?.toLowerCase().includes(q) ||
+        doc.email?.toLowerCase().includes(q) ||
+        doc.doctorCode?.toLowerCase().includes(q);
 
-    const matchesSpecialty = selectedSpecialty === 'All' || doc.specialty === selectedSpecialty;
-    const matchesStatus = selectedStatus === 'All' || doc.status === selectedStatus;
+      const matchesSpecialty = selectedSpecialty === 'All' || doc.specialty === selectedSpecialty;
+      const matchesStatus = selectedStatus === 'All' || doc.status === selectedStatus;
 
-    return matchesSearch && matchesSpecialty && matchesStatus;
-  });
+      return matchesSearch && matchesSpecialty && matchesStatus;
+    });
+  }, [doctors, searchQuery, selectedSpecialty, selectedStatus]);
+
+  // Reset to page 1 whenever search query or filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, selectedSpecialty, selectedStatus]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredDoctors.length / pageSize));
+
+  // Automatically adjust current page if total pages decreases (e.g. after deletion)
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [totalPages, currentPage]);
+
+  // Slice paginated slice of doctors
+  const paginatedDoctors = useMemo(() => {
+    const startIndex = (currentPage - 1) * pageSize;
+    return filteredDoctors.slice(startIndex, startIndex + pageSize);
+  }, [filteredDoctors, currentPage, pageSize]);
 
   return (
     <div className="space-y-6">
@@ -175,10 +202,43 @@ export const DoctorManagementView = () => {
         </div>
       </div>
 
-      {/* Grid View */}
-      {viewMode === 'grid' ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredDoctors.map((doc) => (
+      {/* Content: Loading Skeleton, Empty State, or Grid/Table View */}
+      {loadingDoctors && doctors.length === 0 ? (
+        <div className="bg-white rounded-xl border border-slate-200 p-12 text-center shadow-2xs">
+          <RefreshCw className="w-8 h-8 text-teal-600 animate-spin mx-auto mb-3" />
+          <h3 className="text-sm font-bold text-slate-800">Loading Doctor Roster</h3>
+          <p className="text-xs text-slate-500 mt-1">Connecting to CareSphere HIMS (GET /doctor-profiles)...</p>
+        </div>
+      ) : filteredDoctors.length === 0 ? (
+        <div className="bg-white rounded-xl border border-dashed border-slate-300 p-12 text-center shadow-2xs">
+          <Stethoscope className="w-10 h-10 text-slate-400 mx-auto mb-3" />
+          <h3 className="text-sm font-bold text-slate-800">No Doctors Found</h3>
+          <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+            {doctors.length === 0
+              ? 'No doctor records currently loaded from CareSphere HIMS. Click Sync API or Register New Doctor.'
+              : 'No doctors matched your current search filters.'}
+          </p>
+          <div className="flex items-center justify-center gap-2 mt-4">
+            <button
+              onClick={fetchDoctors}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-slate-500" />
+              <span>Retry Sync</span>
+            </button>
+            <button
+              onClick={() => setIsDoctorModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-teal-600 text-white hover:bg-teal-700 transition-colors shadow-xs cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Register Doctor</span>
+            </button>
+          </div>
+        </div>
+      ) : viewMode === 'grid' ? (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {paginatedDoctors.map((doc) => (
             <div
               key={doc.id}
               className="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs hover:shadow-xs transition-all flex flex-col justify-between"
@@ -301,6 +361,23 @@ export const DoctorManagementView = () => {
             </div>
           ))}
         </div>
+
+        {/* Pagination for Grid View */}
+        <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+          <Pagination
+            currentPage={currentPage}
+            totalRecords={filteredDoctors.length}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={(newSize) => {
+              setPageSize(newSize);
+              setCurrentPage(1);
+            }}
+            recordLabel="doctors"
+            className="border-t-0"
+          />
+        </div>
+      </div>
       ) : (
         /* Table View */
         <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
@@ -319,7 +396,7 @@ export const DoctorManagementView = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
-                {filteredDoctors.map((doc) => (
+                {paginatedDoctors.map((doc) => (
                   <tr key={doc.id} className="hover:bg-slate-50/80 transition-colors">
                     <td className="py-3.5 px-4">
                       <div className="flex items-center gap-2">
@@ -388,6 +465,19 @@ export const DoctorManagementView = () => {
               </tbody>
             </table>
           </div>
+
+          {/* Pagination for Table View */}
+          <Pagination
+            currentPage={currentPage}
+            totalRecords={filteredDoctors.length}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={(newSize) => {
+              setPageSize(newSize);
+              setCurrentPage(1);
+            }}
+            recordLabel="doctors"
+          />
         </div>
       )}
 

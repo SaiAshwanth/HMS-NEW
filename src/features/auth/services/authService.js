@@ -405,7 +405,7 @@ export const authService = {
         // Network / server connection failure
         if (!error.response && error.request) {
           throw new Error(
-            "Can't reach the backend server at 10.10.10.142:5000. Check your network connection and try again."
+            "Can't reach the backend server at 10.10.10.66:5000. Check your network connection and try again."
           );
         }
 

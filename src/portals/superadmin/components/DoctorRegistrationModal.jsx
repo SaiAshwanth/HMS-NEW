@@ -123,7 +123,7 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
   if (!firstName.trim()) clientErrors.firstName = 'First name is required';
   if (!gender) clientErrors.gender = 'Gender is required (Male, Female, or Other)';
   if (experience === '' || experience === null || experience === undefined) clientErrors.experience = 'Experience is required';
-  else if (Number(experience) < 0 || Number(experience) > 60) clientErrors.experience = 'Experience must be between 0 and 60 years';
+  else if (Number(experience) < 0 || Number(experience) > 70) clientErrors.experience = 'Experience must be between 0 and 70 years';
   if (!qualification.trim()) clientErrors.qualification = 'Medical qualification is required';
   if (!phone) clientErrors.phone = 'Phone number is required';
   else if (phone.length !== 10) clientErrors.phone = 'Enter a valid 10-digit mobile number';
@@ -194,7 +194,8 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
           opdTimings,
           roomNumber: roomNumber.trim(),
           status,
-          licenseNumber: licenseNumber.trim(),
+          licenseNumber: licenseNumber.trim() || null,
+          registrationNumber: licenseNumber.trim() || null,
         });
         handleClose();
       } else {
@@ -213,7 +214,8 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
           opdTimings,
           roomNumber: roomNumber.trim(),
           status,
-          licenseNumber: licenseNumber.trim() || `KMC/${Math.floor(10000 + Math.random() * 90000)}/2016`,
+          licenseNumber: licenseNumber.trim() || null,
+          registrationNumber: licenseNumber.trim() || null,
           username: username.trim(),
           password,
         });

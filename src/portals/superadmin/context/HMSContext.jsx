@@ -2,7 +2,6 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import axiosInstance from '../../../axios/axios';
 import {
   initialPatients,
-  initialDoctors,
   initialPharmacists,
   initialWardBeds,
   initialAppointments,
@@ -130,9 +129,9 @@ export const HMSProvider = ({ children }) => {
           if (clean.length > 0) return clean.map(normalizeDoctorRecord);
         }
       }
-      return initialDoctors.map(normalizeDoctorRecord);
+      return [];
     } catch {
-      return initialDoctors.map(normalizeDoctorRecord);
+      return [];
     }
   });
 
@@ -527,13 +526,26 @@ export const HMSProvider = ({ children }) => {
         setDoctors(normalized);
         return normalized;
       }
+      setDoctors([]);
       return [];
     } catch (err) {
       const parsed = extractDoctorApiError(err, 'Failed to fetch doctor roster from backend.');
       setDoctorsError(parsed);
+      setDoctors([]);
       return [];
     } finally {
       setLoadingDoctors(false);
+    }
+  }, []);
+
+  // View one doctor profile (Super Admin: GET /doctor-profiles/:key)
+  const getDoctorDetailsByKey = useCallback(async (key) => {
+    try {
+      const data = await doctorProfileService.getDoctorProfileByKey(key);
+      return normalizeDoctorRecord(data);
+    } catch (err) {
+      const parsed = extractDoctorApiError(err, 'Failed to fetch doctor details.');
+      throw parsed;
     }
   }, []);
 
@@ -758,7 +770,18 @@ export const HMSProvider = ({ children }) => {
       throw parsed;
     }
 
-    setDoctors((prev) => prev.filter((d) => d.id !== keyOrId && d.DoctorId !== keyOrId && d.doctorId !== keyOrId));
+    setDoctors((prev) =>
+      prev.filter(
+        (d) =>
+          d.id !== keyOrId &&
+          d.DoctorId !== keyOrId &&
+          d.doctorId !== keyOrId &&
+          d.id !== key &&
+          d.DoctorId !== key &&
+          d.doctorId !== key &&
+          d.username !== key
+      )
+    );
     logAudit('Doctor', 'Doctor Removed', `Deactivated ${existing?.name || keyOrId} from Lunar Hospitals roster`);
   };
 
@@ -1089,7 +1112,7 @@ export const HMSProvider = ({ children }) => {
 
   const resetToDefaultData = () => {
     setPatients(initialPatients);
-    setDoctors(initialDoctors);
+    fetchDoctors();
     setPharmacists(initialPharmacists);
     setWardBeds(initialWardBeds);
     setAppointments(initialAppointments);
@@ -1148,6 +1171,7 @@ export const HMSProvider = ({ children }) => {
       registerDoctor,
       updateDoctor,
       deleteDoctor,
+      getDoctorDetailsByKey,
       registerPharmacist,
       allocateBed,
       releaseBed,
@@ -1204,6 +1228,7 @@ export const HMSProvider = ({ children }) => {
       registerDoctor,
       updateDoctor,
       deleteDoctor,
+      getDoctorDetailsByKey,
       registerPharmacist,
       allocateBed,
       releaseBed,
