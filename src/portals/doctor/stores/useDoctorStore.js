@@ -17,20 +17,62 @@ import {
 } from '../../../services/doctorProfileService.js';
 import { authService } from '../../../features/auth/services/authService.js';
 
+export const EMPTY_DOCTOR = {
+  id: '',
+  DoctorId: '',
+  doctorId: '',
+  UserId: '',
+  userId: '',
+  name: 'Doctor',
+  firstName: '',
+  lastName: '',
+  gender: 'Male',
+  specialization: 'General Medicine',
+  specialty: 'General Medicine',
+  department: 'General Medicine',
+  title: 'Consultant Physician',
+  qualificationDegree: 'MBBS',
+  qualification: 'MBBS',
+  qualifications: ['MBBS'],
+  yearsOfExperience: 0,
+  experience: 0,
+  experienceYears: 0,
+  phone: '',
+  email: '',
+  consultationFee: 0,
+  ConsultationFee: 0,
+  availableDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+  AvailableDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+  opdStartTime: '09:00',
+  opdEndTime: '14:00',
+  shiftTime: '09:00-14:00',
+  ShiftTime: '09:00-14:00',
+  opdCabin: 'OPD Suite 201',
+  roomNumber: 'OPD Suite 201',
+  OpdCabin: 'OPD Suite 201',
+  dutyStatus: 'On Duty',
+  status: 'On Duty',
+  DutyStatus: 'On Duty',
+  registrationNumber: '',
+  RegistrationNumber: '',
+  avatar: '/assets/doctor-profile.png',
+};
+
 export const normalizeDoctorProfileResponse = (raw) => {
-  if (!raw) return DEFAULT_DOCTOR;
-  const doctorId = raw.DoctorId ?? raw.doctorId ?? raw.id;
+  if (!raw) return EMPTY_DOCTOR;
+  const doctorId = raw.DoctorId ?? raw.doctorId ?? raw.id ?? '';
   const userId = raw.UserId ?? raw.userId ?? null;
 
+  const f = raw.firstName || raw.FirstName || '';
+  const l = raw.lastName || raw.LastName || '';
   let name = raw.name || '';
-  if (!name && (raw.firstName || raw.FirstName)) {
-    const f = raw.firstName || raw.FirstName || '';
-    const l = raw.lastName || raw.LastName || '';
+  if (!name && (f || l)) {
     name = `Dr. ${f}${l ? ' ' + l : ''}`.trim();
   } else if (name && !name.startsWith('Dr.')) {
     name = `Dr. ${name}`;
   }
 
+  // AvailableDays conversion: Stored format comes back as comma-delimited text "Mon,Tue,Wed"
   let availableDays = raw.AvailableDays ?? raw.availableDays;
   if (typeof availableDays === 'string') {
     availableDays = availableDays.split(',').map((s) => s.trim()).filter(Boolean);
@@ -39,44 +81,49 @@ export const normalizeDoctorProfileResponse = (raw) => {
     availableDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
   }
 
+  // ShiftTime conversion: Stored format comes back as "09:00-14:00" (split on dash for start / end)
   const shiftTime = raw.ShiftTime ?? raw.shiftTime ?? '';
   let opdStartTime = raw.opdStartTime || '09:00';
   let opdEndTime = raw.opdEndTime || '14:00';
   if (shiftTime && shiftTime.includes('-')) {
-    const [s, e] = shiftTime.split('-');
-    if (s) opdStartTime = convertTo24Hour(s.trim());
-    if (e) opdEndTime = convertTo24Hour(e.trim());
+    const parts = shiftTime.split('-');
+    if (parts[0]) opdStartTime = convertTo24Hour(parts[0].trim());
+    if (parts[1]) opdEndTime = convertTo24Hour(parts[1].trim());
   }
 
-  const qualification = raw.qualification ?? raw.qualificationDegree ?? 'MBBS, MD';
-  const specialization = raw.specialization ?? raw.specialty ?? 'Cardiology';
-  const experience = Number(raw.experience ?? raw.yearsOfExperience ?? 10);
-  const consultationFee = Number(raw.ConsultationFee ?? raw.consultationFee ?? 1000);
+  const qualification = raw.qualificationDegree ?? raw.QualificationDegree ?? raw.qualification ?? '';
+  const specialization = raw.specialization ?? raw.Specialization ?? raw.specialty ?? 'General Medicine';
+  const experience = Number(raw.yearsOfExperience ?? raw.YearsOfExperience ?? raw.experience ?? 0);
+  const consultationFee = Number(raw.ConsultationFee ?? raw.consultationFee ?? 0);
   const opdCabin = raw.OpdCabin ?? raw.opdCabin ?? raw.roomNumber ?? 'OPD Suite 201';
   const dutyStatus = raw.DutyStatus ?? raw.dutyStatus ?? raw.status ?? 'On Duty';
   const registrationNumber = raw.RegistrationNumber ?? raw.registrationNumber ?? '';
+  const gender = raw.gender || raw.Gender || 'Male';
+  const phone = raw.phone || raw.Phone || '';
+  const email = raw.email || raw.Email || '';
 
   return {
-    ...DEFAULT_DOCTOR,
-    id: String(doctorId || DEFAULT_DOCTOR.id),
-    DoctorId: String(doctorId || ''),
-    doctorId: String(doctorId || ''),
+    ...EMPTY_DOCTOR,
+    id: String(doctorId),
+    DoctorId: String(doctorId),
+    doctorId: String(doctorId),
     UserId: userId ? String(userId) : null,
     userId: userId ? String(userId) : null,
-    name: name || DEFAULT_DOCTOR.name,
-    firstName: raw.firstName || raw.FirstName || '',
-    lastName: raw.lastName || raw.LastName || '',
-    gender: raw.gender || raw.Gender || 'Male',
-    phone: raw.phone || raw.Phone || DEFAULT_DOCTOR.phone,
-    email: raw.email || raw.Email || DEFAULT_DOCTOR.email,
+    name: name || 'Dr. Medical Specialist',
+    firstName: f,
+    lastName: l,
+    gender,
+    phone,
+    email,
     qualification,
     qualificationDegree: qualification,
-    qualifications: Array.isArray(raw.qualifications) ? raw.qualifications : [qualification],
+    qualifications: qualification ? qualification.split(',').map((q) => q.trim()).filter(Boolean) : [],
     specialization,
     specialty: specialization,
     department: specialization,
     title: `Senior Consultant - ${specialization}`,
     experience,
+    yearsOfExperience: experience,
     experienceYears: experience,
     consultationFee,
     ConsultationFee: consultationFee,
@@ -94,6 +141,7 @@ export const normalizeDoctorProfileResponse = (raw) => {
     DutyStatus: dutyStatus,
     registrationNumber,
     RegistrationNumber: registrationNumber,
+    avatar: raw.avatar || '/assets/doctor-profile.png',
   };
 };
 
@@ -107,8 +155,8 @@ export const useDoctorStore = create((set, get) => ({
       return false;
     }
   })(),
-  activeDoctor: DEFAULT_DOCTOR,
-  doctorStatus: DEFAULT_DOCTOR.status,
+  activeDoctor: EMPTY_DOCTOR,
+  doctorStatus: EMPTY_DOCTOR.status,
   loadingProfile: false,
   profileError: null,
 
@@ -120,12 +168,14 @@ export const useDoctorStore = create((set, get) => ({
       const data = await doctorProfileService.getMyDoctorProfile();
       if (data) {
         const normalized = normalizeDoctorProfileResponse(data);
-        set({ activeDoctor: normalized, doctorStatus: normalized.status });
+        set({ activeDoctor: normalized, doctorStatus: normalized.dutyStatus || normalized.status });
         return normalized;
       }
+      return null;
     } catch (err) {
       const parsed = extractDoctorApiError(err, 'Failed to retrieve doctor profile from backend.');
       set({ profileError: parsed });
+      throw parsed;
     } finally {
       set({ loadingProfile: false });
     }
@@ -144,19 +194,19 @@ export const useDoctorStore = create((set, get) => ({
       lName = parts.slice(1).join(' ') || null;
     }
 
-    let opdStartTime = merged.opdStartTime ? convertTo24Hour(merged.opdStartTime) : '09:00';
-    let opdEndTime = merged.opdEndTime ? convertTo24Hour(merged.opdEndTime) : '14:00';
+    const opdStartTime = merged.opdStartTime ? convertTo24Hour(merged.opdStartTime) : '09:00';
+    const opdEndTime = merged.opdEndTime ? convertTo24Hour(merged.opdEndTime) : '14:00';
 
     const payload = {
-      firstName: fName || 'Doctor',
-      lastName: lName || null,
+      firstName: String(fName || '').trim(),
+      lastName: lName ? String(lName).trim() : null,
       gender: merged.gender || 'Male',
-      specialization: merged.specialization || merged.specialty || 'Cardiology',
-      yearsOfExperience: Number(merged.experience ?? merged.experienceYears ?? 10),
-      qualificationDegree: merged.qualificationDegree || merged.qualification || 'MBBS',
+      specialization: String(merged.specialization || merged.specialty || 'General Medicine').trim(),
+      yearsOfExperience: Number(merged.yearsOfExperience ?? merged.experience ?? 0),
+      qualificationDegree: String(merged.qualificationDegree || merged.qualification || 'MBBS').trim(),
       phone: String(merged.phone || '').replace(/^\+91\s*/, '').trim(),
       email: String(merged.email || '').trim(),
-      consultationFee: Number(merged.consultationFee ?? merged.ConsultationFee ?? 1000),
+      consultationFee: Number(merged.consultationFee ?? merged.ConsultationFee ?? 0),
       availableDays: Array.isArray(merged.availableDays) ? merged.availableDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
       opdStartTime,
       opdEndTime,
@@ -167,14 +217,14 @@ export const useDoctorStore = create((set, get) => ({
 
     try {
       await doctorProfileService.updateMyDoctorProfile(payload);
-      get().addToast('Doctor profile and clinical credentials updated on backend.', 'success');
+      get().addToast('Doctor profile updated successfully.', 'success');
       // Verify persistence via fresh GET request
-      await get().fetchProfile();
+      const fresh = await get().fetchProfile();
+      return fresh;
     } catch (err) {
       const parsed = extractDoctorApiError(err, 'Failed to update profile on backend.');
-      get().addToast(`Profile update warning: ${parsed.message}`, 'warning');
-      // Update locally
-      set({ activeDoctor: { ...current, ...updates } });
+      get().addToast(`Profile update failed: ${parsed.message}`, 'error');
+      // Do NOT fall back to local mock update
       throw parsed;
     }
   },

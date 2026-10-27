@@ -2,16 +2,16 @@ import axiosInstance from '../axios/axios.js';
 
 /**
  * Doctor Profile API Service
- * Integrates all documented endpoints from CareSphere HIMS Doctor APIs:
- * Base URL: http://10.10.10.142:5000/api/v1
+ * Integrates all documented endpoints from CareSphere HIMS: Doctor APIs:
+ * Base URL: http://10.10.10.66:5000/api/v1
  *
  * Documented Endpoints:
  * 1. POST   /doctor-auth/register  (Super Admin creates doctor account and profile in one request)
  * 2. POST   /doctor-auth/login     (Doctor login using { usernameOrEmail, password })
  * 3. GET    /doctor-profile        (Fetch the authenticated doctor's own profile)
  * 4. PUT    /doctor-profile        (Update the authenticated doctor's complete profile)
- * 5. GET    /doctor-profiles       (Super Admin lists doctors)
- * 6. GET    /doctor-profiles/:key  (Super Admin retrieves a doctor by DoctorId or username)
+ * 5. GET    /doctor-profiles       (Super Admin lists all doctors)
+ * 6. GET    /doctor-profiles/:key  (Super Admin retrieves one doctor by DoctorId or username)
  * 7. PUT    /doctor-profiles/:key  (Super Admin updates a doctor's profile)
  * 8. DELETE /doctor-profiles/:key  (Super Admin deletes a doctor)
  *
@@ -24,7 +24,7 @@ import axiosInstance from '../axios/axios.js';
  */
 
 /**
- * Converts any time string (e.g. "09:00 AM", "2:00 PM", "14:00") into HH:mm 24-hour format
+ * Converts any time string (e.g. "09:00 AM", "2:00 PM", "14:00", "09:00") into HH:mm 24-hour format
  * @param {string} timeStr
  * @returns {string} HH:mm
  */
@@ -49,13 +49,13 @@ export const convertTo24Hour = (timeStr) => {
 };
 
 /**
- * Parses a range string like "09:00 AM - 02:00 PM" or "09:00 - 14:00" into { startTime, endTime } in HH:mm
+ * Parses a range string like "09:00 AM - 02:00 PM", "09:00-14:00", or "09:00 – 14:00" into { opdStartTime, opdEndTime } in HH:mm
  * @param {string} rangeStr
  * @returns {{ opdStartTime: string, opdEndTime: string }}
  */
 export const parseTimeRangeTo24H = (rangeStr) => {
   if (!rangeStr) return { opdStartTime: '09:00', opdEndTime: '14:00' };
-  const parts = String(rangeStr).split(/\s*-\s*/);
+  const parts = String(rangeStr).split(/\s*[-–—]\s*/);
   if (parts.length >= 2) {
     return {
       opdStartTime: convertTo24Hour(parts[0]) || '09:00',
@@ -85,23 +85,24 @@ export const extractDoctorApiError = (error, defaultMsg = 'An unexpected error o
   if (!status) {
     if (error?.message === 'Network Error' || error?.code === 'ERR_NETWORK') {
       message =
-        'Network Error: Unable to reach backend server at http://10.10.10.142:5000. Verify the backend server is running and reachable.';
+        'Network Error: Unable to reach backend server at http://10.10.10.66:5000. Verify the backend server is running and reachable.';
     } else {
       message = error?.message || defaultMsg;
     }
   } else if (status === 401) {
-    message = data?.message || 'Authentication required (HTTP 401). Please log in again.';
+    message = data?.message || 'Authentication session missing or expired (HTTP 401). Please log in again.';
   } else if (status === 403) {
-    message = data?.message || 'Access denied (HTTP 403): Doctor / SuperAdmin privileges required.';
+    message = data?.message || 'Access denied (HTTP 403): Wrong role or insufficient permissions for this route.';
   } else if (status === 404) {
-    message = data?.message || 'Doctor account or profile not found (HTTP 404).';
+    message = data?.message || 'Doctor not found or route does not exist (HTTP 404). Check ID and base URL (/api/v1).';
   } else if (status === 409) {
-    message = data?.message || 'A doctor with this username, email, or phone already exists (HTTP 409 Conflict).';
+    message = data?.message || 'A doctor with this username, email, or phone number already exists (HTTP 409 Conflict).';
   } else if (status === 422) {
-    message = data?.message || 'Validation failed (HTTP 422). Please correct the highlighted fields.';
+    const errorDetails = Object.values(fieldErrors).join(', ');
+    message = errorDetails ? `Validation failed (HTTP 422): ${errorDetails}` : (data?.message || 'Validation failed (HTTP 422). Please correct highlighted form fields.');
   } else if (status === 423) {
-    message = data?.message || 'This doctor account is currently locked (HTTP 423).';
-  } else if (status === 500) {
+    message = data?.message || 'This doctor account is locked (HTTP 423). Please contact the administrator.';
+  } else if (status >= 500) {
     message = 'Internal server error (HTTP 500). Please try again later.';
   }
 
@@ -193,10 +194,13 @@ export const doctorProfileService = {
 
     return {
       doctorId: doctorId ? String(doctorId) : null,
+      DoctorId: doctorId ? String(doctorId) : null,
       userId: userId ? String(userId) : null,
-      username: innerData?.Username || innerData?.username || requestBody.username,
+      UserId: userId ? String(userId) : null,
+      username: innerData?.Username || innerData?.username || resData?.Username || requestBody.username,
+      Username: innerData?.Username || innerData?.username || resData?.Username || requestBody.username,
       email: innerData?.Email || innerData?.email || requestBody.email,
-      message: resData?.message || innerData?.Message || 'Doctor registered successfully.',
+      message: resData?.message || innerData?.Message || resData?.Message || 'Doctor registered successfully.',
       raw: resData,
       payload: requestBody,
     };

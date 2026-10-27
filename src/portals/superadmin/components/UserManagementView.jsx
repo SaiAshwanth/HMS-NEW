@@ -30,6 +30,7 @@ import {
   extractApiError
 } from '../../../services/superAdminUserService';
 import { useHMS } from '../context/HMSContext.jsx';
+import { Pagination } from './Pagination.jsx';
 
 export const UserManagementView = () => {
   const { user: authUser } = useAuth();
@@ -45,6 +46,10 @@ export const UserManagementView = () => {
   const [activeFilter, setActiveFilter] = useState('All');
   const [lockFilter, setLockFilter] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
+
+  // Pagination state (10 records per page by default)
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   // Selected user actions & modals state
   const [selectedUserForDetail, setSelectedUserForDetail] = useState(null);
@@ -132,6 +137,26 @@ export const UserManagementView = () => {
       return matchesSearch && matchesLock;
     });
   }, [users, searchQuery, lockFilter]);
+
+  // Reset to page 1 whenever search query or filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, roleFilter, activeFilter, lockFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / pageSize));
+
+  // Automatically adjust current page if total pages decreases (e.g. after deletion)
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [totalPages, currentPage]);
+
+  // Slice paginated slice of users
+  const paginatedUsers = useMemo(() => {
+    const startIndex = (currentPage - 1) * pageSize;
+    return filteredUsers.slice(startIndex, startIndex + pageSize);
+  }, [filteredUsers, currentPage, pageSize]);
 
   // Summary Metrics
   const metrics = useMemo(() => {
@@ -579,7 +604,7 @@ export const UserManagementView = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
-                {filteredUsers.map((u) => {
+                {paginatedUsers.map((u) => {
                   const selfUser = isSelf(u);
                   return (
                     <tr key={u.UserId} className={`hover:bg-slate-50/80 transition-colors ${selfUser ? 'bg-teal-50/20' : ''}`}>
@@ -731,6 +756,19 @@ export const UserManagementView = () => {
               </tbody>
             </table>
           </div>
+
+          {/* Pagination Controls */}
+          <Pagination
+            currentPage={currentPage}
+            totalRecords={filteredUsers.length}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={(newSize) => {
+              setPageSize(newSize);
+              setCurrentPage(1);
+            }}
+            recordLabel="users"
+          />
         </div>
       )}
 

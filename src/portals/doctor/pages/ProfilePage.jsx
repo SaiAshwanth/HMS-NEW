@@ -1,28 +1,25 @@
-
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useDoctorStore } from '../stores/useDoctorStore';
 import {
-  UserCheck,
   Calendar,
   Clock,
   Award,
-  BookOpen,
-  MapPin,
   Phone,
   Mail,
   ShieldCheck,
-  Check,
   Plus,
   Trash2,
   Save,
-  Stethoscope,
-  ChevronRight,
-  Sparkles,
-  Languages,
-  Quote,
   Edit3,
+  AlertCircle,
+  RefreshCw,
+  Building,
+  CheckCircle2,
+  DollarSign,
+  User,
 } from 'lucide-react';
+import { convertTo24Hour } from '../../../services/doctorProfileService.js';
 
 export const ProfilePage = () => {
   const {
@@ -32,59 +29,172 @@ export const ProfilePage = () => {
     profileError,
     updateDoctorProfile,
     availability,
-    updateWeeklySlot,
     addPlannedLeave,
     removePlannedLeave,
     addToast,
-    setActiveTab,
   } = useDoctorStore();
 
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [generalError, setGeneralError] = useState(null);
+  const [successMsg, setSuccessMsg] = useState(null);
+
   const [profileData, setProfileData] = useState({
-    ...activeDoctor,
-    name: activeDoctor?.name || 'Doctor',
-    email: activeDoctor?.email || '',
-    avatar: activeDoctor?.avatar || '/assets/doctor-profile.png',
+    firstName: '',
+    lastName: '',
+    gender: 'Male',
+    specialization: 'Cardiology',
+    yearsOfExperience: 10,
+    qualificationDegree: 'MBBS, MD',
+    phone: '',
+    email: '',
+    consultationFee: 1000,
+    availableDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+    opdStartTime: '09:00',
+    opdEndTime: '14:00',
+    opdCabin: 'OPD Suite 201',
+    dutyStatus: 'On Duty',
+    registrationNumber: '',
   });
+
+  // Sync profileData with activeDoctor from store
+  useEffect(() => {
+    if (activeDoctor) {
+      setProfileData({
+        firstName: activeDoctor.firstName || (activeDoctor.name ? activeDoctor.name.replace(/^Dr\.?\s*/i, '').split(' ')[0] : ''),
+        lastName: activeDoctor.lastName || (activeDoctor.name ? activeDoctor.name.replace(/^Dr\.?\s*/i, '').split(' ').slice(1).join(' ') : ''),
+        gender: activeDoctor.gender || 'Male',
+        specialization: activeDoctor.specialization || activeDoctor.specialty || 'Cardiology',
+        yearsOfExperience: Number(activeDoctor.yearsOfExperience ?? activeDoctor.experienceYears ?? 10),
+        qualificationDegree: activeDoctor.qualificationDegree || activeDoctor.qualification || 'MBBS',
+        phone: String(activeDoctor.phone || '').replace(/^\+91\s*/, ''),
+        email: activeDoctor.email || '',
+        consultationFee: Number(activeDoctor.consultationFee ?? activeDoctor.ConsultationFee ?? 1000),
+        availableDays: Array.isArray(activeDoctor.availableDays) && activeDoctor.availableDays.length > 0
+          ? activeDoctor.availableDays
+          : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+        opdStartTime: activeDoctor.opdStartTime || '09:00',
+        opdEndTime: activeDoctor.opdEndTime || '14:00',
+        opdCabin: activeDoctor.opdCabin || activeDoctor.roomNumber || 'OPD Suite 201',
+        dutyStatus: activeDoctor.dutyStatus || activeDoctor.status || 'On Duty',
+        registrationNumber: activeDoctor.registrationNumber || '',
+      });
+    }
+  }, [activeDoctor]);
 
   // Load live doctor profile from GET /doctor-profile on mount
   useEffect(() => {
     if (fetchProfile) {
-      fetchProfile();
+      fetchProfile().catch(() => {});
     }
   }, [fetchProfile]);
-
-  useEffect(() => {
-    if (activeDoctor) {
-      setProfileData((prev) => ({
-        ...prev,
-        ...activeDoctor,
-        name: activeDoctor.name || prev.name || 'Doctor',
-        email: activeDoctor.email || prev.email || '',
-        avatar: activeDoctor.avatar || prev.avatar || '/assets/doctor-profile.png',
-      }));
-    }
-  }, [activeDoctor]);
-  const [isCalendarExpanded, setIsCalendarExpanded] = useState(false);
 
   // Leave Form state
   const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false);
   const [leaveStart, setLeaveStart] = useState('2026-10-12');
   const [leaveEnd, setLeaveEnd] = useState('2026-10-16');
-  const [leaveReason, setLeaveReason] = useState('European Society of Cardiology Congress');
+  const [leaveReason, setLeaveReason] = useState('Medical Conference');
   const [coveringDoctor, setCoveringDoctor] = useState('Dr. Maya Rao (Neurology/CCU)');
+
+  const daysOfWeek = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+  const toggleDay = (day) => {
+    const current = profileData.availableDays || [];
+    if (current.includes(day)) {
+      if (current.length > 1) {
+        setProfileData({ ...profileData, availableDays: current.filter((d) => d !== day) });
+      }
+    } else {
+      setProfileData({ ...profileData, availableDays: [...current, day] });
+    }
+  };
+
+  const validateForm = () => {
+    const errs = {};
+    if (!profileData.firstName?.trim()) errs.firstName = 'First name is required (max 50 characters).';
+    if (!profileData.gender) errs.gender = 'Gender is required (Male, Female, or Other).';
+    if (!profileData.specialization?.trim()) errs.specialization = 'Specialization is required (max 100 characters).';
+    if (profileData.yearsOfExperience === '' || profileData.yearsOfExperience === null || profileData.yearsOfExperience === undefined) {
+      errs.yearsOfExperience = 'Years of experience is required.';
+    } else {
+      const exp = Number(profileData.yearsOfExperience);
+      if (isNaN(exp) || exp < 0 || exp > 70) {
+        errs.yearsOfExperience = 'Years of experience must be a whole number between 0 and 70.';
+      }
+    }
+    if (!profileData.qualificationDegree?.trim()) errs.qualificationDegree = 'Qualification / Degree is required (max 255 characters).';
+    if (!profileData.phone?.trim()) {
+      errs.phone = 'Phone number is required.';
+    } else {
+      const clean = profileData.phone.replace(/[^0-9]/g, '');
+      if (clean.length < 10) errs.phone = 'Enter a valid phone number (at least 10 digits).';
+    }
+    if (!profileData.email?.trim()) {
+      errs.email = 'Email address is required.';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profileData.email.trim())) {
+      errs.email = 'Enter a valid email address.';
+    }
+    if (profileData.consultationFee === '' || profileData.consultationFee === null || profileData.consultationFee === undefined) {
+      errs.consultationFee = 'Consultation fee is required.';
+    } else {
+      const fee = Number(profileData.consultationFee);
+      if (isNaN(fee) || fee < 0) {
+        errs.consultationFee = 'Consultation fee must be a number ≥ 0.';
+      }
+    }
+
+    if (profileData.opdStartTime && profileData.opdEndTime) {
+      if (profileData.opdEndTime <= profileData.opdStartTime) {
+        errs.opdEndTime = 'OPD End Time must be strictly after OPD Start Time.';
+      }
+    }
+
+    setFieldErrors(errs);
+    return Object.keys(errs).length === 0;
+  };
 
   const handleProfileSave = async (e) => {
     e.preventDefault();
+    setGeneralError(null);
+    setSuccessMsg(null);
+
+    if (!validateForm()) {
+      return;
+    }
+
     setIsSubmitting(true);
     try {
+      const payload = {
+        firstName: profileData.firstName.trim(),
+        lastName: profileData.lastName ? profileData.lastName.trim() : null,
+        gender: profileData.gender,
+        specialization: profileData.specialization.trim(),
+        yearsOfExperience: Math.floor(Number(profileData.yearsOfExperience)),
+        qualificationDegree: profileData.qualificationDegree.trim(),
+        phone: profileData.phone.replace(/[^0-9]/g, '').slice(-10),
+        email: profileData.email.trim(),
+        consultationFee: Number(Number(profileData.consultationFee).toFixed(2)),
+        availableDays: profileData.availableDays || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+        opdStartTime: convertTo24Hour(profileData.opdStartTime) || '09:00',
+        opdEndTime: convertTo24Hour(profileData.opdEndTime) || '14:00',
+        opdCabin: (profileData.opdCabin || 'OPD Suite 201').trim(),
+        dutyStatus: profileData.dutyStatus || 'On Duty',
+        registrationNumber: profileData.registrationNumber ? profileData.registrationNumber.trim() : null,
+      };
+
       if (updateDoctorProfile) {
-        await updateDoctorProfile(profileData);
+        await updateDoctorProfile(payload);
       }
+      setSuccessMsg('Doctor profile updated successfully on backend.');
       setIsEditingProfile(false);
+      setFieldErrors({});
     } catch (err) {
       console.error('Doctor profile update error:', err);
+      if (err.fieldErrors && Object.keys(err.fieldErrors).length > 0) {
+        setFieldErrors(err.fieldErrors);
+      }
+      setGeneralError(err.message || 'Failed to update doctor profile.');
     } finally {
       setIsSubmitting(false);
     }
@@ -101,56 +211,97 @@ export const ProfilePage = () => {
     setIsLeaveModalOpen(false);
   };
 
-  const daysOfWeek = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
-  const parseQualification = (q) => {
-    const match = q.match(/^([A-Za-z0-9\s/]+?)\s*\((.+)\)$/);
-    if (match) {
-      return { degree: match[1].trim(), details: match[2].trim() };
-    }
-    return { degree: q.trim(), details: '' };
-  };
-
-  const getQualificationTheme = () => {
-    return {
-      card: 'bg-gradient-to-br from-white via-emerald-50/25 to-emerald-50/50 border-emerald-200/90 hover:border-emerald-400 hover:shadow-sm hover:-translate-y-0.5 text-slate-900',
-      badge: 'bg-emerald-600 text-white shadow-2xs group-hover:bg-emerald-700',
-      detail: 'text-emerald-800 bg-emerald-50/90 border border-emerald-200/60',
-    };
-  };
-
-
   return (
     <div className="space-y-6">
-      {/* Title */}
-      <div>
-        <h1 className="text-2xl font-black text-gray-900 tracking-tight">
-          Doctor Profile & Clinical Availability
-        </h1>
-        <p className="text-xs text-gray-500 mt-1">
-          Credentials, hospital registrations, OPD consultation rosters, catheterization lab blocks, and leave coverage
-        </p>
+      {/* Title & Status Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-black text-gray-900 tracking-tight">
+            Doctor Profile & Clinical Workstation
+          </h1>
+          <p className="text-xs text-gray-500 mt-1">
+            CareSphere HIMS verified physician credentials, council registrations, and consultation roster
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => fetchProfile && fetchProfile()}
+            disabled={loadingProfile}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
+            title="Reload live profile from GET /doctor-profile"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loadingProfile ? 'animate-spin text-teal-600' : 'text-slate-500'}`} />
+            <span>Sync Profile</span>
+          </button>
+        </div>
       </div>
 
-      {/* 1. Master Spotlight Doctor Dossier (Landing Page Model) */}
+      {/* Backend API Error Notice */}
+      {profileError && (
+        <div className="p-4 rounded-2xl border border-rose-200 bg-rose-50 text-rose-900 text-xs flex items-center justify-between gap-3 shadow-2xs">
+          <div className="flex items-center gap-2.5">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{profileError.message || 'Unable to sync doctor profile from backend.'}</span>
+          </div>
+          <button
+            onClick={() => fetchProfile && fetchProfile()}
+            className="px-3 py-1 text-xs font-bold text-rose-800 bg-rose-100 hover:bg-rose-200 rounded-lg border border-rose-300 transition-colors cursor-pointer shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* General Error Banner */}
+      {generalError && (
+        <div className="p-4 rounded-2xl border border-rose-200 bg-rose-50 text-rose-900 text-xs flex items-center justify-between gap-3 shadow-2xs">
+          <div className="flex items-center gap-2.5">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{generalError}</span>
+          </div>
+          <button
+            onClick={() => setGeneralError(null)}
+            className="text-xs font-bold text-rose-700 hover:text-rose-900"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* Success Notification */}
+      {successMsg && (
+        <div className="p-4 rounded-2xl border border-teal-200 bg-teal-50 text-teal-900 text-xs flex items-center justify-between gap-3 shadow-2xs">
+          <div className="flex items-center gap-2.5">
+            <CheckCircle2 className="w-4 h-4 text-teal-600 shrink-0" />
+            <span>{successMsg}</span>
+          </div>
+          <button
+            onClick={() => setSuccessMsg(null)}
+            className="text-xs font-bold text-teal-700 hover:text-teal-900"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* Master Spotlight Doctor Dossier */}
       <motion.div
         initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.35, ease: 'easeOut' }}
         className="w-full bg-gradient-to-br from-teal-50/40 via-white to-emerald-50/20 border border-slate-200/90 rounded-3xl p-5 sm:p-7 lg:p-8 shadow-[0_20px_45px_-15px_rgba(13,148,136,0.12),0_2px_6px_rgba(0,0,0,0.03)] relative overflow-hidden group"
       >
-        {/* Ambient Radial Glowing Flare */}
         <div className="absolute -top-24 -right-24 w-80 h-80 rounded-full blur-3xl pointer-events-none opacity-25 bg-teal-400" />
         <div className="absolute -bottom-24 -left-24 w-80 h-80 rounded-full blur-3xl pointer-events-none opacity-15 bg-emerald-300" />
-
-        {/* Top Accent Gradient Bar */}
         <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-teal-600 via-emerald-500 to-teal-500" />
 
         {isEditingProfile ? (
           /* ========================================================================= */
-          /* EDIT MODE FORM                                                            */
+          /* EDIT MODE FORM: ALL 15 CARESPHERE DOCTOR API FIELDS                       */
           /* ========================================================================= */
-          <form onSubmit={handleProfileSave} className="space-y-6 relative z-10 text-xs">
+          <form onSubmit={handleProfileSave} noValidate className="space-y-6 relative z-10 text-xs">
             {/* Header: Edit Mode Title + Action Buttons */}
             <div className="flex items-center justify-between pb-4 border-b border-slate-200/80">
               <div className="flex items-center gap-2.5">
@@ -162,7 +313,7 @@ export const ProfilePage = () => {
                     Edit Doctor Profile &amp; Clinical Credentials
                   </h2>
                   <p className="text-[11px] text-slate-500">
-                    Update physician credentials, contact lines, clinic suite, and practice overview
+                    PUT /doctor-profile · Updates saved directly to CareSphere HIMS database
                   </p>
                 </div>
               </div>
@@ -170,7 +321,12 @@ export const ProfilePage = () => {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setIsEditingProfile(false)}
+                  onClick={() => {
+                    setIsEditingProfile(false);
+                    setFieldErrors({});
+                    setGeneralError(null);
+                  }}
+                  disabled={isSubmitting}
                   className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
                 >
                   Cancel
@@ -188,187 +344,376 @@ export const ProfilePage = () => {
 
             {/* Inputs Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* 1. First Name */}
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Full Doctor Name *
+                  First Name <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
                   required
-                  value={profileData.name}
-                  onChange={(e) => setProfileData({ ...profileData, name: e.target.value })}
+                  maxLength={50}
+                  placeholder="e.g. Radhakrishnan"
+                  value={profileData.firstName}
+                  onChange={(e) => {
+                    setProfileData({ ...profileData, firstName: e.target.value });
+                    if (fieldErrors.firstName) setFieldErrors({ ...fieldErrors, firstName: null });
+                  }}
+                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
+                    fieldErrors.firstName ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
+                  }`}
+                />
+                {fieldErrors.firstName && (
+                  <p className="text-[11px] text-rose-500 mt-1 font-medium">{fieldErrors.firstName}</p>
+                )}
+              </div>
+
+              {/* 2. Last Name */}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Last Name <span className="text-slate-400 font-normal">(Optional)</span>
+                </label>
+                <input
+                  type="text"
+                  maxLength={50}
+                  placeholder="e.g. K"
+                  value={profileData.lastName || ''}
+                  onChange={(e) => setProfileData({ ...profileData, lastName: e.target.value })}
                   className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:outline-none"
                 />
               </div>
 
+              {/* 3. Gender */}
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Clinical Designation / Title *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={profileData.title}
-                  onChange={(e) => setProfileData({ ...profileData, title: e.target.value })}
-                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Medical Registration Number *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={profileData.registrationNumber}
-                  onChange={(e) => setProfileData({ ...profileData, registrationNumber: e.target.value })}
-                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs bg-white font-mono font-medium focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Gender *
+                  Gender <span className="text-rose-500">*</span>
                 </label>
                 <select
                   required
                   value={profileData.gender || 'Male'}
-                  onChange={(e) => setProfileData({ ...profileData, gender: e.target.value })}
-                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:outline-none"
+                  onChange={(e) => {
+                    setProfileData({ ...profileData, gender: e.target.value });
+                    if (fieldErrors.gender) setFieldErrors({ ...fieldErrors, gender: null });
+                  }}
+                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
+                    fieldErrors.gender ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
+                  }`}
                 >
                   <option value="Male">Male</option>
                   <option value="Female">Female</option>
                   <option value="Other">Other</option>
                 </select>
+                {fieldErrors.gender && (
+                  <p className="text-[11px] text-rose-500 mt-1 font-medium">{fieldErrors.gender}</p>
+                )}
               </div>
 
+              {/* 4. Specialization */}
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Years of Experience
+                  Specialization <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={100}
+                  placeholder="e.g. Cardiology"
+                  value={profileData.specialization}
+                  onChange={(e) => {
+                    setProfileData({ ...profileData, specialization: e.target.value });
+                    if (fieldErrors.specialization) setFieldErrors({ ...fieldErrors, specialization: null });
+                  }}
+                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
+                    fieldErrors.specialization ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
+                  }`}
+                />
+                {fieldErrors.specialization && (
+                  <p className="text-[11px] text-rose-500 mt-1 font-medium">{fieldErrors.specialization}</p>
+                )}
+              </div>
+
+              {/* 5. Years of Experience */}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Years of Experience (0-70) <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="number"
-                  value={profileData.experienceYears || 18}
-                  onChange={(e) => setProfileData({ ...profileData, experienceYears: Number(e.target.value) })}
-                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs bg-white font-mono font-medium focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:outline-none"
+                  required
+                  min={0}
+                  max={70}
+                  value={profileData.yearsOfExperience}
+                  onChange={(e) => {
+                    setProfileData({ ...profileData, yearsOfExperience: e.target.value });
+                    if (fieldErrors.yearsOfExperience) setFieldErrors({ ...fieldErrors, yearsOfExperience: null });
+                  }}
+                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-mono font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
+                    fieldErrors.yearsOfExperience ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
+                  }`}
                 />
+                {fieldErrors.yearsOfExperience && (
+                  <p className="text-[11px] text-rose-500 mt-1 font-medium">{fieldErrors.yearsOfExperience}</p>
+                )}
               </div>
 
+              {/* 6. Qualification Degree */}
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Direct Phone *
+                  Qualification / Degree <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={255}
+                  placeholder="e.g. MBBS, MD (Medicine), DM (Cardiology)"
+                  value={profileData.qualificationDegree}
+                  onChange={(e) => {
+                    setProfileData({ ...profileData, qualificationDegree: e.target.value });
+                    if (fieldErrors.qualificationDegree) setFieldErrors({ ...fieldErrors, qualificationDegree: null });
+                  }}
+                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
+                    fieldErrors.qualificationDegree ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
+                  }`}
+                />
+                {fieldErrors.qualificationDegree && (
+                  <p className="text-[11px] text-rose-500 mt-1 font-medium">{fieldErrors.qualificationDegree}</p>
+                )}
+              </div>
+
+              {/* 7. Direct Phone */}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Direct Phone (+91) <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="tel"
                   required
+                  maxLength={20}
+                  placeholder="e.g. 9876543210"
                   value={profileData.phone}
-                  onChange={(e) => setProfileData({ ...profileData, phone: e.target.value })}
-                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs bg-white font-mono font-medium focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:outline-none"
+                  onChange={(e) => {
+                    setProfileData({ ...profileData, phone: e.target.value });
+                    if (fieldErrors.phone) setFieldErrors({ ...fieldErrors, phone: null });
+                  }}
+                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-mono font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
+                    fieldErrors.phone ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
+                  }`}
                 />
+                {fieldErrors.phone && (
+                  <p className="text-[11px] text-rose-500 mt-1 font-medium">{fieldErrors.phone}</p>
+                )}
               </div>
 
+              {/* 8. Official Email */}
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Official Email *
+                  Official Email <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="email"
                   required
+                  maxLength={150}
+                  placeholder="e.g. radha.k@lunarhospitals.in"
                   value={profileData.email}
-                  onChange={(e) => setProfileData({ ...profileData, email: e.target.value })}
-                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:outline-none"
+                  onChange={(e) => {
+                    setProfileData({ ...profileData, email: e.target.value });
+                    if (fieldErrors.email) setFieldErrors({ ...fieldErrors, email: null });
+                  }}
+                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
+                    fieldErrors.email ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
+                  }`}
                 />
+                {fieldErrors.email && (
+                  <p className="text-[11px] text-rose-500 mt-1 font-medium">{fieldErrors.email}</p>
+                )}
               </div>
 
-              <div className="md:col-span-2">
+              {/* 9. Consultation Fee */}
+              <div>
                 <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Consultation Suite &amp; Location
+                  Consultation Fee (₹ INR) <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
+                  <input
+                    type="number"
+                    required
+                    min={0}
+                    step="50"
+                    placeholder="1000"
+                    value={profileData.consultationFee}
+                    onChange={(e) => {
+                      setProfileData({ ...profileData, consultationFee: e.target.value });
+                      if (fieldErrors.consultationFee) setFieldErrors({ ...fieldErrors, consultationFee: null });
+                    }}
+                    className={`w-full pl-8 pr-3.5 py-2 border rounded-xl text-xs bg-white font-mono font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
+                      fieldErrors.consultationFee ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
+                    }`}
+                  />
+                </div>
+                {fieldErrors.consultationFee && (
+                  <p className="text-[11px] text-rose-500 mt-1 font-medium">{fieldErrors.consultationFee}</p>
+                )}
+              </div>
+
+              {/* 10. Duty Status */}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Duty Status
+                </label>
+                <select
+                  value={profileData.dutyStatus || 'On Duty'}
+                  onChange={(e) => setProfileData({ ...profileData, dutyStatus: e.target.value })}
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:outline-none"
+                >
+                  <option value="On Duty">On Duty</option>
+                  <option value="Available">Available</option>
+                  <option value="In Surgery">In Surgery</option>
+                  <option value="On Leave">On Leave</option>
+                </select>
+              </div>
+
+              {/* 11 & 12. OPD Start & End Times */}
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    OPD Start Time (HH:mm)
+                  </label>
+                  <input
+                    type="time"
+                    value={profileData.opdStartTime || '09:00'}
+                    onChange={(e) => setProfileData({ ...profileData, opdStartTime: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs bg-white font-mono focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    OPD End Time (HH:mm)
+                  </label>
+                  <input
+                    type="time"
+                    value={profileData.opdEndTime || '14:00'}
+                    onChange={(e) => {
+                      setProfileData({ ...profileData, opdEndTime: e.target.value });
+                      if (fieldErrors.opdEndTime) setFieldErrors({ ...fieldErrors, opdEndTime: null });
+                    }}
+                    className={`w-full px-3 py-2 border rounded-xl text-xs bg-white font-mono focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
+                      fieldErrors.opdEndTime ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
+                    }`}
+                  />
+                  {fieldErrors.opdEndTime && (
+                    <p className="text-[10px] text-rose-500 mt-1 font-medium">{fieldErrors.opdEndTime}</p>
+                  )}
+                </div>
+              </div>
+
+              {/* 13. OPD Cabin */}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  OPD Cabin / Consultation Room
                 </label>
                 <input
                   type="text"
-                  value={profileData.roomNumber}
-                  onChange={(e) => setProfileData({ ...profileData, roomNumber: e.target.value })}
+                  maxLength={50}
+                  placeholder="e.g. OPD Suite 201"
+                  value={profileData.opdCabin || ''}
+                  onChange={(e) => setProfileData({ ...profileData, opdCabin: e.target.value })}
                   className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:outline-none"
-                  placeholder="e.g. OPD Suite 302, 3rd Floor, Heart & Vascular Specialist Tower"
                 />
               </div>
 
+              {/* 14. Registration Number */}
               <div className="md:col-span-2">
                 <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Medical Qualifications &amp; Fellowships (comma separated)
+                  Medical Registration Number (NMC / State Council)
                 </label>
                 <input
                   type="text"
-                  value={profileData.qualifications?.join(', ')}
-                  onChange={(e) =>
-                    setProfileData({
-                      ...profileData,
-                      qualifications: e.target.value.split(',').map((s) => s.trim()).filter(Boolean),
-                    })
-                  }
-                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:outline-none"
+                  maxLength={50}
+                  placeholder="e.g. KMC/84210/2014"
+                  value={profileData.registrationNumber || ''}
+                  onChange={(e) => setProfileData({ ...profileData, registrationNumber: e.target.value })}
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs bg-white font-mono font-medium focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:outline-none"
                 />
               </div>
 
+              {/* 15. Available Days Selector */}
               <div className="md:col-span-2">
-                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Clinical Bio &amp; Practice Summary
+                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                  Available Days (OPD Consultations)
                 </label>
-                <textarea
-                  rows={3}
-                  value={profileData.bio}
-                  onChange={(e) => setProfileData({ ...profileData, bio: e.target.value })}
-                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 focus:outline-none leading-relaxed"
-                />
+                <div className="flex flex-wrap gap-2">
+                  {daysOfWeek.map((day) => {
+                    const isSelected = profileData.availableDays?.includes(day);
+                    return (
+                      <button
+                        type="button"
+                        key={day}
+                        onClick={() => toggleDay(day)}
+                        className={`px-3 py-1.5 text-xs font-bold rounded-xl border transition-all cursor-pointer ${
+                          isSelected
+                            ? 'bg-teal-600 text-white border-teal-600 shadow-2xs'
+                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        {day}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           </form>
         ) : (
           /* ========================================================================= */
-          /* LANDING PAGE MASTER SPOTLIGHT MODEL (VIEW MODE)                           */
-          /* ========================================================================= */
-          /* LANDING PAGE MASTER SPOTLIGHT MODEL (VIEW MODE)                           */
+          /* VIEW MODE: LIVE DOCTOR PROFILE FROM GET /doctor-profile                   */
           /* ========================================================================= */
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start relative z-10">
-
-            {/* --------------------------------------------------------------------- */}
-            {/* LEFT COLUMN: PHYSICIAN PORTRAIT CARD (COMPACT SIZED)                  */}
-            {/* --------------------------------------------------------------------- */}
+            {/* Physician Portrait Card */}
             <div className="lg:col-span-3 flex flex-col bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden self-start max-w-[240px] w-full mx-auto lg:mx-0">
-              {/* Portrait Box */}
               <div className="relative w-full h-56 sm:h-64 lg:h-60 overflow-hidden bg-slate-100 group">
                 <img
-                  src={profileData.avatar && !profileData.avatar.includes('unsplash') ? profileData.avatar : '/assets/doctor-profile.png'}
-                  alt={profileData.name}
+                  src={profileData.avatar || '/assets/doctor-profile.png'}
+                  alt={profileData.name || 'Doctor'}
                   onError={(e) => {
                     e.currentTarget.src = '/assets/doctor-profile.png';
                   }}
                   className="w-full h-full object-cover object-top group-hover:scale-103 transition-transform duration-500 ease-out"
                 />
               </div>
+              <div className="p-3 bg-slate-50 border-t border-slate-100 text-center">
+                <div className="text-[10px] font-mono text-slate-400 uppercase tracking-wider">Doctor Identity</div>
+                <div className="font-mono text-xs font-bold text-slate-800">
+                  Doctor ID #{activeDoctor?.DoctorId || activeDoctor?.id || '—'}
+                </div>
+                {activeDoctor?.UserId && (
+                  <div className="text-[10px] font-mono text-slate-500">
+                    User Account #{activeDoctor.UserId}
+                  </div>
+                )}
+              </div>
             </div>
 
-            {/* --------------------------------------------------------------------- */}
-            {/* RIGHT COLUMN: COMPREHENSIVE CLINICAL DOSSIER                          */}
-            {/* --------------------------------------------------------------------- */}
+            {/* Comprehensive Live Clinical Dossier */}
             <div className="lg:col-span-9 space-y-3.5">
               {/* Header Badges & Action */}
               <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 pb-2.5 border-b border-slate-200/80">
                 <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-300/80 text-[10px] font-mono font-bold shadow-2xs uppercase tracking-wider shrink-0">
-                    <Award className="w-3 h-3 text-amber-600" />
-                    <span>Chief of Cardiology</span>
-                  </span>
-
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-900 border border-teal-200 text-[10px] font-bold uppercase tracking-wider shadow-2xs shrink-0">
                     <ShieldCheck className="w-3 h-3 text-teal-700" />
-                    <span>Verified Senior Consultant</span>
+                    <span>{profileData.dutyStatus || 'On Duty'}</span>
                   </span>
 
-                  <span className="font-mono text-[10px] bg-white px-2 py-0.5 rounded-md border border-slate-200 text-slate-500 shrink-0" title="Medical Council of India Registration">
-                    Govt Reg: {profileData.registrationNumber}
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-900 border border-emerald-200 text-[10px] font-bold uppercase tracking-wider shadow-2xs shrink-0">
+                    <Award className="w-3 h-3 text-emerald-700" />
+                    <span>{profileData.specialization || 'Consultant Specialist'}</span>
                   </span>
+
+                  {profileData.registrationNumber && (
+                    <span className="font-mono text-[10px] bg-white px-2 py-0.5 rounded-md border border-slate-200 text-slate-600 shrink-0" title="State Medical Council / NMC Registration">
+                      Govt Reg: {profileData.registrationNumber}
+                    </span>
+                  )}
                 </div>
 
                 <button
@@ -377,38 +722,39 @@ export const ProfilePage = () => {
                   className="px-3.5 py-1.5 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold rounded-xl border border-slate-300 shadow-2xs hover:shadow-xs transition-all inline-flex items-center gap-1.5 cursor-pointer shrink-0 ml-auto"
                 >
                   <Edit3 className="w-3.5 h-3.5 text-teal-700" />
-                  <span>Edit Doctor Information</span>
+                  <span>Edit Doctor Profile</span>
                 </button>
               </div>
 
-              {/* Doctor Name, Title, Plain-Language Subtitle & Contacts */}
+              {/* Doctor Name, Experience & Specialization */}
               <div className="space-y-1">
                 <div className="flex flex-wrap items-baseline gap-2">
                   <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight font-sans">
-                    {profileData.name}
+                    {profileData.firstName ? `Dr. ${profileData.firstName} ${profileData.lastName || ''}`.trim() : (profileData.name || 'Dr. Medical Specialist')}
                   </h2>
                   <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-                    18+ Years Experience
+                    {profileData.yearsOfExperience} Years Experience
                   </span>
+                  {profileData.gender && (
+                    <span className="text-xs font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
+                      {profileData.gender}
+                    </span>
+                  )}
                 </div>
 
                 <p className="text-xs sm:text-sm font-bold text-teal-800 font-mono">
-                  {profileData.title}
-                </p>
-
-                <p className="text-[11.5px] text-slate-600 font-medium">
-                  Specialist in opening blocked heart arteries (Angioplasty &amp; Stents) and gentle, non-surgical valve replacements (TAVI).
+                  Senior Consultant — {profileData.specialization}
                 </p>
 
                 {/* Direct Action Contacts */}
-                <div className="flex flex-wrap items-center gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2 pt-1.5">
                   <a
                     href={`tel:${profileData.phone}`}
                     className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white hover:bg-teal-50 text-slate-700 hover:text-teal-900 border border-slate-200/90 hover:border-teal-300 text-xs font-semibold transition-all group shadow-2xs"
-                    title="Direct Mobile Hotline for Consultations"
+                    title="Direct Mobile Contact"
                   >
                     <Phone className="w-3.5 h-3.5 text-teal-600 group-hover:scale-110 transition-transform" />
-                    <span className="font-mono">{profileData.phone}</span>
+                    <span className="font-mono">{profileData.phone || 'Not provided'}</span>
                   </a>
 
                   <a
@@ -417,99 +763,80 @@ export const ProfilePage = () => {
                     title="Official Physician Email"
                   >
                     <Mail className="w-3.5 h-3.5 text-teal-600 group-hover:scale-110 transition-transform" />
-                    <span>{profileData.email}</span>
+                    <span>{profileData.email || 'Not provided'}</span>
                   </a>
                 </div>
               </div>
 
-              {/* Qualifications Strip: Balanced 4-Card Grid */}
-              <div className="space-y-1.5 pt-0.5">
+              {/* Qualifications & Degrees Strip */}
+              <div className="space-y-1.5 pt-1">
                 <div className="flex items-center justify-between text-xs pb-0.5">
                   <span className="text-[10.5px] font-black uppercase tracking-wider text-slate-700">
-                    Medical Qualifications &amp; Board Fellowships
+                    Medical Qualifications &amp; Degrees
                   </span>
-                  <span className="font-mono text-[10px] text-teal-800 bg-teal-50 px-2.5 py-0.5 rounded-full border border-teal-200/80 font-bold">
-                    4 Verified Credentials
+                  <span className="font-mono text-[10px] text-teal-800 bg-teal-50 px-2 py-0.5 rounded-full border border-teal-200/80 font-bold">
+                    Official Degree
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                  {profileData.qualifications?.map((q, i) => {
-                    const { degree, details } = parseQualification(q);
-                    const theme = getQualificationTheme(degree);
-                    return (
-                      <div
-                        key={i}
-                        className={`p-2.5 sm:p-3 rounded-xl border shadow-2xs flex items-center justify-between gap-2 transition-all duration-200 group cursor-default ${theme.card}`}
-                      >
-                        <span className={`px-2 py-0.5 rounded-lg font-black text-[10.5px] tracking-tight transition-colors ${theme.badge}`}>
-                          {degree}
-                        </span>
-                        {details && (
-                          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md truncate max-w-[130px] ${theme.detail}`}>
-                            {details}
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })}
+                <div className="p-3 rounded-xl bg-white border border-slate-200 shadow-2xs text-xs font-medium text-slate-800">
+                  {profileData.qualificationDegree || 'MBBS'}
                 </div>
               </div>
 
-              {/* OPD Suite & Languages Information Bar (No Truncation) */}
-              <div className="p-3 bg-white/90 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                {/* Doctor Timings */}
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-teal-50 border border-teal-200/80 text-teal-700 flex items-center justify-center shrink-0 shadow-2xs">
+              {/* OPD Schedule, Cabin & Tariff Information Card */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                <div className="p-3 bg-white rounded-2xl border border-slate-200/90 shadow-2xs space-y-1">
+                  <div className="flex items-center gap-1.5 text-teal-700">
                     <Clock className="w-4 h-4" />
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">OPD Timings</span>
                   </div>
-                  <div className="min-w-0 space-y-0.5">
-                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-teal-50 border border-teal-200/90 text-teal-800 text-[10px] font-black uppercase tracking-wider shadow-2xs">
-                      <span className="w-1.5 h-1.5 rounded-full bg-teal-600" />
-                      Doctor Timings
-                    </span>
-                    <span className="text-xs sm:text-sm font-bold text-slate-900 block font-sans">
-                      Mon – Sat, 9:00 AM – 6:00 PM
-                    </span>
+                  <div className="text-sm font-bold font-mono text-slate-900">
+                    {profileData.opdStartTime || '09:00'} - {profileData.opdEndTime || '14:00'}
                   </div>
                 </div>
 
-                {/* Vertical Divider on sm+ */}
-                <div className="hidden sm:block h-8 w-px bg-slate-200/80" />
+                <div className="p-3 bg-white rounded-2xl border border-slate-200/90 shadow-2xs space-y-1">
+                  <div className="flex items-center gap-1.5 text-teal-700">
+                    <Building className="w-4 h-4" />
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">OPD Cabin</span>
+                  </div>
+                  <div className="text-xs font-bold text-slate-900 truncate">
+                    {profileData.opdCabin || 'OPD Suite 201'}
+                  </div>
+                </div>
 
-                {/* Languages Spoken */}
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-teal-50 border border-teal-200/90 text-teal-800 text-[10px] font-black uppercase tracking-wider shadow-2xs">
-                    <Languages className="w-3.5 h-3.5 text-teal-700" />
-                    Languages
-                  </span>
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    {profileData.languages?.map((lang, idx) => (
-                      <span
-                        key={idx}
-                        className="px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-[10.5px] font-bold text-slate-800 shadow-2xs"
-                      >
-                        {lang}
-                      </span>
-                    ))}
+                <div className="p-3 bg-white rounded-2xl border border-slate-200/90 shadow-2xs space-y-1">
+                  <div className="flex items-center gap-1.5 text-teal-700">
+                    <span className="font-bold text-base">₹</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Consultation Fee</span>
+                  </div>
+                  <div className="text-sm font-bold font-mono text-teal-800">
+                    ₹{profileData.consultationFee || 0}
                   </div>
                 </div>
               </div>
 
-
-
-              {/* Editorial Clinical Philosophy Quote */}
-              <blockquote className="relative p-3.5 rounded-2xl bg-white/90 border-l-4 border-teal-600 border border-slate-200/90 shadow-2xs text-xs sm:text-[13px] text-slate-700 leading-relaxed font-medium">
-                <Quote className="w-6 h-6 text-teal-600/10 absolute right-3 top-2.5 pointer-events-none" />
-                <p className="italic relative z-10 leading-relaxed">
-                  "{profileData.bio}"
-                </p>
-                <div className="mt-1.5 pt-1.5 border-t border-slate-100 flex items-center justify-between text-[10px] text-teal-800 font-semibold">
-                  <span>Patient-First Philosophy: Minimally Invasive Cardiac Care</span>
-                  <span className="font-mono text-slate-400">AIIMS Fellow · 2008–Present</span>
+              {/* Available Days Badges */}
+              <div className="p-3 bg-white rounded-2xl border border-slate-200/90 shadow-2xs space-y-1.5">
+                <div className="text-[10.5px] font-black uppercase tracking-wider text-slate-700">
+                  OPD Available Days
                 </div>
-              </blockquote>
-
+                <div className="flex flex-wrap gap-1.5">
+                  {profileData.availableDays && profileData.availableDays.length > 0 ? (
+                    profileData.availableDays.map((day) => (
+                      <span
+                        key={day}
+                        className="px-2.5 py-0.5 text-xs font-bold bg-teal-50 text-teal-900 border border-teal-200 rounded-lg"
+                      >
+                        {day}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-xs text-slate-400 italic">No specific days configured</span>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
         )}
@@ -517,7 +844,6 @@ export const ProfilePage = () => {
 
       {/* Planned Leaves & Emergency Cover */}
       <div className="w-full">
-        {/* Planned Leaves & Emergency Cover */}
         <motion.div
           initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}
@@ -535,22 +861,20 @@ export const ProfilePage = () => {
             </div>
 
             <div className="mb-3">
-              <motion.button
+              <button
                 type="button"
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
                 onClick={() => setIsLeaveModalOpen(true)}
                 className="px-4 py-1.5 bg-amber-50/60 hover:bg-amber-100/70 text-amber-900 text-xs font-bold rounded-full border border-amber-200/90 inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add Planned Leave</span>
-              </motion.button>
+              </button>
             </div>
 
             <div className="border-t border-gray-100/80 pt-3">
-              {(!availability.plannedLeaves || availability.plannedLeaves.length === 0) ? (
+              {(!availability?.plannedLeaves || availability.plannedLeaves.length === 0) ? (
                 <div className="p-4 text-center text-xs text-gray-400 italic bg-amber-50/20 rounded-2xl border border-dashed border-amber-200/50">
-                  No planned leaves or emergency cover scheduled. Click "+ Add Planned Leave" to schedule.
+                  No planned leaves scheduled. Click "+ Add Planned Leave" to schedule.
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -590,7 +914,6 @@ export const ProfilePage = () => {
           </div>
         </motion.div>
       </div>
-
 
       {/* Add Leave Modal */}
       {isLeaveModalOpen && (
@@ -686,3 +1009,5 @@ export const ProfilePage = () => {
     </div>
   );
 };
+
+export default ProfilePage;
