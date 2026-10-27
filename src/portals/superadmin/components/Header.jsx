@@ -1,7 +1,6 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
-  Search,
   Bell,
   UserPlus,
   Stethoscope,
@@ -13,13 +12,13 @@ import {
   LogOut,
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
+import { GlobalSearch } from './GlobalSearch.jsx';
 import { useAuth } from '../../../features/auth/hooks/useAuth';
 import { getUserDisplayName, formatRoleLabel, getUserInitials } from '../../../utils/format.jsx';
 
 export const Header = () => {
   const {
-    searchQuery,
-    setSearchQuery,
+    activeModule,
     setIsPatientModalOpen,
     setIsDoctorModalOpen,
     setIsPharmacistModalOpen,
@@ -28,6 +27,7 @@ export const Header = () => {
 
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleLogout = () => {
     logout();
@@ -36,6 +36,31 @@ export const Header = () => {
 
   const [showProfileDropdown, setShowProfileDropdown] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
+  const notificationRef = useRef(null);
+
+  // Close notification popup on outside click (mouse or touch)
+  useEffect(() => {
+    if (!showNotifications) return;
+
+    const handleOutsideClick = (event) => {
+      if (notificationRef.current && !notificationRef.current.contains(event.target)) {
+        setShowNotifications(false);
+      }
+    };
+
+    document.addEventListener('pointerdown', handleOutsideClick);
+    document.addEventListener('mousedown', handleOutsideClick);
+
+    return () => {
+      document.removeEventListener('pointerdown', handleOutsideClick);
+      document.removeEventListener('mousedown', handleOutsideClick);
+    };
+  }, [showNotifications]);
+
+  // Close popup when switching portal sections or navigating
+  useEffect(() => {
+    setShowNotifications(false);
+  }, [activeModule, location.pathname]);
 
   const displayName = getUserDisplayName(user);
   const displayRole = formatRoleLabel(user?.role);
@@ -44,24 +69,7 @@ export const Header = () => {
   return (
     <header className="sticky top-0 z-30 flex h-16 w-full items-center justify-between gap-6 border-b border-slate-200 bg-white px-4 md:px-6">
       {/* Global Instant Search */}
-      <div className="relative flex-1 max-w-md">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search patients, MRN, doctors, Indian phone (+91), or beds..."
-          className="w-full pl-9 pr-4 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600 transition-all"
-        />
-        {searchQuery && (
-          <button
-            onClick={() => setSearchQuery('')}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-600"
-          >
-            Clear
-          </button>
-        )}
-      </div>
+      <GlobalSearch />
 
       {/* Right: Quick Action Buttons & Role Switcher */}
       <div className="flex items-center gap-4 shrink-0">
@@ -97,11 +105,13 @@ export const Header = () => {
         <div className="h-6 w-px bg-slate-200 hidden sm:block"></div>
 
         {/* Activity & System Notifications */}
-        <div className="relative">
+        <div ref={notificationRef} className="relative">
           <button
-            onClick={() => setShowNotifications(!showNotifications)}
+            onClick={() => setShowNotifications((prev) => !prev)}
             className="relative p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"
             title="Hospital Activity Log"
+            aria-expanded={showNotifications}
+            aria-label="Hospital Activity Log"
           >
             <Bell className="w-4 h-4" />
             <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-rose-500 rounded-full ring-2 ring-white"></span>

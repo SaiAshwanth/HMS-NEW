@@ -11,10 +11,132 @@ import {
   Eye,
   LogOut,
   Download,
-  AlertCircle
+  AlertCircle,
+  Edit2,
+  X
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
 import { HOSPITAL_DEPARTMENTS } from '../data/mockData.js';
+
+const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+const inputCls =
+  'w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600';
+
+// ponytail: updates local context state only; wire to the backend once a patient update endpoint exists
+const PatientEditModal = ({ patient, onClose }) => {
+  const { updatePatient, doctors } = useHMS();
+  const [form, setForm] = useState({
+    name: patient.name || '',
+    phone: patient.phone || '',
+    email: patient.email || '',
+    address: patient.address || '',
+    relativeName: patient.relative?.name || '',
+    relativeRelation: patient.relative?.relationship || '',
+    relativePhone: patient.relative?.phone || '',
+    bloodGroup: patient.bloodGroup || '',
+    department: patient.department || '',
+    assignedDoctorId: patient.assignedDoctorId ? String(patient.assignedDoctorId) : '',
+    chiefComplaint: patient.chiefComplaint || '',
+    allergies: patient.allergies || '',
+  });
+  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    const doctor = doctors.find((d) => String(d.id) === form.assignedDoctorId);
+    updatePatient(patient.id, {
+      name: form.name.trim(),
+      fullName: form.name.trim(),
+      phone: form.phone.trim(),
+      email: form.email.trim(),
+      address: form.address.trim(),
+      relative: {
+        name: form.relativeName.trim(),
+        relationship: form.relativeRelation.trim(),
+        phone: form.relativePhone.trim(),
+      },
+      bloodGroup: form.bloodGroup || undefined,
+      department: form.department,
+      assignedDoctorId: doctor?.id ?? patient.assignedDoctorId,
+      assignedDoctorName: doctor?.name ?? patient.assignedDoctorName,
+      chiefComplaint: form.chiefComplaint.trim(),
+      allergies: form.allergies.trim() || undefined,
+    });
+    onClose();
+  };
+
+  const field = (label, key, props = {}) => (
+    <div className={props.wide ? 'sm:col-span-2' : ''}>
+      <label className="block text-xs font-semibold text-slate-700 mb-1">{label}</label>
+      <input value={form[key]} onChange={set(key)} required={props.required} type={props.type || 'text'} className={inputCls} />
+    </div>
+  );
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
+      <form onSubmit={handleSubmit} className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-6">
+        <div className="flex items-center justify-between px-6 py-4 bg-slate-900 text-white">
+          <div>
+            <h3 className="text-base font-bold">Edit Patient</h3>
+            <p className="text-xs text-slate-300 font-mono">{patient.mrn}</p>
+          </div>
+          <button type="button" onClick={onClose} className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-4 max-h-[70vh] overflow-y-auto">
+          {field('Full Name *', 'name', { required: true })}
+          {field('Contact Phone *', 'phone', { required: true })}
+          {field('Email Address', 'email', { type: 'email' })}
+          {field('Residential Address', 'address')}
+          {field('Relative Name', 'relativeName')}
+          {field('Relationship to Patient', 'relativeRelation')}
+          {field('Relative Phone', 'relativePhone')}
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Blood Group</label>
+            <select value={form.bloodGroup} onChange={set('bloodGroup')} className={inputCls}>
+              <option value="">Not Given</option>
+              {BLOOD_GROUPS.map((b) => <option key={b} value={b}>{b}</option>)}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Department / Speciality</label>
+            <select value={form.department} onChange={set('department')} className={inputCls}>
+              {HOSPITAL_DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Attending Doctor</label>
+            <select value={form.assignedDoctorId} onChange={set('assignedDoctorId')} className={inputCls}>
+              <option value="">{patient.assignedDoctorName || 'Duty Resident Assigned'}</option>
+              {doctors.map((d) => <option key={d.id} value={String(d.id)}>{d.name}</option>)}
+            </select>
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Reason for Visit</label>
+            <textarea rows={2} value={form.chiefComplaint} onChange={set('chiefComplaint')} className={inputCls} />
+          </div>
+
+          {field('Known Drug Allergies / Sensitivities', 'allergies', { wide: true })}
+        </div>
+
+        <div className="flex justify-end gap-2 px-6 py-3 bg-slate-50 border-t border-slate-200">
+          <button type="button" onClick={onClose} className="px-4 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg transition-colors">
+            Cancel
+          </button>
+          <button type="submit" className="px-4 py-1.5 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors">
+            Save Changes
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+};
 
 export const PatientManagementView = () => {
   const {
@@ -29,6 +151,7 @@ export const PatientManagementView = () => {
   const [selectedDept, setSelectedDept] = useState('All');
   const [selectedBloodGroup, setSelectedBloodGroup] = useState('All');
   const [selectedStatus, setSelectedStatus] = useState('All');
+  const [patientToEdit, setPatientToEdit] = useState(null);
 
   // Filter patients
   const filteredPatients = patients.filter((p) => {
@@ -279,6 +402,13 @@ export const PatientManagementView = () => {
                         >
                           View
                         </button>
+                        <button
+                          onClick={() => setPatientToEdit(p)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 rounded-md transition-colors"
+                        >
+                          <Edit2 className="w-3 h-3" />
+                          Edit
+                        </button>
                         {p.status !== 'Discharged' && (
                           <button
                             onClick={() => dischargePatient(p.id)}
@@ -297,6 +427,8 @@ export const PatientManagementView = () => {
           </table>
         </div>
       </div>
+
+      {patientToEdit && <PatientEditModal patient={patientToEdit} onClose={() => setPatientToEdit(null)} />}
     </div>
   );
 };

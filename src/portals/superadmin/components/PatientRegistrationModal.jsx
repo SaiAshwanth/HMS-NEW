@@ -16,6 +16,8 @@ import {
 import { useHMS } from '../context/HMSContext.jsx';
 import { HOSPITAL_DEPARTMENTS } from '../data/mockData.js';
 import { PhoneInput } from './PhoneInput.jsx';
+import { useFormValidation } from '../hooks/useFormValidation.js';
+import { PasswordInput } from './PasswordInput.jsx';
 
 export const PatientRegistrationModal = () => {
   const {
@@ -34,10 +36,6 @@ export const PatientRegistrationModal = () => {
   const [dob, setDob] = useState('1990-01-01');
   // Residential address (required by backend)
   const [address, setAddress] = useState('');
-
-  // Physical stats (optional)
-  const [height, setHeight] = useState('');
-  const [weight, setWeight] = useState('');
 
   // Relative / Attendant person coming with patient (Crucial user requirement)
   const [relativeName, setRelativeName] = useState('');
@@ -61,8 +59,40 @@ export const PatientRegistrationModal = () => {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
-  const [errors, setErrors] = useState({});
+  // Backend (server-side) field errors; client-side errors are derived live below
+  const [serverErrors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Live client-side validation of the current values (order = visual order in the form)
+  const todayStr = new Date().toISOString().split('T')[0];
+  const clientErrors = {};
+  if (!name.trim()) clientErrors.name = 'Patient full name is required';
+  if (!gender) clientErrors.gender = 'Gender is required (Male, Female, or Other)';
+  if (!dob) clientErrors.dob = 'Date of birth is required';
+  else if (dob > todayStr) clientErrors.dob = 'Date of birth cannot be in the future';
+  if (!phone) clientErrors.phone = 'Contact phone number is required';
+  else if (phone.length !== 10) clientErrors.phone = 'Enter a valid 10-digit mobile number';
+  if (!email.trim()) clientErrors.email = 'Email address is required';
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) clientErrors.email = 'Enter a valid email address';
+  if (!address.trim()) clientErrors.address = 'Residential address is required';
+  if (!relativeName.trim()) clientErrors.relativeName = 'Accompanying relative / attendant name is required';
+  if (!relativePhone) clientErrors.relativePhone = 'Relative phone number is required';
+  else if (relativePhone.length !== 10) clientErrors.relativePhone = 'Enter a valid 10-digit mobile number';
+  if (!chiefComplaint.trim()) clientErrors.chiefComplaint = 'Reason for visit is required';
+  if (!username.trim()) clientErrors.username = 'Username is required';
+  else if (username.trim().length < 3 || username.trim().length > 50) clientErrors.username = 'Username must be 3-50 characters';
+  if (!password) clientErrors.password = 'Password is required';
+  else if (password.length < 6 || password.length > 128) clientErrors.password = 'Password must be 6-128 characters';
+  if (!confirmPassword) clientErrors.confirmPassword = 'Please confirm the password';
+  else if (confirmPassword !== password) clientErrors.confirmPassword = 'Passwords do not match';
+
+  const {
+    formRef,
+    errors,
+    markTouched,
+    markDirty,
+    attemptSubmit,
+  } = useFormValidation({ isOpen: isPatientModalOpen, clientErrors, serverErrors });
 
   if (!isPatientModalOpen) return null;
 
@@ -78,31 +108,9 @@ export const PatientRegistrationModal = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const newErrors = {};
 
-    const todayStr = new Date().toISOString().split('T')[0];
-
-    if (!name.trim()) newErrors.name = 'Patient full name is required';
-    if (!gender) newErrors.gender = 'Gender is required (Male, Female, or Other)';
-    if (!dob) {
-      newErrors.dob = 'Date of birth is required';
-    } else if (dob > todayStr) {
-      newErrors.dob = 'Date of birth cannot be in the future';
-    }
-    if (phone.length !== 10) newErrors.phone = 'Enter a valid 10-digit mobile number';
-    if (!address.trim()) newErrors.address = 'Residential address is required';
-    if (!relativeName.trim()) newErrors.relativeName = 'Accompanying relative / attendant name is required';
-    if (relativePhone.length !== 10) newErrors.relativePhone = 'Enter a valid 10-digit mobile number';
-    if (!chiefComplaint.trim()) newErrors.chiefComplaint = 'Chief clinical complaint is required';
-    if (username.trim().length < 3 || username.trim().length > 50) newErrors.username = 'Username must be 3-50 characters';
-    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) newErrors.email = 'Valid login email is required';
-    if (!password || password.length < 6 || password.length > 128) newErrors.password = 'Password must be 6-128 characters';
-    if (confirmPassword !== password) newErrors.confirmPassword = 'Passwords do not match';
-
-    if (Object.keys(newErrors).length > 0) {
-      setErrors(newErrors);
-      return;
-    }
+    // Reveals ALL missing/invalid fields at once and focuses the first one
+    if (!attemptSubmit()) return;
 
     const assignedDoctor = doctors.find((d) => String(d.id) === String(assignedDoctorId));
 
@@ -123,8 +131,6 @@ export const PatientRegistrationModal = () => {
           phone: relativePhone.startsWith('+') ? relativePhone : `+91${relativePhone}`,
         },
         bloodGroup: bloodGroup ? bloodGroup : undefined, // Optional
-        height: height ? Number(height) : undefined,
-        weight: weight ? Number(weight) : undefined,
         department,
         assignedDoctorId: assignedDoctor?.id,
         doctorId: assignedDoctor?.id,
@@ -174,7 +180,14 @@ export const PatientRegistrationModal = () => {
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-6 max-h-[82vh] overflow-y-auto">
+        <form
+          ref={formRef}
+          noValidate
+          onSubmit={handleSubmit}
+          onBlur={markTouched}
+          onChange={markDirty}
+          className="p-6 space-y-6 max-h-[82vh] overflow-y-auto"
+        >
           {errors.general && (
             <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2.5">
               <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
@@ -198,6 +211,7 @@ export const PatientRegistrationModal = () => {
                 </label>
                 <input
                   type="text"
+                  name="name"
                   required
                   placeholder="e.g. Ramesh K. Sharma"
                   value={name}
@@ -217,6 +231,7 @@ export const PatientRegistrationModal = () => {
                   Gender <span className="text-rose-500">*</span>
                 </label>
                 <select
+                  name="gender"
                   value={gender}
                   onChange={(e) => setGender(e.target.value)}
                   className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
@@ -225,6 +240,7 @@ export const PatientRegistrationModal = () => {
                   <option value="Female">Female</option>
                   <option value="Other">Other</option>
                 </select>
+                {errors.gender && <p className="text-[11px] text-rose-500 mt-1">{errors.gender}</p>}
               </div>
 
               <div>
@@ -233,6 +249,7 @@ export const PatientRegistrationModal = () => {
                 </label>
                 <input
                   type="date"
+                  name="dob"
                   required
                   value={dob}
                   max={new Date().toISOString().split('T')[0]}
@@ -255,6 +272,7 @@ export const PatientRegistrationModal = () => {
                   Contact Phone Number (+91) <span className="text-rose-500">*</span>
                 </label>
                 <PhoneInput
+                  name="phone"
                   value={phone}
                   onChange={(digits) => {
                     setPhone(digits);
@@ -271,6 +289,7 @@ export const PatientRegistrationModal = () => {
                 </label>
                 <input
                   type="email"
+                  name="email"
                   required
                   maxLength={150}
                   placeholder="patient@gmail.com"
@@ -292,6 +311,7 @@ export const PatientRegistrationModal = () => {
                 </label>
                 <input
                   type="text"
+                  name="address"
                   required
                   placeholder="#142, 12th Main, Indiranagar, Bengaluru, Karnataka 560038"
                   value={address}
@@ -327,11 +347,17 @@ export const PatientRegistrationModal = () => {
                 </label>
                 <input
                   type="text"
+                  name="relativeName"
                   required
                   placeholder="e.g. Sunita Sharma"
                   value={relativeName}
-                  onChange={(e) => setRelativeName(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                  onChange={(e) => {
+                    setRelativeName(e.target.value);
+                    if (errors.relativeName) setErrors((prev) => ({ ...prev, relativeName: '' }));
+                  }}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                    errors.relativeName ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  }`}
                 />
                 {errors.relativeName && <p className="text-[11px] text-rose-500 mt-1">{errors.relativeName}</p>}
               </div>
@@ -363,6 +389,7 @@ export const PatientRegistrationModal = () => {
                   Relative Phone (+91) <span className="text-rose-500">*</span>
                 </label>
                 <PhoneInput
+                  name="relativePhone"
                   value={relativePhone}
                   onChange={(digits) => {
                     setRelativePhone(digits);
@@ -486,43 +513,23 @@ export const PatientRegistrationModal = () => {
 
               <div className="sm:col-span-3">
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Chief Clinical Complaint <span className="text-rose-500">*</span>
+                  Reason for Visit <span className="text-rose-500">*</span>
                 </label>
                 <textarea
                   rows={2}
+                  name="chiefComplaint"
                   required
                   placeholder="Primary clinical symptoms, duration, acute triage severity..."
                   value={chiefComplaint}
-                  onChange={(e) => setChiefComplaint(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                  onChange={(e) => {
+                    setChiefComplaint(e.target.value);
+                    if (errors.chiefComplaint) setErrors((prev) => ({ ...prev, chiefComplaint: '' }));
+                  }}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                    errors.chiefComplaint ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  }`}
                 />
                 {errors.chiefComplaint && <p className="text-[11px] text-rose-500 mt-1">{errors.chiefComplaint}</p>}
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Height (cm)
-                </label>
-                <input
-                  type="number"
-                  placeholder="e.g. 172"
-                  value={height}
-                  onChange={(e) => setHeight(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Weight (kg)
-                </label>
-                <input
-                  type="number"
-                  placeholder="e.g. 68"
-                  value={weight}
-                  onChange={(e) => setWeight(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
-                />
               </div>
 
               <div className="sm:col-span-3">
@@ -556,6 +563,7 @@ export const PatientRegistrationModal = () => {
                 </label>
                 <input
                   type="text"
+                  name="username"
                   required
                   minLength={3}
                   maxLength={50}
@@ -576,8 +584,8 @@ export const PatientRegistrationModal = () => {
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Password <span className="text-rose-500">*</span>
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
+                  name="password"
                   required
                   placeholder="Min. 6 characters"
                   value={password}
@@ -596,8 +604,8 @@ export const PatientRegistrationModal = () => {
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Confirm Password <span className="text-rose-500">*</span>
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
+                  name="confirmPassword"
                   required
                   placeholder="Re-enter password"
                   value={confirmPassword}

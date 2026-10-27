@@ -17,6 +17,8 @@ import { useHMS } from '../context/HMSContext.jsx';
 import { HOSPITAL_DEPARTMENTS } from '../data/mockData.js';
 import { PhoneInput } from './PhoneInput.jsx';
 import { TimeRangePicker } from './TimeRangePicker.jsx';
+import { useFormValidation } from '../hooks/useFormValidation.js';
+import { PasswordInput } from './PasswordInput.jsx';
 
 export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {}) => {
   const {
@@ -53,7 +55,8 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
-  const [errors, setErrors] = useState({});
+  // Backend (server-side) field errors; client-side errors are derived live below
+  const [serverErrors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Populate form when editing an existing doctor; reset when registering
@@ -115,6 +118,39 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
     }
   }, [editingDoctor, isDoctorModalOpen]);
 
+  // Live client-side validation of the current values (order = visual order in the form)
+  const clientErrors = {};
+  if (!firstName.trim()) clientErrors.firstName = 'First name is required';
+  if (!gender) clientErrors.gender = 'Gender is required (Male, Female, or Other)';
+  if (experience === '' || experience === null || experience === undefined) clientErrors.experience = 'Experience is required';
+  else if (Number(experience) < 0 || Number(experience) > 60) clientErrors.experience = 'Experience must be between 0 and 60 years';
+  if (!qualification.trim()) clientErrors.qualification = 'Medical qualification is required';
+  if (!phone) clientErrors.phone = 'Phone number is required';
+  else if (phone.length !== 10) clientErrors.phone = 'Enter a valid 10-digit mobile number';
+  if (!email.trim()) clientErrors.email = 'Official email is required';
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) clientErrors.email = 'Enter a valid email address';
+  if (consultationFee === '' || consultationFee === null || consultationFee === undefined) clientErrors.consultationFee = 'Consultation fee is required';
+  else if (Number(consultationFee) < 0) clientErrors.consultationFee = 'Consultation fee cannot be negative';
+  if (!editingDoctor) {
+    if (!username.trim()) clientErrors.username = 'Username is required';
+    else if (username.trim().length < 3 || username.trim().length > 50) clientErrors.username = 'Username must be 3-50 characters';
+    if (!password) clientErrors.password = 'Password is required';
+    else if (password.length < 6) clientErrors.password = 'Password must be at least 6 characters';
+    if (!confirmPassword) clientErrors.confirmPassword = 'Please confirm the password';
+    else if (confirmPassword !== password) clientErrors.confirmPassword = 'Passwords do not match';
+  } else if (password) {
+    if (password.length < 6) clientErrors.password = 'Password must be at least 6 characters';
+    if (confirmPassword !== password) clientErrors.confirmPassword = 'Passwords do not match';
+  }
+
+  const {
+    formRef,
+    errors,
+    markTouched,
+    markDirty,
+    attemptSubmit,
+  } = useFormValidation({ isOpen: isDoctorModalOpen, clientErrors, serverErrors });
+
   if (!isDoctorModalOpen) return null;
 
   const handleClose = () => {
@@ -136,28 +172,9 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const newErrors = {};
 
-    if (!firstName.trim()) newErrors.firstName = 'First name is required';
-    if (!gender) newErrors.gender = 'Gender is required (Male, Female, or Other)';
-    if (!qualification.trim()) newErrors.qualification = 'Medical qualification is required';
-    if (phone.length !== 10) newErrors.phone = 'Enter a valid 10-digit mobile number';
-    if (!email.trim()) newErrors.email = 'Official email is required';
-    if (experience < 0) newErrors.experience = 'Experience cannot be negative';
-
-    if (!editingDoctor) {
-      if (username.trim().length < 3 || username.trim().length > 50) newErrors.username = 'Username must be 3-50 characters';
-      if (!password || password.length < 6) newErrors.password = 'Password must be at least 6 characters';
-      if (confirmPassword !== password) newErrors.confirmPassword = 'Passwords do not match';
-    } else if (password) {
-      if (password.length < 6) newErrors.password = 'Password must be at least 6 characters';
-      if (confirmPassword !== password) newErrors.confirmPassword = 'Passwords do not match';
-    }
-
-    if (Object.keys(newErrors).length > 0) {
-      setErrors(newErrors);
-      return;
-    }
+    // Reveals ALL missing/invalid fields at once and focuses the first one
+    if (!attemptSubmit()) return;
 
     setIsSubmitting(true);
     try {
@@ -248,7 +265,14 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-5 max-h-[82vh] overflow-y-auto">
+        <form
+          ref={formRef}
+          noValidate
+          onSubmit={handleSubmit}
+          onBlur={markTouched}
+          onChange={markDirty}
+          className="p-6 space-y-5 max-h-[82vh] overflow-y-auto"
+        >
           {/* Main Credentials */}
           <div className="space-y-4">
             <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
@@ -265,6 +289,7 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                 </label>
                 <input
                   type="text"
+                  name="firstName"
                   required
                   maxLength={50}
                   placeholder="e.g. Radhakrishnan"
@@ -300,6 +325,7 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                   Gender <span className="text-rose-500">*</span>
                 </label>
                 <select
+                  name="gender"
                   value={gender}
                   onChange={(e) => {
                     setGender(e.target.value);
@@ -340,14 +366,21 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                 </label>
                 <input
                   type="number"
+                  name="experience"
                   min="0"
                   max="60"
                   required
                   placeholder="e.g. 14"
                   value={experience}
-                  onChange={(e) => setExperience(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 font-mono"
+                  onChange={(e) => {
+                    setExperience(e.target.value);
+                    if (errors.experience) setErrors((prev) => ({ ...prev, experience: '' }));
+                  }}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-mono ${
+                    errors.experience ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  }`}
                 />
+                {errors.experience && <p className="text-[11px] text-rose-500 mt-1">{errors.experience}</p>}
               </div>
 
               <div>
@@ -356,6 +389,7 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                 </label>
                 <input
                   type="text"
+                  name="qualification"
                   required
                   placeholder="e.g. MBBS, MD (Medicine), DM (Cardiology, AIIMS)"
                   value={qualification}
@@ -375,6 +409,7 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                   Phone Number (+91) <span className="text-rose-500">*</span>
                 </label>
                 <PhoneInput
+                  name="phone"
                   value={phone}
                   onChange={(digits) => {
                     setPhone(digits);
@@ -391,6 +426,7 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                 </label>
                 <input
                   type="email"
+                  name="email"
                   required
                   maxLength={150}
                   placeholder="doctor.name@lunarhospitals.in"
@@ -426,13 +462,20 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 text-xs font-bold">₹</span>
                   <input
                     type="number"
+                    name="consultationFee"
                     min="0"
                     step="50"
                     value={consultationFee}
-                    onChange={(e) => setConsultationFee(Number(e.target.value))}
-                    className="w-full pl-7 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 font-mono font-bold"
+                    onChange={(e) => {
+                      setConsultationFee(e.target.value);
+                      if (errors.consultationFee) setErrors((prev) => ({ ...prev, consultationFee: '' }));
+                    }}
+                    className={`w-full pl-7 pr-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-mono font-bold ${
+                      errors.consultationFee ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                    }`}
                   />
                 </div>
+                {errors.consultationFee && <p className="text-[11px] text-rose-500 mt-1">{errors.consultationFee}</p>}
               </div>
 
               <div>
@@ -528,6 +571,7 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                   </label>
                   <input
                     type="text"
+                    name="username"
                     required
                     minLength={3}
                     maxLength={50}
@@ -548,8 +592,8 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Password <span className="text-rose-500">*</span>
                   </label>
-                  <input
-                    type="password"
+                  <PasswordInput
+                    name="password"
                     required
                     placeholder="Min. 6 characters"
                     value={password}
@@ -568,8 +612,8 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Confirm Password <span className="text-rose-500">*</span>
                   </label>
-                  <input
-                    type="password"
+                  <PasswordInput
+                    name="confirmPassword"
                     required
                     placeholder="Re-enter password"
                     value={confirmPassword}
