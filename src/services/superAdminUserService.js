@@ -25,8 +25,8 @@ export const superAdminUserService = {
   /**
    * 1. List users
    * GET /superadmin/users
-   * @param {Object} [filters] - { roleName, isActive }
-   * @returns {Promise<{ users: Array, message: string }>}
+   * @param {Object} [filters] - { roleName, isActive, page, pageSize }
+   * @returns {Promise<{ users: Array, meta: Object, message: string }>}
    */
   getUsers: async (filters = {}) => {
     const params = {};
@@ -36,12 +36,26 @@ export const superAdminUserService = {
     if (filters.isActive !== undefined && filters.isActive !== 'All' && filters.isActive !== '') {
       params.isActive = String(filters.isActive) === 'true';
     }
+    if (filters.page != null) {
+      params.page = Math.max(1, Number(filters.page) || 1);
+    }
+    if (filters.pageSize != null) {
+      params.pageSize = Math.min(100, Math.max(1, Number(filters.pageSize) || 10));
+    }
 
     const response = await axiosInstance.get('/superadmin/users', { params });
     const data = response.data;
     const users = Array.isArray(data?.data) ? data.data : [];
+    const meta = data?.meta || {
+      total: users.length,
+      page: params.page || 1,
+      pageSize: params.pageSize || 10,
+      totalPages: Math.max(1, Math.ceil(users.length / (params.pageSize || 10))),
+    };
+
     return {
       users,
+      meta,
       message: data?.message || `${users.length} user(s) found.`,
       raw: data,
     };

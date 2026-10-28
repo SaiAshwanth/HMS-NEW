@@ -285,14 +285,23 @@ export const doctorProfileService = {
    * Returns: Array of doctors
    */
   getDoctorProfiles: async () => {
-    const response = await axiosInstance.get('/doctor-profiles');
+    let response;
+    try {
+      response = await axiosInstance.get('/api/v1/doctor-profiles');
+    } catch (err) {
+      if (err.response?.status === 404) {
+        response = await axiosInstance.get('/api/v1/admin-profile/doctors');
+      } else {
+        throw err;
+      }
+    }
     const resData = response.data;
-    const list = Array.isArray(resData?.data)
-      ? resData.data
-      : Array.isArray(resData)
-      ? resData
-      : [];
-    return list;
+    const list =
+      resData?.data?.doctors ||
+      resData?.doctors ||
+      (Array.isArray(resData?.data) ? resData.data : null) ||
+      (Array.isArray(resData) ? resData : []);
+    return Array.isArray(list) ? list : [];
   },
 
   /**

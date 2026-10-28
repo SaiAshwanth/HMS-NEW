@@ -32,6 +32,7 @@ export const Sidebar = () => {
     activeModule,
     setActiveModule,
     patients,
+    patientPaginationMeta,
     doctors,
     wardBeds,
     appointments,
@@ -43,11 +44,12 @@ export const Sidebar = () => {
 
   const occupiedBedsCount = wardBeds.filter((b) => b.status === 'Occupied').length;
   const scheduledAptsCount = appointments.filter((a) => a.status === 'Scheduled' || a.status === 'In-Consultation').length;
+  const totalPatientsBadge = patientPaginationMeta?.total || patients.length;
 
   const mainNavItems = [
     { id: 'dashboard', label: 'Main Dashboard', icon: LayoutDashboard },
     { id: 'users', label: 'User Management', icon: UserCheck },
-    { id: 'patients', label: 'Patient Management', icon: Users, badge: patients.length },
+    { id: 'patients', label: 'Patient Management', icon: Users, badge: totalPatientsBadge },
     { id: 'doctors', label: 'Doctor Management', icon: Stethoscope, badge: doctors.length },
     { id: 'roles', label: 'Roles & Department Mapping', icon: Shield },
     { id: 'beds', label: 'Bed & Ward Occupancy', icon: BedDouble, badge: `${occupiedBedsCount}/${wardBeds.length}` },

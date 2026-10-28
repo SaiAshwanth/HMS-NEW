@@ -13,9 +13,10 @@ import {
   Download,
   AlertCircle,
   Edit2,
-  X
+  X,
+  RefreshCw
 } from 'lucide-react';
-import { useHMS } from '../context/HMSContext.jsx';
+import { useHMS, sortPatientsLatestFirst } from '../context/HMSContext.jsx';
 import { HOSPITAL_DEPARTMENTS } from '../data/mockData.js';
 import { Pagination } from './Pagination.jsx';
 
@@ -142,6 +143,10 @@ const PatientEditModal = ({ patient, onClose }) => {
 export const PatientManagementView = () => {
   const {
     patients,
+    loadingPatients,
+    patientsError,
+    fetchPatients,
+    patientPaginationMeta,
     searchQuery,
     setSearchQuery,
     setIsPatientModalOpen,
@@ -158,9 +163,14 @@ export const PatientManagementView = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  // Filter patients
+  // Fetch paginated patients from API whenever page or pageSize changes
+  useEffect(() => {
+    fetchPatients({ page: currentPage, pageSize });
+  }, [currentPage, pageSize, fetchPatients]);
+
+  // Filter and sort patients so latest registrations are always at the top
   const filteredPatients = useMemo(() => {
-    return patients.filter((p) => {
+    const list = patients.filter((p) => {
       const q = searchQuery.toLowerCase();
       const matchesSearch =
         !q ||
@@ -183,6 +193,8 @@ export const PatientManagementView = () => {
 
       return matchesSearch && matchesDept && matchesBloodGroup && matchesStatus;
     });
+
+    return sortPatientsLatestFirst(list);
   }, [patients, searchQuery, selectedDept, selectedBloodGroup, selectedStatus]);
 
   // Reset to page 1 whenever search query or filters change
@@ -190,20 +202,30 @@ export const PatientManagementView = () => {
     setCurrentPage(1);
   }, [searchQuery, selectedDept, selectedBloodGroup, selectedStatus]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredPatients.length / pageSize));
+  const hasActiveFilters = Boolean(
+    searchQuery || selectedDept !== 'All' || selectedBloodGroup !== 'All' || selectedStatus !== 'All'
+  );
+
+  const totalRecords = hasActiveFilters
+    ? filteredPatients.length
+    : (patientPaginationMeta?.total || patients.length);
+
+  const totalPages = Math.max(
+    1,
+    hasActiveFilters
+      ? Math.ceil(totalRecords / pageSize)
+      : (patientPaginationMeta?.totalPages || Math.ceil(totalRecords / pageSize))
+  );
 
   // Automatically adjust current page if total pages decreases (e.g. after discharge)
   useEffect(() => {
-    if (currentPage > totalPages) {
+    if (currentPage > totalPages && totalPages > 0) {
       setCurrentPage(totalPages);
     }
   }, [totalPages, currentPage]);
 
-  // Slice paginated slice of patients
-  const paginatedPatients = useMemo(() => {
-    const startIndex = (currentPage - 1) * pageSize;
-    return filteredPatients.slice(startIndex, startIndex + pageSize);
-  }, [filteredPatients, currentPage, pageSize]);
+  // Paginated patients: server already sliced records for current page
+  const paginatedPatients = filteredPatients;
 
   const departments = ['All', ...HOSPITAL_DEPARTMENTS];
 
@@ -228,18 +250,28 @@ export const PatientManagementView = () => {
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900">Patient Management & Electronic Records</h1>
             <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200">
-              {patients.length} Total Patients · Lunar Hospitals
+              {totalRecords} Total Patients · Lunar Hospitals
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Super Admin intake console: Accompanying attendant verification, optional blood group registries, and bed allocations.
+            Super Admin intake console: Attendant verification, optional blood group registries, and bed allocations.
           </p>
         </div>
 
         <div className="flex items-center gap-2.5">
           <button
+            onClick={() => fetchPatients({ page: currentPage, pageSize })}
+            disabled={loadingPatients}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-teal-700 bg-white border border-teal-200 rounded-lg hover:bg-teal-50 transition-colors shadow-2xs cursor-pointer disabled:opacity-60"
+            title="Fetch real-time records from GET /api/v1/superadmin/patients"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loadingPatients ? 'animate-spin' : ''}`} />
+            <span>Refresh API</span>
+          </button>
+
+          <button
             onClick={exportCSV}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors shadow-2xs"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
           >
             <Download className="w-3.5 h-3.5 text-slate-500" />
             <span>Export CSV</span>
@@ -247,13 +279,35 @@ export const PatientManagementView = () => {
 
           <button
             onClick={() => setIsPatientModalOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm"
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm cursor-pointer"
           >
             <UserPlus className="w-4 h-4" />
             <span>Register New Patient</span>
           </button>
         </div>
       </div>
+
+      {/* API Error / Status Banner if any */}
+      {patientsError && (
+        <div className="flex items-center justify-between p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>
+              <strong>Live API Notice:</strong> {patientsError}{' '}
+              <span className="font-mono text-[11px] bg-amber-100/80 px-1 py-0.5 rounded border border-amber-200">
+                GET /api/v1/superadmin/patients
+              </span>
+            </span>
+          </div>
+          <button
+            onClick={() => fetchPatients({ page: currentPage, pageSize })}
+            disabled={loadingPatients}
+            className="ml-3 px-2.5 py-1 text-xs font-bold text-amber-900 bg-amber-100 hover:bg-amber-200 rounded-md transition-colors cursor-pointer shrink-0"
+          >
+            Retry API
+          </button>
+        </div>
+      )}
 
       {/* Filter & Search Bar */}
       <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-3">
@@ -323,8 +377,9 @@ export const PatientManagementView = () => {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
-                <th className="py-3 px-4">Patient / MRN</th>
-                <th className="py-3 px-4">Accompanying Attendant / Relative</th>
+                <th className="py-3 px-4">MRN</th>
+                <th className="py-3 px-4">Patient</th>
+                <th className="py-3 px-4">Attendant / Relative</th>
                 <th className="py-3 px-3">Blood Group</th>
                 <th className="py-3 px-4">Department & Doctor</th>
                 <th className="py-3 px-3">Admission & Bed</th>
@@ -332,24 +387,52 @@ export const PatientManagementView = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
-              {filteredPatients.length === 0 ? (
+              {loadingPatients && patients.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-500">
+                  <td colSpan={7} className="py-12 text-center text-slate-500">
+                    <RefreshCw className="w-8 h-8 text-teal-600 mx-auto mb-2 animate-spin" />
+                    <p className="text-sm font-semibold text-slate-700">Connecting to Live Patient Registry...</p>
+                    <p className="text-xs text-slate-400 mt-0.5 font-mono">GET /api/v1/superadmin/patients</p>
+                  </td>
+                </tr>
+              ) : filteredPatients.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-12 text-center text-slate-500">
                     <AlertCircle className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                    <p className="text-sm font-semibold text-slate-700">No matching patient records found</p>
-                    <p className="text-xs text-slate-400 mt-0.5">Try searching with a different name or phone number.</p>
+                    <p className="text-sm font-semibold text-slate-700">
+                      {searchQuery || selectedDept !== 'All' || selectedBloodGroup !== 'All' || selectedStatus !== 'All'
+                        ? 'No matching patient records found'
+                        : 'No registered patients found in database'}
+                    </p>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      {searchQuery || selectedDept !== 'All' || selectedBloodGroup !== 'All' || selectedStatus !== 'All'
+                        ? 'Try adjusting your search criteria or clear the active filters.'
+                        : 'Use the "Register New Patient" button to register patients into the system.'}
+                    </p>
+                    {!searchQuery && selectedDept === 'All' && selectedBloodGroup === 'All' && selectedStatus === 'All' && (
+                      <button
+                        onClick={() => setIsPatientModalOpen(true)}
+                        className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-2xs cursor-pointer"
+                      >
+                        <UserPlus className="w-3.5 h-3.5" />
+                        <span>Register First Patient</span>
+                      </button>
+                    )}
                   </td>
                 </tr>
               ) : (
                 paginatedPatients.map((p) => (
                   <tr key={p.id} className="hover:bg-slate-50/80 transition-colors group">
+                    {/* MRN Column */}
                     <td className="py-3.5 px-4">
-                      <div className="font-bold text-slate-900 flex items-center gap-2">
-                        <span>{p.name}</span>
-                        <span className="font-mono text-[10px] text-teal-700 bg-teal-50 px-1.5 py-0.2 rounded border border-teal-200">
-                          {p.mrn}
-                        </span>
-                      </div>
+                      <span className="font-mono text-[11px] font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded border border-teal-200 whitespace-nowrap">
+                        {p.mrn}
+                      </span>
+                    </td>
+
+                    {/* Patient Details Column */}
+                    <td className="py-3.5 px-4">
+                      <div className="font-bold text-slate-900">{p.name}</div>
                       <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
                         <span>{p.gender}</span>
                         <span>·</span>
@@ -457,9 +540,11 @@ export const PatientManagementView = () => {
         {/* Pagination Controls */}
         <Pagination
           currentPage={currentPage}
-          totalRecords={filteredPatients.length}
+          totalRecords={totalRecords}
           pageSize={pageSize}
-          onPageChange={setCurrentPage}
+          onPageChange={(newPage) => {
+            setCurrentPage(newPage);
+          }}
           onPageSizeChange={(newSize) => {
             setPageSize(newSize);
             setCurrentPage(1);
