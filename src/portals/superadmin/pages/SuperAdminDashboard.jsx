@@ -83,8 +83,8 @@ const SuperAdminDashboardContent = () => {
         <Header />
 
         {/* Scrollable Viewport Canvas */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-          <div className="max-w-7xl mx-auto space-y-6">
+        <main className="flex-1 overflow-y-auto p-3 sm:p-5 md:p-6 lg:p-8 min-w-0">
+          <div className="max-w-7xl mx-auto space-y-4 sm:space-y-6 min-w-0 w-full">
             {renderActiveModule()}
           </div>
         </main>
@@ -105,8 +105,8 @@ const SuperAdminDashboardContent = () => {
 
       {/* Toast Alert Feedback */}
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 animate-in fade-in slide-in-from-bottom-5 duration-200">
-          <div className="flex items-start gap-3 p-4 bg-slate-900 text-white rounded-xl shadow-2xl border border-slate-800 max-w-md">
+        <div className="fixed bottom-3 right-3 sm:bottom-5 sm:right-5 z-50 animate-in fade-in slide-in-from-bottom-5 duration-200 max-w-[calc(100vw-1.5rem)] sm:max-w-md">
+          <div className="flex items-start gap-3 p-3.5 sm:p-4 bg-slate-900 text-white rounded-xl shadow-2xl border border-slate-800">
             {toast.type === 'success' ? (
               <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
             ) : toast.type === 'warning' ? (

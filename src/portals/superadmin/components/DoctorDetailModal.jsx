@@ -80,26 +80,26 @@ export const DoctorDetailModal = () => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
-      <div className="relative w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-6">
+      <div className="relative w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col max-h-[calc(100dvh-2rem)] overflow-hidden my-auto">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 bg-slate-900 text-white">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-teal-600 flex items-center justify-center font-bold text-white shadow-xs">
-              <Stethoscope className="w-5 h-5" />
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 bg-slate-900 text-white shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 pr-2">
+            <div className="w-9 sm:w-10 h-9 sm:h-10 rounded-xl bg-teal-600 flex items-center justify-center font-bold text-white shadow-xs shrink-0">
+              <Stethoscope className="w-4 sm:w-5 h-4 sm:h-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-base font-bold text-white">{doc.name}</h3>
-                <span className="font-mono text-xs text-teal-300 bg-teal-900/50 px-2 py-0.5 rounded border border-teal-700/50">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <h3 className="text-sm sm:text-base font-bold text-white truncate">{doc.name}</h3>
+                <span className="font-mono text-[11px] text-teal-300 bg-teal-900/50 px-2 py-0.5 rounded border border-teal-700/50 shrink-0">
                   {doc.doctorCode || `LH-DOC-${doc.DoctorId || doc.doctorId || doc.id}`}
                 </span>
                 {doc.gender && (
-                  <span className="text-[11px] font-semibold text-teal-100 bg-teal-800/80 px-2 py-0.5 rounded border border-teal-600/60">
+                  <span className="text-[10px] font-semibold text-teal-100 bg-teal-800/80 px-2 py-0.5 rounded border border-teal-600/60 shrink-0">
                     {doc.gender}
                   </span>
                 )}
               </div>
-              <div className="text-xs text-slate-300 flex items-center gap-2 mt-0.5">
+              <div className="text-[11px] sm:text-xs text-slate-300 flex flex-wrap items-center gap-2 mt-0.5">
                 <span>{doc.specialty || doc.specialization} · {doc.experience || doc.yearsOfExperience || 0} Yrs Exp</span>
                 {(doc.DoctorId || doc.doctorId) && (
                   <span className="text-teal-400 font-mono text-[11px]">
@@ -114,7 +114,7 @@ export const DoctorDetailModal = () => {
               </div>
             </div>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               onClick={loadDoctorDetails}
               disabled={isLoadingLive}
@@ -134,7 +134,7 @@ export const DoctorDetailModal = () => {
 
         {/* Live Fetch Error Banner */}
         {fetchError && (
-          <div className="px-6 py-2.5 bg-rose-50 border-b border-rose-200 text-rose-800 text-xs flex items-center justify-between">
+          <div className="px-4 sm:px-6 py-2.5 bg-rose-50 border-b border-rose-200 text-rose-800 text-xs flex items-center justify-between shrink-0">
             <div className="flex items-center gap-2">
               <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
               <span>{fetchError}</span>
@@ -149,14 +149,14 @@ export const DoctorDetailModal = () => {
         )}
 
         {/* Content */}
-        <div className="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
+        <div className="p-4 sm:p-6 space-y-5 overflow-y-auto flex-1 min-h-0">
           {/* Status Switcher */}
-          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div>
               <span className="text-xs font-semibold text-slate-700 block">Duty Status</span>
               <span className="text-[11px] text-slate-500">Live clinical availability at Lunar Hospitals</span>
             </div>
-            <div className="flex gap-1">
+            <div className="flex flex-wrap gap-1">
               {statuses.map((s) => {
                 const isCurrent = (doc.dutyStatus || doc.status) === s;
                 return (
@@ -300,7 +300,7 @@ export const DoctorDetailModal = () => {
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between px-6 py-3 bg-slate-50 border-t border-slate-200">
+        <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2.5 px-4 sm:px-6 py-3 bg-slate-50 border-t border-slate-200 shrink-0">
           <button
             onClick={() => {
               if (confirm(`Remove ${doc.name} from Lunar Hospitals roster?`)) {
@@ -308,12 +308,12 @@ export const DoctorDetailModal = () => {
                 setSelectedDoctorForDetail(null);
               }
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" />
             Deactivate Doctor
           </button>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => {
@@ -321,14 +321,14 @@ export const DoctorDetailModal = () => {
                 setSelectedDoctorForDetail(null);
                 setIsDoctorModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors cursor-pointer shadow-2xs"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors cursor-pointer shadow-2xs"
             >
               <Edit2 className="w-3.5 h-3.5" />
               <span>Edit Doctor</span>
             </button>
             <button
               onClick={() => setSelectedDoctorForDetail(null)}
-              className="px-4 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+              className="flex-1 sm:flex-none px-4 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer text-center"
             >
               Close Roster Record
             </button>

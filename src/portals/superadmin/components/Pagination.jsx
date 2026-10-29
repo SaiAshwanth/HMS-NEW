@@ -62,12 +62,12 @@ export const Pagination = ({
 
   return (
     <div
-      className={`px-4 py-3 sm:px-6 sm:py-3.5 bg-white border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${className}`}
+      className={`px-3 sm:px-6 py-2.5 sm:py-3.5 bg-white border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 text-xs ${className}`}
       aria-label="Pagination Navigation"
     >
       {/* Left side: Range details & Page Size */}
-      <div className="flex flex-wrap items-center gap-3 text-slate-500">
-        <span>
+      <div className="flex flex-wrap items-center justify-between sm:justify-start gap-2 sm:gap-3 text-slate-500 w-full sm:w-auto">
+        <span className="truncate">
           Showing{' '}
           <span className="font-bold text-slate-800">
             {totalRecords === 0 ? '0' : `${startRecord}–${endRecord}`}
@@ -76,7 +76,7 @@ export const Pagination = ({
         </span>
 
         {onPageSizeChange && (
-          <div className="flex items-center gap-1.5 pl-3 border-l border-slate-200">
+          <div className="flex items-center gap-1.5 pl-2 sm:pl-3 border-l border-slate-200">
             <span className="text-[11px] text-slate-400">Per page:</span>
             <select
               value={pageSize}
@@ -94,21 +94,26 @@ export const Pagination = ({
       </div>
 
       {/* Right side: Navigation Controls */}
-      <div className="flex items-center gap-1.5 self-center sm:self-auto">
+      <div className="flex items-center justify-between sm:justify-end gap-1.5 w-full sm:w-auto pt-1 sm:pt-0 border-t sm:border-t-0 border-slate-100">
         {/* Previous Button */}
         <button
           type="button"
           onClick={handlePrev}
           disabled={safeCurrentPage <= 1 || totalRecords === 0}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-600 font-medium hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent transition-colors cursor-pointer text-xs"
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-600 font-medium hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent transition-colors cursor-pointer text-xs min-h-[32px]"
           aria-label="Previous page"
         >
           <ChevronLeft className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">Previous</span>
         </button>
 
-        {/* Numbered Page Buttons */}
-        <div className="flex items-center gap-1">
+        {/* Mobile Page Indicator */}
+        <span className="sm:hidden text-xs font-semibold text-slate-700 font-mono px-2">
+          Page {safeCurrentPage} of {totalPages}
+        </span>
+
+        {/* Numbered Page Buttons (Desktop / Tablet) */}
+        <div className="hidden sm:flex items-center gap-1">
           {pageNumbers.map((p, idx) => {
             if (p === '...') {
               return (
@@ -147,7 +152,7 @@ export const Pagination = ({
           type="button"
           onClick={handleNext}
           disabled={safeCurrentPage >= totalPages || totalRecords === 0}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-600 font-medium hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent transition-colors cursor-pointer text-xs"
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-600 font-medium hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent transition-colors cursor-pointer text-xs min-h-[32px]"
           aria-label="Next page"
         >
           <span className="hidden sm:inline">Next</span>

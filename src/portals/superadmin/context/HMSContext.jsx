@@ -676,7 +676,26 @@ export const HMSProvider = ({ children }) => {
   });
 
   const [activePortal, setActivePortal] = useState('superadmin');
-  const [activeModule, setActiveModule] = useState('dashboard');
+  const [activeModule, setActiveModuleRaw] = useState('dashboard');
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+
+  const setActiveModule = useCallback((mod) => {
+    setActiveModuleRaw(mod);
+    setIsMobileSidebarOpen(false);
+  }, []);
+
+  const toggleMobileSidebar = useCallback(() => {
+    setIsMobileSidebarOpen((prev) => !prev);
+  }, []);
+
+  const closeMobileSidebar = useCallback(() => {
+    setIsMobileSidebarOpen(false);
+  }, []);
+
+  const toggleSidebarCollapsed = useCallback(() => {
+    setIsSidebarCollapsed((prev) => !prev);
+  }, []);
   const [searchQuery, setSearchQuery] = useState('');
 
   const [isPatientModalOpen, setIsPatientModalOpen] = useState(false);
@@ -1726,6 +1745,13 @@ export const HMSProvider = ({ children }) => {
       setActivePortal,
       activeModule,
       setActiveModule,
+      isMobileSidebarOpen,
+      setIsMobileSidebarOpen,
+      isSidebarCollapsed,
+      setIsSidebarCollapsed,
+      toggleMobileSidebar,
+      closeMobileSidebar,
+      toggleSidebarCollapsed,
       searchQuery,
       setSearchQuery,
       isPatientModalOpen,
@@ -1809,6 +1835,11 @@ export const HMSProvider = ({ children }) => {
       logAudit,
       activePortal,
       activeModule,
+      isMobileSidebarOpen,
+      isSidebarCollapsed,
+      toggleMobileSidebar,
+      closeMobileSidebar,
+      toggleSidebarCollapsed,
       searchQuery,
       isPatientModalOpen,
       isDoctorModalOpen,
