@@ -7,7 +7,7 @@ import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePatient } from '../context/PatientContext';
 import ForgotPasswordModal from './ForgotPasswordModal';
-import { Lock, Mail, Phone, Shield, ArrowRight, AlertCircle, Eye, EyeOff, Activity, Home } from 'lucide-react';
+import { Lock, Mail, Phone, Shield, ArrowRight, AlertCircle, Eye, EyeOff, Activity, Home, UserCheck } from 'lucide-react';
 import AtmosphericBackground from './AtmosphericBackground';
 
 const TEAL = '#0D9488';
@@ -59,24 +59,65 @@ const GlassInput = ({ id, type, value, onChange, placeholder, icon: Icon, rightS
 const PatientLogin = () => {
   const { loginUser, setActiveTab } = usePatient();
   const [loginMethod, setLoginMethod] = useState('email');
-  const [identifier, setIdentifier] = useState('eleanor.vance@lunarhealth.org');
-  const [password, setPassword] = useState('password123');
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [isForgotOpen, setIsForgotOpen] = useState(false);
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
+  const handleQuickDemo = async () => {
+    if (isLoading) return;
     setErrorMsg('');
-    if (!identifier.trim()) { setErrorMsg(`Please enter your ${loginMethod === 'email' ? 'email' : 'mobile number'}.`); return; }
-    if (!password || password.length < 6) { setErrorMsg('Password must be at least 6 characters.'); return; }
     setIsLoading(true);
-    setTimeout(() => {
+    try {
+      await loginUser('demo.patient', 'LunarPatient2026!');
+      if (window.location.pathname !== '/portal/patient') {
+        window.location.href = '/portal/patient';
+      }
+    } catch (err) {
+      setErrorMsg(err.message || 'Quick demo authentication failed. Please try again.');
+    } finally {
       setIsLoading(false);
-      const ok = loginUser(identifier, password);
-      if (!ok) setErrorMsg('Invalid credentials. Please check and try again.');
-    }, 950);
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (isLoading) return;
+    setErrorMsg('');
+    if (!identifier.trim()) {
+      setErrorMsg(`Please enter your ${loginMethod === 'email' ? 'username or email address' : 'mobile number'}.`);
+      return;
+    }
+    if (!password) {
+      setErrorMsg('Please enter your password.');
+      return;
+    }
+    if (password.length < 6) {
+      setErrorMsg('Password must be at least 6 characters.');
+      return;
+    }
+    
+    setIsLoading(true);
+    try {
+      await loginUser(identifier.trim(), password);
+      if (window.location.pathname !== '/portal/patient') {
+        window.location.href = '/portal/patient';
+      }
+    } catch (err) {
+      if (err.status === 401) {
+        setErrorMsg(err.message || 'Invalid username/email or password.');
+      } else if (err.status === 403) {
+        setErrorMsg(err.message || 'Your account is inactive or access is forbidden. Please contact hospital administration.');
+      } else if (err.status === 423) {
+        setErrorMsg(err.message || 'Your account is locked. Please contact support to unlock your account.');
+      } else {
+        setErrorMsg(err.message || 'Authentication failed. Please verify your credentials.');
+      }
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -101,41 +142,38 @@ const PatientLogin = () => {
         {/* Top accent bar */}
         <div style={{ height: 4, background: `linear-gradient(90deg, ${TEAL}, ${CYAN})` }} />
 
-        <div style={{ padding: '32px 32px 28px' }}>
+        <div className="p-5 sm:p-8">
           {/* Logo & Back to Home */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 26 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 22 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <motion.div
                 animate={{ boxShadow: [`0 0 0 0 rgba(13,148,136,0.35)`, `0 0 0 8px rgba(13,148,136,0)`, `0 0 0 0 rgba(13,148,136,0.35)`] }}
                 transition={{ duration: 2.5, repeat: Infinity }}
                 style={{
-                  width: 42, height: 42, borderRadius: 12,
+                  width: 38, height: 38, borderRadius: 12,
                   background: `linear-gradient(135deg, ${TEAL}, ${CYAN})`,
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                   boxShadow: '0 2px 8px rgba(13,148,136,0.25)',
+                  flexShrink: 0,
                 }}
               >
-                <Activity size={20} color="#fff" strokeWidth={2.2} />
+                <Activity size={18} color="#fff" strokeWidth={2.2} />
               </motion.div>
               <div>
-                <div style={{ fontSize: 16, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em', lineHeight: 1 }}>
+                <div style={{ fontSize: 15, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em', lineHeight: 1 }}>
                   LUNAR<span style={{ color: TEAL }}>HEALTH</span>
                 </div>
-                <div style={{ fontSize: 9, fontFamily: ffMono, letterSpacing: '0.15em', color: '#64748B', textTransform: 'uppercase', marginTop: 3, fontWeight: 600 }}>Patient Portal</div>
+                <div style={{ fontSize: 8.5, fontFamily: ffMono, letterSpacing: '0.12em', color: '#64748B', textTransform: 'uppercase', marginTop: 3, fontWeight: 600 }}>Patient Portal</div>
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                loginUser('eleanor.vance@lunarhealth.org', 'password123');
-                setActiveTab('dashboard');
-              }}
+            <Link
+              to="/"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 5,
-                padding: '6px 11px',
+                padding: '6px 10px',
                 borderRadius: 10,
                 fontSize: 10.5,
                 fontFamily: ffMono,
@@ -146,7 +184,9 @@ const PatientLogin = () => {
                 background: '#F8FAFC',
                 border: '1px solid #E2E8F0',
                 cursor: 'pointer',
+                textDecoration: 'none',
                 transition: 'all 0.15s ease',
+                flexShrink: 0,
               }}
               onMouseEnter={(e) => {
                 e.currentTarget.style.color = TEAL;
@@ -160,18 +200,82 @@ const PatientLogin = () => {
               }}
             >
               <Home size={12} color={TEAL} />
-              <span>Back to Home</span>
-            </button>
+              <span className="hidden sm:inline">Back to Home</span>
+              <span className="sm:hidden">Home</span>
+            </Link>
           </div>
 
           {/* Heading */}
-          <div style={{ marginBottom: 24 }}>
-            <h1 style={{ fontSize: 23, fontWeight: 800, color: '#0F172A', margin: '0 0 6px', letterSpacing: '-0.025em', lineHeight: 1.2 }}>
+          <div style={{ marginBottom: 20 }}>
+            <h1 style={{ fontSize: 21, fontWeight: 800, color: '#0F172A', margin: '0 0 4px', letterSpacing: '-0.025em', lineHeight: 1.2 }}>
               Welcome back
             </h1>
-            <p style={{ fontSize: 13, color: '#64748B', margin: 0 }}>
+            <p style={{ fontSize: 12.5, color: '#64748B', margin: 0 }}>
               Sign in to access your health records and appointments
             </p>
+          </div>
+
+          {/* Quick Demo One-Click Direct Access */}
+          <div style={{
+            marginBottom: 20,
+            padding: '12px 14px',
+            background: 'linear-gradient(135deg, #F0FDFA 0%, #ECFDF5 50%, #F0FDFA 100%)',
+            border: '1.5px solid #99F6E4',
+            borderRadius: 16,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10,
+            boxShadow: '0 2px 8px rgba(13,148,136,0.08)'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                <div style={{
+                  width: 34, height: 34, borderRadius: 10,
+                  background: `linear-gradient(135deg, ${TEAL}, ${TEAL_DARK})`,
+                  color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  boxShadow: '0 2px 6px rgba(13,148,136,0.25)', flexShrink: 0
+                }}>
+                  <UserCheck size={17} />
+                </div>
+                <div>
+                  <div style={{ fontSize: 12.5, fontWeight: 800, color: '#0F172A', lineHeight: 1.2 }}>
+                    Aarav Sharma (Patient)
+                  </div>
+                  <div style={{ fontSize: 9.5, color: '#0D9488', fontFamily: ffMono, fontWeight: 700, marginTop: 2 }}>
+                    Real Patient Profile • Instant 1-Click Access
+                  </div>
+                </div>
+              </div>
+            </div>
+            <motion.button
+              type="button"
+              onClick={handleQuickDemo}
+              disabled={isLoading}
+              whileHover={!isLoading ? { scale: 1.01, boxShadow: '0 4px 14px rgba(13,148,136,0.25)' } : {}}
+              whileTap={!isLoading ? { scale: 0.98 } : {}}
+              style={{
+                width: '100%',
+                padding: '9px 12px',
+                background: `linear-gradient(135deg, ${TEAL}, ${TEAL_DARK})`,
+                color: '#fff',
+                border: 'none',
+                borderRadius: 10,
+                fontSize: 11,
+                fontFamily: ffMono,
+                fontWeight: 700,
+                textTransform: 'uppercase',
+                letterSpacing: '0.08em',
+                cursor: isLoading ? 'wait' : 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 7,
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <span>Instant Enter Patient Portal</span>
+              <ArrowRight size={13} />
+            </motion.button>
           </div>
 
           {/* Method toggle */}
@@ -180,23 +284,27 @@ const PatientLogin = () => {
             background: '#F1F5F9', borderRadius: 14,
             marginBottom: 20,
           }}>
-            {['email', 'phone'].map((m) => (
+            {[
+              { id: 'email', label: 'Username / Email', icon: Mail },
+              { id: 'phone', label: 'Mobile No.', icon: Phone }
+            ].map((m) => (
               <motion.button
-                key={m}
-                onClick={() => { setLoginMethod(m); setIdentifier(''); setErrorMsg(''); }}
+                key={m.id}
+                type="button"
+                onClick={() => { setLoginMethod(m.id); setIdentifier(''); setErrorMsg(''); }}
                 whileTap={{ scale: 0.97 }}
                 style={{
                   flex: 1, padding: '9px', borderRadius: 10, border: 'none', cursor: 'pointer',
-                  fontSize: 11.5, fontFamily: ffMono, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em',
-                  background: loginMethod === m ? '#FFFFFF' : 'transparent',
-                  color: loginMethod === m ? '#0F172A' : '#64748B',
-                  boxShadow: loginMethod === m ? '0 2px 6px rgba(15,23,42,0.08)' : 'none',
+                  fontSize: 11, fontFamily: ffMono, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em',
+                  background: loginMethod === m.id ? '#FFFFFF' : 'transparent',
+                  color: loginMethod === m.id ? '#0F172A' : '#64748B',
+                  boxShadow: loginMethod === m.id ? '0 2px 6px rgba(15,23,42,0.08)' : 'none',
                   transition: 'all 0.18s ease',
                   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
                 }}
               >
-                {m === 'email' ? <Mail size={13} color={loginMethod === m ? TEAL : '#64748B'} /> : <Phone size={13} color={loginMethod === m ? TEAL : '#64748B'} />}
-                {m === 'email' ? 'Email' : 'Phone'}
+                <m.icon size={13} color={loginMethod === m.id ? TEAL : '#64748B'} />
+                {m.label}
               </motion.button>
             ))}
           </div>
@@ -205,14 +313,14 @@ const PatientLogin = () => {
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div>
               <label htmlFor="login-identifier" style={{ fontSize: 10, fontFamily: ffMono, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.12em', color: '#475569', display: 'block', marginBottom: 7 }}>
-                {loginMethod === 'email' ? 'Email Address' : 'Mobile Number'}
+                {loginMethod === 'email' ? 'Username or Email Address' : 'Mobile Number'}
               </label>
               <GlassInput
                 id="login-identifier"
-                type={loginMethod === 'email' ? 'email' : 'tel'}
+                type={loginMethod === 'email' ? 'text' : 'tel'}
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
-                placeholder={loginMethod === 'email' ? 'you@example.com' : '+1 (555) 000-0000'}
+                placeholder={loginMethod === 'email' ? 'Username or you@example.com' : '+91 9000000011'}
                 icon={loginMethod === 'email' ? Mail : Phone}
               />
             </div>
@@ -316,7 +424,7 @@ const PatientLogin = () => {
         </div>
       </motion.div>
 
-      {isForgotOpen && <ForgotPasswordModal onClose={() => setIsForgotOpen(false)} />}
+      {isForgotOpen && <ForgotPasswordModal isOpen={isForgotOpen} onClose={() => setIsForgotOpen(false)} />}
     </div>
   );
 };

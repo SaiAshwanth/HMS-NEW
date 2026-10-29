@@ -335,7 +335,24 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                           <Phone className="w-3.5 h-3.5 text-teal-600"/>
                           <span>Phone Number *</span>
                         </label>
-                        <input type="tel" placeholder="+91 98765 43210" {...register('patientPhone')} className={`w-full p-2.5 sm:p-3 bg-slate-50 border rounded-xl text-slate-900 text-sm font-sans focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${errors.patientPhone ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-500'}`}/>
+                        <input
+                          type="tel"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          maxLength={10}
+                          placeholder="e.g. 9876543210"
+                          {...register('patientPhone', {
+                            onChange: (e) => {
+                              const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                              setValue('patientPhone', digits, { shouldValidate: true });
+                            }
+                          })}
+                          onKeyDown={(e) => {
+                            if (['Backspace', 'Tab', 'Delete', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter'].includes(e.key) || e.ctrlKey || e.metaKey) return;
+                            if (!/^[0-9]$/.test(e.key)) e.preventDefault();
+                          }}
+                          className={`w-full p-2.5 sm:p-3 bg-slate-50 border rounded-xl text-slate-900 text-sm font-sans focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${errors.patientPhone ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-500'}`}
+                        />
                         {errors.patientPhone && (<p className="text-[11px] font-mono text-rose-600">{errors.patientPhone.message}</p>)}
                       </div>
 

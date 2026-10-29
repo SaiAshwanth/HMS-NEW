@@ -73,11 +73,11 @@ export const PatientManagementView = () => {
   return (
     <div className="space-y-6">
       {/* Top Header & Action */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold text-slate-900">Patient Management & Electronic Records</h1>
-            <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-lg sm:text-xl font-bold text-slate-900">Patient Management & Electronic Records</h1>
+            <span className="text-[11px] sm:text-xs font-mono font-semibold px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200">
               {patients.length} Total Patients · Lunar Hospitals
             </span>
           </div>
@@ -86,10 +86,10 @@ export const PatientManagementView = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto">
           <button
             onClick={exportCSV}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors shadow-2xs"
+            className="flex-1 sm:flex-none justify-center inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
           >
             <Download className="w-3.5 h-3.5 text-slate-500" />
             <span>Export CSV</span>
@@ -97,7 +97,7 @@ export const PatientManagementView = () => {
 
           <button
             onClick={() => setIsPatientModalOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm"
+            className="flex-1 sm:flex-none justify-center inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm cursor-pointer"
           >
             <UserPlus className="w-4 h-4" />
             <span>Register New Patient</span>
@@ -119,12 +119,12 @@ export const PatientManagementView = () => {
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+          <div className="grid grid-cols-1 sm:grid-cols-3 md:flex md:flex-wrap items-center gap-2 w-full md:w-auto">
             {/* Department Filter */}
             <select
               value={selectedDept}
               onChange={(e) => setSelectedDept(e.target.value)}
-              className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+              className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 w-full md:w-auto"
             >
               {departments.map((d) => (
                 <option key={d} value={d}>
@@ -137,7 +137,7 @@ export const PatientManagementView = () => {
             <select
               value={selectedBloodGroup}
               onChange={(e) => setSelectedBloodGroup(e.target.value)}
-              className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+              className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 w-full md:w-auto"
             >
               <option value="All">All Blood Groups</option>
               <option value="None">Optional / Unspecified</option>
@@ -155,7 +155,7 @@ export const PatientManagementView = () => {
             <select
               value={selectedStatus}
               onChange={(e) => setSelectedStatus(e.target.value)}
-              className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+              className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 w-full md:w-auto"
             >
               <option value="All">All Statuses</option>
               <option value="Active OPD">Active OPD</option>
@@ -167,8 +167,98 @@ export const PatientManagementView = () => {
         </div>
       </div>
 
-      {/* Patients Data Table */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+      {/* Mobile Card List View (<md screens) */}
+      <div className="md:hidden space-y-3">
+        {filteredPatients.length === 0 ? (
+          <div className="bg-white p-8 rounded-xl border border-slate-200 text-center text-slate-500">
+            <AlertCircle className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+            <p className="text-sm font-semibold text-slate-700">No matching patient records found</p>
+            <p className="text-xs text-slate-400 mt-0.5">Try searching with a different name or phone number.</p>
+          </div>
+        ) : (
+          filteredPatients.map((p) => (
+            <div
+              key={p.id}
+              className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-3"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-bold text-slate-900 flex flex-wrap items-center gap-1.5">
+                    <span className="text-sm truncate">{p.name}</span>
+                    <span className="font-mono text-[9.5px] text-teal-700 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200">
+                      {p.mrn}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-1.5 mt-0.5">
+                    <span>{p.gender}</span>
+                    <span>·</span>
+                    <span>{p.age} yrs</span>
+                    <span>·</span>
+                    <span className="font-mono">{p.phone}</span>
+                  </div>
+                </div>
+
+                <span
+                  className={`text-[9.5px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
+                    p.status === 'Critical'
+                      ? 'bg-rose-100 text-rose-800'
+                      : p.status === 'Admitted'
+                      ? 'bg-amber-100 text-amber-800'
+                      : p.status === 'Discharged'
+                      ? 'bg-slate-100 text-slate-600'
+                      : 'bg-teal-100 text-teal-800'
+                  }`}
+                >
+                  {p.status}
+                </span>
+              </div>
+
+              <div className="pt-2 border-t border-slate-100 space-y-1.5 text-xs text-slate-600">
+                <div className="flex items-center gap-1.5">
+                  <Users2 className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                  <span className="font-medium text-slate-800 truncate">{p.relative?.name}</span>
+                  <span className="text-slate-400">({p.relative?.relationship})</span>
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-slate-500">
+                  <span className="truncate">{p.department}</span>
+                  {p.bloodGroup && (
+                    <span className="font-mono font-bold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200 shrink-0">
+                      {p.bloodGroup}
+                    </span>
+                  )}
+                </div>
+                {p.wardBed && (
+                  <div className="text-[10.5px] text-slate-600 font-mono flex items-center gap-1">
+                    <BedDouble className="w-3 h-3 text-teal-600 shrink-0" />
+                    <span>{p.wardBed}</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
+                <button
+                  onClick={() => setSelectedPatientForDetail(p)}
+                  className="flex-1 text-center py-2 px-3 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
+                >
+                  View Record
+                </button>
+                {p.status !== 'Discharged' && (
+                  <button
+                    onClick={() => dischargePatient(p.id)}
+                    className="p-2 text-rose-600 hover:text-rose-800 hover:bg-rose-50 rounded-lg border border-rose-200 transition-colors cursor-pointer shrink-0"
+                    title="Discharge Patient"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Desktop Patients Data Table (hidden on mobile, visible md+) */}
+      <div className="hidden md:block bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>

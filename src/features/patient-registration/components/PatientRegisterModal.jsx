@@ -163,21 +163,42 @@ export const PatientRegisterModal = () => {
     setSubmitError('');
     const newErrors = {};
 
-    // Exact Super Admin validations
-    if (!name.trim()) newErrors.name = 'Patient full name is required';
-    if (phone.length !== 10) newErrors.phone = 'Enter a valid 10-digit mobile number';
-    if (!dob) newErrors.dob = 'Date of birth is required';
-    if (!relativeName.trim()) newErrors.relativeName = 'Accompanying relative / attendant name is required';
-    if (relativePhone.length !== 10) newErrors.relativePhone = 'Enter a valid 10-digit mobile number';
+    // Exact Patient validations
+    if (!name.trim()) {
+      newErrors.name = 'Patient full name is required';
+    } else if (/\d/.test(name)) {
+      newErrors.name = 'Name cannot contain numbers';
+    } else if (!/^[a-zA-Z\s'-]+$/.test(name)) {
+      newErrors.name = 'Name must contain only alphabetic characters, spaces, hyphens, or apostrophes';
+    }
+
+    if (!phone || phone.length !== 10) newErrors.phone = 'Phone number must be exactly 10 digits.';
+    if (!dob) {
+      newErrors.dob = 'Date of birth is required';
+    } else if (dob > new Date().toISOString().split('T')[0]) {
+      newErrors.dob = 'Date of birth cannot be in the future';
+    }
+
+    if (!address.trim()) newErrors.address = 'Residential address is required';
+
+    if (!relativeName.trim()) {
+      newErrors.relativeName = 'Accompanying relative / attendant name is required';
+    } else if (/\d/.test(relativeName)) {
+      newErrors.relativeName = 'Name cannot contain numbers';
+    } else if (!/^[a-zA-Z\s'-]+$/.test(relativeName)) {
+      newErrors.relativeName = 'Name must contain only alphabetic characters, spaces, hyphens, or apostrophes';
+    }
+
+    if (!relativePhone || relativePhone.length !== 10) newErrors.relativePhone = 'Phone number must be exactly 10 digits.';
     if (!chiefComplaint.trim()) newErrors.chiefComplaint = 'Chief clinical complaint is required';
     if (username.trim().length < 3 || username.trim().length > 50) {
       newErrors.username = 'Username must be 3-50 characters';
     }
-    if (!email.trim() || !/\S+@\S+\.\S+/.test(email)) {
-      newErrors.email = 'Valid email address is required';
+    if (!email.trim() || !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(email.trim())) {
+      newErrors.email = 'Please enter a valid email address';
     }
-    if (!password || password.length < 6) {
-      newErrors.password = 'Password must be at least 6 characters';
+    if (!password || password.length < 8) {
+      newErrors.password = 'Password must be at least 8 characters';
     }
     if (confirmPassword !== password) {
       newErrors.confirmPassword = 'Passwords do not match';
@@ -192,21 +213,46 @@ export const PatientRegisterModal = () => {
     setIsSubmitting(true);
 
     let accountUserId = null;
+    let apiPatientId = null;
+    let apiMRN = null;
     let registeredViaApi = false;
 
     try {
-      // 1. Send registration to backend auth API if available
+      // 1. Send single-call registration to backend CareSphere API (matches API spec v1)
       try {
+        const registrationPayload = {
+          username: username.trim(),
+          password,
+          email: email.trim(),
+          fullName: name.trim(),
+          gender,
+          dateOfBirth: dob,
+          phone: phone.trim(),
+          address: address.trim(),
+          bloodGroup: bloodGroup && bloodGroup !== 'Not Tested' ? bloodGroup : undefined,
+          allergies: allergies?.trim() || null,
+          relativeName: relativeName.trim(),
+          relativeRelationship: relativeRelation.trim(),
+          relativePhone: relativePhone.trim(),
+          department: department || undefined,
+          doctorId: assignedDoctorId ? Number(assignedDoctorId) : undefined,
+          admissionType: admissionType || undefined,
+          chiefComplaint: chiefComplaint?.trim() || undefined,
+        };
+
         const response = await axiosInstance.post(
           '/api/v1/patient-auth/register',
+          registrationPayload,
           {
-            username: username.trim(),
-            email: email.trim(),
-            password,
-          },
-          { timeout: 5000 }
+            skipAuth: true,
+            timeout: 10000,
+          }
         );
-        accountUserId = response.data?.data?.UserId || response.data?.data?.id;
+
+        const resData = response.data?.data || {};
+        accountUserId = resData.UserId || resData.id || null;
+        apiPatientId = resData.PatientId || null;
+        apiMRN = resData.PatientMRN || null;
         registeredViaApi = true;
       } catch (apiErr) {
         if (apiErr.response?.data?.errors?.length) {
@@ -219,9 +265,9 @@ export const PatientRegisterModal = () => {
           setSubmitError(apiErr.response?.data?.message || 'Validation error from hospital authentication server.');
           return;
         } else if (apiErr.response?.status === 409 || apiErr.response?.data?.message?.includes('already exists')) {
-          setErrors({ username: 'This username or email is already registered.' });
+          setErrors({ username: 'This username, email, or phone number is already registered.' });
           setIsSubmitting(false);
-          setSubmitError('An account with this username or email already exists.');
+          setSubmitError('An account with this username, email, or phone number already exists.');
           return;
         }
         console.warn('Backend server offline or unreachable; proceeding with local hospital registration:', apiErr.message);
@@ -229,8 +275,8 @@ export const PatientRegisterModal = () => {
 
       // 2. Build full patient clinical record matching Super Admin specs
       const serial = Math.floor(1000 + Math.random() * 9000);
-      const newMRN = `LH-MRN-2026-${serial}`;
-      const newId = `pat-${Date.now()}`;
+      const newMRN = apiMRN || `LH-MRN-2026-${serial}`;
+      const newId = apiPatientId ? `pat-${apiPatientId}` : `pat-${Date.now()}`;
       const nowStr = new Date().toLocaleString('en-IN', {
         year: 'numeric',
         month: '2-digit',
@@ -370,28 +416,28 @@ export const PatientRegisterModal = () => {
           className="relative w-full max-w-4xl my-auto z-10 max-h-[92vh] flex flex-col bg-white text-slate-900 rounded-2xl sm:rounded-3xl border border-teal-500/25 shadow-2xl overflow-hidden"
         >
           {/* Header */}
-          <div className="flex items-center justify-between px-6 py-4 bg-gradient-to-r from-slate-900 via-[#13383C] to-slate-900 text-white border-b border-teal-800/40 shrink-0">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-teal-600/90 border border-teal-400/30 flex items-center justify-center text-white shadow-md">
-                <UserPlus className="w-5 h-5 text-white" />
+          <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 bg-gradient-to-r from-slate-900 via-[#13383C] to-slate-900 text-white border-b border-teal-800/40 shrink-0 gap-2">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-teal-600/90 border border-teal-400/30 flex items-center justify-center text-white shadow-md shrink-0">
+                <UserPlus className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <h2 className="text-base sm:text-lg font-bold text-white leading-tight">
+                  <h2 className="text-sm sm:text-lg font-bold text-white leading-tight truncate">
                     Patient Registration · Lunar Hospitals
                   </h2>
-                  <span className="hidden sm:inline-flex text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-300 border border-teal-400/30">
+                  <span className="hidden sm:inline-flex text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-300 border border-teal-400/30 shrink-0">
                     Clinical Intake
                   </span>
                 </div>
-                <p className="text-xs text-slate-300 mt-0.5">
-                  Complete official patient intake, generate Medical Record Number (MRN), & create patient portal access
+                <p className="text-[11px] sm:text-xs text-slate-300 mt-0.5 truncate hidden xs:block sm:block">
+                  Complete official patient intake & create patient portal access
                 </p>
               </div>
             </div>
             <button
               onClick={handleClose}
-              className="p-1.5 text-slate-400 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
+              className="p-1.5 text-slate-400 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer shrink-0"
               aria-label="Close modal"
             >
               <X className="w-5 h-5" />
@@ -609,7 +655,18 @@ export const PatientRegisterModal = () => {
                       value={phone}
                       onChange={(digits) => {
                         setPhone(digits);
-                        if (errors.phone) setErrors((prev) => ({ ...prev, phone: '' }));
+                        if (digits.length > 0 && digits.length < 10) {
+                          setErrors((prev) => ({ ...prev, phone: 'Phone number must be exactly 10 digits.' }));
+                        } else {
+                          if (errors.phone) setErrors((prev) => ({ ...prev, phone: '' }));
+                        }
+                      }}
+                      onBlur={() => {
+                        if (!phone) {
+                          setErrors((prev) => ({ ...prev, phone: 'Phone number is required.' }));
+                        } else if (phone.length < 10) {
+                          setErrors((prev) => ({ ...prev, phone: 'Phone number must be exactly 10 digits.' }));
+                        }
                       }}
                       error={errors.phone}
                       bgClassName="bg-white"
@@ -639,15 +696,21 @@ export const PatientRegisterModal = () => {
 
                   <div className="sm:col-span-3">
                     <label className="block text-xs font-bold text-slate-800 mb-1">
-                      Residential Address (India)
+                      Residential Address (India) <span className="text-rose-500">*</span>
                     </label>
                     <input
                       type="text"
+                      required
                       placeholder="#142, 12th Main, Indiranagar, Bengaluru, Karnataka 560038"
                       value={address}
-                      onChange={(e) => setAddress(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                      onChange={(e) => {
+                        setAddress(e.target.value);
+                        if (errors.address) setErrors((prev) => ({ ...prev, address: '' }));
+                      }}
+                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.address ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
+                        }`}
                     />
+                    {errors.address && <p className="text-[11px] text-rose-500 mt-1">{errors.address}</p>}
                   </div>
                 </div>
               </div>
@@ -714,7 +777,18 @@ export const PatientRegisterModal = () => {
                       value={relativePhone}
                       onChange={(digits) => {
                         setRelativePhone(digits);
-                        if (errors.relativePhone) setErrors((prev) => ({ ...prev, relativePhone: '' }));
+                        if (digits.length > 0 && digits.length < 10) {
+                          setErrors((prev) => ({ ...prev, relativePhone: 'Phone number must be exactly 10 digits.' }));
+                        } else {
+                          if (errors.relativePhone) setErrors((prev) => ({ ...prev, relativePhone: '' }));
+                        }
+                      }}
+                      onBlur={() => {
+                        if (!relativePhone) {
+                          setErrors((prev) => ({ ...prev, relativePhone: 'Relative phone number is required.' }));
+                        } else if (relativePhone.length < 10) {
+                          setErrors((prev) => ({ ...prev, relativePhone: 'Phone number must be exactly 10 digits.' }));
+                        }
                       }}
                       error={errors.relativePhone}
                       bgClassName="bg-white"
@@ -957,19 +1031,19 @@ export const PatientRegisterModal = () => {
               </div>
 
               {/* Action Buttons */}
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
+              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 sm:gap-3 pt-4 border-t border-slate-200">
                 <button
                   type="button"
                   onClick={handleClose}
                   disabled={isSubmitting}
-                  className="px-4 py-2 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
+                  className="w-full sm:w-auto text-center px-4 py-2.5 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="inline-flex items-center gap-2 px-6 py-2.5 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition-colors shadow-md disabled:opacity-50 cursor-pointer"
+                  className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-6 py-2.5 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition-colors shadow-md disabled:opacity-50 cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   {isSubmitting ? 'Registering Patient...' : 'Register Patient at Lunar Hospitals'}

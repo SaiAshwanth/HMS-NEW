@@ -1,8 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { usePatient } from '../context/PatientContext';
-import { 
-  UserPlus, X, Users, HeartPulse, ShieldCheck, 
+import {
+  UserPlus, X, Users, HeartPulse, ShieldCheck,
   CheckCircle2, AlertCircle, CheckCircle, ArrowLeft, Home
 } from 'lucide-react';
 
@@ -17,7 +17,7 @@ const PatientRegister = ({ onClose }) => {
     // Section 1: Personal Details
     fullName: '',
     gender: 'Male',
-    dob: '1990-01-01',
+    dob: '',
     phone: '',
     email: '',
     address: '',
@@ -41,9 +41,12 @@ const PatientRegister = ({ onClose }) => {
     confirmPassword: '',
   });
 
+  const [touched, setTouched] = useState({});
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [hasSubmitted, setHasSubmitted] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [successMsg, setSuccessMsg] = useState(false);
+  const [successMsg, setSuccessMsg] = useState('');
 
   // Dynamic Age Calculation from DOB
   const calculatedAge = useMemo(() => {
@@ -59,17 +62,189 @@ const PatientRegister = ({ onClose }) => {
     return age >= 0 ? age : null;
   }, [formData.dob]);
 
+  // Comprehensive single-field validator
+  const validateSingleField = (name, rawValue, currentData = formData) => {
+    const val = typeof rawValue === 'string' ? rawValue.trim() : rawValue;
+    const todayStr = new Date().toISOString().split('T')[0];
+
+    switch (name) {
+      case 'fullName': {
+        if (!val) return 'Full name is required.';
+        if (/\d/.test(rawValue)) return 'Name cannot contain numbers.';
+        if (!/^[a-zA-Z\s'-]+$/.test(rawValue)) {
+          return 'Name must contain only alphabetic characters, spaces, hyphens, or apostrophes.';
+        }
+        if (val.length < 2) return 'Full name must be at least 2 characters.';
+        if (val.length > 150) return 'Full name must not exceed 150 characters.';
+        return '';
+      }
+
+      case 'gender': {
+        if (!val) return 'Please select a gender.';
+        return '';
+      }
+
+      case 'dob':
+      case 'dateOfBirth': {
+        if (!val) return 'Date of birth is required.';
+        const birthDate = new Date(val);
+        if (isNaN(birthDate.getTime())) return 'Please enter a valid date of birth.';
+        if (val > todayStr) return 'Date of birth cannot be in the future.';
+        if (birthDate.getFullYear() < 1900) return 'Please enter a realistic date of birth.';
+        return '';
+      }
+
+      case 'phone': {
+        if (!val) return 'Phone number is required.';
+        if (!/^\d{10}$/.test(val)) return 'Phone number must be exactly 10 digits.';
+        return '';
+      }
+
+      case 'email': {
+        if (!val) return 'Email address is required.';
+        const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+        if (!emailRegex.test(val)) return 'Please enter a valid email address.';
+        return '';
+      }
+
+      case 'address': {
+        if (!val) return 'Residential address is required.';
+        if (val.length < 5) return 'Please enter a complete address (minimum 5 characters).';
+        if (val.length > 250) return 'Address must not exceed 250 characters.';
+        return '';
+      }
+
+      case 'relativeName': {
+        if (!val) return 'Accompanying relative / attendant name is required.';
+        if (/\d/.test(rawValue)) return 'Name cannot contain numbers.';
+        if (!/^[a-zA-Z\s'-]+$/.test(rawValue)) {
+          return 'Name must contain only alphabetic characters, spaces, hyphens, or apostrophes.';
+        }
+        if (val.length < 2) return 'Relative name must be at least 2 characters.';
+        if (val.length > 150) return 'Relative name must not exceed 150 characters.';
+        return '';
+      }
+
+      case 'relationship':
+      case 'relativeRelationship': {
+        if (!val) return 'Relationship to patient is required.';
+        return '';
+      }
+
+      case 'relativePhone': {
+        if (!val) return 'Relative phone number is required.';
+        if (!/^\d{10}$/.test(val)) return 'Phone number must be exactly 10 digits.';
+        return '';
+      }
+
+      case 'username': {
+        if (!val) return 'Username is required.';
+        if (val.length < 3 || val.length > 50) return 'Username must be between 3 and 50 characters.';
+        if (!/^[a-zA-Z0-9._-]+$/.test(val)) {
+          return 'Username can only contain letters, numbers, dots, hyphens, and underscores.';
+        }
+        return '';
+      }
+
+      case 'password': {
+        if (!rawValue) return 'Password is required.';
+        if (rawValue.length < 8) return 'Password must be at least 8 characters.';
+        if (rawValue.length > 128) return 'Password cannot exceed 128 characters.';
+        return '';
+      }
+
+      case 'confirmPassword': {
+        if (!rawValue) return 'Please confirm your password.';
+        if (rawValue !== currentData.password) return 'Passwords do not match.';
+        return '';
+      }
+
+      default:
+        return '';
+    }
+  };
+
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => {
-      const updated = { ...prev, [name]: value };
-      
-      // Auto-generate suggested username if name changes and username is empty/matching previous
-      if (name === 'fullName' && (!prev.username || prev.username === prev.fullName.toLowerCase().replace(/[^a-z0-9]/g, '.'))) {
-        updated.username = value.toLowerCase().trim().replace(/[^a-z0-9]/g, '.');
+    let processedValue = value;
+
+    // Phone numbers: strictly allow only numeric digits (0–9), maximum 10 digits
+    if (name === 'phone' || name === 'relativePhone') {
+      processedValue = value.replace(/\D/g, '').slice(0, 10);
+    }
+
+    const updated = { ...formData, [name]: processedValue };
+
+    // Auto-generate suggested username if name changes and username is empty/matching previous
+    if (name === 'fullName' && (!formData.username || formData.username === formData.fullName.toLowerCase().replace(/[^a-z0-9]/g, '.'))) {
+      updated.username = processedValue.toLowerCase().trim().replace(/[^a-z0-9]/g, '.');
+    }
+
+    setFormData(updated);
+
+    // Real-time validation if the field has been interacted with or form has been submitted
+    if (touched[name] || hasSubmitted) {
+      const error = validateSingleField(name, processedValue, updated);
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        if (error) {
+          next[name] = error;
+        } else {
+          delete next[name];
+          if (name === 'dob') delete next.dateOfBirth;
+          if (name === 'relationship') delete next.relativeRelationship;
+        }
+        return next;
+      });
+    }
+
+    // Re-check confirmPassword in real-time when password changes
+    if (name === 'password' && (touched.confirmPassword || hasSubmitted)) {
+      const confirmErr = validateSingleField('confirmPassword', updated.confirmPassword, updated);
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        if (confirmErr) next.confirmPassword = confirmErr;
+        else delete next.confirmPassword;
+        return next;
+      });
+    }
+  };
+
+  const handleBlur = (e) => {
+    const { name, value } = e.target;
+    setTouched((prev) => ({ ...prev, [name]: true }));
+    const error = validateSingleField(name, value, formData);
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      if (error) {
+        next[name] = error;
+      } else {
+        delete next[name];
+        if (name === 'dob') delete next.dateOfBirth;
+        if (name === 'relationship') delete next.relativeRelationship;
       }
-      return updated;
+      return next;
     });
+  };
+
+  const handlePhoneKeyDown = (e) => {
+    if (
+      ['Backspace', 'Tab', 'Delete', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter'].includes(e.key) ||
+      e.ctrlKey ||
+      e.metaKey
+    ) {
+      return;
+    }
+    // Block any non-digit character (allow only 0-9)
+    if (!/^[0-9]$/.test(e.key)) {
+      e.preventDefault();
+    }
+  };
+
+  // Helper to retrieve error only when touched or submitted
+  const getFieldError = (name) => {
+    if (!touched[name] && !hasSubmitted) return null;
+    return fieldErrors[name] || null;
   };
 
   const handleClose = () => {
@@ -77,82 +252,94 @@ const PatientRegister = ({ onClose }) => {
       onClose();
     } else {
       setActiveTab('login');
+      if (window.location.pathname.includes('/register')) {
+        window.location.href = '/login';
+      }
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setHasSubmitted(true);
     setErrorMsg('');
 
-    // Validations
-    if (!formData.fullName.trim()) {
-      setErrorMsg('Please enter patient Full Name.');
-      return;
-    }
-    if (!formData.dob) {
-      setErrorMsg('Please select Date of Birth.');
-      return;
-    }
-    if (!formData.phone.trim()) {
-      setErrorMsg('Please enter Contact Phone Number.');
-      return;
-    }
-    if (!formData.relativeName.trim()) {
-      setErrorMsg('Please enter Accompanying Relative Name.');
-      return;
-    }
-    if (!formData.relativePhone.trim()) {
-      setErrorMsg('Please enter Relative Phone Number.');
-      return;
-    }
-    if (!formData.chiefComplaint.trim()) {
-      setErrorMsg('Please describe the Chief Clinical Complaint.');
-      return;
-    }
-    if (!formData.username.trim()) {
-      setErrorMsg('Please enter a username for patient portal access.');
-      return;
-    }
-    if (!formData.password || formData.password.length < 6) {
-      setErrorMsg('Password must be at least 6 characters.');
-      return;
-    }
-    if (formData.password !== formData.confirmPassword) {
-      setErrorMsg('Passwords do not match.');
+    const requiredFields = [
+      'fullName', 'gender', 'dob', 'phone', 'email', 'address',
+      'relativeName', 'relationship', 'relativePhone',
+      'username', 'password', 'confirmPassword'
+    ];
+
+    const newTouched = {};
+    const newErrors = {};
+
+    requiredFields.forEach((field) => {
+      newTouched[field] = true;
+      const err = validateSingleField(field, formData[field], formData);
+      if (err) newErrors[field] = err;
+    });
+
+    setTouched((prev) => ({ ...prev, ...newTouched }));
+    setFieldErrors(newErrors);
+
+    if (Object.keys(newErrors).length > 0) {
+      setErrorMsg('Please correct the highlighted fields before submitting.');
+      const firstErrorField = Object.keys(newErrors)[0];
+      const element = document.querySelector(`[name="${firstErrorField}"]`);
+      if (element) {
+        element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        element.focus();
+      }
       return;
     }
 
     setIsLoading(true);
 
-    setTimeout(() => {
-      setIsLoading(false);
-      setSuccessMsg(true);
-
-      const allergiesList = formData.allergies
-        ? formData.allergies.split(',').map((a) => a.trim()).filter((a) => a && a.toLowerCase() !== 'none')
-        : [];
-
-      registerUser({
-        fullName: formData.fullName,
-        email: formData.email || `${formData.username}@lunarhealth.org`,
-        phone: formData.phone.startsWith('+91') ? formData.phone : `+91 ${formData.phone}`,
-        dob: formData.dob,
+    try {
+      const payload = {
+        username: formData.username.trim(),
+        password: formData.password,
+        email: formData.email.trim(),
+        fullName: formData.fullName.trim(),
         gender: formData.gender,
-        bloodGroup: formData.bloodGroup || 'Not Tested',
-        department: formData.department,
-        attendingDoctor: formData.attendingDoctor || 'On-Duty Triage Lead',
-        admissionType: formData.admissionType,
-        chiefComplaint: formData.chiefComplaint,
-        address: formData.address || '#142, 12th Main, Indiranagar, Bengaluru, Karnataka 560038',
-        emergencyContact: {
-          name: formData.relativeName,
-          relation: formData.relationship,
-          phone: formData.relativePhone.startsWith('+91') ? formData.relativePhone : `+91 ${formData.relativePhone}`,
-        },
-        allergies: allergiesList,
-        username: formData.username,
-      });
-    }, 900);
+        dateOfBirth: formData.dob,
+        phone: formData.phone.trim(),
+        address: formData.address.trim(),
+        bloodGroup: formData.bloodGroup && formData.bloodGroup !== 'Not Tested' ? formData.bloodGroup : null,
+        allergies: formData.allergies?.trim() || null,
+        relativeName: formData.relativeName.trim(),
+        relativeRelationship: formData.relationship.trim(),
+        relativePhone: formData.relativePhone.trim(),
+        department: formData.department || undefined,
+        doctorId: formData.attendingDoctor ? Number(formData.attendingDoctor) : undefined,
+        admissionType: formData.admissionType || undefined,
+        chiefComplaint: formData.chiefComplaint?.trim() || undefined
+      };
+
+      const res = await registerUser(payload);
+
+      setSuccessMsg(res?.message || 'Patient registered successfully! Redirecting to login...');
+
+      // Redirect to Patient Login page after a brief delay
+      setTimeout(() => {
+        if (onClose) {
+          onClose();
+        } else {
+          setActiveTab('login');
+        }
+        window.location.href = '/login';
+      }, 2000);
+    } catch (err) {
+      if (err.fieldErrors && Object.keys(err.fieldErrors).length > 0) {
+        setFieldErrors((prev) => ({ ...prev, ...err.fieldErrors }));
+        setErrorMsg(err.message || 'Validation failed. Please correct the highlighted errors.');
+      } else if (err.status === 409 || err.message?.includes('already exists')) {
+        setErrorMsg(err.message || 'An account with this username, email, or phone number already exists.');
+      } else {
+        setErrorMsg(err.message || 'Registration failed. Please check your details and try again.');
+      }
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const inputCls = "w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20 outline-none transition-all";
@@ -160,40 +347,40 @@ const PatientRegister = ({ onClose }) => {
   const labelCls = "block text-xs font-bold text-slate-700 mb-1.5";
 
   return (
-    <div 
-      className="min-h-screen w-full bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 md:p-8"
+    <div
+      className="min-h-screen w-full bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-5 md:p-8"
       style={{ fontFamily: ff }}
     >
       <div className="w-full max-w-4xl bg-white rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200/80 overflow-hidden flex flex-col my-auto animate-in fade-in zoom-in-95 duration-200">
-        
+
         {/* ── MODAL HEADER ── */}
-        <div className="bg-[#0B132B] px-5 sm:px-6 py-4 sm:py-5 flex items-center justify-between text-white border-b border-slate-800">
-          <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-teal-600 flex items-center justify-center text-white shadow-inner shrink-0">
-              <UserPlus className="w-5 h-5" strokeWidth={2.4} />
+        <div className="bg-[#0B132B] px-4 sm:px-6 py-3.5 sm:py-5 flex items-center justify-between text-white border-b border-slate-800 gap-2">
+          <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-teal-600 flex items-center justify-center text-white shadow-inner shrink-0">
+              <UserPlus className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.4} />
             </div>
-            <div>
-              <h2 className="text-base sm:text-lg font-bold text-white leading-tight">
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-lg font-bold text-white leading-tight truncate">
                 Patient Registration · Lunar Hospitals
               </h2>
-              <p className="text-xs text-slate-300 font-normal mt-0.5">
-                Super Admin Clinical Intake Console (India Facility)
+              <p className="text-[11px] sm:text-xs text-slate-300 font-normal mt-0.5 truncate hidden xs:block sm:block">
+                Clinical Intake Console (India Facility)
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setActiveTab('dashboard')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white text-xs font-semibold transition-all border border-slate-700 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white text-xs font-semibold transition-all border border-slate-700 cursor-pointer"
             >
               <Home className="w-3.5 h-3.5 text-teal-400" />
-              <span>Back to Home</span>
+              <span className="hidden sm:inline">Back to Home</span>
             </button>
-            <button 
+            <button
               type="button"
               onClick={handleClose}
-              className="w-9 h-9 rounded-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800/80 transition-all cursor-pointer"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800/80 transition-all cursor-pointer"
               aria-label="Close Registration"
             >
               <X className="w-5 h-5" />
@@ -202,8 +389,8 @@ const PatientRegister = ({ onClose }) => {
         </div>
 
         {/* ── FORM CONTENT ── */}
-        <form onSubmit={handleSubmit} className="p-5 sm:p-7 md:p-8 space-y-7 max-h-[calc(88vh-80px)] overflow-y-auto">
-          
+        <form onSubmit={handleSubmit} noValidate className="p-4 sm:p-7 md:p-8 space-y-6 sm:space-y-7 max-h-[calc(88vh-80px)] overflow-y-auto">
+
           {/* Error / Success Banners */}
           {errorMsg && (
             <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2.5">
@@ -238,12 +425,17 @@ const PatientRegister = ({ onClose }) => {
                   <input
                     type="text"
                     name="fullName"
-                    required
+                    autoComplete="name"
+                    maxLength={150}
                     value={formData.fullName}
                     onChange={handleChange}
+                    onBlur={handleBlur}
                     placeholder="e.g. Ramesh K. Sharma"
-                    className={inputCls}
+                    className={`${inputCls} ${getFieldError('fullName') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500 focus:ring-rose-500/20' : ''}`}
                   />
+                  {getFieldError('fullName') && (
+                    <p className="text-xs text-rose-600 mt-1 font-medium">{getFieldError('fullName')}</p>
+                  )}
                 </div>
                 <div className="sm:col-span-4">
                   <label className={labelCls}>
@@ -253,12 +445,16 @@ const PatientRegister = ({ onClose }) => {
                     name="gender"
                     value={formData.gender}
                     onChange={handleChange}
-                    className={selectCls}
+                    onBlur={handleBlur}
+                    className={`${selectCls} ${getFieldError('gender') ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20' : ''}`}
                   >
                     <option value="Male">Male</option>
                     <option value="Female">Female</option>
                     <option value="Other">Other</option>
                   </select>
+                  {getFieldError('gender') && (
+                    <p className="text-xs text-rose-600 mt-1 font-medium">{getFieldError('gender')}</p>
+                  )}
                 </div>
               </div>
 
@@ -271,15 +467,19 @@ const PatientRegister = ({ onClose }) => {
                   <input
                     type="date"
                     name="dob"
-                    required
+                    max={new Date().toISOString().split('T')[0]}
                     value={formData.dob}
                     onChange={handleChange}
-                    className={inputCls}
+                    onBlur={handleBlur}
+                    className={`${inputCls} ${(getFieldError('dob') || getFieldError('dateOfBirth')) ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500 focus:ring-rose-500/20' : ''}`}
                   />
                   {calculatedAge !== null && (
                     <p className="text-[11px] font-medium text-slate-500 mt-1">
                       Calculated Age: <span className="text-slate-800 font-semibold">{calculatedAge} years</span>
                     </p>
+                  )}
+                  {(getFieldError('dob') || getFieldError('dateOfBirth')) && (
+                    <p className="text-xs text-rose-600 mt-1 font-medium">{getFieldError('dob') || getFieldError('dateOfBirth')}</p>
                   )}
                 </div>
 
@@ -287,45 +487,75 @@ const PatientRegister = ({ onClose }) => {
                   <label className={labelCls}>
                     Contact Phone Number (+91) <span className="text-rose-500">*</span>
                   </label>
-                  <input
-                    type="tel"
-                    name="phone"
-                    required
-                    value={formData.phone}
-                    onChange={handleChange}
-                    placeholder="+91"
-                    className={inputCls}
-                  />
+                  <div
+                    className={`flex items-center w-full bg-slate-50 border rounded-xl overflow-hidden focus-within:bg-white focus-within:ring-2 transition-all ${
+                      getFieldError('phone')
+                        ? 'border-rose-400 bg-rose-50/20 focus-within:border-rose-500 focus-within:ring-rose-500/20'
+                        : 'border-slate-200 focus-within:border-teal-500 focus-within:ring-teal-500/20'
+                    }`}
+                  >
+                    <span className="pl-3.5 pr-2 py-2.5 text-xs font-bold font-mono text-slate-600 select-none bg-slate-100/70 border-r border-slate-200">
+                      +91
+                    </span>
+                    <input
+                      type="tel"
+                      name="phone"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      maxLength={10}
+                      autoComplete="tel-national"
+                      value={formData.phone}
+                      onChange={handleChange}
+                      onKeyDown={handlePhoneKeyDown}
+                      onBlur={handleBlur}
+                      placeholder="9876543210"
+                      className="w-full px-3 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 outline-none bg-transparent font-medium"
+                    />
+                  </div>
+                  {getFieldError('phone') && (
+                    <p className="text-xs text-rose-600 mt-1 font-medium">{getFieldError('phone')}</p>
+                  )}
                 </div>
 
                 <div>
                   <label className={labelCls}>
-                    Email Address <span className="text-slate-400 font-normal">(Optional)</span>
+                    Email Address <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="email"
                     name="email"
+                    autoComplete="email"
+                    maxLength={150}
                     value={formData.email}
                     onChange={handleChange}
+                    onBlur={handleBlur}
                     placeholder="patient@gmail.com"
-                    className={inputCls}
+                    className={`${inputCls} ${getFieldError('email') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500 focus:ring-rose-500/20' : ''}`}
                   />
+                  {getFieldError('email') && (
+                    <p className="text-xs text-rose-600 mt-1 font-medium">{getFieldError('email')}</p>
+                  )}
                 </div>
               </div>
 
               {/* Row 3: Residential Address */}
               <div>
                 <label className={labelCls}>
-                  Residential Address (India)
+                  Residential Address (India) <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
                   name="address"
+                  maxLength={250}
                   value={formData.address}
                   onChange={handleChange}
+                  onBlur={handleBlur}
                   placeholder="#142, 12th Main, Indiranagar, Bengaluru, Karnataka 560038"
-                  className={inputCls}
+                  className={`${inputCls} ${getFieldError('address') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500 focus:ring-rose-500/20' : ''}`}
                 />
+                {getFieldError('address') && (
+                  <p className="text-xs text-rose-600 mt-1 font-medium">{getFieldError('address')}</p>
+                )}
               </div>
             </div>
           </div>
@@ -353,12 +583,16 @@ const PatientRegister = ({ onClose }) => {
                 <input
                   type="text"
                   name="relativeName"
-                  required
+                  maxLength={150}
                   value={formData.relativeName}
                   onChange={handleChange}
+                  onBlur={handleBlur}
                   placeholder="e.g. Sunita Sharma"
-                  className={inputCls}
+                  className={`${inputCls} ${getFieldError('relativeName') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500 focus:ring-rose-500/20' : ''}`}
                 />
+                {getFieldError('relativeName') && (
+                  <p className="text-xs text-rose-600 mt-1 font-medium">{getFieldError('relativeName')}</p>
+                )}
               </div>
 
               <div>
@@ -369,7 +603,8 @@ const PatientRegister = ({ onClose }) => {
                   name="relationship"
                   value={formData.relationship}
                   onChange={handleChange}
-                  className={selectCls}
+                  onBlur={handleBlur}
+                  className={`${selectCls} ${(getFieldError('relativeRelationship') || getFieldError('relationship')) ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20' : ''}`}
                 >
                   <option value="Spouse">Spouse</option>
                   <option value="Parent">Parent</option>
@@ -379,21 +614,43 @@ const PatientRegister = ({ onClose }) => {
                   <option value="Relative">Relative</option>
                   <option value="Other">Other</option>
                 </select>
+                {(getFieldError('relativeRelationship') || getFieldError('relationship')) && (
+                  <p className="text-xs text-rose-600 mt-1 font-medium">{getFieldError('relativeRelationship') || getFieldError('relationship')}</p>
+                )}
               </div>
 
               <div>
                 <label className={labelCls}>
                   Relative Phone (+91) <span className="text-rose-500">*</span>
                 </label>
-                <input
-                  type="tel"
-                  name="relativePhone"
-                  required
-                  value={formData.relativePhone}
-                  onChange={handleChange}
-                  placeholder="+91"
-                  className={inputCls}
-                />
+                <div
+                  className={`flex items-center w-full bg-slate-50 border rounded-xl overflow-hidden focus-within:bg-white focus-within:ring-2 transition-all ${
+                    getFieldError('relativePhone')
+                      ? 'border-rose-400 bg-rose-50/20 focus-within:border-rose-500 focus-within:ring-rose-500/20'
+                      : 'border-slate-200 focus-within:border-teal-500 focus-within:ring-teal-500/20'
+                  }`}
+                >
+                  <span className="pl-3.5 pr-2 py-2.5 text-xs font-bold font-mono text-slate-600 select-none bg-slate-100/70 border-r border-slate-200">
+                    +91
+                  </span>
+                  <input
+                    type="tel"
+                    name="relativePhone"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={10}
+                    autoComplete="tel-national"
+                    value={formData.relativePhone}
+                    onChange={handleChange}
+                    onKeyDown={handlePhoneKeyDown}
+                    onBlur={handleBlur}
+                    placeholder="9876543210"
+                    className="w-full px-3 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 outline-none bg-transparent font-medium"
+                  />
+                </div>
+                {getFieldError('relativePhone') && (
+                  <p className="text-xs text-rose-600 mt-1 font-medium">{getFieldError('relativePhone')}</p>
+                )}
               </div>
             </div>
           </div>
@@ -411,7 +668,7 @@ const PatientRegister = ({ onClose }) => {
             <div className="space-y-4">
               {/* Row 1: Blood Group (Card), Department, Attending Doctor */}
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
-                
+
                 {/* Blood Group with Optional Card Style */}
                 <div className="sm:col-span-4 bg-amber-50/40 border border-amber-200/70 rounded-xl p-3 flex flex-col justify-between">
                   <div>
@@ -446,7 +703,7 @@ const PatientRegister = ({ onClose }) => {
                 {/* Department / Speciality */}
                 <div className="sm:col-span-4 flex flex-col justify-start">
                   <label className={labelCls}>
-                    Department / Speciality <span className="text-rose-500">*</span>
+                    Department / Speciality
                   </label>
                   <select
                     name="department"
@@ -480,13 +737,11 @@ const PatientRegister = ({ onClose }) => {
                     className={selectCls}
                   >
                     <option value="">-- Assign Doctor (or leave for triage) --</option>
-                    <option value="Dr. James Sterling">Dr. James Sterling (Internal Medicine)</option>
-                    <option value="Dr. Marcus Vance">Dr. Marcus Vance (Cardiology)</option>
-                    <option value="Dr. Sophia Chen">Dr. Sophia Chen (Neurology)</option>
-                    <option value="Dr. Aris Thorne">Dr. Aris Thorne (Orthopedics)</option>
-                    <option value="Dr. Elena Rostova">Dr. Elena Rostova (Dermatology)</option>
-                    <option value="Dr. Rajesh Mehra">Dr. Rajesh Mehra (Robotic Surgery)</option>
-                    <option value="Dr. Priya Sharma">Dr. Priya Sharma (Pediatrics)</option>
+                    <option value="5">Dr. James Sterling (Internal Medicine)</option>
+                    <option value="1">Dr. Marcus Vance (Cardiology)</option>
+                    <option value="2">Dr. Sophia Chen (Neurology)</option>
+                    <option value="3">Dr. Aris Thorne (Orthopedics)</option>
+                    <option value="4">Dr. Elena Rostova (Dermatology)</option>
                   </select>
                 </div>
               </div>
@@ -494,7 +749,7 @@ const PatientRegister = ({ onClose }) => {
               {/* Row 2: Admission Type */}
               <div>
                 <label className={labelCls}>
-                  Admission Type <span className="text-rose-500">*</span>
+                  Admission Type
                 </label>
                 <select
                   name="admissionType"
@@ -512,11 +767,10 @@ const PatientRegister = ({ onClose }) => {
               {/* Row 3: Chief Clinical Complaint */}
               <div>
                 <label className={labelCls}>
-                  Chief Clinical Complaint <span className="text-rose-500">*</span>
+                  Chief Clinical Complaint
                 </label>
                 <textarea
                   name="chiefComplaint"
-                  required
                   rows={3}
                   value={formData.chiefComplaint}
                   onChange={handleChange}
@@ -560,12 +814,18 @@ const PatientRegister = ({ onClose }) => {
                 <input
                   type="text"
                   name="username"
-                  required
+                  autoComplete="username"
+                  minLength={3}
+                  maxLength={50}
                   value={formData.username}
                   onChange={handleChange}
+                  onBlur={handleBlur}
                   placeholder="e.g. ramesh.sharma"
-                  className={inputCls}
+                  className={`${inputCls} ${getFieldError('username') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500 focus:ring-rose-500/20' : ''}`}
                 />
+                {getFieldError('username') && (
+                  <p className="text-xs text-rose-600 mt-1 font-medium">{getFieldError('username')}</p>
+                )}
               </div>
 
               <div>
@@ -575,12 +835,18 @@ const PatientRegister = ({ onClose }) => {
                 <input
                   type="password"
                   name="password"
-                  required
+                  autoComplete="new-password"
+                  minLength={8}
+                  maxLength={128}
                   value={formData.password}
                   onChange={handleChange}
-                  placeholder="Min. 6 characters"
-                  className={inputCls}
+                  onBlur={handleBlur}
+                  placeholder="Min. 8 characters"
+                  className={`${inputCls} ${getFieldError('password') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500 focus:ring-rose-500/20' : ''}`}
                 />
+                {getFieldError('password') && (
+                  <p className="text-xs text-rose-600 mt-1 font-medium">{getFieldError('password')}</p>
+                )}
               </div>
 
               <div>
@@ -590,12 +856,16 @@ const PatientRegister = ({ onClose }) => {
                 <input
                   type="password"
                   name="confirmPassword"
-                  required
+                  autoComplete="new-password"
                   value={formData.confirmPassword}
                   onChange={handleChange}
+                  onBlur={handleBlur}
                   placeholder="Re-enter password"
-                  className={inputCls}
+                  className={`${inputCls} ${getFieldError('confirmPassword') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500 focus:ring-rose-500/20' : ''}`}
                 />
+                {getFieldError('confirmPassword') && (
+                  <p className="text-xs text-rose-600 mt-1 font-medium">{getFieldError('confirmPassword')}</p>
+                )}
               </div>
             </div>
 
@@ -624,23 +894,23 @@ const PatientRegister = ({ onClose }) => {
                 Cancel
               </button>
 
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold text-sm transition-all shadow-sm hover:shadow active:scale-[0.98] cursor-pointer flex items-center justify-center gap-2 disabled:opacity-70"
-            >
-              {isLoading ? (
-                <>
-                  <span className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent" />
-                  <span>Registering Patient...</span>
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Register Patient at Lunar Hospitals</span>
-                </>
-              )}
-            </button>
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold text-sm transition-all shadow-sm hover:shadow active:scale-[0.98] cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                {isLoading ? (
+                  <>
+                    <span className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent" />
+                    <span>Registering Patient...</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Register Patient at Lunar Hospitals</span>
+                  </>
+                )}
+              </button>
             </div>
           </div>
 

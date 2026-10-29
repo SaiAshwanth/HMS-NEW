@@ -9,16 +9,16 @@ const ff = "'Plus Jakarta Sans', system-ui, sans-serif";
 
 
 const Payments = () => {
-  const { invoices, payInvoice, setActiveTab } = usePatient();
+  const { invoices = [], payInvoice, setActiveTab, patient } = usePatient();
   const [selectedInvoice, setSelectedInvoice] = useState(null);
   const [paymentMethod, setPaymentMethod] = useState('card');
-  const [cardNumber, setCardNumber] = useState('4821 9910 2048 3192');
-  const [upiId, setUpiId] = useState('eleanor@okaxis');
+  const [cardNumber, setCardNumber] = useState('');
+  const [upiId, setUpiId] = useState(() => patient?.email ? `${patient.email.split('@')[0]}@okaxis` : '');
   const [isProcessing, setIsProcessing] = useState(false);
   const [paymentComplete, setPaymentComplete] = useState(false);
 
-  const pendingInvoices = invoices.filter((i) => i.status === 'Pending');
-  const paidInvoices = invoices.filter((i) => i.status === 'Paid');
+  const pendingInvoices = (invoices || []).filter((i) => i.status === 'Pending');
+  const paidInvoices = (invoices || []).filter((i) => i.status === 'Paid');
 
   const handleProcessPayment = (e) => {
     e.preventDefault();
@@ -28,13 +28,13 @@ const Payments = () => {
       setIsProcessing(false);
       const methodLabel =
         paymentMethod === 'card'
-          ? `Credit Card (**** ${cardNumber.slice(-4)})`
+          ? `Credit Card (**** ${cardNumber.replace(/\s/g, '').slice(-4) || '8832'})`
           : paymentMethod === 'upi'
-          ? `UPI (${upiId})`
-          : 'Aethel Insurance Direct Claim';
+          ? `UPI (${upiId || (patient?.email || 'patient@upi')})`
+          : 'Insurance Direct Claim';
       payInvoice(selectedInvoice.id, methodLabel);
       setPaymentComplete(true);
-    }, 1000);
+    }, 800);
   };
 
   const handleCloseModal = () => {
@@ -65,31 +65,31 @@ const Payments = () => {
           <button
             type="button"
             onClick={() => setActiveTab('dashboard')}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:text-teal-700 hover:border-teal-300 hover:bg-teal-50/50 text-xs font-bold font-mono uppercase tracking-wider transition-all shadow-2xs cursor-pointer"
+            className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:text-teal-700 hover:border-teal-300 hover:bg-teal-50/50 text-xs font-bold font-mono uppercase tracking-wider transition-all shadow-2xs cursor-pointer"
           >
             <Home className="w-3.5 h-3.5 text-teal-600" />
-            <span>Back to Home</span>
+            <span>Home</span>
           </button>
         </div>
       </div>
 
       {/* Summary Row */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
-          <span className="text-[9.5px] font-mono font-bold uppercase tracking-wide text-slate-500">Total Billed</span>
-          <h3 className="text-2xl font-black text-slate-900 mt-1">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
+        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+          <span className="text-[9px] sm:text-[9.5px] font-mono font-bold uppercase tracking-wide text-slate-500">Total Billed</span>
+          <h3 className="text-xl sm:text-2xl font-black text-slate-900 mt-1 truncate">
             ${invoices.reduce((a, i) => a + i.amount, 0).toFixed(2)}
           </h3>
         </div>
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
-          <span className="text-[9.5px] font-mono font-bold uppercase tracking-wide text-slate-500">Amount Due</span>
-          <h3 className="text-2xl font-black mt-1" style={{ color: pendingInvoices.length > 0 ? '#E11D48' : PRIMARY }}>
+        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+          <span className="text-[9px] sm:text-[9.5px] font-mono font-bold uppercase tracking-wide text-slate-500">Amount Due</span>
+          <h3 className="text-xl sm:text-2xl font-black mt-1 truncate" style={{ color: pendingInvoices.length > 0 ? '#E11D48' : PRIMARY }}>
             ${pendingInvoices.reduce((a, i) => a + i.amount, 0).toFixed(2)}
           </h3>
         </div>
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs col-span-2 sm:col-span-1">
-          <span className="text-[9.5px] font-mono font-bold uppercase tracking-wide text-slate-500">Total Paid</span>
-          <h3 className="text-2xl font-black mt-1" style={{ color: '#059669' }}>
+        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-xs col-span-2 sm:col-span-1">
+          <span className="text-[9px] sm:text-[9.5px] font-mono font-bold uppercase tracking-wide text-slate-500">Total Paid</span>
+          <h3 className="text-xl sm:text-2xl font-black mt-1 truncate" style={{ color: '#059669' }}>
             ${paidInvoices.reduce((a, i) => a + i.amount, 0).toFixed(2)}
           </h3>
         </div>
@@ -115,7 +115,7 @@ const Payments = () => {
             {pendingInvoices.map((inv) => (
               <div
                 key={inv.id}
-                className="bg-white p-6 rounded-2xl border shadow-xs flex flex-col justify-between space-y-4"
+                className="bg-white p-4 sm:p-6 rounded-2xl border shadow-xs flex flex-col justify-between space-y-4"
                 style={{ borderColor: 'rgba(217,119,6,0.3)' }}
               >
                 <div>
@@ -129,7 +129,7 @@ const Payments = () => {
                     <span className="text-xs font-black text-rose-600">Due: {inv.dueDate}</span>
                   </div>
 
-                  <h4 className="font-extrabold text-base text-slate-900">{inv.service}</h4>
+                  <h4 className="font-extrabold text-sm sm:text-base text-slate-900">{inv.service}</h4>
                   <p className="text-xs font-semibold mt-0.5" style={{ color: PRIMARY }}>{inv.doctor}</p>
 
                   <div className="my-3 py-2.5 border-y border-slate-100 space-y-1.5 text-[11px] text-slate-600">
@@ -142,14 +142,14 @@ const Payments = () => {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pt-2">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-0 pt-2 border-t sm:border-t-0 border-slate-100">
                   <div>
                     <span className="text-[9.5px] text-slate-400 uppercase font-mono font-bold block">Total Payable</span>
                     <span className="text-xl font-black text-slate-900">${inv.amount.toFixed(2)}</span>
                   </div>
                   <button
                     onClick={() => { setSelectedInvoice(inv); setPaymentComplete(false); }}
-                    className="text-white font-mono font-bold px-4 py-2.5 rounded-full text-[10.5px] uppercase tracking-[0.12em] flex items-center gap-1.5 transition-colors cursor-pointer group"
+                    className="w-full sm:w-auto justify-center text-white font-mono font-bold px-4 py-2.5 rounded-full text-[10.5px] uppercase tracking-[0.12em] flex items-center gap-1.5 transition-colors cursor-pointer group"
                     style={{ background: PRIMARY }}
                     onMouseEnter={e => e.currentTarget.style.background = PRIMARY_DARK}
                     onMouseLeave={e => e.currentTarget.style.background = PRIMARY}
@@ -173,44 +173,50 @@ const Payments = () => {
           PAYMENT HISTORY ({paidInvoices.length})
         </h3>
 
-        <div className="space-y-3">
-          {paidInvoices.map((inv) => (
-            <div
-              key={inv.id}
-              className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-            >
-              <div className="flex items-center gap-4">
-                <div
-                  className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-                  style={{ background: `${PRIMARY}12` }}
-                >
-                  <CheckCircle2 className="w-5 h-5" style={{ color: PRIMARY }} />
+        {paidInvoices.length === 0 ? (
+          <div className="bg-white p-6 rounded-2xl border border-slate-200/80 text-center">
+            <p className="text-xs text-slate-400 font-semibold">No paid transaction history yet.</p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {paidInvoices.map((inv) => (
+              <div
+                key={inv.id}
+                className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4"
+              >
+                <div className="flex items-center gap-3 sm:gap-4">
+                  <div
+                    className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                    style={{ background: `${PRIMARY}12` }}
+                  >
+                    <CheckCircle2 className="w-5 h-5" style={{ color: PRIMARY }} />
+                  </div>
+                  <div className="min-w-0">
+                    <h4 className="font-bold text-sm text-slate-900 truncate">{inv.service}</h4>
+                    <p className="text-[11px] text-slate-500 font-mono truncate">{inv.id} • Paid on {inv.paidDate}</p>
+                    <p className="text-[10.5px] font-semibold mt-0.5" style={{ color: PRIMARY }}>{inv.method}</p>
+                  </div>
                 </div>
-                <div>
-                  <h4 className="font-bold text-sm text-slate-900">{inv.service}</h4>
-                  <p className="text-[11px] text-slate-500 font-mono">{inv.id} • Paid on {inv.paidDate}</p>
-                  <p className="text-[10.5px] font-semibold mt-0.5" style={{ color: PRIMARY }}>{inv.method}</p>
+                <div className="flex items-center justify-between sm:justify-end gap-3 pt-2 sm:pt-0 border-t sm:border-0 border-slate-100">
+                  <span className="text-base sm:text-lg font-black text-slate-900">${inv.amount.toFixed(2)}</span>
+                  <button
+                    onClick={() => alert(`Downloading receipt for ${inv.id}...`)}
+                    className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors cursor-pointer"
+                    title="Download Receipt"
+                  >
+                    <Download className="w-4 h-4" />
+                  </button>
                 </div>
               </div>
-              <div className="flex items-center gap-3">
-                <span className="text-lg font-black text-slate-900">${inv.amount.toFixed(2)}</span>
-                <button
-                  onClick={() => alert(`Downloading receipt for ${inv.id}...`)}
-                  className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors cursor-pointer"
-                  title="Download Receipt"
-                >
-                  <Download className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Payment Modal */}
       {selectedInvoice && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200/80 space-y-5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-md w-full p-4 sm:p-6 shadow-2xl border border-slate-200/80 space-y-4 sm:space-y-5 max-h-[90vh] overflow-y-auto">
             {!paymentComplete ? (
               <>
                 <div className="flex justify-between items-center pb-3 border-b border-slate-100">

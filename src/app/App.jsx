@@ -29,6 +29,7 @@ import LoginPage from '../features/auth/pages/LoginPage';
 
 // Portal Dashboards
 import PatientDashboard from '../portals/patient/pages/PatientDashboard';
+import PatientRegisterPage from '../portals/patient/pages/PatientRegisterPage';
 import DoctorDashboard from '../portals/doctor/pages/DoctorDashboard';
 import { DoctorLogin } from '../portals/doctor/pages/DoctorLogin';
 import StaffDashboard from '../portals/staff/pages/StaffDashboard';
@@ -60,36 +61,38 @@ function ScrollToHash() {
 }
 
 export function App() {
-    return (
-      <Router>
-        <ScrollToHash />
-        <Routes>
-          {/* 1. Portal Routes (Protected & Standalone: NO Header or Footer) */}
-          <Route
-            path="/portal/patient"
-            element={
-              <ProtectedRoute allowedRole="patient">
-                <PatientDashboard />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/portal/doctor"
-            element={
-              <ProtectedRoute allowedRole="doctor">
-                <DoctorDashboard />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/portal/staff"
-            element={
-              <ProtectedRoute allowedRole="staff">
-                <StaffDashboard />
-              </ProtectedRoute>
-            }
-          />
-          {/* <Route
+  return (
+    <Router>
+      <ScrollToHash />
+      <Routes>
+        {/* 1. Portal Routes (Protected & Standalone: NO Header or Footer) */}
+        <Route path="/portal/patient/register" element={<PatientRegisterPage />} />
+        <Route path="/patient/register" element={<PatientRegisterPage />} />
+        <Route
+          path="/portal/patient"
+          element={
+            <ProtectedRoute allowedRole="patient">
+              <PatientDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/portal/doctor"
+          element={
+            <ProtectedRoute allowedRole="doctor">
+              <DoctorDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/portal/staff"
+          element={
+            <ProtectedRoute allowedRole="staff">
+              <StaffDashboard />
+            </ProtectedRoute>
+          }
+        />
+        {/* <Route
             path="/portal/pharmacist"
             element={
               <ProtectedRoute allowedRole="pharmacist">
@@ -98,31 +101,31 @@ export function App() {
             }
           /> */}
 
-          <Route path="/portal/pharmacist/*" element={<PharmacistApp />} />
-          <Route
-            path="/portal/admin"
-            element={
-              <ProtectedRoute allowedRole="admin">
-                <AdminDashboard />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/portal/super_admin"
-            element={
-              <ProtectedRoute allowedRoles={['super_admin', 'superadmin']}>
-                <SuperAdminDashboard />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/portal/superadmin"
-            element={
-              <ProtectedRoute allowedRoles={['super_admin', 'superadmin']}>
-                <SuperAdminDashboard />
-              </ProtectedRoute>
-            }
-          />
+        <Route path="/portal/pharmacist/*" element={<PharmacistApp />} />
+        <Route
+          path="/portal/admin"
+          element={
+            <ProtectedRoute allowedRole="admin">
+              <AdminDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/portal/super_admin"
+          element={
+            <ProtectedRoute allowedRoles={['super_admin', 'superadmin']}>
+              <SuperAdminDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/portal/superadmin"
+          element={
+            <ProtectedRoute allowedRoles={['super_admin', 'superadmin']}>
+              <SuperAdminDashboard />
+            </ProtectedRoute>
+          }
+        />
 
 
             <Route path="/portal/doctor" element={<DoctorDashboard />} />
