@@ -207,12 +207,12 @@ export const normalizePatientRecord = (p, idx = 0) => {
     p.mrn ??
     (patientId ? `MRN-2026-${String(patientId).padStart(4, '0')}` : 'MRN-PENDING');
 
-  // Full Name resolution
+  // Full Name & First/Last Name resolution
+  const f = p.firstName || p.FirstName || '';
+  const l = p.lastName !== undefined ? (p.lastName || '') : (p.LastName !== undefined ? (p.LastName || '') : '');
   let name = p.fullName || p.FullName || p.name || '';
-  if (!name && (p.firstName || p.FirstName)) {
-    const f = p.firstName || p.FirstName || '';
-    const l = p.lastName || p.LastName || '';
-    name = `${f} ${l}`.trim();
+  if (!name && (f || l)) {
+    name = `${f}${l ? ' ' + l : ''}`.trim();
   }
   if (!name) name = p.username || p.Username || 'Unnamed Patient';
 
@@ -315,9 +315,13 @@ export const normalizePatientRecord = (p, idx = 0) => {
     userId: userId ? String(userId) : null,
     UserId: userId ? String(userId) : null,
     mrn,
-    PatientMRN: mrn,
+    firstName: f,
+    lastName: l,
+    FirstName: f,
+    LastName: l,
     name,
     fullName: name,
+    FullName: name,
     gender: p.gender || p.Gender || 'Unspecified',
     dob,
     dateOfBirth: dob,
@@ -487,6 +491,13 @@ export const HMSProvider = ({ children }) => {
 
   const [loadingDoctors, setLoadingDoctors] = useState(false);
   const [doctorsError, setDoctorsError] = useState(null);
+  const [doctorPaginationMeta, setDoctorPaginationMeta] = useState(() => {
+    try {
+      const saved = localStorage.getItem('lunar_doctor_meta_v2');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return { total: 0, page: 1, pageSize: 10, totalPages: 1 };
+  });
 
   const [pharmacists, setPharmacists] = useState(() => {
     try {
@@ -586,6 +597,16 @@ export const HMSProvider = ({ children }) => {
       console.error(e);
     }
   }, [patientPaginationMeta]);
+
+  useEffect(() => {
+    try {
+      if (doctorPaginationMeta && doctorPaginationMeta.total > 0) {
+        localStorage.setItem('lunar_doctor_meta_v2', JSON.stringify(doctorPaginationMeta));
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  }, [doctorPaginationMeta]);
 
   useEffect(() => {
     try {
@@ -709,11 +730,25 @@ export const HMSProvider = ({ children }) => {
   // Creates both login account and patient profile in one single call.
   // Real backend IDs (UserId, PatientId, PatientMRN) are captured and kept distinct.
   const registerPatient = async (patientData) => {
+    const fName = String(patientData.firstName || patientData.FirstName || '').trim();
+    const lName = String(patientData.lastName !== undefined ? (patientData.lastName || '') : (patientData.LastName || '')).trim();
+    const combinedFullName = String(
+      patientData.fullName ||
+      patientData.FullName ||
+      patientData.name ||
+      `${fName}${lName ? ' ' + lName : ''}`
+    ).trim();
+
     const payload = {
       username: String(patientData.username || '').trim(),
       password: patientData.password,
       email: String(patientData.email || '').trim(),
-      fullName: String(patientData.name || patientData.fullName || '').trim(),
+      firstName: fName || undefined,
+      FirstName: fName || undefined,
+      lastName: lName || null,
+      LastName: lName || null,
+      fullName: combinedFullName,
+      FullName: combinedFullName,
       gender: patientData.gender,
       dateOfBirth: patientData.dob || patientData.dateOfBirth,
       phone: String(patientData.phone || '').trim(),
@@ -775,6 +810,9 @@ export const HMSProvider = ({ children }) => {
     const realUserId = String(responseData?.UserId || responseData?.userId || '');
     const realPatientId = String(responseData?.PatientId || responseData?.patientId || '');
     const realMRN = String(responseData?.PatientMRN || responseData?.patientMRN || responseData?.mrn || '');
+    const respFirstName = responseData?.FirstName || responseData?.firstName || fName;
+    const respLastName = responseData?.LastName !== undefined ? responseData?.LastName : (responseData?.lastName !== undefined ? responseData?.lastName : (lName || null));
+    const respFullName = responseData?.FullName || responseData?.fullName || `${respFirstName || ''}${respLastName ? ' ' + respLastName : ''}`.trim() || combinedFullName;
 
     const nowStr = new Date().toLocaleString('en-IN', {
       year: 'numeric',
@@ -788,8 +826,13 @@ export const HMSProvider = ({ children }) => {
       ...patientData,
       username: payload.username,
       email: payload.email,
-      name: payload.fullName,
-      fullName: payload.fullName,
+      firstName: respFirstName,
+      lastName: respLastName,
+      FirstName: respFirstName,
+      LastName: respLastName,
+      name: respFullName,
+      fullName: respFullName,
+      FullName: respFullName,
       phone: payload.phone,
       address: payload.address,
       gender: payload.gender,
@@ -887,18 +930,25 @@ export const HMSProvider = ({ children }) => {
     showToast('Patient Discharged', `${patient.name} successfully discharged. Assigned bed marked for cleaning.`, 'info');
   };
 
-  // Fetch Doctors roster from CareSphere HIMS (GET /api/v1/doctor-profiles)
-  const fetchDoctors = useCallback(async () => {
+  // Fetch Doctors roster from CareSphere HIMS with pagination (GET /api/v1/doctor-profiles?page=X&pageSize=Y)
+  const fetchDoctors = useCallback(async (options = {}) => {
     setLoadingDoctors(true);
     setDoctorsError(null);
     try {
+      const page = options?.page != null ? Math.max(1, Number(options.page) || 1) : 1;
+      const pageSize = options?.pageSize != null ? Math.min(100, Math.max(1, Number(options.pageSize) || 10)) : 10;
+      const params = {
+        page,
+        pageSize,
+      };
+
       let response;
       try {
-        response = await axiosInstance.get('/api/v1/doctor-profiles');
+        response = await axiosInstance.get('/api/v1/doctor-profiles', { params });
       } catch (err) {
         if (err.response?.status === 404) {
           try {
-            response = await axiosInstance.get('/api/v1/admin-profile/doctors');
+            response = await axiosInstance.get('/api/v1/admin-profile/doctors', { params });
           } catch {
             throw err;
           }
@@ -914,19 +964,30 @@ export const HMSProvider = ({ children }) => {
         (Array.isArray(resData?.data) ? resData.data : null) ||
         (Array.isArray(resData) ? resData : []);
 
+      const total = Number(resData?.meta?.total ?? (Array.isArray(rawList) ? rawList.length : 0));
+      const totalPages = Math.max(1, Number(resData?.meta?.totalPages) || Math.ceil(total / pageSize));
+
+      const meta = {
+        total,
+        page,
+        pageSize,
+        totalPages,
+      };
+      setDoctorPaginationMeta(meta);
+
       if (Array.isArray(rawList)) {
         const normalized = rawList.map((d, idx) => normalizeDoctorRecord(d, idx));
         const sorted = sortDoctorsLatestFirst(normalized);
         setDoctors(sorted);
-        return sorted;
+        return { doctors: sorted, meta };
       }
       setDoctors([]);
-      return [];
+      return { doctors: [], meta };
     } catch (err) {
       console.error('Failed to fetch doctors from API:', err);
       const parsed = extractDoctorApiError(err, 'Failed to fetch doctor roster from backend.');
       setDoctorsError(parsed);
-      return [];
+      return { doctors: [], meta: null };
     } finally {
       setLoadingDoctors(false);
     }
@@ -1627,6 +1688,7 @@ export const HMSProvider = ({ children }) => {
       fetchPatients,
       loadingDoctors,
       doctorsError,
+      doctorPaginationMeta,
       fetchDoctors,
       loadingPharmacists,
       pharmacistsError,
@@ -1677,6 +1739,7 @@ export const HMSProvider = ({ children }) => {
       doctors,
       loadingDoctors,
       doctorsError,
+      doctorPaginationMeta,
       fetchDoctors,
       pharmacists,
       loadingPharmacists,

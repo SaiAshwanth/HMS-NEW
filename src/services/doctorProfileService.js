@@ -284,13 +284,13 @@ export const doctorProfileService = {
    * Auth: SuperAdmin token
    * Returns: Array of doctors
    */
-  getDoctorProfiles: async () => {
+  getDoctorProfiles: async (params = {}) => {
     let response;
     try {
-      response = await axiosInstance.get('/api/v1/doctor-profiles');
+      response = await axiosInstance.get('/api/v1/doctor-profiles', { params });
     } catch (err) {
       if (err.response?.status === 404) {
-        response = await axiosInstance.get('/api/v1/admin-profile/doctors');
+        response = await axiosInstance.get('/api/v1/admin-profile/doctors', { params });
       } else {
         throw err;
       }

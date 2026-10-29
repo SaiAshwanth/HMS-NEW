@@ -26,6 +26,7 @@ export const DashboardOverview = () => {
     allPatients,
     patientPaginationMeta,
     doctors,
+    doctorPaginationMeta,
     wardBeds,
     appointments,
     auditLogs,
@@ -54,7 +55,7 @@ export const DashboardOverview = () => {
     return sortDoctorsLatestFirst(doctors).slice(0, 4);
   }, [doctors]);
 
-  const totalDoctors = doctors.length;
+  const totalDoctors = doctorPaginationMeta?.total || doctors.length;
   const doctorsOnDuty = doctors.filter((d) => d.status === 'On Duty' || d.status === 'Available').length;
 
   const totalBeds = wardBeds.length;

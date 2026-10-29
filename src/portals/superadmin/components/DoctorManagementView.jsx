@@ -30,6 +30,7 @@ export const DoctorManagementView = () => {
     loadingDoctors,
     doctorsError,
     fetchDoctors,
+    doctorPaginationMeta,
     searchQuery,
     setSearchQuery,
     setIsDoctorModalOpen,
@@ -40,11 +41,16 @@ export const DoctorManagementView = () => {
 
   const [selectedSpecialty, setSelectedSpecialty] = useState('All');
   const [selectedStatus, setSelectedStatus] = useState('All');
-  const [viewMode, setViewMode] = useState('grid');
+  const [viewMode, setViewMode] = useState('table');
 
   // Pagination state (10 records per page by default)
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+
+  // Fetch paginated doctors from API whenever page or pageSize changes
+  useEffect(() => {
+    fetchDoctors({ page: currentPage, pageSize });
+  }, [currentPage, pageSize, fetchDoctors]);
 
   const specialties = ['All', ...HOSPITAL_DEPARTMENTS];
 
@@ -65,8 +71,6 @@ export const DoctorManagementView = () => {
 
       return matchesSearch && matchesSpecialty && matchesStatus;
     });
-
-    return sortDoctorsLatestFirst(list);
   }, [doctors, searchQuery, selectedSpecialty, selectedStatus]);
 
   // Reset to page 1 whenever search query or filters change
@@ -74,20 +78,30 @@ export const DoctorManagementView = () => {
     setCurrentPage(1);
   }, [searchQuery, selectedSpecialty, selectedStatus]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredDoctors.length / pageSize));
+  const hasActiveFilters = Boolean(
+    searchQuery || selectedSpecialty !== 'All' || selectedStatus !== 'All'
+  );
+
+  const totalRecords = hasActiveFilters
+    ? filteredDoctors.length
+    : (doctorPaginationMeta?.total || doctors.length);
+
+  const totalPages = Math.max(
+    1,
+    hasActiveFilters
+      ? Math.ceil(totalRecords / pageSize)
+      : (doctorPaginationMeta?.totalPages || Math.ceil(totalRecords / pageSize))
+  );
 
   // Automatically adjust current page if total pages decreases (e.g. after deletion)
   useEffect(() => {
-    if (currentPage > totalPages) {
+    if (currentPage > totalPages && totalPages > 0) {
       setCurrentPage(totalPages);
     }
   }, [totalPages, currentPage]);
 
-  // Slice paginated slice of doctors
-  const paginatedDoctors = useMemo(() => {
-    const startIndex = (currentPage - 1) * pageSize;
-    return filteredDoctors.slice(startIndex, startIndex + pageSize);
-  }, [filteredDoctors, currentPage, pageSize]);
+  // Paginated doctors: server already provides sliced records for currentPage
+  const paginatedDoctors = filteredDoctors;
 
   return (
     <div className="space-y-6">
@@ -97,7 +111,7 @@ export const DoctorManagementView = () => {
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900">Doctor & Medical Specialist Roster</h1>
             <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200">
-              {doctors.length} Physicians · Lunar Hospitals
+              {doctorPaginationMeta?.total || doctors.length} Physicians · Lunar Hospitals
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
@@ -108,7 +122,7 @@ export const DoctorManagementView = () => {
         <div className="flex items-center gap-2 self-start sm:self-auto">
           <button
             type="button"
-            onClick={fetchDoctors}
+            onClick={() => fetchDoctors({ page: currentPage, pageSize })}
             disabled={loadingDoctors}
             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-white border border-teal-200 text-teal-700 hover:bg-teal-50 transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
             title="Fetch real-time records from GET /api/v1/doctor-profiles"
@@ -140,7 +154,7 @@ export const DoctorManagementView = () => {
             </span>
           </div>
           <button
-            onClick={fetchDoctors}
+            onClick={() => fetchDoctors({ page: currentPage, pageSize })}
             disabled={loadingDoctors}
             className="px-2.5 py-1 text-xs font-semibold text-rose-800 bg-rose-100 hover:bg-rose-200 rounded border border-rose-300 transition-colors cursor-pointer shrink-0"
           >
@@ -190,20 +204,20 @@ export const DoctorManagementView = () => {
 
             <div className="flex items-center rounded-lg border border-slate-200 p-0.5 bg-slate-50">
               <button
-                onClick={() => setViewMode('grid')}
-                className={`px-2.5 py-1 text-xs font-semibold rounded cursor-pointer ${
-                  viewMode === 'grid' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                Cards
-              </button>
-              <button
                 onClick={() => setViewMode('table')}
                 className={`px-2.5 py-1 text-xs font-semibold rounded cursor-pointer ${
                   viewMode === 'table' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
                 Table
+              </button>
+              <button
+                onClick={() => setViewMode('grid')}
+                className={`px-2.5 py-1 text-xs font-semibold rounded cursor-pointer ${
+                  viewMode === 'grid' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                Cards
               </button>
             </div>
           </div>
@@ -381,9 +395,11 @@ export const DoctorManagementView = () => {
         <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
           <Pagination
             currentPage={currentPage}
-            totalRecords={filteredDoctors.length}
+            totalRecords={totalRecords}
             pageSize={pageSize}
-            onPageChange={setCurrentPage}
+            onPageChange={(newPage) => {
+              setCurrentPage(newPage);
+            }}
             onPageSizeChange={(newSize) => {
               setPageSize(newSize);
               setCurrentPage(1);
@@ -498,9 +514,11 @@ export const DoctorManagementView = () => {
           {/* Pagination for Table View */}
           <Pagination
             currentPage={currentPage}
-            totalRecords={filteredDoctors.length}
+            totalRecords={totalRecords}
             pageSize={pageSize}
-            onPageChange={setCurrentPage}
+            onPageChange={(newPage) => {
+              setCurrentPage(newPage);
+            }}
             onPageSizeChange={(newSize) => {
               setPageSize(newSize);
               setCurrentPage(1);
