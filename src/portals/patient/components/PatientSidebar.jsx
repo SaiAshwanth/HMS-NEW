@@ -363,8 +363,8 @@ const PatientSidebar = () => {
         aria-label="Open navigation menu"
         aria-expanded={mobileOpen}
         style={{
-          position: 'fixed', top: 14, left: 14, zIndex: 60,
-          width: 40, height: 40, borderRadius: 10,
+          position: 'fixed', top: 13, left: 12, zIndex: 60,
+          width: 38, height: 38, borderRadius: 10,
           background: '#FFFFFF',
           border: '1px solid #E2E8F0',
           boxShadow: '0 2px 8px rgba(15,23,42,0.08)',
@@ -392,14 +392,17 @@ const PatientSidebar = () => {
             />
             {/* Drawer */}
             <motion.aside
-              initial={{ x: -250 }}
+              initial={{ x: -280 }}
               animate={{ x: 0 }}
-              exit={{ x: -250 }}
+              exit={{ x: -280 }}
               transition={{ type: 'spring', stiffness: 340, damping: 30 }}
               style={{
                 ...sidebarStyle,
-                position: 'fixed', top: 0, left: 0,
-                zIndex: 55, width: 250,
+                position: 'fixed', top: 0, left: 0, bottom: 0,
+                zIndex: 55, width: 260, maxWidth: '85vw',
+                height: '100%',
+                overflowY: 'auto',
+                WebkitOverflowScrolling: 'touch',
               }}
             >
               <SidebarContent onClose={() => setMobileOpen(false)} />
@@ -407,6 +410,16 @@ const PatientSidebar = () => {
           </>
         )}
       </AnimatePresence>
+      <style>{`
+        @media (max-width: 374px) {
+          .mobile-hamburger-btn {
+            top: 14px !important;
+            left: 8px !important;
+            width: 34px !important;
+            height: 34px !important;
+          }
+        }
+      `}</style>
     </>
   );
 };

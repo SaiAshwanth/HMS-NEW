@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 
 export const MedicalRecordsPage = () => {
-  const { emrRecords } = useDoctorStore();
+  const { emrRecords, activeDoctor } = useDoctorStore();
 
   const [selectedRecordId, setSelectedRecordId] = useState(emrRecords[0]?.id || 'emr-01');
   const [search, setSearch] = useState('');
@@ -270,7 +270,7 @@ export const MedicalRecordsPage = () => {
 
                   <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold self-start sm:self-center shrink-0">
                     <Stethoscope className="w-3.5 h-3.5 text-teal-600" />
-                    <span>Attending: Dr. Samatha Arora</span>
+                    <span>Attending: {activeDoctor?.name || 'Dr. Medical Specialist'}</span>
                   </div>
                 </div>
 

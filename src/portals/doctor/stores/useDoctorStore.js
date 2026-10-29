@@ -23,6 +23,8 @@ export const EMPTY_DOCTOR = {
   doctorId: '',
   UserId: '',
   userId: '',
+  username: '',
+  Username: '',
   name: 'Doctor',
   firstName: '',
   lastName: '',
@@ -63,12 +65,20 @@ export const normalizeDoctorProfileResponse = (raw) => {
   const doctorId = raw.DoctorId ?? raw.doctorId ?? raw.id ?? '';
   const userId = raw.UserId ?? raw.userId ?? null;
 
-  const f = raw.firstName || raw.FirstName || '';
-  const l = raw.lastName || raw.LastName || '';
-  let name = raw.name || '';
+  let f = raw.firstName || raw.FirstName || '';
+  let l = raw.lastName || raw.LastName || '';
+  let name = raw.name || raw.Name || '';
+
   if (!name && (f || l)) {
-    name = `Dr. ${f}${l ? ' ' + l : ''}`.trim();
-  } else if (name && !name.startsWith('Dr.')) {
+    name = `${f}${l ? ' ' + l : ''}`.trim();
+  }
+  if (name && (!f || !l)) {
+    const cleanName = name.replace(/^Dr\.?\s*/i, '').trim();
+    const parts = cleanName.split(' ');
+    if (!f) f = parts[0] || '';
+    if (!l && parts.length > 1) l = parts.slice(1).join(' ');
+  }
+  if (name && !name.startsWith('Dr.')) {
     name = `Dr. ${name}`;
   }
 
@@ -85,22 +95,31 @@ export const normalizeDoctorProfileResponse = (raw) => {
   const shiftTime = raw.ShiftTime ?? raw.shiftTime ?? '';
   let opdStartTime = raw.opdStartTime || '09:00';
   let opdEndTime = raw.opdEndTime || '14:00';
-  if (shiftTime && shiftTime.includes('-')) {
-    const parts = shiftTime.split('-');
+  if (shiftTime && (shiftTime.includes('-') || shiftTime.includes('–') || shiftTime.includes('—'))) {
+    const parts = shiftTime.split(/[-–—]/);
     if (parts[0]) opdStartTime = convertTo24Hour(parts[0].trim());
     if (parts[1]) opdEndTime = convertTo24Hour(parts[1].trim());
   }
 
-  const qualification = raw.qualificationDegree ?? raw.QualificationDegree ?? raw.qualification ?? '';
+  const qualification = raw.qualificationDegree ?? raw.QualificationDegree ?? raw.qualification ?? raw.Qualification ?? '';
   const specialization = raw.specialization ?? raw.Specialization ?? raw.specialty ?? 'General Medicine';
-  const experience = Number(raw.yearsOfExperience ?? raw.YearsOfExperience ?? raw.experience ?? 0);
+  const experience = Number(raw.yearsOfExperience ?? raw.YearsOfExperience ?? raw.experience ?? raw.Experience ?? 0);
   const consultationFee = Number(raw.ConsultationFee ?? raw.consultationFee ?? 0);
-  const opdCabin = raw.OpdCabin ?? raw.opdCabin ?? raw.roomNumber ?? 'OPD Suite 201';
-  const dutyStatus = raw.DutyStatus ?? raw.dutyStatus ?? raw.status ?? 'On Duty';
+  const opdCabin = raw.OpdCabin || raw.opdCabin || raw.roomNumber || 'OPD Suite 201';
+  const dutyStatus = raw.DutyStatus || raw.dutyStatus || raw.status || 'On Duty';
   const registrationNumber = raw.RegistrationNumber ?? raw.registrationNumber ?? '';
   const gender = raw.gender || raw.Gender || 'Male';
   const phone = raw.phone || raw.Phone || '';
   const email = raw.email || raw.Email || '';
+
+  let username = raw.username || raw.Username || '';
+  if (!username && typeof window !== 'undefined') {
+    try {
+      const storedAuth = JSON.parse(sessionStorage.getItem('authUser') || '{}');
+      const storedDoc = JSON.parse(sessionStorage.getItem('doctorUser') || '{}');
+      username = storedAuth?.username || storedAuth?.Username || storedDoc?.username || storedDoc?.Username || '';
+    } catch {}
+  }
 
   return {
     ...EMPTY_DOCTOR,
@@ -109,6 +128,8 @@ export const normalizeDoctorProfileResponse = (raw) => {
     doctorId: String(doctorId),
     UserId: userId ? String(userId) : null,
     userId: userId ? String(userId) : null,
+    username,
+    Username: username,
     name: name || 'Dr. Medical Specialist',
     firstName: f,
     lastName: l,
@@ -178,8 +199,6 @@ export const useDoctorStore = create((set, get) => ({
       throw parsed;
     } finally {
       set({ loadingProfile: false });
-    }
-  },
     }
   },
 
@@ -266,7 +285,23 @@ export const useDoctorStore = create((set, get) => ({
       sessionStorage.setItem('authUser', JSON.stringify({ role: 'doctor', ...res.user }));
       set({ isAuthenticated: true });
       get().addToast(`Welcome back, ${res.user?.firstName || 'Doctor'}. Clinical workstation loaded.`, 'success');
-      await get().fetchProfile();
+      try {
+        await get().fetchProfile();
+      } catch (profileErr) {
+        console.warn('Profile fetch note upon login:', profileErr.message);
+        const u = res.user || {};
+        set((state) => ({
+          activeDoctor: {
+            ...state.activeDoctor,
+            id: u.UserId || u.userId || state.activeDoctor.id,
+            DoctorId: u.UserId || u.userId || state.activeDoctor.DoctorId,
+            doctorId: u.UserId || u.userId || state.activeDoctor.doctorId,
+            name: u.Username ? `Dr. ${u.Username}` : state.activeDoctor.name,
+            email: u.Email || u.email || state.activeDoctor.email,
+            username: u.Username || u.username || state.activeDoctor.username,
+          },
+        }));
+      }
       return { success: true };
     } catch (err) {
       // If network is offline and fallback is permitted
@@ -376,24 +411,24 @@ export const useDoctorStore = create((set, get) => ({
       const newAdmitted = alreadyAdmitted
         ? state.admittedPatients
         : [
-            {
-              id: 'p-emg-01',
-              uhid: updatedCase.uhid,
-              patientName: updatedCase.patientName,
-              age: updatedCase.age,
-              gender: updatedCase.gender,
-              roomType: 'Cath Lab ICU / CCU',
-              bedNumber: 'CCU-01',
-              admissionDate: '2026-10-09',
-              primaryConsultant: 'Dr. Samatha Arora',
-              diagnosis: 'Acute Inferior Wall STEMI - Post Primary PCI',
-              status: 'Critical',
-              vitals: updatedCase.vitals,
-              nursingNotes:
-                'Direct admission from Casualty. Primary coronary intervention initiated under Dr. Samatha Arora.',
-            },
-            ...state.admittedPatients,
-          ];
+          {
+            id: 'p-emg-01',
+            uhid: updatedCase.uhid,
+            patientName: updatedCase.patientName,
+            age: updatedCase.age,
+            gender: updatedCase.gender,
+            roomType: 'Cath Lab ICU / CCU',
+            bedNumber: 'CCU-01',
+            admissionDate: '2026-10-09',
+            primaryConsultant: 'Dr. Samatha Arora',
+            diagnosis: 'Acute Inferior Wall STEMI - Post Primary PCI',
+            status: 'Critical',
+            vitals: updatedCase.vitals,
+            nursingNotes:
+              'Direct admission from Casualty. Primary coronary intervention initiated under Dr. Samatha Arora.',
+          },
+          ...state.admittedPatients,
+        ];
 
       return {
         activeEmergencyCase: updatedCase,
@@ -410,8 +445,8 @@ export const useDoctorStore = create((set, get) => ({
         a.patientId === patientId || a.id === patientId
           ? { ...a, status: 'In-Room' }
           : a.status === 'In-Room'
-          ? { ...a, status: 'Waiting' }
-          : a
+            ? { ...a, status: 'Waiting' }
+            : a
       ),
     }));
     get().startConsultationForPatient(patientId);

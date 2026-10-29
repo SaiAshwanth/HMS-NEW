@@ -453,6 +453,7 @@ const DashboardOverview = () => {
               return (
                 <motion.button
                   key={m.label}
+                  className="metric-strip-card"
                   whileHover={{ y: -2, borderColor: m.color }}
                   whileTap={{ scale: 0.98 }}
                   onClick={() => setActiveTab(m.tab)}
@@ -462,18 +463,18 @@ const DashboardOverview = () => {
                     transition: 'all 0.18s ease',
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
-                    <div style={{ width: 28, height: 28, borderRadius: 7, background: `${m.color}15`, border: `1px solid ${m.color}30`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8, gap: 4 }}>
+                    <div style={{ width: 28, height: 28, borderRadius: 7, background: `${m.color}15`, border: `1px solid ${m.color}30`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                       <Icon size={14} color={m.color} />
                     </div>
-                    <span style={{ fontSize: 9.5, fontFamily: ffMono, fontWeight: 700, color: m.color, background: `${m.color}12`, padding: '2px 8px', borderRadius: 10 }}>
+                    <span className="metric-badge-pill" style={{ fontSize: 9.5, fontFamily: ffMono, fontWeight: 700, color: m.color, background: `${m.color}12`, padding: '2px 7px', borderRadius: 10, whiteSpace: 'nowrap' }}>
                       {m.badge}
                     </span>
                   </div>
-                  <div style={{ fontSize: 24, fontWeight: 800, color: '#0F172A', lineHeight: 1, fontFamily: ffMono }}>
+                  <div className="metric-value-num" style={{ fontSize: 24, fontWeight: 800, color: '#0F172A', lineHeight: 1, fontFamily: ffMono }}>
                     <AnimCounter target={m.value} />
                   </div>
-                  <div style={{ fontSize: 11, color: '#64748B', marginTop: 4, fontWeight: 500 }}>{m.label}</div>
+                  <div className="metric-label-text" style={{ fontSize: 11, color: '#64748B', marginTop: 4, fontWeight: 500 }}>{m.label}</div>
                 </motion.button>
               );
             })}
@@ -494,6 +495,11 @@ const DashboardOverview = () => {
             padding-top: 10px !important;
           }
           .quick-actions-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr) !important;
+            gap: 10px !important;
+          }
+          .specialists-overview-grid {
             display: grid;
             grid-template-columns: repeat(2, 1fr) !important;
             gap: 10px !important;
@@ -527,6 +533,34 @@ const DashboardOverview = () => {
             padding: 14px !important;
           }
 
+          @media (max-width: 420px) {
+            .specialists-overview-grid {
+              grid-template-columns: 1fr !important;
+            }
+          }
+
+          @media (max-width: 374px) {
+            .metric-strip-card {
+              padding: 8px 8px !important;
+            }
+            .metric-value-num {
+              font-size: 19px !important;
+            }
+            .metric-badge-pill {
+              font-size: 8px !important;
+              padding: 1.5px 5px !important;
+            }
+            .metric-label-text {
+              font-size: 10px !important;
+            }
+            .overview-hero-card {
+              padding: 12px 10px !important;
+            }
+            .quick-actions-grid {
+              gap: 8px !important;
+            }
+          }
+
           @media (min-width: 640px) {
             .appointment-meta-grid {
               grid-template-columns: 1fr 1fr !important;
@@ -557,6 +591,9 @@ const DashboardOverview = () => {
             .quick-actions-grid {
               grid-template-columns: repeat(3, 1fr) !important;
               gap: 10px !important;
+            }
+            .specialists-overview-grid {
+              grid-template-columns: repeat(2, 1fr) !important;
             }
             .overview-hero-card {
               padding: 20px 24px !important;
@@ -739,7 +776,7 @@ const DashboardOverview = () => {
                 </motion.button>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div className="specialists-overview-grid" style={{ gap: 10 }}>
                 {[
                   { name: 'Dr. Sarah Mills', spec: 'Cardiologist', exp: '14 yrs', color: ROSE, rating: '4.9' },
                   { name: 'Dr. James Patel', spec: 'Neurologist', exp: '11 yrs', color: CYAN, rating: '4.8' },

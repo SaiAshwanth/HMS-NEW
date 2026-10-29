@@ -30,7 +30,8 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
     logout,
   } = useDoctorStore();
 
-  const todayAppointments = appointments.filter((a) => a.appointmentDate === '2026-09-22');
+  const todayIso = new Date().toISOString().split('T')[0];
+  const todayAppointments = appointments.filter((a) => a.appointmentDate === todayIso);
   const unreadAlerts = notifications.filter((n) => !n.read && n.priority === 'critical').length;
 
   const navItems = [

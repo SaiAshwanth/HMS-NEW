@@ -108,18 +108,18 @@ const PatientHeader = () => {
         >
           <Shield size={15} color={TEAL} />
         </div>
-        <div>
-          <div style={{ fontSize: 9, fontFamily: 'monospace', letterSpacing: '0.16em', color: TEAL, textTransform: 'uppercase', lineHeight: 1, fontWeight: 700 }}>
+        <div style={{ minWidth: 0 }}>
+          <div className="hidden xs:block sm:block" style={{ fontSize: 9, fontFamily: 'monospace', letterSpacing: '0.14em', color: TEAL, textTransform: 'uppercase', lineHeight: 1, fontWeight: 700 }}>
             Lunar Hospitals · Patient
           </div>
-          <h2 style={{ fontSize: 14, fontWeight: 700, color: '#0F172A', margin: 0, lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '38vw' }}>
+          <h2 style={{ fontSize: 13.5, fontWeight: 700, color: '#0F172A', margin: 0, lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '36vw' }}>
             {tabTitles[activeTab] || 'Portal'}
           </h2>
         </div>
       </div>
 
       {/* ── Right: clock + actions ── */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
 
         {/* Clock */}
         <div className="hidden md:flex">
@@ -131,11 +131,13 @@ const PatientHeader = () => {
           <button
             type="button"
             onClick={() => setActiveTab('dashboard')}
+            title="Back to Home Overview"
+            aria-label="Back to Home Overview"
             style={{
               display: 'inline-flex',
               alignItems: 'center',
               gap: 6,
-              padding: '6px 13px',
+              padding: '6px 10px',
               borderRadius: 20,
               fontSize: 11,
               fontFamily: 'monospace',
@@ -159,7 +161,7 @@ const PatientHeader = () => {
             }}
           >
             <Home size={13} />
-            <span>Back to Home</span>
+            <span className="hidden sm:inline">Back to Home</span>
           </button>
         )}
 
@@ -323,7 +325,7 @@ const PatientHeader = () => {
               <motion.div
                 variants={dropdownVariants} initial="hidden" animate="visible" exit="exit"
                 style={{
-                  position: 'absolute', right: 0, top: 46, width: 220,
+                  position: 'absolute', right: 0, top: 46, width: 220, maxWidth: 'min(220px, calc(100vw - 24px))',
                   background: '#FFFFFF',
                   border: '1px solid #E2E8F0',
                   borderRadius: 14, boxShadow: '0 12px 36px rgba(15,23,42,0.12)',
@@ -375,7 +377,16 @@ const PatientHeader = () => {
       </div>
       <style>{`
         .patient-header-left {
-          padding-left: 48px;
+          padding-left: 56px;
+        }
+        @media (max-width: 374px) {
+          .patient-header-bar {
+            padding: 0 10px !important;
+          }
+          .patient-header-left {
+            padding-left: 50px !important;
+            gap: 6px !important;
+          }
         }
         @media (min-width: 1024px) {
           .patient-header-left {

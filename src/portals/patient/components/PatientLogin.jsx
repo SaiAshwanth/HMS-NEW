@@ -100,37 +100,27 @@ const PatientLogin = () => {
         initial={{ opacity: 0, y: 24, scale: 0.96 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.4, ease: [0.4, 0, 0.2, 1] }}
-        style={{
-          position: 'relative', zIndex: 1,
-          width: '100%', maxWidth: 430, margin: '16px',
-          background: '#FFFFFF',
-          border: '1px solid #E2E8F0',
-          borderRadius: 24,
-          boxShadow: '0 20px 45px -10px rgba(15,23,42,0.1), 0 4px 16px rgba(15,23,42,0.04)',
-          overflow: 'hidden',
-        }}
+        className="w-full max-w-[430px] mx-3 sm:mx-4 my-4 relative z-10 bg-white border border-slate-200 rounded-3xl shadow-xl overflow-hidden"
       >
         {/* Top accent bar */}
         <div style={{ height: 4, background: `linear-gradient(90deg, ${TEAL}, ${CYAN})` }} />
 
-        <div style={{ padding: '32px 32px 28px' }}>
+        <div className="p-5 xs:p-6 sm:p-8">
           {/* Logo & Back to Home */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 26 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div className="flex items-center justify-between gap-2 mb-6">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
               <motion.div
                 animate={{ boxShadow: [`0 0 0 0 rgba(13,148,136,0.35)`, `0 0 0 8px rgba(13,148,136,0)`, `0 0 0 0 rgba(13,148,136,0.35)`] }}
                 transition={{ duration: 2.5, repeat: Infinity }}
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 shadow-xs"
                 style={{
-                  width: 42, height: 42, borderRadius: 12,
                   background: `linear-gradient(135deg, ${TEAL}, ${CYAN})`,
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  boxShadow: '0 2px 8px rgba(13,148,136,0.25)',
                 }}
               >
-                <Activity size={20} color="#fff" strokeWidth={2.2} />
+                <Activity size={18} color="#fff" strokeWidth={2.2} />
               </motion.div>
-              <div>
-                <div style={{ fontSize: 16, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em', lineHeight: 1 }}>
+              <div className="min-w-0">
+                <div style={{ fontSize: 15, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em', lineHeight: 1 }}>
                   LUNAR<span style={{ color: TEAL }}>HEALTH</span>
                 </div>
                 <div style={{ fontSize: 9, fontFamily: ffMono, letterSpacing: '0.15em', color: '#64748B', textTransform: 'uppercase', marginTop: 3, fontWeight: 600 }}>Patient Portal</div>
@@ -140,36 +130,10 @@ const PatientLogin = () => {
             <button
               type="button"
               onClick={() => navigate('/')}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 5,
-                padding: '6px 11px',
-                borderRadius: 10,
-                fontSize: 10.5,
-                fontFamily: ffMono,
-                fontWeight: 700,
-                textTransform: 'uppercase',
-                letterSpacing: '0.06em',
-                color: '#475569',
-                background: '#F8FAFC',
-                border: '1px solid #E2E8F0',
-                cursor: 'pointer',
-                transition: 'all 0.15s ease',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.color = TEAL;
-                e.currentTarget.style.borderColor = '#CCFBF1';
-                e.currentTarget.style.background = '#F0FDFA';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.color = '#475569';
-                e.currentTarget.style.borderColor = '#E2E8F0';
-                e.currentTarget.style.background = '#F8FAFC';
-              }}
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-[10.5px] font-mono font-bold uppercase tracking-wider text-slate-600 bg-slate-50 hover:bg-teal-50 hover:text-teal-700 hover:border-teal-200 border border-slate-200 transition-all cursor-pointer shrink-0"
             >
-              <Home size={12} color={TEAL} />
-              <span>Back to Home</span>
+              <Home size={13} color={TEAL} />
+              <span className="hidden xs:inline sm:inline">Back to Home</span>
             </button>
           </div>
 

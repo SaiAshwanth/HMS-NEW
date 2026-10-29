@@ -307,33 +307,33 @@ const PatientRegister = ({ onClose, isStandalone = false }) => {
       <div className="w-full max-w-4xl bg-white rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200/80 overflow-hidden flex flex-col my-auto animate-in fade-in zoom-in-95 duration-200">
         
         {/* ── HEADER ── */}
-        <div className="bg-[#0B132B] px-5 sm:px-6 py-4 sm:py-5 flex items-center justify-between text-white border-b border-slate-800">
-          <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-teal-600 flex items-center justify-center text-white shadow-inner shrink-0">
+        <div className="bg-[#0B132B] px-4 sm:px-6 py-3.5 sm:py-5 flex items-center justify-between text-white border-b border-slate-800 shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 pr-2">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-teal-600 flex items-center justify-center text-white shadow-inner shrink-0">
               <UserPlus className="w-5 h-5" strokeWidth={2.4} />
             </div>
-            <div>
-              <h2 className="text-base sm:text-lg font-bold text-white leading-tight">
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-lg font-bold text-white leading-tight truncate">
                 Patient Registration · Lunar Hospitals
               </h2>
-              <p className="text-xs text-slate-300 font-normal mt-0.5">
+              <p className="text-[11px] sm:text-xs text-slate-300 font-normal mt-0.5 truncate">
                 Official Clinical Intake & EHR Account Enrollment
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => navigate('/')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white text-xs font-semibold transition-all border border-slate-700 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white text-xs font-semibold transition-all border border-slate-700 cursor-pointer"
             >
               <Home className="w-3.5 h-3.5 text-teal-400" />
-              <span>Back to Home</span>
+              <span className="hidden xs:inline sm:inline">Back to Home</span>
             </button>
             <button 
               type="button"
               onClick={handleClose}
-              className="w-9 h-9 rounded-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800/80 transition-all cursor-pointer"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800/80 transition-all cursor-pointer"
               aria-label="Close Registration"
             >
               <X className="w-5 h-5" />
@@ -414,7 +414,7 @@ const PatientRegister = ({ onClose, isStandalone = false }) => {
           </div>
         ) : (
           /* ── FORM CONTENT ── */
-          <form onSubmit={handleSubmit} className="p-5 sm:p-7 md:p-8 space-y-7 max-h-[calc(88vh-80px)] overflow-y-auto">
+          <form onSubmit={handleSubmit} className="p-4 sm:p-7 md:p-8 space-y-5 sm:space-y-7 max-h-[calc(88vh-70px)] overflow-y-auto">
             
             {/* Error Banner */}
             {errorMsg && (
@@ -855,7 +855,7 @@ const PatientRegister = ({ onClose, isStandalone = false }) => {
             </div>
 
             {/* ── MODAL FOOTER BUTTONS ── */}
-            <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3">
               <button
                 type="button"
                 onClick={() => navigate('/')}
@@ -865,7 +865,7 @@ const PatientRegister = ({ onClose, isStandalone = false }) => {
                 <span>Back to Home</span>
               </button>
 
-              <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
+              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
                 <button
                   type="button"
                   onClick={handleClose}
@@ -877,7 +877,7 @@ const PatientRegister = ({ onClose, isStandalone = false }) => {
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold text-sm transition-all shadow-sm hover:shadow active:scale-[0.98] cursor-pointer flex items-center justify-center gap-2 disabled:opacity-70"
+                  className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold text-sm transition-all shadow-sm hover:shadow active:scale-[0.98] cursor-pointer flex items-center justify-center gap-2 disabled:opacity-70 text-center"
                 >
                   {isLoading ? (
                     <>

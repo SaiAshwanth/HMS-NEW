@@ -32,13 +32,13 @@ const InputField = ({ label, type = 'text', value, onChange, placeholder, error,
 );
 
 const SectionCard = ({ icon: Icon, title, children }) => (
-  <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-5">
+  <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-4 sm:space-y-5">
     <h3
-      className="text-[11px] font-mono font-extrabold uppercase tracking-[0.18em] flex items-center gap-2 pb-3 border-b border-slate-100"
+      className="text-[10.5px] sm:text-[11px] font-mono font-extrabold uppercase tracking-[0.18em] flex items-center gap-2 pb-3 border-b border-slate-100"
       style={{ color: '#0F172A' }}
     >
-      <Icon className="w-4 h-4" style={{ color: PRIMARY }} />
-      {title}
+      <Icon className="w-4 h-4 shrink-0" style={{ color: PRIMARY }} />
+      <span>{title}</span>
     </h3>
     {children}
   </div>
@@ -274,30 +274,31 @@ const ProfileHistory = () => {
               LUNAR HOSPITALS — PATIENT PORTAL
             </span>
           </div>
-          <h2 className="text-2xl font-extrabold uppercase tracking-tight" style={{ color: '#0F172A' }}>
-            PATIENT CHART &<br />MEDICAL HISTORY
+          <h2 className="text-xl sm:text-2xl font-extrabold uppercase tracking-tight" style={{ color: '#0F172A' }}>
+            PATIENT CHART & MEDICAL HISTORY
           </h2>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
             Manage your personal demographic chart, emergency contacts, and health conditions.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => setActiveTab('dashboard')}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:text-teal-700 hover:border-teal-300 hover:bg-teal-50/50 text-xs font-bold font-mono uppercase tracking-wider transition-all shadow-2xs cursor-pointer"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-700 hover:text-teal-700 hover:border-teal-300 hover:bg-teal-50/50 text-xs font-bold font-mono uppercase tracking-wider transition-all shadow-2xs cursor-pointer"
           >
-            <Home className="w-3.5 h-3.5 text-teal-600" />
+            <Home className="w-3.5 h-3.5 text-teal-600 shrink-0" />
             <span>Back to Home</span>
           </button>
 
           {savedSuccess && (
             <div
-              className="flex items-center gap-2 text-xs font-mono font-bold px-4 py-2 rounded-full border animate-in fade-in"
+              className="flex items-center justify-center gap-2 text-xs font-mono font-bold px-4 py-2 rounded-full border animate-in fade-in"
               style={{ color: PRIMARY, background: `${PRIMARY}10`, borderColor: `${PRIMARY}30` }}
             >
-              <CheckCircle2 className="w-4 h-4" /> PROFILE UPDATED SUCCESSFULLY
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>PROFILE UPDATED SUCCESSFULLY</span>
             </div>
           )}
         </div>
@@ -311,11 +312,11 @@ const ProfileHistory = () => {
         </div>
       )}
 
-      <form onSubmit={handleSave} className="space-y-6">
+      <form onSubmit={handleSave} className="space-y-5 sm:space-y-6">
 
         {/* Patient ID Card */}
         <div
-          className="p-6 rounded-2xl border border-slate-200/80 relative overflow-hidden"
+          className="p-4 sm:p-6 rounded-2xl border border-slate-200/80 relative overflow-hidden"
           style={{ background: '#F8FAFB' }}
         >
           {/* Watermark */}
@@ -325,25 +326,25 @@ const ProfileHistory = () => {
             </span>
           </div>
           <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
+            <div className="flex items-start sm:items-center gap-3.5 sm:gap-4">
               <div
-                className="w-16 h-16 rounded-2xl flex items-center justify-center font-black text-2xl text-white shadow-sm shrink-0"
+                className="w-13 h-13 sm:w-16 sm:h-16 rounded-xl sm:rounded-2xl flex items-center justify-center font-black text-xl sm:text-2xl text-white shadow-sm shrink-0"
                 style={{ background: PRIMARY }}
               >
                 {formData.fullName?.charAt(0) || patient?.fullName?.charAt(0) || 'P'}
               </div>
-              <div>
-                <h3 className="font-extrabold text-xl text-slate-900 leading-tight">
+              <div className="min-w-0">
+                <h3 className="font-extrabold text-base sm:text-xl text-slate-900 leading-tight truncate">
                   {formData.fullName || patient?.fullName || 'Registered Patient'}
                 </h3>
-                <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-[11px] font-mono text-slate-600 mt-1">
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-3 text-[10.5px] sm:text-[11px] font-mono text-slate-600 mt-1">
                   <span className="bg-teal-50 text-teal-800 font-bold px-2 py-0.5 rounded border border-teal-200">
                     MRN: {patient?.PatientMRN || patient?.mrn || 'LH-PENDING'}
                   </span>
                   <span>ID: {patient?.PatientId || patient?.id || '—'}</span>
                   <span>User ID: {patient?.UserId || patient?.userId || '—'}</span>
                 </div>
-                <div className="flex items-center gap-3 mt-2">
+                <div className="flex flex-wrap items-center gap-2 mt-2">
                   {formData.bloodGroup && (
                     <span
                       className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full uppercase"
@@ -366,7 +367,7 @@ const ProfileHistory = () => {
           </div>
 
           {/* Footer line */}
-          <div className="mt-4 pt-3 border-t border-slate-200/60 text-[8.5px] font-mono tracking-[0.18em] text-slate-400 uppercase">
+          <div className="mt-4 pt-3 border-t border-slate-200/60 text-[8.5px] font-mono tracking-[0.18em] text-slate-400 uppercase truncate">
             CARE SPHERE EHR | VERIFIED LIVE RECORD
           </div>
         </div>
@@ -504,11 +505,11 @@ const ProfileHistory = () => {
         </SectionCard>
 
         {/* Save Button */}
-        <div className="flex justify-end pt-2">
+        <div className="flex justify-stretch sm:justify-end pt-2">
           <button
             type="submit"
             disabled={isSaving}
-            className="text-white font-mono font-bold py-3.5 px-8 rounded-full text-[10.5px] uppercase tracking-[0.12em] flex items-center gap-2 shadow-md cursor-pointer group active:scale-[0.98] disabled:opacity-70 disabled:cursor-not-allowed"
+            className="w-full sm:w-auto justify-center text-white font-mono font-bold py-3.5 px-8 rounded-full text-[10.5px] uppercase tracking-[0.12em] flex items-center gap-2 shadow-md cursor-pointer group active:scale-[0.98] disabled:opacity-70 disabled:cursor-not-allowed"
             style={{ background: PRIMARY }}
             onMouseEnter={(e) => !isSaving && (e.currentTarget.style.background = PRIMARY_DARK)}
             onMouseLeave={(e) => !isSaving && (e.currentTarget.style.background = PRIMARY)}

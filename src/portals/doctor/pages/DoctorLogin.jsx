@@ -49,16 +49,11 @@ export const DoctorLogin = () => {
     }
   }, [isAuthenticated, navigate]);
 
-<<<<<<< HEAD
   const [selectedDoctorIndex, setSelectedDoctorIndex] = useState(0);
   const activeDemoDoctor = DEMO_DOCTORS[selectedDoctorIndex] || DEMO_DOCTORS[0];
 
   const [emailOrPhone, setEmailOrPhone] = useState('radhakrishnan.k');
   const [password, setPassword] = useState('Doctor@123');
-=======
-  const [emailOrPhone, setEmailOrPhone] = useState('');
-  const [password, setPassword] = useState('');
->>>>>>> origin/development_code
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -66,7 +61,6 @@ export const DoctorLogin = () => {
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotSuccess, setForgotSuccess] = useState(false);
 
-<<<<<<< HEAD
   // Dynamic doctor selection changes
   const handleSelectDoctor = (index) => {
     setSelectedDoctorIndex(index);
@@ -81,9 +75,6 @@ export const DoctorLogin = () => {
       }
     }
   };
-
-=======
->>>>>>> origin/development_code
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMessage('');
@@ -188,9 +179,6 @@ export const DoctorLogin = () => {
     }, 2000);
   };
 
-  const handleQuickDemo=()=>{
-    
-  }
 
   return (
     <div className="min-h-screen bg-[#f8fcfb] flex flex-col justify-center items-center py-12 px-4 sm:px-6 relative overflow-hidden font-sans">

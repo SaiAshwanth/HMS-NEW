@@ -57,15 +57,18 @@ const MobileBottomBar = () => {
         bottom: 0,
         left: 0,
         right: 0,
-        height: 60,
-        background: 'rgba(255, 255, 255, 0.96)',
+        minHeight: 58,
+        height: 'calc(58px + env(safe-area-inset-bottom, 0px))',
+        paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+        background: 'rgba(255, 255, 255, 0.98)',
         backdropFilter: 'blur(16px)',
         WebkitBackdropFilter: 'blur(16px)',
         borderTop: '1px solid #E2E8F0',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-around',
-        padding: '0 4px',
+        paddingLeft: 2,
+        paddingRight: 2,
         zIndex: 45,
         boxShadow: '0 -2px 10px rgba(15, 23, 42, 0.05)',
       }}
@@ -82,12 +85,13 @@ const MobileBottomBar = () => {
             onClick={() => setActiveTab(item.id)}
             style={{
               flex: 1,
+              minWidth: 0,
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: 3,
-              padding: '6px 2px',
+              gap: 2.5,
+              padding: '6px 1px',
               border: 'none',
               background: 'none',
               color: isActive ? TEAL : '#64748B',
@@ -98,7 +102,7 @@ const MobileBottomBar = () => {
             }}
           >
             <div style={{ position: 'relative' }}>
-              <Icon size={18} strokeWidth={isActive ? 2.4 : 1.8} />
+              <Icon size={17} strokeWidth={isActive ? 2.4 : 1.8} />
               {hasBadge && (
                 <span style={{
                   position: 'absolute',
@@ -113,10 +117,14 @@ const MobileBottomBar = () => {
               )}
             </div>
             <span style={{
-              fontSize: 10,
+              fontSize: 'clamp(8.5px, 2.4vw, 10px)',
               fontWeight: isActive ? 700 : 500,
               fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
               lineHeight: 1,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              maxWidth: '100%',
             }}>
               {item.label}
             </span>
@@ -126,7 +134,7 @@ const MobileBottomBar = () => {
                 style={{
                   position: 'absolute',
                   top: 0,
-                  width: 20,
+                  width: 18,
                   height: 2.5,
                   borderRadius: 2,
                   background: TEAL,
@@ -237,20 +245,29 @@ const PatientPortalContent = () => {
           flex-direction: column !important;
         }
         .portal-main-container {
-          padding: 12px 12px 76px !important;
+          padding: 10px 10px calc(72px + env(safe-area-inset-bottom, 0px)) !important;
           width: 100% !important;
           max-width: 100% !important;
           overflow-x: hidden !important;
           box-sizing: border-box !important;
         }
+        @media (max-width: 374px) {
+          .portal-main-container {
+            padding: 8px 6px calc(70px + env(safe-area-inset-bottom, 0px)) !important;
+          }
+        }
         @media (min-width: 640px) {
           .portal-main-container {
-            padding: 18px 18px 80px !important;
+            padding: 16px 16px calc(76px + env(safe-area-inset-bottom, 0px)) !important;
           }
         }
         @media (min-width: 1024px) {
           .patient-portal-layout {
             flex-direction: row !important;
+            perspective: 1200px;
+          }
+          .patient-portal-main-area {
+            transform-style: preserve-3d;
           }
           .portal-main-container {
             padding: 24px 24px 40px !important;
@@ -289,14 +306,6 @@ const PatientPortalContent = () => {
         .portal-float-med  { animation: float-med  4s ease-in-out infinite; }
         .portal-pulse-glow { animation: pulse-glow 3s ease-in-out infinite; }
         .portal-depth-pop  { animation: depth-pop  5s ease-in-out infinite; }
-
-        /* Perspective wrapper for the whole main content */
-        .patient-portal-layout {
-          perspective: 1200px;
-        }
-        .patient-portal-main-area {
-          transform-style: preserve-3d;
-        }
 
         /* Shimmer on active nav items */
         .portal-shimmer {

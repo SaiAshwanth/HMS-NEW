@@ -57,49 +57,49 @@ const MyAppointments = () => {
         </div>
 
         {/* Actions & Filter Pills */}
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => setActiveTab('dashboard')}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:text-teal-700 hover:border-teal-300 hover:bg-teal-50/50 text-xs font-bold font-mono uppercase tracking-wider transition-all shadow-2xs cursor-pointer"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:text-teal-700 hover:border-teal-300 hover:bg-teal-50/50 text-xs font-bold font-mono uppercase tracking-wider transition-all shadow-2xs cursor-pointer shrink-0"
           >
             <Home className="w-3.5 h-3.5 text-teal-600" />
             <span>Back to Home</span>
           </button>
 
-          <div className="flex bg-white p-1 rounded-xl border border-slate-200/80 shadow-xs">
-          {['Upcoming', 'Completed', 'Cancelled'].map((tab) => (
-            <button
-              key={tab}
-              onClick={() => setActiveFilter(tab)}
-              className="px-4 py-2 text-[10.5px] font-mono font-bold rounded-lg uppercase tracking-wide transition-all cursor-pointer"
-              style={
-                activeFilter === tab
-                  ? { background: PRIMARY, color: 'white' }
-                  : { color: '#64748b' }
-              }
-            >
-              {tab}
-            </button>
-          ))}
+          <div className="flex bg-white p-1 rounded-xl border border-slate-200/80 shadow-xs overflow-x-auto max-w-full scrollbar-none" style={{ WebkitOverflowScrolling: 'touch' }}>
+            {['Upcoming', 'Completed', 'Cancelled'].map((tab) => (
+              <button
+                key={tab}
+                onClick={() => setActiveFilter(tab)}
+                className="px-3 sm:px-4 py-2 text-[10.5px] font-mono font-bold rounded-lg uppercase tracking-wide transition-all cursor-pointer whitespace-nowrap shrink-0"
+                style={
+                  activeFilter === tab
+                    ? { background: PRIMARY, color: 'white' }
+                    : { color: '#64748b' }
+                }
+              >
+                {tab}
+              </button>
+            ))}
           </div>
         </div>
       </div>
 
       {/* Appointment Cards */}
       {filteredAppointments.length === 0 ? (
-        <div className="bg-white p-12 rounded-2xl border border-slate-200/80 text-center space-y-4">
+        <div className="bg-white p-8 sm:p-12 rounded-2xl border border-slate-200/80 text-center space-y-4">
           <div
-            className="w-16 h-16 rounded-full flex items-center justify-center mx-auto"
+            className="w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center mx-auto"
             style={{ background: `${PRIMARY}12` }}
           >
-            <Calendar className="w-8 h-8" style={{ color: PRIMARY }} />
+            <Calendar className="w-7 h-7 sm:w-8 sm:h-8" style={{ color: PRIMARY }} />
           </div>
           <div>
-            <h3 className="text-lg font-extrabold uppercase tracking-tight" style={{ color: '#0F172A' }}>
+            <h3 className="text-base sm:text-lg font-extrabold uppercase tracking-tight" style={{ color: '#0F172A' }}>
               No {activeFilter} Appointments
             </h3>
-            <p className="text-sm text-slate-400 mt-1 max-w-sm mx-auto">
+            <p className="text-xs sm:text-sm text-slate-400 mt-1 max-w-sm mx-auto">
               You do not have any appointments under the "{activeFilter}" filter right now.
             </p>
           </div>
@@ -120,16 +120,16 @@ const MyAppointments = () => {
           {filteredAppointments.map((apt) => (
             <div
               key={apt.id}
-              className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs hover:shadow-md transition-all flex flex-col md:flex-row md:items-center justify-between gap-6"
+              className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200/80 shadow-xs hover:shadow-md transition-all flex flex-col md:flex-row md:items-center justify-between gap-5 sm:gap-6"
             >
-              <div className="flex items-start gap-4">
+              <div className="flex items-start gap-3.5 sm:gap-4">
                 <img
                   src={apt.doctorAvatar}
                   alt={apt.doctorName}
-                  className="w-16 h-16 rounded-xl object-cover border border-slate-200"
+                  className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl object-cover border border-slate-200 shrink-0"
                 />
-                <div>
-                  <div className="flex items-center gap-2 mb-1">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-1">
                     <span
                       className="text-[9.5px] font-mono font-bold px-2 py-0.5 rounded-md"
                       style={{ color: PRIMARY, background: `${PRIMARY}10` }}
@@ -143,19 +143,19 @@ const MyAppointments = () => {
                       {apt.status}
                     </span>
                   </div>
-                  <h3 className="font-extrabold text-base text-slate-900">{apt.doctorName}</h3>
+                  <h3 className="font-extrabold text-sm sm:text-base text-slate-900 leading-snug">{apt.doctorName}</h3>
                   <p className="text-xs font-bold" style={{ color: PRIMARY }}>{apt.doctorSpecialty}</p>
 
-                  <div className="flex flex-wrap items-center gap-4 mt-2 text-[11px] font-semibold text-slate-500">
+                  <div className="flex flex-wrap items-center gap-3 sm:gap-4 mt-2 text-[10.5px] sm:text-[11px] font-semibold text-slate-500">
                     <div className="flex items-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5" style={{ color: PRIMARY }} />
+                      <Clock className="w-3.5 h-3.5 shrink-0" style={{ color: PRIMARY }} />
                       <span>{apt.date} at {apt.time}</span>
                     </div>
                     <div className="flex items-center gap-1.5">
                       {apt.mode === 'Video Call' ? (
-                        <Video className="w-3.5 h-3.5" style={{ color: PRIMARY }} />
+                        <Video className="w-3.5 h-3.5 shrink-0" style={{ color: PRIMARY }} />
                       ) : (
-                        <MapPin className="w-3.5 h-3.5" style={{ color: PRIMARY }} />
+                        <MapPin className="w-3.5 h-3.5 shrink-0" style={{ color: PRIMARY }} />
                       )}
                       <span>{apt.location}</span>
                     </div>
@@ -164,13 +164,13 @@ const MyAppointments = () => {
               </div>
 
               {/* Actions */}
-              <div className="flex flex-wrap items-center gap-2 pt-4 md:pt-0 border-t md:border-0 border-slate-100">
+              <div className="flex flex-wrap items-center gap-2 pt-3.5 md:pt-0 border-t md:border-0 border-slate-100 w-full md:w-auto">
                 {apt.status === 'Upcoming' && (
                   <>
                     {apt.mode === 'Video Call' && (
                       <button
                         onClick={() => alert(`Launching Virtual Video Telehealth Room for Appointment ${apt.id}...`)}
-                        className="text-white font-mono font-bold px-3.5 py-2 rounded-full text-[10px] uppercase tracking-wide flex items-center gap-1.5 transition-colors cursor-pointer"
+                        className="text-white font-mono font-bold px-3.5 py-2 rounded-full text-[10px] uppercase tracking-wide flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                         style={{ background: '#059669' }}
                         onMouseEnter={e => e.currentTarget.style.background = '#047857'}
                         onMouseLeave={e => e.currentTarget.style.background = '#059669'}
@@ -180,13 +180,13 @@ const MyAppointments = () => {
                     )}
                     <button
                       onClick={() => { setRescheduleModalAppt(apt); setNewRescheduleDate(apt.date); setNewRescheduleTime(apt.time); }}
-                      className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-mono font-semibold px-3.5 py-2 rounded-full text-[10px] uppercase tracking-wide flex items-center gap-1.5 transition-colors cursor-pointer border border-slate-200"
+                      className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-mono font-semibold px-3.5 py-2 rounded-full text-[10px] uppercase tracking-wide flex items-center justify-center gap-1.5 transition-colors cursor-pointer border border-slate-200"
                     >
                       <RefreshCw className="w-3.5 h-3.5" style={{ color: PRIMARY }} /> RESCHEDULE
                     </button>
                     <button
                       onClick={() => { if (confirm(`Cancel appointment ${apt.id}?`)) cancelAppointment(apt.id); }}
-                      className="bg-rose-50 hover:bg-rose-100 text-rose-700 font-mono font-semibold px-3.5 py-2 rounded-full text-[10px] uppercase tracking-wide flex items-center gap-1.5 transition-colors cursor-pointer border border-rose-200"
+                      className="bg-rose-50 hover:bg-rose-100 text-rose-700 font-mono font-semibold px-3.5 py-2 rounded-full text-[10px] uppercase tracking-wide flex items-center justify-center gap-1.5 transition-colors cursor-pointer border border-rose-200"
                     >
                       <XCircle className="w-3.5 h-3.5" /> CANCEL
                     </button>
@@ -195,7 +195,7 @@ const MyAppointments = () => {
                 {apt.status === 'Completed' && (
                   <button
                     onClick={() => setSummaryNotesAppt(apt)}
-                    className="font-mono font-bold px-4 py-2 rounded-full text-[10px] uppercase tracking-wide flex items-center gap-1.5 transition-colors cursor-pointer border"
+                    className="font-mono font-bold px-4 py-2 rounded-full text-[10px] uppercase tracking-wide flex items-center justify-center gap-1.5 transition-colors cursor-pointer border"
                     style={{ color: PRIMARY, borderColor: PRIMARY, background: 'transparent' }}
                     onMouseEnter={e => { e.currentTarget.style.background = PRIMARY; e.currentTarget.style.color = 'white'; }}
                     onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = PRIMARY; }}
@@ -211,8 +211,8 @@ const MyAppointments = () => {
 
       {/* Reschedule Modal */}
       {rescheduleModalAppt && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200/80 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-3.5 sm:p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200/80 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center pb-3 border-b border-slate-100">
               <h3 className="font-extrabold uppercase tracking-tight text-slate-900">RESCHEDULE APPOINTMENT</h3>
               <button onClick={() => setRescheduleModalAppt(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
@@ -262,7 +262,7 @@ const MyAppointments = () => {
       {/* Summary Notes Modal */}
       {summaryNotesAppt && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200/80 space-y-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200/80 space-y-4">
             <div className="flex justify-between items-center pb-3 border-b border-slate-100">
               <h3 className="font-extrabold uppercase tracking-tight text-slate-900">CONSULTATION NOTES</h3>
               <button onClick={() => setSummaryNotesAppt(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">

@@ -150,7 +150,7 @@ export const DoctorDashboard = () => {
     });
 
     const matchedAppointments = appointments.filter(
-      (a) => a.appointmentDate === todayStr || a.appointmentDate === '2026-09-22'
+      (a) => a.appointmentDate === todayStr
     );
     const todayAppointments = matchedAppointments.length > 0 ? matchedAppointments : appointments;
 
@@ -216,7 +216,7 @@ export const DoctorDashboard = () => {
 
             <div>
               <h1 className="text-2xl sm:text-[28px] font-bold text-[#0F172A] tracking-tight">
-                {greeting}, {activeDoctor?.name || 'Dr. Samatha Arora'}
+                {greeting}, {activeDoctor?.name || 'Doctor'}
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 mt-1 font-normal">
                 Your dedication makes a healthier tomorrow.
@@ -224,7 +224,9 @@ export const DoctorDashboard = () => {
               <div className="flex flex-wrap items-center gap-2 mt-2">
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/95 text-emerald-800 text-[11px] font-semibold border border-emerald-200/80 shadow-2xs">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-                  <span>Cardiology Clinic • Suite 302</span>
+                  <span>
+                    {activeDoctor?.specialization || 'General Medicine'} Clinic • {activeDoctor?.opdCabin || activeDoctor?.roomNumber || 'OPD Suite 201'}
+                  </span>
                 </span>
                 <span className="text-[11px] text-slate-500 font-medium hidden sm:inline">
                   • {waitingOrInRoom.length} patients in OPD queue • {admittedPatients.length} admitted inpatients under care
@@ -237,7 +239,7 @@ export const DoctorDashboard = () => {
           <div className="relative h-44 sm:h-48 w-80 sm:w-96 lg:w-[440px] shrink-0 hidden md:block overflow-hidden rounded-r-2xl -my-7 -mr-7">
             <img
               src="/assets/doctor-banner.jpg"
-              alt="Dr. Samatha Arora"
+              alt={activeDoctor?.name || 'Doctor Profile'}
               className="w-full h-full object-cover object-[center_20%]"
             />
             {/* Soft left gradient fade */}
@@ -403,15 +405,14 @@ export const DoctorDashboard = () => {
                             </td>
                             <td className="py-3 px-3">
                               <span
-                                className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${
-                                  isInRoom
+                                className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${isInRoom
                                     ? 'bg-teal-50 text-teal-800 border-teal-200/80'
                                     : isWaiting
-                                    ? 'bg-amber-50 text-amber-800 border-amber-200/80'
-                                    : isConfirmed
-                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200/80'
-                                    : 'bg-purple-50 text-purple-800 border-purple-200/80'
-                                }`}
+                                      ? 'bg-amber-50 text-amber-800 border-amber-200/80'
+                                      : isConfirmed
+                                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200/80'
+                                        : 'bg-purple-50 text-purple-800 border-purple-200/80'
+                                  }`}
                               >
                                 {isInRoom ? 'In Progress' : isWaiting ? 'Waiting' : apt.status || 'Confirmed'}
                               </span>
@@ -517,11 +518,10 @@ export const DoctorDashboard = () => {
                       Casualty Bay 03 • Bed E-01
                     </span>
                     <span
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                        activeEmergencyCase.status === 'Attended'
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${activeEmergencyCase.status === 'Attended'
                           ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                           : 'bg-rose-600 text-white border-rose-700 animate-pulse'
-                      }`}
+                        }`}
                     >
                       {activeEmergencyCase.status === 'Attended' ? '✓ Attended' : 'Immediate Action Required'}
                     </span>

@@ -263,7 +263,9 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
                   {activeDoctor.name}
                 </p>
                 <p className="text-[11px] text-gray-500 truncate">
-                  {activeDoctor.registrationNumber}
+                  {activeDoctor.registrationNumber
+                    ? `Reg: ${activeDoctor.registrationNumber}`
+                    : (activeDoctor.username ? `@${activeDoctor.username}` : activeDoctor.email)}
                 </p>
               </div>
 

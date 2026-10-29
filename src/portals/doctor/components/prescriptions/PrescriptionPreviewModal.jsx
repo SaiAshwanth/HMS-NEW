@@ -4,7 +4,7 @@ import { Printer, Download, X, QrCode, ShieldCheck, Activity } from 'lucide-reac
 import { useDoctorStore } from '../../stores/useDoctorStore';
 
 export const PrescriptionPreviewModal = ({ prescription, onClose }) => {
-  const { addToast } = useDoctorStore();
+  const { addToast, activeDoctor } = useDoctorStore();
 
   if (!prescription) return null;
 
@@ -98,9 +98,11 @@ export const PrescriptionPreviewModal = ({ prescription, onClose }) => {
 
               {/* Doctor Info Box */}
               <div className="text-right">
-                <h3 className="text-sm font-black text-gray-900">{prescription.doctorName}</h3>
-                <p className="text-xs text-teal-700 font-semibold">{prescription.speciality}</p>
-                <p className="text-[10px] text-gray-400 font-mono">Reg: MCI-2008-847291 • OPD Suite 302</p>
+                <h3 className="text-sm font-black text-gray-900">{prescription.doctorName || activeDoctor?.name}</h3>
+                <p className="text-xs text-teal-700 font-semibold">{prescription.speciality || activeDoctor?.specialization || 'Clinical Specialist'}</p>
+                <p className="text-[10px] text-gray-400 font-mono">
+                  {activeDoctor?.registrationNumber ? `Reg: ${activeDoctor.registrationNumber}` : 'Reg: Certified'} • {activeDoctor?.opdCabin || 'OPD Suite 201'}
+                </p>
               </div>
             </div>
 
@@ -208,13 +210,13 @@ export const PrescriptionPreviewModal = ({ prescription, onClose }) => {
 
               <div className="text-right">
                 <div className="font-serif italic text-lg font-bold text-teal-900 tracking-wide mb-1">
-                  {prescription.doctorName}
+                  {prescription.doctorName || activeDoctor?.name}
                 </div>
                 <div className="border-t border-gray-400 pt-1 text-[11px] font-bold text-gray-700">
                   Authorized Signatory
                 </div>
                 <div className="text-[10px] text-gray-400">
-                  Chair, Heart Institute • Lunar Hospitals
+                  {activeDoctor?.title || (activeDoctor?.specialization ? `Department of ${activeDoctor.specialization}` : 'Clinical Specialist')} • Lunar Hospitals
                 </div>
               </div>
             </div>
