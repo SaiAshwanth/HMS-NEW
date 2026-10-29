@@ -9,20 +9,92 @@ import {
   INITIAL_AVAILABILITY,
   CLINICAL_STATS,
 } from '../data/mockDoctorData';
+import { initialDoctors } from '../../superadmin/data/mockData';
+
+const getActiveDoctor = () => {
+  try {
+    const savedActive = localStorage.getItem('doctor_active_user');
+    if (savedActive) {
+      const parsed = JSON.parse(savedActive);
+      if (parsed?.id) return parsed;
+    }
+    const savedDoctors = localStorage.getItem('lunar_doctors_v2');
+    const docs = savedDoctors ? JSON.parse(savedDoctors) : initialDoctors;
+    if (Array.isArray(docs) && docs.length > 0) {
+      const first = docs.find((d) => d.isActive !== false) || docs[0];
+      return {
+        ...DEFAULT_DOCTOR,
+        ...first,
+        title: `${first.qualification || 'Senior Consultant'} - ${first.specialty}`,
+        department: first.specialty,
+      };
+    }
+  } catch {}
+  return DEFAULT_DOCTOR;
+};
 
 export const useDoctorStore = create((set, get) => ({
   // Authentication State
   isAuthenticated: true,
-  activeDoctor: DEFAULT_DOCTOR,
+  activeDoctor: getActiveDoctor(),
   doctorStatus: DEFAULT_DOCTOR.status,
 
   setDoctorStatus: (status) => set({ doctorStatus: status }),
   updateDoctorProfile: (updates) =>
-    set((state) => ({ activeDoctor: { ...state.activeDoctor, ...updates } })),
+    set((state) => {
+      const updated = { ...state.activeDoctor, ...updates };
+      try {
+        localStorage.setItem('doctor_active_user', JSON.stringify(updated));
+      } catch {}
+      return { activeDoctor: updated };
+    }),
+
+  switchDoctor: (doctorId) => {
+    try {
+      const saved = localStorage.getItem('lunar_doctors_v2');
+      const docs = saved ? JSON.parse(saved) : initialDoctors;
+      const found = docs.find((d) => String(d.id) === String(doctorId));
+      if (found) {
+        const docObj = {
+          ...DEFAULT_DOCTOR,
+          ...found,
+          title: `${found.qualification || 'Senior Consultant'} - ${found.specialty}`,
+          department: found.specialty,
+        };
+        localStorage.setItem('doctor_active_user', JSON.stringify(docObj));
+        set({ activeDoctor: docObj });
+        get().addToast(`Switched workspace to ${docObj.name}`, 'info');
+        return;
+      }
+    } catch {}
+  },
 
   login: (email, password) => {
-    set({ isAuthenticated: true, activeDoctor: DEFAULT_DOCTOR });
-    get().addToast('Welcome back, Dr. Samatha Arora. Clinical workstation loaded.', 'success');
+    let matchedDoc = DEFAULT_DOCTOR;
+    try {
+      const saved = localStorage.getItem('lunar_doctors_v2');
+      const docs = saved ? JSON.parse(saved) : initialDoctors;
+      const found = docs.find(
+        (d) =>
+          d.email?.toLowerCase() === email?.toLowerCase() ||
+          d.username?.toLowerCase() === email?.toLowerCase() ||
+          String(d.id) === String(email)
+      );
+      if (found) {
+        matchedDoc = {
+          ...DEFAULT_DOCTOR,
+          ...found,
+          title: `${found.qualification || 'Senior Consultant'} - ${found.specialty}`,
+          department: found.specialty,
+        };
+      }
+    } catch {}
+
+    try {
+      localStorage.setItem('doctor_active_user', JSON.stringify(matchedDoc));
+    } catch {}
+    set({ isAuthenticated: true, activeDoctor: matchedDoc });
+    get().addToast(`Welcome back, ${matchedDoc.name}. Clinical workstation loaded.`, 'success');
     return { success: true };
   },
 
@@ -149,7 +221,19 @@ export const useDoctorStore = create((set, get) => ({
   },
 
   // Data Collections
-  appointments: INITIAL_APPOINTMENTS,
+  appointments: (() => {
+    try {
+      const saved = localStorage.getItem('doctor_appointments_v2');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const savedIds = new Set(parsed.map((a) => String(a.id)));
+          return [...parsed, ...INITIAL_APPOINTMENTS.filter((a) => !savedIds.has(String(a.id)))];
+        }
+      }
+    } catch {}
+    return INITIAL_APPOINTMENTS;
+  })(),
   admittedPatients: INITIAL_ADMITTED_PATIENTS,
   prescriptions: INITIAL_PRESCRIPTIONS,
   emrRecords: INITIAL_EMR_RECORDS,

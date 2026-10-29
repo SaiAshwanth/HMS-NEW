@@ -52,14 +52,73 @@ export const SchedulePage = ({
     localStorage.setItem('doctor_schedule_view', viewMode);
   }, [viewMode]);
 
-  // Current selected anchor date (Default: Thursday, Oct 8, 2026)
-  const [currentDate, setCurrentDate] = useState(() => new Date(2026, 9, 8)); // Oct is month 9 in JS (0-indexed)
+  // Current selected anchor date (Default: Thursday, Oct 8, 2026 or latest booked target)
+  const [currentDate, setCurrentDate] = useState(() => {
+    try {
+      const targetDate = localStorage.getItem('doctor_schedule_target_date');
+      if (targetDate) {
+        const [y, m, d] = targetDate.split('-').map(Number);
+        if (!isNaN(y) && !isNaN(m) && !isNaN(d)) {
+          return new Date(y, m - 1, d);
+        }
+      }
+    } catch {}
+    return new Date(2026, 9, 8); // Oct is month 9 in JS (0-indexed)
+  });
 
   // Mini calendar month browsing state
   const [miniCalMonth, setMiniCalMonth] = useState(() => new Date(2026, 9, 1));
 
-  // Events collection
-  const [events, setEvents] = useState(INITIAL_SCHEDULE_EVENTS);
+  // Events collection - initialized from localStorage (merged with INITIAL_SCHEDULE_EVENTS)
+  const [events, setEvents] = useState(() => {
+    try {
+      const saved = localStorage.getItem('doctor_schedule_events_v2');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const savedIds = new Set(parsed.map((e) => String(e.id)));
+          return [...parsed, ...INITIAL_SCHEDULE_EVENTS.filter((e) => !savedIds.has(String(e.id)))];
+        }
+      }
+    } catch {}
+    return INITIAL_SCHEDULE_EVENTS;
+  });
+
+  // Keep localStorage updated when events state changes
+  useEffect(() => {
+    try {
+      localStorage.setItem('doctor_schedule_events_v2', JSON.stringify(events));
+    } catch {}
+  }, [events]);
+
+  // Real-time synchronization when an appointment is booked from landing page
+  useEffect(() => {
+    const handleAppointmentBooked = () => {
+      try {
+        const saved = localStorage.getItem('doctor_schedule_events_v2');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          const savedIds = new Set(parsed.map((e) => String(e.id)));
+          setEvents([...parsed, ...INITIAL_SCHEDULE_EVENTS.filter((e) => !savedIds.has(String(e.id)))]);
+        }
+        const targetDate = localStorage.getItem('doctor_schedule_target_date');
+        if (targetDate) {
+          const [y, m, d] = targetDate.split('-').map(Number);
+          if (!isNaN(y) && !isNaN(m) && !isNaN(d)) {
+            setCurrentDate(new Date(y, m - 1, d));
+            setMiniCalMonth(new Date(y, m - 1, 1));
+          }
+        }
+      } catch {}
+    };
+
+    window.addEventListener('storage', handleAppointmentBooked);
+    window.addEventListener('hms_appointment_booked', handleAppointmentBooked);
+    return () => {
+      window.removeEventListener('storage', handleAppointmentBooked);
+      window.removeEventListener('hms_appointment_booked', handleAppointmentBooked);
+    };
+  }, []);
 
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState('');
@@ -96,7 +155,6 @@ export const SchedulePage = ({
 
   // Reminders Popover & Bell state
   const [isRemindersOpen, setIsRemindersOpen] = useState(false);
-  const [unreadRemindersCount, setUnreadRemindersCount] = useState(3);
 
   // Format date helper: YYYY-MM-DD
   const formatIsoDate = (d) => {
@@ -116,9 +174,41 @@ export const SchedulePage = ({
     }));
   };
 
-  // Filtered Events
-  const filteredEvents = useMemo(() => {
+  // Filter events for the active doctor (or general hospital events without doctorId)
+  const doctorEvents = useMemo(() => {
+    if (!activeDoctor?.id) return events;
     return events.filter((ev) => {
+      if (!ev.doctorId) return true;
+      return (
+        String(ev.doctorId) === String(activeDoctor.id) ||
+        String(ev.doctorId) === String(activeDoctor.DoctorId)
+      );
+    });
+  }, [events, activeDoctor]);
+
+  // Reminders Popover list for active doctor
+  const remindersList = useMemo(() => {
+    return doctorEvents
+      .filter(
+        (ev) =>
+          ev.reminder ||
+          ev.type === 'consultation' ||
+          ev.status === 'Scheduled' ||
+          ev.status === 'Confirmed'
+      )
+      .sort((a, b) => {
+        if (a.date !== b.date) return (a.date || '').localeCompare(b.date || '');
+        return (a.startTime || '').localeCompare(b.startTime || '');
+      });
+  }, [doctorEvents]);
+
+  const unreadRemindersCount = useMemo(() => {
+    return remindersList.filter((r) => !r.isRead).length;
+  }, [remindersList]);
+
+  // Filtered Events based on type and search query
+  const filteredEvents = useMemo(() => {
+    return doctorEvents.filter((ev) => {
       if (!selectedTypes[ev.type]) return false;
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase();
@@ -132,7 +222,7 @@ export const SchedulePage = ({
       }
       return true;
     });
-  }, [events, selectedTypes, searchQuery]);
+  }, [doctorEvents, selectedTypes, searchQuery]);
 
   // Events for the selected date
   const selectedDateEvents = useMemo(() => {
@@ -748,11 +838,22 @@ export const SchedulePage = ({
                 <RemindersPopover
                   isOpen={isRemindersOpen}
                   onClose={() => setIsRemindersOpen(false)}
+                  reminders={remindersList}
+                  unreadCount={unreadRemindersCount}
                   onSelectEvent={(ev) => {
                     setIsRemindersOpen(false);
+                    if (ev.date) {
+                      const [y, m, d] = ev.date.split('-').map(Number);
+                      if (!isNaN(y) && !isNaN(m) && !isNaN(d)) {
+                        setCurrentDate(new Date(y, m - 1, d));
+                        setMiniCalMonth(new Date(y, m - 1, 1));
+                      }
+                    }
                     setActiveEventDrawer(ev);
                   }}
-                  events={events}
+                  onMarkAllRead={() => {
+                    setEvents((prev) => prev.map((e) => ({ ...e, isRead: true })));
+                  }}
                 />
               </div>
             </div>

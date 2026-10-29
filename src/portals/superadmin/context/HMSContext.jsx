@@ -141,6 +141,7 @@ export const HMSProvider = ({ children }) => {
   useEffect(() => {
     try {
       localStorage.setItem('lunar_doctors_v2', JSON.stringify(doctors));
+      window.dispatchEvent(new CustomEvent('hms_doctors_updated', { detail: doctors }));
     } catch (e) {
       console.error(e);
     }

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useDoctorStore } from '../../stores/useDoctorStore';
 import {
@@ -18,6 +18,8 @@ import {
   LogOut,
 } from 'lucide-react';
 
+import { initialDoctors } from '../../../superadmin/data/mockData';
+
 export const DoctorHeader = ({ onMobileMenuToggle }) => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -36,12 +38,23 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
     startConsultationForPatient,
     appointments,
     logout,
+    switchDoctor,
   } = useDoctorStore();
 
   const [currentTime, setCurrentTime] = useState('');
   const [currentDate, setCurrentDate] = useState('');
   const [isStatusMenuOpen, setIsStatusMenuOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+
+  const allDoctors = useMemo(() => {
+    try {
+      const saved = localStorage.getItem('lunar_doctors_v2');
+      const docs = saved ? JSON.parse(saved) : initialDoctors;
+      return docs.filter((d) => d.isActive !== false);
+    } catch {
+      return initialDoctors;
+    }
+  }, [isProfileMenuOpen]);
 
   useEffect(() => {
     const updateDateTime = () => {
@@ -288,6 +301,40 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
                 <Calendar className="w-3.5 h-3.5 text-gray-400" />
                 <span>Today's Roster</span>
               </button>
+
+              <div className="my-1 border-t border-gray-100" />
+
+              {/* Quick Doctor Workspace Switcher */}
+              <div className="px-4 py-1">
+                <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold block">
+                  Switch Doctor View
+                </span>
+              </div>
+              <div className="max-h-36 overflow-y-auto divide-y divide-gray-50">
+                {allDoctors.map((doc) => {
+                  const isCurrent = String(activeDoctor.id) === String(doc.id);
+                  return (
+                    <button
+                      key={doc.id}
+                      type="button"
+                      onClick={() => {
+                        switchDoctor(doc.id);
+                        setIsProfileMenuOpen(false);
+                      }}
+                      className={`w-full flex items-center justify-between px-4 py-1.5 text-xs text-left cursor-pointer transition-colors ${
+                        isCurrent
+                          ? 'bg-emerald-50 text-emerald-900 font-bold'
+                          : 'text-slate-700 hover:bg-slate-50 font-medium'
+                      }`}
+                    >
+                      <span className="truncate">{doc.name}</span>
+                      <span className="text-[10px] font-mono text-slate-400 ml-2 shrink-0">
+                        #{doc.id}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
 
               <div className="my-1 border-t border-gray-100" />
 
