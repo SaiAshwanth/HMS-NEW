@@ -202,7 +202,7 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
         <button
           onClick={() => {
             logout();
-            navigate('/portal/doctor/login');
+            navigate('/login');
           }}
           className="flex items-center gap-2.5 w-full px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer"
         >

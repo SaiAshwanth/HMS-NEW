@@ -49,11 +49,16 @@ export const DoctorLogin = () => {
     }
   }, [isAuthenticated, navigate]);
 
+<<<<<<< HEAD
   const [selectedDoctorIndex, setSelectedDoctorIndex] = useState(0);
   const activeDemoDoctor = DEMO_DOCTORS[selectedDoctorIndex] || DEMO_DOCTORS[0];
 
   const [emailOrPhone, setEmailOrPhone] = useState('radhakrishnan.k');
   const [password, setPassword] = useState('Doctor@123');
+=======
+  const [emailOrPhone, setEmailOrPhone] = useState('');
+  const [password, setPassword] = useState('');
+>>>>>>> origin/development_code
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -61,6 +66,7 @@ export const DoctorLogin = () => {
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotSuccess, setForgotSuccess] = useState(false);
 
+<<<<<<< HEAD
   // Dynamic doctor selection changes
   const handleSelectDoctor = (index) => {
     setSelectedDoctorIndex(index);
@@ -76,6 +82,8 @@ export const DoctorLogin = () => {
     }
   };
 
+=======
+>>>>>>> origin/development_code
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMessage('');
@@ -90,10 +98,16 @@ export const DoctorLogin = () => {
       await login(emailOrPhone.trim(), password, { allowFallbackOnNetworkError: true });
       navigate('/portal/doctor');
     } catch (err) {
-      setErrorMessage(err.message || 'Login failed. Please check your credentials.');
+      setErrorMessage(err.message || 'Doctor login failed. Please verify credentials.');
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const fillCareSphereCredentials = () => {
+    setEmailOrPhone('radhakrishnan.k');
+    setPassword('Doctor@123');
+    setErrorMessage('');
   };
 
   /**
@@ -173,6 +187,10 @@ export const DoctorLogin = () => {
       setForgotEmail('');
     }, 2000);
   };
+
+  const handleQuickDemo=()=>{
+    
+  }
 
   return (
     <div className="min-h-screen bg-[#f8fcfb] flex flex-col justify-center items-center py-12 px-4 sm:px-6 relative overflow-hidden font-sans">
@@ -266,16 +284,25 @@ export const DoctorLogin = () => {
                 </p>
               </div>
             </div>
-            <motion.button
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.97 }}
-              type="button"
-              onClick={() => handleQuickDemo(activeDemoDoctor)}
-              className="w-full sm:w-auto text-xs font-black bg-teal-800 hover:bg-teal-900 text-white px-4 py-2.5 rounded-xl shadow-sm transition-all cursor-pointer flex items-center justify-center gap-1.5 shrink-0"
-            >
-              <span>Instant Enter Portal</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </motion.button>
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <button
+                type="button"
+                onClick={fillCareSphereCredentials}
+                className="text-[11px] font-bold bg-white text-teal-800 border border-teal-200 hover:bg-teal-50 px-3 py-2 rounded-xl transition-all cursor-pointer"
+              >
+                Fill Credentials
+              </button>
+              <motion.button
+                whileHover={{ scale: 1.03 }}
+                whileTap={{ scale: 0.97 }}
+                type="button"
+                onClick={() => handleQuickDemo(activeDemoDoctor)}
+                className="w-full sm:w-auto text-xs font-black bg-teal-800 hover:bg-teal-900 text-white px-4 py-2.5 rounded-xl shadow-sm transition-all cursor-pointer flex items-center justify-center gap-1.5 shrink-0"
+              >
+                <span>Instant Enter</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </motion.button>
+            </div>
           </div>
 
           {errorMessage && (

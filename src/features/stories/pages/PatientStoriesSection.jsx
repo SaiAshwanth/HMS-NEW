@@ -33,6 +33,7 @@ export const PatientStoriesSection = () => {
     }, [isHovered, next]);
     return (<section id="patient-care" className="scroll-mt-20 relative overflow-hidden py-10 sm:py-12 bg-gradient-to-b from-[#FAFBF8] via-[#F1F8F5] to-[#FAFBF8] border-t border-teal-500/20 text-slate-900">
       <div id="patient-stories" className="scroll-mt-20 absolute -top-20"/>
+      <div id="services" className="scroll-mt-20 absolute -top-20"/>
       <ScrollBackgroundText text="PATIENT VOICES • CLINICAL RECOVERY • HEALING OUTCOMES" direction="right" topOffset="top-3"/>
 
       {/* Decorative ambient background glows */}

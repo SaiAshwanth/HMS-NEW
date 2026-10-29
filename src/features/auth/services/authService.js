@@ -1,361 +1,544 @@
 
-// import axiosInstance from '../../../../src/axios/axios';
-
-// export const authService = {
-//   login: async (usernameOrEmail, password, role) => {
-    
-//     // 1. SUPER ADMIN LOGIN
-//     if (role === 'super_admin') {
-//       try {
-//         const response = await axiosInstance.post('/api/v1/auth/superadmin-login', {
-//           usernameOrEmail: usernameOrEmail.trim(),
-//           password
-//         });
-        
-//         const json = response.data;
-        
-//         if (json.data && json.data.StatusCode === 200 && json.data.token) {
-//           return {
-//             user: { username: json.data.Username, email: json.data.Email, role },
-//             token: json.data.token,
-//             message: json.data.Message
-//           };
-//         } else {
-//           throw new Error(json.data?.Message || 'Superadmin login failed');
-//         }
-//       } catch (error) {
-//         if (error.response?.status === 500) {
-//            throw new Error('Something went wrong. Please try again.');
-//         }
-//         throw new Error(error.response?.data?.Message || error.message);
-//       }
-//     } 
-    
-//     // 2. ADMIN LOGIN
-//     else if (role === 'admin') { 
-//       try {
-//         const response = await axiosInstance.post('/api/v1/auth/admin-login', {
-//           usernameOrEmail: usernameOrEmail.trim(),
-//           password
-//         });
-        
-//         const json = response.data;
-        
-//         if (json.data && json.data.StatusCode === 200 && json.data.token) {
-//           return {
-//             user: { username: json.data.Username, email: json.data.Email, role },
-//             token: json.data.token,
-//             message: json.data.Message || json.message
-//           };
-//         } else {
-//           throw new Error(json.data?.Message || json.message || 'Invalid username/email or password');
-//         }
-//       } catch (error) {
-//         if (error.response?.status === 500) {
-//            throw new Error('Something went wrong. Please try again.');
-//         }
-//         const serverMessage = error.response?.data?.Message || error.response?.data?.message || error.message;
-//         throw new Error(serverMessage || 'Invalid username/email or password');
-//       }
-//     }
-
-//     // 3. STAFF LOGIN
-//     else if (role === 'staff') {
-//       try {
-//         const response = await axiosInstance.post('/api/v1/auth/staff-login', {
-//           usernameOrEmail: usernameOrEmail.trim(),
-//           password
-//         });
-        
-//         const json = response.data;
-        
-//         if (json.success && json.data && json.data.accessToken) {
-//           return {
-//             user: { ...json.data.staff, role }, 
-//             token: json.data.accessToken,
-//             refreshToken: json.data.refreshToken,
-//             message: json.message
-//           };
-//         } else {
-//            throw new Error(json.data?.Message || json.message || 'Invalid username/email or password');
-//         }
-//       } catch (error) {
-//         if (error.response?.status === 500) {
-//            throw new Error('Something went wrong. Please try again.');
-//         }
-//         const serverMessage = error.response?.data?.message || error.message;
-//         throw new Error(serverMessage || 'Invalid username/email or password');
-//       }
-//     }
-
-//     // 4. PHARMACIST LOGIN (New API Integration)
-//     else if (role === 'pharmacist') {
-//       try {
-//         const response = await axiosInstance.post('/api/v1/pharmacist-auth/login', {
-//           usernameOrEmail: usernameOrEmail.trim(),
-//           password
-//         });
-        
-//         const json = response.data;
-//         // Flexible check to handle both API response patterns (token vs accessToken)
-//         const token = json.data?.token || json.data?.accessToken;
-        
-//         if ((json.success || json.data?.StatusCode === 200) && token) {
-//           return {
-//             user: { ...(json.data?.pharmacist || json.data), role }, 
-//             token: token,
-//             refreshToken: json.data?.refreshToken,
-//             message: json.data?.Message || json.message
-//           };
-//         } else {
-//            throw new Error(json.data?.Message || json.message || 'Invalid username/email or password');
-//         }
-//       } catch (error) {
-//         if (error.response?.status === 500) {
-//            throw new Error('Something went wrong. Please try again.');
-//         }
-//         const serverMessage = error.response?.data?.Message || error.response?.data?.message || error.message;
-//         throw new Error(serverMessage || 'Invalid username/email or password');
-//       }
-//     }
-
-//     // 5. DOCTOR LOGIN (New API Integration)
-//     else if (role === 'doctor') {
-//       try {
-//         const response = await axiosInstance.post('/api/v1/doctor-auth/login', {
-//           usernameOrEmail: usernameOrEmail.trim(),
-//           password
-//         });
-        
-//         const json = response.data;
-//         // Flexible check to handle both API response patterns
-//         const token = json.data?.token || json.data?.accessToken;
-        
-//         if ((json.success || json.data?.StatusCode === 200) && token) {
-//           return {
-//             user: { ...(json.data?.doctor || json.data), role }, 
-//             token: token,
-//             refreshToken: json.data?.refreshToken,
-//             message: json.data?.Message || json.message
-//           };
-//         } else {
-//            throw new Error(json.data?.Message || json.message || 'Invalid username/email or password');
-//         }
-//       } catch (error) {
-//         if (error.response?.status === 500) {
-//            throw new Error('Something went wrong. Please try again.');
-//         }
-//         const serverMessage = error.response?.data?.Message || error.response?.data?.message || error.message;
-//         throw new Error(serverMessage || 'Invalid username/email or password');
-//       }
-//     }
-
-//     // 6. FALLBACK FOR PATIENT (Mock Role)
-//     else {
-//       return new Promise((resolve, reject) => {
-//         setTimeout(() => {
-//           if (usernameOrEmail && password) {
-//             resolve({ user: { email: usernameOrEmail, role }, token: 'mock-token' });
-//           } else {
-//             reject(new Error('Invalid credentials'));
-//           }
-//         }, 1000);
-//       });
-//     }
-//   }
-// };
-
-
-
-import axiosInstance from '../../../../src/axios/axios';
+import axiosInstance from '../../../axios/axios';
 
 export const authService = {
   login: async (usernameOrEmail, password, role) => {
-    
+    const cleanUsernameOrEmail = (usernameOrEmail || '').trim();
+
     // 1. SUPER ADMIN LOGIN
     if (role === 'super_admin') {
       try {
-        const response = await axiosInstance.post('/api/v1/auth/superadmin-login', {
-          usernameOrEmail: usernameOrEmail.trim(),
-          password
-        });
-        
+        const response = await axiosInstance.post(
+          '/api/v1/auth/superadmin-login',
+          {
+            usernameOrEmail: cleanUsernameOrEmail,
+            password,
+          },
+          { skipAuth: true }
+        );
+
         const json = response.data;
-        
-        if (json.data && json.data.StatusCode === 200 && json.data.token) {
+
+        if (
+          json.data &&
+          json.data.StatusCode === 200 &&
+          json.data.token
+        ) {
+          let userId = json.data.UserId || json.data.id;
+
+          if (!userId && json.data.token) {
+            try {
+              const payload = JSON.parse(
+                atob(json.data.token.split('.')[1])
+              );
+
+              userId = payload.sub || payload.id || payload.userId;
+            } catch {}
+          }
+
           return {
-            user: { username: json.data.Username, email: json.data.Email, role },
+            user: {
+              username: json.data.Username,
+              email: json.data.Email,
+              role,
+              roleName: json.data.RoleName || 'SuperAdmin',
+              userId: userId ? String(userId) : null,
+            },
             token: json.data.token,
-            message: json.data.Message
+            message: json.data.Message,
           };
-        } else {
-          throw new Error(json.data?.Message || 'Superadmin login failed');
         }
+
+        throw new Error(
+          json.data?.Message ||
+          json.message ||
+          'Superadmin login failed'
+        );
       } catch (error) {
         if (error.response?.status === 500) {
-           throw new Error('Something went wrong. Please try again.');
+          throw new Error('Something went wrong. Please try again.');
         }
-        throw new Error(error.response?.data?.Message || error.message);
+
+        const serverMessage =
+          error.response?.data?.Message ||
+          error.response?.data?.message ||
+          error.response?.data?.errors?.[0]?.message ||
+          error.message;
+
+        throw new Error(serverMessage || 'Superadmin login failed');
       }
-    } 
-    
+    }
+
     // 2. ADMIN LOGIN
-    else if (role === 'admin') { 
+    else if (role === 'admin') {
       try {
-        const response = await axiosInstance.post('/api/v1/auth/admin-login', {
-          usernameOrEmail: usernameOrEmail.trim(),
-          password
-        });
-        
-        const json = response.data;
-        
-        if (json.data && json.data.StatusCode === 200 && json.data.token) {
-          return {
-            user: { username: json.data.Username, email: json.data.Email, role },
-            token: json.data.token,
-            message: json.data.Message || json.message
-          };
-        } else {
-          throw new Error(json.data?.Message || json.message || 'Invalid username/email or password');
+        let response;
+
+        try {
+          response = await axiosInstance.post(
+            '/api/v1/auth/admin-login',
+            {
+              usernameOrEmail: cleanUsernameOrEmail,
+              password,
+            },
+            { skipAuth: true }
+          );
+        } catch (postErr) {
+          if (postErr.response?.status === 404) {
+            response = await axiosInstance.post(
+              '/auth/admin-login',
+              {
+                usernameOrEmail: cleanUsernameOrEmail,
+                password,
+              },
+              { skipAuth: true }
+            );
+          } else {
+            throw postErr;
+          }
         }
+
+        const json = response.data;
+
+        const statusCode =
+          json.data?.StatusCode ??
+          json.StatusCode ??
+          (json.success ? 200 : 401);
+
+        const token = json.data?.token || json.token;
+
+        if (statusCode === 200 && token) {
+          let adminUserId = json.data?.UserId || json.data?.id;
+
+          if (!adminUserId && token) {
+            try {
+              const payload = JSON.parse(
+                atob(token.split('.')[1])
+              );
+
+              adminUserId =
+                payload.sub || payload.id || payload.userId;
+            } catch {}
+          }
+
+          return {
+            user: {
+              username:
+                json.data?.Username ||
+                json.Username ||
+                cleanUsernameOrEmail,
+              email: json.data?.Email || json.Email,
+              roleName:
+                json.data?.RoleName ||
+                json.RoleName ||
+                'Admin',
+              role,
+              userId: adminUserId ? String(adminUserId) : null,
+            },
+            token,
+            message: json.data?.Message || json.message,
+          };
+        }
+
+        throw new Error(
+          json.data?.Message ||
+          json.Message ||
+          json.message ||
+          'Invalid username/email or password'
+        );
       } catch (error) {
         if (error.response?.status === 500) {
-           throw new Error('Something went wrong. Please try again.');
+          throw new Error('Something went wrong. Please try again.');
         }
-        const serverMessage = error.response?.data?.Message || error.response?.data?.message || error.message;
-        throw new Error(serverMessage || 'Invalid username/email or password');
+
+        const serverMessage =
+          error.response?.data?.Message ||
+          error.response?.data?.message ||
+          error.message;
+
+        throw new Error(
+          serverMessage || 'Invalid username/email or password'
+        );
       }
     }
 
     // 3. STAFF LOGIN
     else if (role === 'staff') {
       try {
-        const response = await axiosInstance.post('/api/v1/auth/staff-login', {
-          usernameOrEmail: usernameOrEmail.trim(),
-          password
-        });
-        
+        const response = await axiosInstance.post(
+          '/api/v1/auth/staff-login',
+          {
+            usernameOrEmail: cleanUsernameOrEmail,
+            password,
+          },
+          { skipAuth: true }
+        );
+
         const json = response.data;
-        
-        if (json.success && json.data && json.data.accessToken) {
+
+        if (
+          json.success &&
+          json.data &&
+          json.data.accessToken
+        ) {
           return {
-            user: { ...json.data.staff, role }, 
+            user: {
+              ...json.data.staff,
+              role,
+            },
             token: json.data.accessToken,
             refreshToken: json.data.refreshToken,
-            message: json.message
+            message: json.message,
           };
-        } else {
-           throw new Error(json.data?.Message || json.message || 'Invalid username/email or password');
         }
+
+        throw new Error(
+          json.data?.Message ||
+          json.message ||
+          'Invalid username/email or password'
+        );
       } catch (error) {
         if (error.response?.status === 500) {
-           throw new Error('Something went wrong. Please try again.');
+          throw new Error('Something went wrong. Please try again.');
         }
-        const serverMessage = error.response?.data?.message || error.message;
-        throw new Error(serverMessage || 'Invalid username/email or password');
+
+        const serverMessage =
+          error.response?.data?.message ||
+          error.response?.data?.Message ||
+          error.message;
+
+        throw new Error(
+          serverMessage || 'Invalid username/email or password'
+        );
       }
     }
 
     // 4. PHARMACIST LOGIN
+    // POST /pharmacist-auth/login (Auth: none)
+    // Expected response: { success, message, data: { token, user } }
     else if (role === 'pharmacist') {
       try {
-        const response = await axiosInstance.post('/api/v1/pharmacist-auth/login', {
-          usernameOrEmail: usernameOrEmail.trim(),
-          password
-        });
-        
+        const response = await axiosInstance.post(
+          '/pharmacist-auth/login',
+          {
+            usernameOrEmail: cleanUsernameOrEmail,
+            password,
+          },
+          { skipAuth: true }
+        );
+
         const json = response.data;
-        const token = json.data?.token || json.data?.accessToken;
-        
-        if ((json.success || json.data?.StatusCode === 200) && token) {
+
+        const token =
+          json.data?.token ||
+          json.data?.accessToken ||
+          json.token;
+
+        const rawUser =
+          json.data?.user ||
+          json.data?.pharmacist ||
+          json.data;
+
+        if (
+          (json.success || rawUser?.StatusCode === 200 || response.status === 200) &&
+          token
+        ) {
+          const pharmacistId = rawUser?.PharmacistId ?? rawUser?.pharmacistId ?? null;
+          const userId = rawUser?.UserId ?? rawUser?.userId ?? rawUser?.id ?? null;
+
           return {
-            user: { ...(json.data?.pharmacist || json.data), role }, 
-            token: token,
+            user: {
+              ...rawUser,
+              role,
+              roleName: rawUser?.RoleName || 'Pharmacist',
+              pharmacistId: pharmacistId ? String(pharmacistId) : null,
+              PharmacistId: pharmacistId ? String(pharmacistId) : null,
+              userId: userId ? String(userId) : null,
+              UserId: userId ? String(userId) : null,
+            },
+            token,
             refreshToken: json.data?.refreshToken,
-            message: json.data?.Message || json.message
+            message:
+              rawUser?.Message ||
+              json.message ||
+              'Signed in successfully.',
           };
-        } else {
-           throw new Error(json.data?.Message || json.message || 'Invalid username/email or password');
         }
+
+        throw new Error(
+          rawUser?.Message ||
+          json.message ||
+          'Invalid username/email or password'
+        );
       } catch (error) {
-        if (error.response?.status === 500) {
-           throw new Error('Something went wrong. Please try again.');
+        const status = error.response?.status;
+        const body = error.response?.data;
+
+        const serverMessage =
+          body?.message ||
+          body?.Message;
+
+        // Network / server connection failure
+        if (!error.response && error.request) {
+          throw new Error(
+            "Can't reach the backend server at 10.10.10.142:5000. Check your network connection and try again."
+          );
         }
-        const serverMessage = error.response?.data?.Message || error.response?.data?.message || error.message;
-        throw new Error(serverMessage || 'Invalid username/email or password');
+
+        // Invalid credentials
+        if (status === 401) {
+          throw new Error(
+            serverMessage ||
+            'Invalid username/email or password (HTTP 401).'
+          );
+        }
+
+        // Inactive account
+        if (status === 403) {
+          throw new Error(
+            serverMessage ||
+            'Your pharmacist account is inactive or lacks access (HTTP 403). Please contact the Super Admin.'
+          );
+        }
+
+        // Locked account
+        if (status === 423) {
+          throw new Error(
+            serverMessage ||
+            'Your pharmacist account is locked (HTTP 423). Please contact the Super Admin.'
+          );
+        }
+
+        // Validation errors
+        if (status === 422) {
+          const validationMessage = Array.isArray(body?.errors)
+            ? body.errors
+                .map((e) => e.message)
+                .filter(Boolean)
+                .join(' ')
+            : '';
+
+          throw new Error(
+            validationMessage ||
+            serverMessage ||
+            'Validation failed (HTTP 422). Please check your username and password.'
+          );
+        }
+
+        // Server errors
+        if (status >= 500) {
+          throw new Error(
+            'Internal server error (HTTP 500). Please try again later.'
+          );
+        }
+
+        throw new Error(
+          serverMessage ||
+          error.message ||
+          'Pharmacist login failed.'
+        );
       }
     }
 
     // 5. DOCTOR LOGIN
+    // POST /doctor-auth/login (Auth: none)
+    // Expected response: { success, message, data: { token, user } }
     else if (role === 'doctor') {
       try {
-        const response = await axiosInstance.post('/doctor-auth/login', {
-          usernameOrEmail: usernameOrEmail.trim(),
-          password
-        });
-        
+        const response = await axiosInstance.post(
+          '/doctor-auth/login',
+          {
+            usernameOrEmail: cleanUsernameOrEmail,
+            password,
+          },
+          { skipAuth: true }
+        );
+
         const json = response.data;
-        const token = json.data?.token || json.data?.accessToken;
-        
-        if ((json.success || json.data?.StatusCode === 200 || response.status === 200) && token) {
+
+        const token =
+          json.data?.token ||
+          json.data?.accessToken ||
+          json.token;
+
+        const rawUser =
+          json.data?.user ||
+          json.data?.doctor ||
+          json.data;
+
+        if (
+          (json.success || rawUser?.StatusCode === 200 || response.status === 200) &&
+          token
+        ) {
+          const doctorId = rawUser?.DoctorId ?? rawUser?.doctorId ?? null;
+          const userId = rawUser?.UserId ?? rawUser?.userId ?? rawUser?.id ?? null;
+
+          const doctorUser = {
+            ...rawUser,
+            role,
+            roleName: rawUser?.RoleName || 'Doctor',
+            doctorId: doctorId ? String(doctorId) : null,
+            DoctorId: doctorId ? String(doctorId) : null,
+            userId: userId ? String(userId) : null,
+            UserId: userId ? String(userId) : null,
+          };
+
           sessionStorage.setItem('doctorToken', token);
           sessionStorage.setItem('authToken', token);
-          const userData = json.data?.user || json.data?.doctor || json.data || {};
-          sessionStorage.setItem('doctorUser', JSON.stringify(userData));
+          sessionStorage.setItem('doctorUser', JSON.stringify(doctorUser));
+
           return {
-            user: { ...userData, role }, 
-            token: token,
+            user: doctorUser,
+            token,
             refreshToken: json.data?.refreshToken,
-            message: json.data?.Message || json.message || 'Login successful'
+            message: rawUser?.Message || json.message || 'Signed in successfully.',
           };
-        } else {
-           throw new Error(json.data?.Message || json.message || 'Invalid username/email or password');
         }
+
+        throw new Error(
+          rawUser?.Message ||
+          json.message ||
+          'Invalid username/email or password'
+        );
       } catch (error) {
-        if (error.response?.status === 401) {
-          throw new Error('Invalid username/email or password.');
+        const status = error.response?.status;
+        const body = error.response?.data;
+
+        const serverMessage =
+          body?.message ||
+          body?.Message;
+
+        // Network / server connection failure
+        if (!error.response && error.request) {
+          throw new Error(
+            "Can't reach the backend server. Check your network connection and try again."
+          );
         }
-        if (error.response?.status === 403) {
-          throw new Error('Doctor account is inactive. Please contact hospital administration.');
+
+        // Invalid credentials
+        if (status === 401) {
+          throw new Error(
+            serverMessage ||
+            'Invalid username/email or password (HTTP 401).'
+          );
         }
-        if (error.response?.status === 423) {
-          throw new Error('Doctor account is locked. Please contact IT support.');
+
+        // Inactive account
+        if (status === 403) {
+          throw new Error(
+            serverMessage ||
+            'Your doctor account is inactive or lacks access (HTTP 403). Please contact the Super Admin.'
+          );
         }
-        if (error.response?.status === 500) {
-           throw new Error('Something went wrong. Please try again.');
+
+        // Locked account
+        if (status === 423) {
+          throw new Error(
+            serverMessage ||
+            'Your doctor account is locked (HTTP 423). Please contact the Super Admin.'
+          );
         }
-        const serverMessage = error.response?.data?.Message || error.response?.data?.message || error.message;
-        throw new Error(serverMessage || 'Invalid username/email or password');
+
+        // Validation errors
+        if (status === 422) {
+          const validationMessage = Array.isArray(body?.errors)
+            ? body.errors
+                .map((e) => e.message)
+                .filter(Boolean)
+                .join(' ')
+            : '';
+
+          throw new Error(
+            validationMessage ||
+            serverMessage ||
+            'Validation failed (HTTP 422). Please check your username and password.'
+          );
+        }
+
+        // Server errors
+        if (status >= 500) {
+          throw new Error(
+            'Internal server error (HTTP 500). Please try again later.'
+          );
+        }
+
+        throw new Error(
+          serverMessage ||
+          error.message ||
+          'Doctor login failed.'
+        );
       }
     }
 
-    // 6. PATIENT LOGIN (New API Integration)
+    // 6. PATIENT LOGIN
     else if (role === 'patient') {
       try {
-        const response = await axiosInstance.post('/api/v1/patient-auth/login', {
-          usernameOrEmail: usernameOrEmail.trim(),
-          password
-        });
-        
+        const response = await axiosInstance.post(
+          '/patient-auth/login',
+          {
+            usernameOrEmail: cleanUsernameOrEmail,
+            password,
+          },
+          { skipAuth: true }
+        );
+
         const json = response.data;
         const token = json.data?.token || json.data?.accessToken;
-        
-        if ((json.success || json.data?.StatusCode === 200) && token) {
+        const rawUser = json.data?.user || json.data?.patient || json.data;
+
+        if (
+          (json.success || rawUser?.StatusCode === 200) &&
+          token
+        ) {
           return {
-            user: { ...(json.data?.patient || json.data), role }, 
-            token: token,
+            user: {
+              ...rawUser,
+              role: 'patient',
+              roleName: rawUser?.RoleName || 'Patient',
+              userId: rawUser?.UserId || rawUser?.id,
+              username: rawUser?.Username || rawUser?.username,
+              email: rawUser?.Email || rawUser?.email,
+            },
+            token,
             refreshToken: json.data?.refreshToken,
-            message: json.data?.Message || json.message
+            message: rawUser?.Message || json.message,
           };
-        } else {
-           throw new Error(json.data?.Message || json.message || 'Invalid username/email or password');
         }
+
+        throw new Error(
+          rawUser?.Message ||
+          json.message ||
+          'Invalid username/email or password'
+        );
       } catch (error) {
-        if (error.response?.status === 500) {
-           throw new Error('Something went wrong. Please try again.');
+        const status = error.response?.status;
+        const serverMessage =
+          error.response?.data?.message ||
+          error.response?.data?.Message;
+
+        if (status === 401) {
+          throw new Error(serverMessage || 'Invalid username/email or password.');
         }
-        const serverMessage = error.response?.data?.Message || error.response?.data?.message || error.message;
-        throw new Error(serverMessage || 'Invalid username/email or password');
+
+        if (status === 403) {
+          throw new Error(
+            serverMessage || 'Your account is inactive. Please contact hospital administration.'
+          );
+        }
+
+        if (status === 423) {
+          throw new Error(
+            serverMessage || 'Your account has been locked. Please contact support or hospital administrator.'
+          );
+        }
+
+        if (status === 500) {
+          throw new Error('Something went wrong. Please try again.');
+        }
+
+        throw new Error(
+          serverMessage || error.message || 'Invalid username/email or password'
+        );
       }
     }
 
@@ -363,5 +546,5 @@ export const authService = {
     else {
       throw new Error('Invalid role selected');
     }
-  }
+  },
 };

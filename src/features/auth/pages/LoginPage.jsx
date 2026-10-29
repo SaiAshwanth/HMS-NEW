@@ -1,24 +1,23 @@
 import React from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import LoginForm from '../components/LoginForm';
 import { useAuth } from '../hooks/useAuth';
 import { useDoctorStore } from '../../../portals/doctor/stores/useDoctorStore';
-import { Stethoscope, ArrowRight } from 'lucide-react';
 
 const LoginPage = () => {
   const { login, isLoading, error } = useAuth();
   const navigate = useNavigate();
 
   const handleLoginSubmit = async (credentials) => {
+    console.log(credentials,"credentials")
     try {
       await login(credentials.email, credentials.password, credentials.role);
       
       if (credentials.role === 'doctor') {
         useDoctorStore.getState().login(credentials.email, credentials.password);
       }
-      
-      // Dynamically navigate to the respective role portal path
-      navigate(`/portal/${credentials.role}`);
+   
+      navigate(`/portal/${credentials?.role}`, { replace: true });
       
     } catch (err) {
       console.error(err);
@@ -46,34 +45,6 @@ const LoginPage = () => {
         <p className="text-gray-500 text-base sm:text-lg max-w-xl mx-auto">
           Please select your authorized role and enter your credentials to access the secure Lunar Hospitals network.
         </p>
-      </div>
-
-      {/* Direct 1-Click Access for Doctors */}
-      <div className="relative z-10 w-full max-w-2xl mx-auto mb-5">
-        <div className="p-4 bg-gradient-to-r from-teal-50 via-emerald-50 to-teal-50 border border-teal-200/90 rounded-3xl shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-teal-800 text-teal-200 flex items-center justify-center shrink-0 shadow-sm">
-              <Stethoscope className="w-6 h-6" />
-            </div>
-            <div className="text-left">
-              <div className="font-extrabold text-teal-950 text-sm flex items-center gap-2">
-                <span>Physician & Consultant Workstation</span>
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-              </div>
-              <p className="text-teal-800/80 text-xs mt-0.5">
-                Immediate access for Dr. Samatha Arora (Chief of Cardiology)
-              </p>
-            </div>
-          </div>
-
-          <Link
-            to="/portal/doctor"
-            className="w-full sm:w-auto px-5 py-2.5 bg-teal-800 hover:bg-teal-900 text-white font-bold text-xs rounded-2xl flex items-center justify-center gap-1.5 shadow-md shadow-teal-900/15 transition-all cursor-pointer shrink-0"
-          >
-            <span>Open Doctor Portal</span>
-            <ArrowRight className="w-4 h-4" />
-          </Link>
-        </div>
       </div>
 
       <div className="relative z-10 w-full">

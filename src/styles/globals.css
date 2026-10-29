@@ -279,21 +279,39 @@
   scrollbar-width: none;
 }
 
-/* 3D Perspective & Clinical Animation Utilities */
-@keyframes barShimmer {
-  0% { transform: translateX(-150%) skewX(-15deg); }
-  100% { transform: translateX(250%) skewX(-15deg); }
-}
+/* =========================================
+   Print Styles: Clean 1-Page Pass Layout
+   Hides 11 pages of background website clutter
+   ========================================= */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm 12mm;
+  }
 
-@keyframes pulseGlow3D {
-  0%, 100% { opacity: 0.7; transform: scale(1); filter: drop-shadow(0 0 4px currentColor); }
-  50% { opacity: 1; transform: scale(1.15); filter: drop-shadow(0 0 10px currentColor); }
-}
+  *, *::before, *::after {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
 
-.animate-bar-shimmer {
-  animation: barShimmer 2.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-}
+  header,
+  footer,
+  nav,
+  aside,
+  #ai-doctor-bot,
+  .no-print,
+  [data-no-print="true"],
+  .fixed.inset-0.bg-slate-950\/80 {
+    display: none !important;
+  }
 
-.animate-pulse-glow-3d {
-  animation: pulseGlow3D 2s ease-in-out infinite;
-}
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    height: auto !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+}
