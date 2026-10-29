@@ -332,7 +332,8 @@ export const normalizePatientRecord = (p, idx = 0) => {
     bloodGroup:
       bloodGroup &&
       bloodGroup !== 'Unknown / Not Tested' &&
-      bloodGroup !== '-- Leave Optional / Not Tested --'
+      bloodGroup !== '-- Leave Optional / Not Tested --' &&
+      bloodGroup !== '-- Select Blood Group --'
         ? bloodGroup
         : '',
     relative: {
@@ -758,7 +759,7 @@ export const HMSProvider = ({ children }) => {
       relativePhone: String(patientData.relative?.phone || patientData.relativePhone || '').trim(),
     };
 
-    if (patientData.bloodGroup && patientData.bloodGroup !== '-- Leave Optional / Not Tested --' && patientData.bloodGroup !== 'Unknown / Not Tested') {
+    if (patientData.bloodGroup && patientData.bloodGroup !== '-- Leave Optional / Not Tested --' && patientData.bloodGroup !== '-- Select Blood Group --' && patientData.bloodGroup !== 'Unknown / Not Tested') {
       payload.bloodGroup = patientData.bloodGroup;
     }
     if (patientData.allergies && patientData.allergies.trim()) {
@@ -837,7 +838,7 @@ export const HMSProvider = ({ children }) => {
       address: payload.address,
       gender: payload.gender,
       dob: payload.dateOfBirth,
-      bloodGroup: payload.bloodGroup,
+      bloodGroup: payload.bloodGroup || patientData.bloodGroup || '',
       relative: {
         name: payload.relativeName,
         relationship: payload.relativeRelationship,

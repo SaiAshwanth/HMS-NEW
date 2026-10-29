@@ -169,6 +169,7 @@ export const PatientRegisterModal = () => {
     if (!dob) newErrors.dob = 'Date of birth is required';
     if (!relativeName.trim()) newErrors.relativeName = 'Accompanying relative / attendant name is required';
     if (relativePhone.length !== 10) newErrors.relativePhone = 'Enter a valid 10-digit mobile number';
+    if (!bloodGroup) newErrors.bloodGroup = 'Blood group is required';
     if (!chiefComplaint.trim()) newErrors.chiefComplaint = 'Chief clinical complaint is required';
     if (username.trim().length < 3 || username.trim().length > 50) {
       newErrors.username = 'Username must be 3-50 characters';
@@ -737,17 +738,23 @@ export const PatientRegisterModal = () => {
                   {/* Blood Group */}
                   <div className="p-3 bg-amber-50/70 rounded-xl border border-amber-200">
                     <div className="flex items-center justify-between mb-1">
-                      <label className="text-xs font-bold text-slate-800">Blood Group</label>
-                      <span className="text-[10px] uppercase font-bold text-amber-800 bg-amber-100 px-1.5 py-0.2 rounded border border-amber-300">
-                        Optional
-                      </span>
+                      <label className="text-xs font-bold text-slate-800">
+                        Blood Group <span className="text-rose-500">*</span>
+                      </label>
                     </div>
                     <select
                       value={bloodGroup}
-                      onChange={(e) => setBloodGroup(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-white text-slate-900 font-semibold border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-600 cursor-pointer"
+                      onChange={(e) => {
+                        setBloodGroup(e.target.value);
+                        if (errors.bloodGroup) setErrors((prev) => ({ ...prev, bloodGroup: '' }));
+                      }}
+                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-semibold border rounded-lg focus:outline-none focus:ring-2 cursor-pointer ${
+                        errors.bloodGroup
+                          ? 'border-rose-400 bg-rose-50/20 focus:ring-rose-500/20'
+                          : 'border-slate-300 focus:ring-amber-500/20 focus:border-amber-600'
+                      }`}
                     >
-                      <option value="" className="text-slate-900 bg-white">-- Leave Optional / Not Tested --</option>
+                      <option value="" className="text-slate-900 bg-white">-- Select Blood Group --</option>
                       <option value="A+" className="text-slate-900 bg-white">A+ (A Positive)</option>
                       <option value="A-" className="text-slate-900 bg-white">A- (A Negative)</option>
                       <option value="B+" className="text-slate-900 bg-white">B+ (B Positive)</option>
@@ -756,8 +763,9 @@ export const PatientRegisterModal = () => {
                       <option value="AB-" className="text-slate-900 bg-white">AB- (AB Negative)</option>
                       <option value="O+" className="text-slate-900 bg-white">O+ (O Positive)</option>
                       <option value="O-" className="text-slate-900 bg-white">O- (O Negative)</option>
-                      <option value="Unknown / Not Tested" className="text-slate-900 bg-white">Unknown / Pending Lab Confirmation</option>
+                      <option value="Unknown" className="text-slate-900 bg-white">Unknown</option>
                     </select>
+                    {errors.bloodGroup && <p className="text-[11px] text-rose-500 mt-1">{errors.bloodGroup}</p>}
                     <p className="text-[10px] text-slate-600 mt-1">
                       Can be verified on-site at Lunar Pathology Lab.
                     </p>
