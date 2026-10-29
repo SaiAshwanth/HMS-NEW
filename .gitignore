@@ -26,3 +26,7 @@ Thumbs.db
 # Vercel
 .vercel/
 .vercel
+package.json
+package-lock.json
+package-lock.json
+package.json

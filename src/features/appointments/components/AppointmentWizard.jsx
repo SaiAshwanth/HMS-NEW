@@ -925,19 +925,23 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                         </label>
                         <input
                           type="tel"
-                          placeholder="9876543210"
-                          {...register('patientPhone')}
-                          className={`w-full p-2.5 sm:p-3 bg-slate-50 border rounded-xl text-slate-900 text-sm font-sans focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${
-                            errors.patientPhone
-                              ? 'border-rose-400 bg-rose-50/20'
-                              : 'border-slate-200 focus:border-teal-500'
-                          }`}
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          maxLength={10}
+                          placeholder="e.g. 9876543210"
+                          {...register('patientPhone', {
+                            onChange: (e) => {
+                              const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                              setValue('patientPhone', digits, { shouldValidate: true });
+                            }
+                          })}
+                          onKeyDown={(e) => {
+                            if (['Backspace', 'Tab', 'Delete', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter'].includes(e.key) || e.ctrlKey || e.metaKey) return;
+                            if (!/^[0-9]$/.test(e.key)) e.preventDefault();
+                          }}
+                          className={`w-full p-2.5 sm:p-3 bg-slate-50 border rounded-xl text-slate-900 text-sm font-sans focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${errors.patientPhone ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-500'}`}
                         />
-                        {errors.patientPhone && (
-                          <p className="text-[11px] font-mono text-rose-600">
-                            {errors.patientPhone.message}
-                          </p>
-                        )}
+                        {errors.patientPhone && (<p className="text-[11px] font-mono text-rose-600">{errors.patientPhone.message}</p>)}
                       </div>
 
                       {/* Date of Birth */}

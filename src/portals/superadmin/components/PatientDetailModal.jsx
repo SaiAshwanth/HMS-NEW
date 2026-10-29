@@ -31,53 +31,51 @@ export const PatientDetailModal = () => {
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
       <div className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-6">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 bg-slate-900 text-white">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-teal-600 flex items-center justify-center font-bold text-white text-sm">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 bg-slate-900 text-white gap-2">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-teal-600 flex items-center justify-center font-bold text-white text-sm shrink-0">
               {p.gender === 'Female' ? '♀' : '♂'}
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h3 className="text-base font-bold text-white">{p.name}</h3>
-                <span className="font-mono text-xs text-teal-300 bg-teal-900/50 px-2 py-0.5 rounded border border-teal-700/50">
+                <h3 className="text-sm sm:text-base font-bold text-white truncate">{p.name}</h3>
+                <span className="font-mono text-[10.5px] sm:text-xs text-teal-300 bg-teal-900/50 px-2 py-0.5 rounded border border-teal-700/50 shrink-0">
                   {p.mrn}
                 </span>
               </div>
-              <div className="text-xs text-slate-300 flex items-center gap-2">
+              <div className="text-[11px] sm:text-xs text-slate-300 flex flex-wrap items-center gap-1.5 sm:gap-2 mt-0.5">
                 <span>{p.gender}</span>
                 <span>·</span>
                 <span>{p.age} yrs</span>
                 <span>·</span>
-                <span>{p.department}</span>
-                <span>·</span>
-                <span className="text-teal-400">Lunar Hospitals</span>
+                <span className="truncate">{p.department}</span>
               </div>
             </div>
           </div>
           <button
             onClick={() => setSelectedPatientForDetail(null)}
-            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
+            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Content */}
-        <div className="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
+        <div className="p-4 sm:p-6 space-y-4 sm:space-y-5 max-h-[82vh] overflow-y-auto">
           {/* Status & Key Flags */}
-          <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
-            <div className="flex items-center gap-4 text-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div className="grid grid-cols-2 sm:flex sm:items-center gap-3 sm:gap-4 text-xs">
               <div>
                 <span className="text-slate-500 block text-[10px]">Admission Status</span>
                 <span className="font-semibold text-slate-800">{p.status}</span>
               </div>
-              <div className="h-6 w-px bg-slate-200"></div>
+              <div className="hidden sm:block h-6 w-px bg-slate-200"></div>
               <div>
                 <span className="text-slate-500 block text-[10px]">Admission Type</span>
                 <span className="font-semibold text-slate-800">{p.admissionType}</span>
               </div>
-              <div className="h-6 w-px bg-slate-200"></div>
-              <div>
+              <div className="hidden sm:block h-6 w-px bg-slate-200"></div>
+              <div className="col-span-2 sm:col-span-1">
                 <span className="text-slate-500 block text-[10px]">Assigned Bed</span>
                 <span className="font-semibold text-teal-700 font-mono">
                   {p.wardBed ? p.wardBed : 'OPD / No Bed Assigned'}
@@ -91,7 +89,7 @@ export const PatientDetailModal = () => {
                   dischargePatient(p.id);
                   setSelectedPatientForDetail(null);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100 transition-colors"
+                className="w-full sm:w-auto justify-center inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100 transition-colors cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 Discharge Patient

@@ -38,7 +38,7 @@ export const useAuth = () => {
       const response = await authService.login(email, password, role);
       const userData = response.user ? { role, ...response.user } : { role };
       setUser(userData);
-      
+
       // Store the token so the axios interceptor can attach it to future requests
       sessionStorage.setItem('authToken', response.token);
       if (response.refreshToken) {
@@ -49,7 +49,7 @@ export const useAuth = () => {
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new Event('auth-change'));
       }
-      
+
       return response;
     } catch (err) {
       setError(err.message || 'An error occurred during login');

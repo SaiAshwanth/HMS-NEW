@@ -2,11 +2,20 @@
 import axios from 'axios';
 
 // 1. Base API URL
-const BASE_URL =
+// const BASE_URL =
+//   import.meta.env.VITE_API_BASE_URL ||
+//   'https://w827bccp-5000.inc1.devtunnels.ms/api/v1';
+//   // 'https://4pcz775c-5000.inc1.devtunnels.ms/api/v1'
+//   // 'http://10.10.10.54:5000/api/v1';
+
+const rawBaseUrl =
   import.meta.env.VITE_API_BASE_URL ||
-  'https://w827bccp-5000.inc1.devtunnels.ms/api/v1';
-  // 'https://4pcz775c-5000.inc1.devtunnels.ms/api/v1'
-  // 'http://10.10.10.54:5000/api/v1';
+  'https://4pcz775c-5000.inc1.devtunnels.ms';
+
+const cleanBaseUrl = (rawBaseUrl || '').trim().replace(/\/+$/, '');
+const BASE_URL = cleanBaseUrl.endsWith('/api/v1')
+  ? cleanBaseUrl
+  : `${cleanBaseUrl}/api/v1`;
 
 // 2. Create Axios instance
 const axiosInstance = axios.create({

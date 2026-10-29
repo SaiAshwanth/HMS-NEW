@@ -38,7 +38,7 @@ const SuperAdminDashboardContent = () => {
     let userRole = null;
     try {
       userRole = raw ? JSON.parse(raw)?.role : null;
-    } catch {}
+    } catch { }
 
     if (!token) {
       navigate('/login', { replace: true });

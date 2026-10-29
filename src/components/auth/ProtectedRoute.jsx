@@ -33,7 +33,7 @@ export const ProtectedRoute = ({ children, allowedRole, allowedRoles }) => {
           const currentUser = rawUser ? JSON.parse(rawUser) : null;
           const userRole = currentUser?.role;
           const expectedRoles = allowedRoles || (allowedRole ? [allowedRole] : []);
-          
+
           const isRoleMatch = expectedRoles.some(
             (r) =>
               r === userRole ||
@@ -46,8 +46,8 @@ export const ProtectedRoute = ({ children, allowedRole, allowedRoles }) => {
               userRole === 'superadmin' || userRole === 'super_admin'
                 ? '/portal/super_admin'
                 : userRole
-                ? `/portal/${userRole}`
-                : '/login';
+                  ? `/portal/${userRole}`
+                  : '/login';
             navigate(targetPortal, { replace: true });
           }
         } catch {
@@ -95,8 +95,8 @@ export const ProtectedRoute = ({ children, allowedRole, allowedRoles }) => {
         userRole === 'superadmin' || userRole === 'super_admin'
           ? '/portal/super_admin'
           : userRole
-          ? `/portal/${userRole}`
-          : '/login';
+            ? `/portal/${userRole}`
+            : '/login';
       return <Navigate to={targetPortal} replace />;
     }
   }
