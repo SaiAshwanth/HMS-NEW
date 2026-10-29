@@ -42,10 +42,8 @@ export const AdminProvider = ({ children }) => {
   const [selectedDoctor, setSelectedDoctor] = useState(null);
   const [selectedPharmacist, setSelectedPharmacist] = useState(null);
 
-  // Registration modals (shared with the Super Admin portal)
+  // Patient registration modal (shared with the Super Admin portal)
   const [isPatientModalOpen, setIsPatientModalOpen] = useState(false);
-  const [isDoctorModalOpen, setIsDoctorModalOpen] = useState(false);
-  const [isPharmacistModalOpen, setIsPharmacistModalOpen] = useState(false);
 
   // Toast feedback
   const [toast, setToast] = useState(null);
@@ -288,10 +286,6 @@ export const AdminProvider = ({ children }) => {
     // Registration modals
     isPatientModalOpen,
     setIsPatientModalOpen,
-    isDoctorModalOpen,
-    setIsDoctorModalOpen,
-    isPharmacistModalOpen,
-    setIsPharmacistModalOpen,
 
     // Modules data
     appointments,
