@@ -18,7 +18,7 @@ import {
   RefreshCw,
   AlertCircle
 } from 'lucide-react';
-import { useHMS } from '../context/HMSContext.jsx';
+import { useHMS, sortDoctorsLatestFirst } from '../context/HMSContext.jsx';
 import { HOSPITAL_DEPARTMENTS } from '../data/mockData.js';
 import { DoctorAvailabilityModal } from '../../../components/doctors/DoctorAvailabilityModal';
 import { Pagination } from './Pagination.jsx';
@@ -30,6 +30,7 @@ export const DoctorManagementView = () => {
     loadingDoctors,
     doctorsError,
     fetchDoctors,
+    doctorPaginationMeta,
     searchQuery,
     setSearchQuery,
     setIsDoctorModalOpen,
@@ -40,11 +41,16 @@ export const DoctorManagementView = () => {
 
   const [selectedSpecialty, setSelectedSpecialty] = useState('All');
   const [selectedStatus, setSelectedStatus] = useState('All');
-  const [viewMode, setViewMode] = useState('grid');
+  const [viewMode, setViewMode] = useState('table');
 
   // Pagination state (10 records per page by default)
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+
+  // Fetch paginated doctors from API whenever page or pageSize changes
+  useEffect(() => {
+    fetchDoctors({ page: currentPage, pageSize });
+  }, [currentPage, pageSize, fetchDoctors]);
 
   const specialties = ['All', ...HOSPITAL_DEPARTMENTS];
 
@@ -72,20 +78,30 @@ export const DoctorManagementView = () => {
     setCurrentPage(1);
   }, [searchQuery, selectedSpecialty, selectedStatus]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredDoctors.length / pageSize));
+  const hasActiveFilters = Boolean(
+    searchQuery || selectedSpecialty !== 'All' || selectedStatus !== 'All'
+  );
+
+  const totalRecords = hasActiveFilters
+    ? filteredDoctors.length
+    : (doctorPaginationMeta?.total || doctors.length);
+
+  const totalPages = Math.max(
+    1,
+    hasActiveFilters
+      ? Math.ceil(totalRecords / pageSize)
+      : (doctorPaginationMeta?.totalPages || Math.ceil(totalRecords / pageSize))
+  );
 
   // Automatically adjust current page if total pages decreases (e.g. after deletion)
   useEffect(() => {
-    if (currentPage > totalPages) {
+    if (currentPage > totalPages && totalPages > 0) {
       setCurrentPage(totalPages);
     }
   }, [totalPages, currentPage]);
 
-  // Slice paginated slice of doctors
-  const paginatedDoctors = useMemo(() => {
-    const startIndex = (currentPage - 1) * pageSize;
-    return filteredDoctors.slice(startIndex, startIndex + pageSize);
-  }, [filteredDoctors, currentPage, pageSize]);
+  // Paginated doctors: server already provides sliced records for currentPage
+  const paginatedDoctors = filteredDoctors;
 
   return (
     <div className="space-y-6">
@@ -95,7 +111,7 @@ export const DoctorManagementView = () => {
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900">Doctor & Medical Specialist Roster</h1>
             <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200">
-              {doctors.length} Physicians · Lunar Hospitals
+              {doctorPaginationMeta?.total || doctors.length} Physicians · Lunar Hospitals
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
@@ -106,13 +122,13 @@ export const DoctorManagementView = () => {
         <div className="flex items-center gap-2 self-start sm:self-auto">
           <button
             type="button"
-            onClick={fetchDoctors}
+            onClick={() => fetchDoctors({ page: currentPage, pageSize })}
             disabled={loadingDoctors}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
-            title="Reload Doctor Roster from Backend (GET /doctor-profiles)"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-white border border-teal-200 text-teal-700 hover:bg-teal-50 transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
+            title="Fetch real-time records from GET /api/v1/doctor-profiles"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loadingDoctors ? 'animate-spin text-teal-600' : ''}`} />
-            <span>Sync API</span>
+            <RefreshCw className={`w-3.5 h-3.5 ${loadingDoctors ? 'animate-spin' : ''}`} />
+            <span>Refresh API</span>
           </button>
 
           <button
@@ -130,13 +146,19 @@ export const DoctorManagementView = () => {
         <div className="p-3.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-900 text-xs flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-            <span>{doctorsError.message || 'Unable to sync with doctor roster backend.'}</span>
+            <span>
+              <strong>Live API Notice:</strong> {doctorsError.message || 'Unable to sync with doctor roster backend.'}{' '}
+              <span className="font-mono text-[11px] bg-rose-100/80 px-1 py-0.5 rounded border border-rose-200">
+                GET /api/v1/doctor-profiles
+              </span>
+            </span>
           </div>
           <button
-            onClick={fetchDoctors}
+            onClick={() => fetchDoctors({ page: currentPage, pageSize })}
+            disabled={loadingDoctors}
             className="px-2.5 py-1 text-xs font-semibold text-rose-800 bg-rose-100 hover:bg-rose-200 rounded border border-rose-300 transition-colors cursor-pointer shrink-0"
           >
-            Retry
+            Retry API
           </button>
         </div>
       )}
@@ -182,20 +204,20 @@ export const DoctorManagementView = () => {
 
             <div className="flex items-center rounded-lg border border-slate-200 p-0.5 bg-slate-50">
               <button
-                onClick={() => setViewMode('grid')}
-                className={`px-2.5 py-1 text-xs font-semibold rounded cursor-pointer ${
-                  viewMode === 'grid' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                Cards
-              </button>
-              <button
                 onClick={() => setViewMode('table')}
                 className={`px-2.5 py-1 text-xs font-semibold rounded cursor-pointer ${
                   viewMode === 'table' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
                 Table
+              </button>
+              <button
+                onClick={() => setViewMode('grid')}
+                className={`px-2.5 py-1 text-xs font-semibold rounded cursor-pointer ${
+                  viewMode === 'grid' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                Cards
               </button>
             </div>
           </div>
@@ -206,34 +228,41 @@ export const DoctorManagementView = () => {
       {loadingDoctors && doctors.length === 0 ? (
         <div className="bg-white rounded-xl border border-slate-200 p-12 text-center shadow-2xs">
           <RefreshCw className="w-8 h-8 text-teal-600 animate-spin mx-auto mb-3" />
-          <h3 className="text-sm font-bold text-slate-800">Loading Doctor Roster</h3>
-          <p className="text-xs text-slate-500 mt-1">Connecting to CareSphere HIMS (GET /doctor-profiles)...</p>
+          <h3 className="text-sm font-bold text-slate-800">Connecting to Live Doctor Registry...</h3>
+          <p className="text-xs text-slate-400 mt-1 font-mono">GET /api/v1/doctor-profiles</p>
         </div>
       ) : filteredDoctors.length === 0 ? (
-        <div className="bg-white rounded-xl border border-dashed border-slate-300 p-12 text-center shadow-2xs">
-          <Stethoscope className="w-10 h-10 text-slate-400 mx-auto mb-3" />
-          <h3 className="text-sm font-bold text-slate-800">No Doctors Found</h3>
-          <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-            {doctors.length === 0
-              ? 'No doctor records currently loaded from CareSphere HIMS. Click Sync API or Register New Doctor.'
-              : 'No doctors matched your current search filters.'}
+        <div className="bg-white rounded-xl border border-slate-200 p-12 text-center shadow-2xs">
+          <AlertCircle className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+          <h3 className="text-sm font-bold text-slate-800">
+            {searchQuery || selectedSpecialty !== 'All' || selectedStatus !== 'All'
+              ? 'No matching doctor records found'
+              : 'No registered doctors found in database'}
+          </h3>
+          <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
+            {searchQuery || selectedSpecialty !== 'All' || selectedStatus !== 'All'
+              ? 'Try adjusting your search criteria or clear the active filters.'
+              : 'Use the "Register New Doctor" button to add doctor profiles.'}
           </p>
-          <div className="flex items-center justify-center gap-2 mt-4">
-            <button
-              onClick={fetchDoctors}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
-            >
-              <RefreshCw className="w-3.5 h-3.5 text-slate-500" />
-              <span>Retry Sync</span>
-            </button>
-            <button
-              onClick={() => setIsDoctorModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-teal-600 text-white hover:bg-teal-700 transition-colors shadow-xs cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Register Doctor</span>
-            </button>
-          </div>
+          {!searchQuery && selectedSpecialty === 'All' && selectedStatus === 'All' && (
+            <div className="flex items-center justify-center gap-2 mt-4">
+              <button
+                onClick={fetchDoctors}
+                disabled={loadingDoctors}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loadingDoctors ? 'animate-spin' : ''}`} />
+                <span>Refresh API</span>
+              </button>
+              <button
+                onClick={() => setIsDoctorModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-teal-600 text-white hover:bg-teal-700 transition-colors shadow-xs cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Register First Doctor</span>
+              </button>
+            </div>
+          )}
         </div>
       ) : viewMode === 'grid' ? (
         <div className="space-y-4">
@@ -366,9 +395,11 @@ export const DoctorManagementView = () => {
         <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
           <Pagination
             currentPage={currentPage}
-            totalRecords={filteredDoctors.length}
+            totalRecords={totalRecords}
             pageSize={pageSize}
-            onPageChange={setCurrentPage}
+            onPageChange={(newPage) => {
+              setCurrentPage(newPage);
+            }}
             onPageSizeChange={(newSize) => {
               setPageSize(newSize);
               setCurrentPage(1);
@@ -385,9 +416,9 @@ export const DoctorManagementView = () => {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
-                  <th className="py-3 px-4">Doctor / Code</th>
+                  <th className="py-3 px-4">Code</th>
+                  <th className="py-3 px-4">Doctor</th>
                   <th className="py-3 px-3">Specialty</th>
-                  <th className="py-3 px-3">Qualification</th>
                   <th className="py-3 px-3">Experience</th>
                   <th className="py-3 px-4">Phone & Email</th>
                   <th className="py-3 px-3">Fee (₹) / Room</th>
@@ -398,23 +429,37 @@ export const DoctorManagementView = () => {
               <tbody className="divide-y divide-slate-100 text-xs">
                 {paginatedDoctors.map((doc) => (
                   <tr key={doc.id} className="hover:bg-slate-50/80 transition-colors">
+                    {/* Code Column */}
+                    <td className="py-3.5 px-4">
+                      <span className="font-mono text-[11px] font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded border border-teal-200 whitespace-nowrap">
+                        {doc.doctorCode}
+                      </span>
+                    </td>
+
+                    {/* Doctor Column (shows Name, Gender, and Qualification) */}
                     <td className="py-3.5 px-4">
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-slate-900">{doc.name}</span>
+                        <span
+                          onClick={() => setSelectedDoctorForDetail(doc)}
+                          className="font-bold text-slate-900 hover:text-teal-700 cursor-pointer"
+                        >
+                          {doc.name}
+                        </span>
                         {doc.gender && (
                           <span className="text-[10px] font-semibold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
                             {doc.gender}
                           </span>
                         )}
                       </div>
-                      <div className="text-[11px] font-mono text-slate-400">{doc.doctorCode}</div>
-                    </td>
-                    <td className="py-3.5 px-3">
-                      <span className="font-medium text-teal-900">{doc.specialty}</span>
-                    </td>
-                    <td className="py-3.5 px-3">
-                      <span className="text-slate-700 max-w-[150px] truncate block" title={doc.qualification}>
+                      <div className="text-[11px] font-medium text-slate-500 mt-0.5 truncate max-w-[200px]" title={doc.qualification}>
                         {doc.qualification}
+                      </div>
+                    </td>
+
+                    {/* Specialty Column */}
+                    <td className="py-3.5 px-3">
+                      <span className="text-slate-800 font-medium max-w-[150px] truncate block" title={doc.specialty}>
+                        {doc.specialty}
                       </span>
                     </td>
                     <td className="py-3.5 px-3">
@@ -469,9 +514,11 @@ export const DoctorManagementView = () => {
           {/* Pagination for Table View */}
           <Pagination
             currentPage={currentPage}
-            totalRecords={filteredDoctors.length}
+            totalRecords={totalRecords}
             pageSize={pageSize}
-            onPageChange={setCurrentPage}
+            onPageChange={(newPage) => {
+              setCurrentPage(newPage);
+            }}
             onPageSizeChange={(newSize) => {
               setPageSize(newSize);
               setCurrentPage(1);
