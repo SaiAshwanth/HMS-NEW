@@ -839,9 +839,6 @@ export const HMSProvider = ({ children }) => {
   // Creates both login account and patient profile in one single call.
   // Real backend IDs (UserId, PatientId, PatientMRN) are captured and kept distinct.
   const registerPatient = async (patientData) => {
-<<<<<<< HEAD
-    const payload = buildPatientRegistrationPayload(patientData);
-=======
     const fName = String(patientData.firstName || patientData.FirstName || '').trim();
     const lName = String(patientData.lastName !== undefined ? (patientData.lastName || '') : (patientData.LastName || '')).trim();
     const combinedFullName = String(
@@ -897,7 +894,6 @@ export const HMSProvider = ({ children }) => {
     if (patientData.chiefComplaint && patientData.chiefComplaint.trim()) {
       payload.chiefComplaint = patientData.chiefComplaint.trim();
     }
->>>>>>> a8674bab8e5cecd14e526b2577a3ead7d4883ca7
 
     let responseData;
     try {
