@@ -114,6 +114,13 @@ export const AdminAppointmentsView = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
+              {filteredAppointments.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="py-10 text-center text-slate-400">
+                    No appointments found.
+                  </td>
+                </tr>
+              )}
               {filteredAppointments.map((apt) => (
                 <tr key={apt.id} className="hover:bg-slate-50/80 transition-colors">
                   <td className="py-3.5 px-4 font-mono">
@@ -144,7 +151,7 @@ export const AdminAppointmentsView = () => {
                   </td>
                   <td className="py-3.5 px-3">
                     <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px]">
-                      {apt.type || 'Standard Visit'}
+                      {apt.type || '—'}
                     </span>
                   </td>
                   <td className="py-3.5 px-3">
@@ -163,7 +170,7 @@ export const AdminAppointmentsView = () => {
                     </span>
                   </td>
                   <td className="py-3.5 px-4 text-slate-500 text-[11px] max-w-[200px] truncate">
-                    {apt.notes || 'Routine consultation'}
+                    {apt.notes || '—'}
                   </td>
                 </tr>
               ))}

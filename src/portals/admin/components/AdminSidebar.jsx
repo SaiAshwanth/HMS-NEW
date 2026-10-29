@@ -61,11 +61,12 @@ export const AdminSidebar = ({ mobileOpen, setMobileOpen }) => {
     { id: 'appointments', label: 'Appointments & OPD', icon: CalendarCheck, badge: activeAppointments },
   ];
 
-  const clinicalModules = [
-    { id: 'pharmacy', label: 'Pharmacy & Supplies', icon: Pill },
-    { id: 'laboratory', label: 'Laboratory & Diagnostics', icon: FlaskConical },
-    { id: 'radiology', label: 'Radiology & Imaging', icon: Activity },
-  ];
+  // Clinical & Diagnostics section hidden for now; uncomment (and the render line below) to bring it back.
+  // const clinicalModules = [
+  //   { id: 'pharmacy', label: 'Pharmacy & Supplies', icon: Pill },
+  //   { id: 'laboratory', label: 'Laboratory & Diagnostics', icon: FlaskConical },
+  //   { id: 'radiology', label: 'Radiology & Imaging', icon: Activity },
+  // ];
 
   const operationalModules = [
     { id: 'billing', label: 'Billing & Invoices', icon: Receipt, badge: pendingInvoices > 0 ? `${pendingInvoices} Pending` : undefined, badgeColor: 'bg-amber-500/20 text-amber-300' },
@@ -143,7 +144,7 @@ export const AdminSidebar = ({ mobileOpen, setMobileOpen }) => {
       {/* Scrollable Navigation */}
       <div className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
         {renderNavGroup('Core Modules', coreModules)}
-        {renderNavGroup('Clinical & Diagnostics', clinicalModules)}
+        {/* {renderNavGroup('Clinical & Diagnostics', clinicalModules)} */}
         {renderNavGroup('Operations & Governance', operationalModules)}
       </div>
 

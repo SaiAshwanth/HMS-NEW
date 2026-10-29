@@ -23,7 +23,7 @@ import {
   convertTo24Hour
 } from '../../../services/doctorProfileService.js';
 
-const HMSContext = createContext(undefined);
+export const HMSContext = createContext(undefined);
 
 // Normalizes doctor record from backend or local data into standard UI format
 export const normalizeDoctorRecord = (d) => {
@@ -99,7 +99,7 @@ export const normalizeDoctorRecord = (d) => {
 
 // Maps the CareSphere API's { success, message, errors: [{field, message}] } envelope into
 // a display message plus a field->message map for inline form errors (422 validation).
-const extractApiError = (error, fallbackMessage) => {
+export const extractApiError = (error, fallbackMessage) => {
   const status = error.response?.status;
   const message = error.response?.data?.message || error.message || fallbackMessage;
   const fieldErrors = {};
@@ -107,6 +107,115 @@ const extractApiError = (error, fallbackMessage) => {
     if (e?.field) fieldErrors[e.field] = e.message;
   });
   return { message, fieldErrors, status };
+};
+
+// Maps the registration form fields to the POST /patient-auth/register body. Shared with the admin portal.
+export const buildPatientRegistrationPayload = (patientData) => {
+  const payload = {
+    username: String(patientData.username || '').trim(),
+    password: patientData.password,
+    email: String(patientData.email || '').trim(),
+    fullName: String(patientData.name || patientData.fullName || '').trim(),
+    gender: patientData.gender,
+    dateOfBirth: patientData.dob || patientData.dateOfBirth,
+    phone: String(patientData.phone || '').trim(),
+    address: String(patientData.address || '').trim(),
+    relativeName: String(patientData.relative?.name || patientData.relativeName || '').trim(),
+    relativeRelationship: String(patientData.relative?.relationship || patientData.relativeRelation || patientData.relativeRelationship || '').trim(),
+    relativePhone: String(patientData.relative?.phone || patientData.relativePhone || '').trim(),
+  };
+
+  if (patientData.bloodGroup && patientData.bloodGroup !== '-- Leave Optional / Not Tested --' && patientData.bloodGroup !== 'Unknown / Not Tested') {
+    payload.bloodGroup = patientData.bloodGroup;
+  }
+  if (patientData.allergies && patientData.allergies.trim()) {
+    payload.allergies = patientData.allergies.trim();
+  }
+  if (patientData.height) {
+    const h = Number(String(patientData.height).replace(/[^0-9.]/g, ''));
+    if (!isNaN(h) && h > 0) payload.height = h;
+  }
+  if (patientData.weight) {
+    const w = Number(String(patientData.weight).replace(/[^0-9.]/g, ''));
+    if (!isNaN(w) && w > 0) payload.weight = w;
+  }
+  if (patientData.department && patientData.department.trim()) {
+    payload.department = patientData.department.trim();
+  }
+  if (patientData.assignedDoctorId || patientData.doctorId) {
+    const dId = Number(patientData.assignedDoctorId || patientData.doctorId);
+    if (!isNaN(dId) && dId > 0) payload.doctorId = dId;
+  }
+  if (patientData.admissionType && patientData.admissionType.trim()) {
+    payload.admissionType = patientData.admissionType.trim();
+  }
+  if (patientData.chiefComplaint && patientData.chiefComplaint.trim()) {
+    payload.chiefComplaint = patientData.chiefComplaint.trim();
+  }
+  return payload;
+};
+
+// Maps the registration form fields to the POST /doctor-auth/register body. Shared with the admin portal.
+export const buildDoctorRegistrationPayload = (doctorData) => {
+  const {
+    username,
+    email,
+    password,
+    firstName,
+    lastName,
+    gender,
+    specialty,
+    specialization,
+    qualification,
+    qualificationDegree,
+    experience,
+    yearsOfExperience,
+    phone,
+    consultationFee,
+    roomNumber,
+    opdCabin,
+    status,
+    dutyStatus,
+    licenseNumber,
+    registrationNumber,
+    selectedDays,
+    availableDays,
+    opdTimings,
+    opdStartTime: rawOpdStartTime,
+    opdEndTime: rawOpdEndTime,
+  } = doctorData;
+
+  // Parse times to HH:mm
+  let opdStartTime = rawOpdStartTime ? convertTo24Hour(rawOpdStartTime) : '';
+  let opdEndTime = rawOpdEndTime ? convertTo24Hour(rawOpdEndTime) : '';
+  if (!opdStartTime || !opdEndTime) {
+    const parsed = parseTimeRangeTo24H(opdTimings);
+    opdStartTime = opdStartTime || parsed.opdStartTime;
+    opdEndTime = opdEndTime || parsed.opdEndTime;
+  }
+
+  const cleanPhone = (phone || '').replace(/^\+91\s*/, '').trim();
+
+  const payload = {
+    firstName: (firstName || '').trim(),
+    lastName: lastName ? lastName.trim() : null,
+    gender: gender || 'Male',
+    specialization: (specialty || specialization || 'Cardiology').trim(),
+    yearsOfExperience: Number(experience ?? yearsOfExperience ?? 10),
+    qualificationDegree: (qualification || qualificationDegree || 'MBBS').trim(),
+    phone: cleanPhone,
+    email: (email || '').trim(),
+    consultationFee: Number(consultationFee ?? 1000),
+    availableDays: Array.isArray(availableDays) ? availableDays : (Array.isArray(selectedDays) ? selectedDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']),
+    opdStartTime: opdStartTime || '09:00',
+    opdEndTime: opdEndTime || '14:00',
+    opdCabin: (roomNumber || opdCabin || 'OPD Suite 201').trim(),
+    dutyStatus: dutyStatus || status || 'On Duty',
+    registrationNumber: (registrationNumber || licenseNumber || '').trim() || null,
+    username: (username || '').trim(),
+    password,
+  };
+  return payload;
 };
 
 export const HMSProvider = ({ children }) => {
@@ -349,47 +458,7 @@ export const HMSProvider = ({ children }) => {
   // Creates both login account and patient profile in one single call.
   // Real backend IDs (UserId, PatientId, PatientMRN) are captured and kept distinct.
   const registerPatient = async (patientData) => {
-    const payload = {
-      username: String(patientData.username || '').trim(),
-      password: patientData.password,
-      email: String(patientData.email || '').trim(),
-      fullName: String(patientData.name || patientData.fullName || '').trim(),
-      gender: patientData.gender,
-      dateOfBirth: patientData.dob || patientData.dateOfBirth,
-      phone: String(patientData.phone || '').trim(),
-      address: String(patientData.address || '').trim(),
-      relativeName: String(patientData.relative?.name || patientData.relativeName || '').trim(),
-      relativeRelationship: String(patientData.relative?.relationship || patientData.relativeRelation || patientData.relativeRelationship || '').trim(),
-      relativePhone: String(patientData.relative?.phone || patientData.relativePhone || '').trim(),
-    };
-
-    if (patientData.bloodGroup && patientData.bloodGroup !== '-- Leave Optional / Not Tested --' && patientData.bloodGroup !== 'Unknown / Not Tested') {
-      payload.bloodGroup = patientData.bloodGroup;
-    }
-    if (patientData.allergies && patientData.allergies.trim()) {
-      payload.allergies = patientData.allergies.trim();
-    }
-    if (patientData.height) {
-      const h = Number(String(patientData.height).replace(/[^0-9.]/g, ''));
-      if (!isNaN(h) && h > 0) payload.height = h;
-    }
-    if (patientData.weight) {
-      const w = Number(String(patientData.weight).replace(/[^0-9.]/g, ''));
-      if (!isNaN(w) && w > 0) payload.weight = w;
-    }
-    if (patientData.department && patientData.department.trim()) {
-      payload.department = patientData.department.trim();
-    }
-    if (patientData.assignedDoctorId || patientData.doctorId) {
-      const dId = Number(patientData.assignedDoctorId || patientData.doctorId);
-      if (!isNaN(dId) && dId > 0) payload.doctorId = dId;
-    }
-    if (patientData.admissionType && patientData.admissionType.trim()) {
-      payload.admissionType = patientData.admissionType.trim();
-    }
-    if (patientData.chiefComplaint && patientData.chiefComplaint.trim()) {
-      payload.chiefComplaint = patientData.chiefComplaint.trim();
-    }
+    const payload = buildPatientRegistrationPayload(patientData);
 
     let responseData;
     try {
@@ -578,64 +647,7 @@ export const HMSProvider = ({ children }) => {
   // Single call: POST /doctor-auth/register creates login account + profile in one request.
   // Backend returns DoctorId and UserId, which are captured and kept distinct.
   const registerDoctor = async (doctorData) => {
-    const {
-      username,
-      email,
-      password,
-      firstName,
-      lastName,
-      gender,
-      specialty,
-      specialization,
-      qualification,
-      qualificationDegree,
-      experience,
-      yearsOfExperience,
-      phone,
-      consultationFee,
-      roomNumber,
-      opdCabin,
-      status,
-      dutyStatus,
-      licenseNumber,
-      registrationNumber,
-      selectedDays,
-      availableDays,
-      opdTimings,
-      opdStartTime: rawOpdStartTime,
-      opdEndTime: rawOpdEndTime,
-    } = doctorData;
-
-    // Parse times to HH:mm
-    let opdStartTime = rawOpdStartTime ? convertTo24Hour(rawOpdStartTime) : '';
-    let opdEndTime = rawOpdEndTime ? convertTo24Hour(rawOpdEndTime) : '';
-    if (!opdStartTime || !opdEndTime) {
-      const parsed = parseTimeRangeTo24H(opdTimings);
-      opdStartTime = opdStartTime || parsed.opdStartTime;
-      opdEndTime = opdEndTime || parsed.opdEndTime;
-    }
-
-    const cleanPhone = (phone || '').replace(/^\+91\s*/, '').trim();
-
-    const payload = {
-      firstName: (firstName || '').trim(),
-      lastName: lastName ? lastName.trim() : null,
-      gender: gender || 'Male',
-      specialization: (specialty || specialization || 'Cardiology').trim(),
-      yearsOfExperience: Number(experience ?? yearsOfExperience ?? 10),
-      qualificationDegree: (qualification || qualificationDegree || 'MBBS').trim(),
-      phone: cleanPhone,
-      email: (email || '').trim(),
-      consultationFee: Number(consultationFee ?? 1000),
-      availableDays: Array.isArray(availableDays) ? availableDays : (Array.isArray(selectedDays) ? selectedDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']),
-      opdStartTime: opdStartTime || '09:00',
-      opdEndTime: opdEndTime || '14:00',
-      opdCabin: (roomNumber || opdCabin || 'OPD Suite 201').trim(),
-      dutyStatus: dutyStatus || status || 'On Duty',
-      registrationNumber: (registrationNumber || licenseNumber || '').trim() || null,
-      username: (username || '').trim(),
-      password,
-    };
+    const payload = buildDoctorRegistrationPayload(doctorData);
 
     let result;
     try {
@@ -667,7 +679,7 @@ export const HMSProvider = ({ children }) => {
     logAudit(
       'Doctor',
       'Doctor Registered at Lunar Hospitals',
-      `Registered ${normalizedNewDoctor.name} (${normalizedNewDoctor.doctorCode}) in ${normalizedNewDoctor.specialty} with login '${normalizedNewDoctor.username}' (Doctor ID #${doctorId}, User ID #${userId}). Contact: ${cleanPhone}`
+      `Registered ${normalizedNewDoctor.name} (${normalizedNewDoctor.doctorCode}) in ${normalizedNewDoctor.specialty} with login '${normalizedNewDoctor.username}' (Doctor ID #${doctorId}, User ID #${userId}). Contact: ${payload.phone}`
     );
 
     showToast(

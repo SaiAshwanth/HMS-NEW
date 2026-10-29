@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Stethoscope,
   Search,
@@ -15,7 +15,7 @@ import {
   Building,
 } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
-import { HOSPITAL_DEPARTMENTS } from '../data/adminData';
+import { Pagination } from '../../superadmin/components/Pagination.jsx';
 import { DoctorAvailabilityModal } from '../../../components/doctors/DoctorAvailabilityModal';
 
 export const AdminDoctorsView = () => {
@@ -34,6 +34,10 @@ export const AdminDoctorsView = () => {
 
   const [selectedSpecialty, setSelectedSpecialty] = useState('All');
   const [viewMode, setViewMode] = useState('grid');
+
+  // Pagination state (10 records per page by default)
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const specialties = [
     'All',
@@ -70,6 +74,19 @@ export const AdminDoctorsView = () => {
 
     return matchesSearch && matchesSpecialty;
   });
+
+  // Pagination: reset to page 1 when filters change, clamp when the list shrinks
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, selectedSpecialty]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredDoctors.length / pageSize));
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [totalPages, currentPage]);
+
+  const pageStart = (currentPage - 1) * pageSize;
+  const paginatedDoctors = filteredDoctors.slice(pageStart, pageStart + pageSize);
 
   return (
     <div className="space-y-6">
@@ -194,8 +211,10 @@ export const AdminDoctorsView = () => {
         </div>
       ) : viewMode === 'grid' ? (
         /* Grid Card View */
+        <div className="space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredDoctors.map((doc, idx) => {
+          {paginatedDoctors.map((doc, i) => {
+            const idx = pageStart + i;
             const docName =
               doc.DoctorName ||
               doc.doctorName ||
@@ -203,7 +222,7 @@ export const AdminDoctorsView = () => {
               (doc.FirstName ? `${doc.FirstName} ${doc.LastName || ''}`.trim() : null) ||
               `Doctor #${doc.DoctorId || doc.doctorId || doc.id || idx + 1}`;
             const specialty =
-              doc.Specialization || doc.specialization || doc.specialty || doc.Specialty || 'General Medicine';
+              doc.Specialization || doc.specialization || doc.specialty || doc.Specialty || 'Not specified';
             const fee = doc.Fee ?? doc.fee ?? doc.consultationFee ?? 0;
             const exp =
               doc.ExperienceYears ??
@@ -300,6 +319,23 @@ export const AdminDoctorsView = () => {
             );
           })}
         </div>
+
+        {/* Pagination for Grid View */}
+        <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+          <Pagination
+            currentPage={currentPage}
+            totalRecords={filteredDoctors.length}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={(newSize) => {
+              setPageSize(newSize);
+              setCurrentPage(1);
+            }}
+            recordLabel="doctors"
+            className="border-t-0"
+          />
+        </div>
+        </div>
       ) : (
         /* Table View */
         <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
@@ -317,7 +353,8 @@ export const AdminDoctorsView = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
-                {filteredDoctors.map((doc, idx) => {
+                {paginatedDoctors.map((doc, i) => {
+                  const idx = pageStart + i;
                   const docName =
                     doc.DoctorName ||
                     doc.doctorName ||
@@ -325,7 +362,7 @@ export const AdminDoctorsView = () => {
                     (doc.FirstName ? `${doc.FirstName} ${doc.LastName || ''}`.trim() : null) ||
                     `Doctor #${doc.DoctorId || doc.doctorId || doc.id || idx + 1}`;
                   const specialty =
-                    doc.Specialization || doc.specialization || doc.specialty || doc.Specialty || 'General Medicine';
+                    doc.Specialization || doc.specialization || doc.specialty || doc.Specialty || 'Not specified';
                   const fee = doc.Fee ?? doc.fee ?? doc.consultationFee ?? 0;
                   const exp =
                     doc.ExperienceYears ??
@@ -382,7 +419,7 @@ export const AdminDoctorsView = () => {
                       <td className="py-3.5 px-3">
                         <div className="font-medium text-slate-800">{doc.WorkingDays || 'Full Week'}</div>
                         <div className="text-[10px] text-slate-500 font-mono mt-0.5">
-                          {doc.ShiftTiming || 'Standard Shifts'}
+                          {doc.ShiftTiming || 'Not specified'}
                         </div>
                       </td>
                       <td className="py-3.5 px-3 font-mono font-bold text-teal-800">
@@ -419,6 +456,19 @@ export const AdminDoctorsView = () => {
               </tbody>
             </table>
           </div>
+
+          {/* Pagination for Table View */}
+          <Pagination
+            currentPage={currentPage}
+            totalRecords={filteredDoctors.length}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={(newSize) => {
+              setPageSize(newSize);
+              setCurrentPage(1);
+            }}
+            recordLabel="doctors"
+          />
         </div>
       )}
 
