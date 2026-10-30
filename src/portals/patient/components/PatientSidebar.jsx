@@ -466,6 +466,11 @@ const PatientSidebar = () => {
             display: none !important;
           }
         }
+        @media (min-width: 1024px) {
+          .portal-mobile-sidebar-container {
+            display: none !important;
+          }
+        }
       `}</style>
     </>
   );
