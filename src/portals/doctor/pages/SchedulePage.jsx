@@ -52,22 +52,22 @@ export const SchedulePage = ({
     localStorage.setItem('doctor_schedule_view', viewMode);
   }, [viewMode]);
 
-  // Current selected anchor date (Default: Thursday, Oct 8, 2026 or latest booked target)
-  const [currentDate, setCurrentDate] = useState(() => {
-    try {
-      const targetDate = localStorage.getItem('doctor_schedule_target_date');
-      if (targetDate) {
-        const [y, m, d] = targetDate.split('-').map(Number);
-        if (!isNaN(y) && !isNaN(m) && !isNaN(d)) {
-          return new Date(y, m - 1, d);
-        }
-      }
-    } catch {}
-    return new Date(2026, 9, 8); // Oct is month 9 in JS (0-indexed)
-  });
+  // Format date helper: YYYY-MM-DD
+  const formatIsoDate = (d) => {
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+
+  // Current selected anchor date (Default: Dynamic today's date)
+  const [currentDate, setCurrentDate] = useState(() => new Date());
 
   // Mini calendar month browsing state
-  const [miniCalMonth, setMiniCalMonth] = useState(() => new Date(2026, 9, 1));
+  const [miniCalMonth, setMiniCalMonth] = useState(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
 
   // Events collection - initialized from localStorage (merged with INITIAL_SCHEDULE_EVENTS)
   const [events, setEvents] = useState(() => {
@@ -141,11 +141,11 @@ export const SchedulePage = ({
   // Interactive Modals and Drawers
   const [activeEventDrawer, setActiveEventDrawer] = useState(null);
   const [isNewEventModalOpen, setIsNewEventModalOpen] = useState(false);
-  const [newEventDefaults, setNewEventDefaults] = useState({
-    date: '2026-10-08',
+  const [newEventDefaults, setNewEventDefaults] = useState(() => ({
+    date: formatIsoDate(new Date()),
     startTime: '09:00',
     endTime: '09:30',
-  });
+  }));
   const [rescheduleTarget, setRescheduleTarget] = useState(null);
   const [dayEventsTarget, setDayEventsTarget] = useState({
     isOpen: false,
@@ -155,14 +155,6 @@ export const SchedulePage = ({
 
   // Reminders Popover & Bell state
   const [isRemindersOpen, setIsRemindersOpen] = useState(false);
-
-  // Format date helper: YYYY-MM-DD
-  const formatIsoDate = (d) => {
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  };
 
   const currentDateIso = useMemo(() => formatIsoDate(currentDate), [currentDate]);
 
@@ -233,7 +225,7 @@ export const SchedulePage = ({
 
   // Total patient appointments count for the selected day
   const patientsTodayCount = useMemo(() => {
-    return selectedDateEvents.filter((e) => e.patientName).length || 8;
+    return selectedDateEvents.filter((e) => e.patientName).length;
   }, [selectedDateEvents]);
 
   // Date Navigation handlers
@@ -258,13 +250,15 @@ export const SchedulePage = ({
   };
 
   const handleToday = () => {
-    setCurrentDate(new Date(2026, 9, 8)); // Jump to Oct 8, 2026
-    setMiniCalMonth(new Date(2026, 9, 1));
+    const now = new Date();
+    setCurrentDate(now);
+    setMiniCalMonth(new Date(now.getFullYear(), now.getMonth(), 1));
   };
 
   // Label for the date selector pill
   const datePillLabel = useMemo(() => {
-    const isToday = currentDateIso === '2026-10-08';
+    const todayIso = formatIsoDate(new Date());
+    const isToday = currentDateIso === todayIso;
     const monthShort = currentDate.toLocaleDateString('en-US', { month: 'short' });
     const day = currentDate.getDate();
     const year = currentDate.getFullYear();
@@ -457,8 +451,9 @@ export const SchedulePage = ({
       data: ev,
     }));
 
+    const todayIso = formatIsoDate(new Date());
     const isTargetDate =
-      currentDateIso === '2026-10-08' || selectedDateEvents.length > 0;
+      currentDateIso === todayIso || selectedDateEvents.length > 0;
 
     if (isTargetDate) {
       items.push({
@@ -547,11 +542,11 @@ export const SchedulePage = ({
         <div className="lg:col-span-4 xl:col-span-3 space-y-4">
           {/* Card 1: Doctor Profile Card */}
           <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-xs flex flex-col items-center text-center">
-            {/* Doctor Photo - Dr. Samatha Arora */}
+            {/* Doctor Photo */}
             <div className="relative">
               <img
                 src={activeDoctor?.avatar || '/assets/doctor-profile.png'}
-                alt="Dr. Samatha Arora"
+                alt={activeDoctor?.name || 'Doctor'}
                 onError={(e) => {
                   e.currentTarget.src = '/assets/doctor-profile.png';
                 }}
@@ -561,20 +556,27 @@ export const SchedulePage = ({
 
             {/* Doctor Name & Designation */}
             <h2 className="text-base font-black text-slate-900 mt-3 tracking-tight">
-              {activeDoctor?.name || 'Dr. Samatha Arora'}
+              {activeDoctor?.name || 'Dr. Medical Specialist'}
             </h2>
             <p className="text-xs font-semibold text-emerald-600 mt-0.5">
-              Cardiologist
+              {activeDoctor?.specialization || 'Consultant Specialist'}
             </p>
 
             {/* On Duty Status Badge */}
             <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200/60">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              <span>On Duty</span>
+              <span className={`w-1.5 h-1.5 rounded-full ${activeDoctor?.dutyStatus === 'On Duty' ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
+              <span>{activeDoctor?.dutyStatus || 'On Duty'}</span>
+            </div>
+
+            {/* OPD Cabin & Shift Time Strip */}
+            <div className="mt-2 text-[11px] text-slate-500 font-medium">
+              <span>{activeDoctor?.opdCabin || 'OPD Suite 201'}</span>
+              <span className="mx-1.5">•</span>
+              <span className="font-mono text-slate-700 font-semibold">{activeDoctor?.opdStartTime || '09:00'} - {activeDoctor?.opdEndTime || '14:00'}</span>
             </div>
 
             {/* Stats Row */}
-            <div className="w-full mt-4 pt-3.5 border-t border-slate-100 grid grid-cols-2 text-center divide-x divide-slate-100">
+            <div className="w-full mt-3 pt-3 border-t border-slate-100 grid grid-cols-2 text-center divide-x divide-slate-100">
               <div>
                 <div className="text-base font-black text-slate-900">
                   {patientsTodayCount}
@@ -653,6 +655,7 @@ export const SchedulePage = ({
             <div className="grid grid-cols-7 gap-y-1 text-center">
               {miniCalMatrix.map((cell, idx) => {
                 const isSelected = cell.iso === currentDateIso;
+                const isToday = cell.iso === formatIsoDate(new Date());
                 const hasEvents = events.some(
                   (e) => e.date === cell.iso && e.status !== 'Cancelled'
                 );
@@ -667,6 +670,8 @@ export const SchedulePage = ({
                     className={`h-7 w-7 mx-auto rounded-full text-xs font-medium flex items-center justify-center transition-all relative cursor-pointer ${
                       isSelected
                         ? 'bg-[#10B981] text-white font-black shadow-xs ring-2 ring-emerald-200'
+                        : isToday
+                        ? 'text-emerald-700 font-bold bg-emerald-50 ring-1 ring-emerald-400'
                         : cell.isCurrentMonth
                         ? 'text-slate-700 hover:bg-slate-100'
                         : 'text-slate-300 hover:bg-slate-50'
@@ -1098,7 +1103,7 @@ export const SchedulePage = ({
                   const sun = new Date(curr);
                   sun.setDate(curr.getDate() - day + i);
                   const iso = formatIsoDate(sun);
-                  const isToday = iso === '2026-10-08';
+                  const isToday = iso === formatIsoDate(new Date());
                   const isSelected = iso === currentDateIso;
                   const dayEvents = filteredEvents.filter(
                     (e) => e.date === iso && e.status !== 'Cancelled'
@@ -1187,7 +1192,7 @@ export const SchedulePage = ({
                     month: 'short',
                     day: 'numeric',
                   });
-                  const isToday = dateStr === '2026-10-08';
+                  const isToday = dateStr === formatIsoDate(new Date());
 
                   return (
                     <div key={dateStr} className="space-y-2">

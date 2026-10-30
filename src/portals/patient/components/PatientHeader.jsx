@@ -360,7 +360,7 @@ const PatientHeader = () => {
               <motion.div
                 variants={dropdownVariants} initial="hidden" animate="visible" exit="exit"
                 style={{
-                  position: 'absolute', right: 0, top: 46, width: 220,
+                  position: 'absolute', right: 0, top: 46, width: 220, maxWidth: 'min(220px, calc(100vw - 24px))',
                   background: '#FFFFFF',
                   border: '1px solid #E2E8F0',
                   borderRadius: 14, boxShadow: '0 12px 36px rgba(15,23,42,0.12)',

@@ -30,7 +30,8 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
     logout,
   } = useDoctorStore();
 
-  const todayAppointments = appointments.filter((a) => a.appointmentDate === '2026-09-22');
+  const todayIso = new Date().toISOString().split('T')[0];
+  const todayAppointments = appointments.filter((a) => a.appointmentDate === todayIso);
   const unreadAlerts = notifications.filter((n) => !n.read && n.priority === 'critical').length;
 
   const navItems = [
@@ -133,12 +134,12 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
                 {activeDoctor.name}
               </h4>
               <p className="text-[11px] text-teal-700 font-semibold truncate">
-                {activeDoctor.department}
+                {activeDoctor.specialization || activeDoctor.department || 'Cardiology'}
               </p>
               <div className="flex items-center gap-1.5 mt-0.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                 <span className="text-[10px] font-semibold text-emerald-800">
-                  {activeDoctor.status}
+                  {activeDoctor.dutyStatus || activeDoctor.status || 'On Duty'}
                 </span>
               </div>
             </div>

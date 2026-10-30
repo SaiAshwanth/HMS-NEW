@@ -132,15 +132,7 @@ const PatientLogin = () => {
         initial={{ opacity: 0, y: 24, scale: 0.96 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.4, ease: [0.4, 0, 0.2, 1] }}
-        style={{
-          position: 'relative', zIndex: 1,
-          width: '100%', maxWidth: 430, margin: '16px',
-          background: '#FFFFFF',
-          border: '1px solid #E2E8F0',
-          borderRadius: 24,
-          boxShadow: '0 20px 45px -10px rgba(15,23,42,0.1), 0 4px 16px rgba(15,23,42,0.04)',
-          overflow: 'hidden',
-        }}
+        className="w-full max-w-[430px] mx-3 sm:mx-4 my-4 relative z-10 bg-white border border-slate-200 rounded-3xl shadow-xl overflow-hidden"
       >
         {/* Top accent bar */}
         <div style={{ height: 4, background: `linear-gradient(90deg, ${TEAL}, ${CYAN})` }} />
@@ -152,6 +144,7 @@ const PatientLogin = () => {
               <motion.div
                 animate={{ boxShadow: [`0 0 0 0 rgba(13,148,136,0.35)`, `0 0 0 8px rgba(13,148,136,0)`, `0 0 0 0 rgba(13,148,136,0.35)`] }}
                 transition={{ duration: 2.5, repeat: Infinity }}
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 shadow-xs"
                 style={{
                   width: 38, height: 38, borderRadius: 12,
                   background: `linear-gradient(135deg, ${TEAL}, ${CYAN})`,

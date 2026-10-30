@@ -35,6 +35,7 @@ export const EmergencyCaseModal = () => {
     callWaitingPatient,
     notifyOpdDelay,
     setActiveTab,
+    activeDoctor,
   } = useDoctorStore();
 
   const [delayMinutes, setDelayMinutes] = useState(15);
@@ -338,7 +339,7 @@ export const EmergencyCaseModal = () => {
                     <h5 className="text-xs font-black text-slate-900 flex items-center gap-2">
                       <span>OPD Waiting Queue Status</span>
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200">
-                        {waitingPatients.length} Waiting in Suite 302
+                        {waitingPatients.length} Waiting in {activeDoctor?.opdCabin || 'OPD'}
                       </span>
                     </h5>
                     <p className="text-[11px] text-slate-500">

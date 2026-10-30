@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { EVENT_TYPES } from '../../data/mockScheduleData';
+import { useDoctorStore } from '../../stores/useDoctorStore';
 import {
   X,
   Clock,
@@ -28,6 +29,7 @@ export const EventDetailsDrawer = ({
 }) => {
   if (!isOpen || !event) return null;
 
+  const { activeDoctor } = useDoctorStore();
   const typeConfig = EVENT_TYPES[event.type] || EVENT_TYPES.consultation;
   const [notes, setNotes] = useState(event.notes || '');
   const [reminder, setReminder] = useState(event.reminder || '30m');
@@ -258,7 +260,7 @@ export const EventDetailsDrawer = ({
                   <input type="checkbox" checked readOnly className="rounded text-[#1E40AF]" />
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-gray-700 font-medium">Email Alert (dr.samatha@lunarhospitals.com)</span>
+                  <span className="text-gray-700 font-medium">Email Alert ({activeDoctor?.email || 'doctor@lunarhospitals.com'})</span>
                   <input
                     type="checkbox"
                     checked={emailAlerts}

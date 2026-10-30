@@ -10,13 +10,14 @@ export const RescheduleModal = ({
 }) => {
   if (!isOpen || !event) return null;
 
-  const [newDate, setNewDate] = useState(event.date || '2026-09-28');
+  const todayIso = new Date().toISOString().split('T')[0];
+  const [newDate, setNewDate] = useState(event.date || todayIso);
   const [newStartTime, setNewStartTime] = useState(event.startTime || '09:00');
   const [newEndTime, setNewEndTime] = useState(event.endTime || '10:00');
   const [conflictWarning, setConflictWarning] = useState(null);
 
   useEffect(() => {
-    setNewDate(event.date || '2026-09-28');
+    setNewDate(event.date || new Date().toISOString().split('T')[0]);
     setNewStartTime(event.startTime || '09:00');
     setNewEndTime(event.endTime || '10:00');
   }, [event]);

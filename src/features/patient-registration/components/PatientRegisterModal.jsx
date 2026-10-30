@@ -1046,7 +1046,7 @@ export const PatientRegisterModal = () => {
                   className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-6 py-2.5 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition-colors shadow-md disabled:opacity-50 cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  {isSubmitting ? 'Registering Patient...' : 'Register Patient at Lunar Hospitals'}
+                  <span>{isSubmitting ? 'Registering Patient...' : 'Register Patient at Lunar Hospitals'}</span>
                 </button>
               </div>
             </form>

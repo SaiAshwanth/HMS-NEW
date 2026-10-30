@@ -120,7 +120,7 @@ const BookAppointment = () => {
       </div>
 
       {/* Step Indicator */}
-      <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-xs">
+      <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200/80 shadow-xs">
         <div className="flex justify-between items-center relative">
           <div className="absolute top-4 left-0 right-0 h-[1px] bg-slate-200 z-0" />
           <div
@@ -149,26 +149,26 @@ const BookAppointment = () => {
 
       {/* Step 1: Select Doctor */}
       {step === 1 && (
-        <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200/80 shadow-xs space-y-6">
+        <div className="bg-white p-4 sm:p-8 rounded-2xl border border-slate-200/80 shadow-xs space-y-6">
           <div>
             <div className="flex items-center gap-2 mb-2">
               <span className="text-[9px] font-mono tracking-[0.2em] font-bold uppercase" style={{ color: PRIMARY }}>
                 LUNAR HOSPITALS — STEP 1
               </span>
             </div>
-            <h2 className="text-2xl font-extrabold uppercase tracking-tight" style={{ color: '#0F172A' }}>
+            <h2 className="text-xl sm:text-2xl font-extrabold uppercase tracking-tight" style={{ color: '#0F172A' }}>
               SELECT DEPARTMENT &<br />SPECIALIST
             </h2>
-            <p className="text-sm text-slate-500 mt-1">Filter by specialty to choose an available physician.</p>
+            <p className="text-xs sm:text-sm text-slate-500 mt-1">Filter by specialty to choose an available physician.</p>
           </div>
 
           {/* Specialty Chips */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
+          <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none" style={{ WebkitOverflowScrolling: 'touch' }}>
             {specialties.map((sp) => (
               <button
                 key={sp}
                 onClick={() => setSelectedSpecialty(sp)}
-                className="px-4 py-2 rounded-full text-[11px] font-mono font-bold whitespace-nowrap uppercase tracking-wide transition-all cursor-pointer border"
+                className="px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-full text-[10.5px] sm:text-[11px] font-mono font-bold whitespace-nowrap uppercase tracking-wide transition-all cursor-pointer border shrink-0"
                 style={
                   selectedSpecialty === sp
                     ? { background: PRIMARY, color: 'white', borderColor: PRIMARY }

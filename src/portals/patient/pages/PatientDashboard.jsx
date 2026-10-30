@@ -127,6 +127,11 @@ const PatientPortalContent = () => {
           overflow-x: hidden !important;
           box-sizing: border-box !important;
         }
+        @media (max-width: 374px) {
+          .portal-main-container {
+            padding: 8px 6px calc(70px + env(safe-area-inset-bottom, 0px)) !important;
+          }
+        }
         @media (min-width: 640px) {
           .portal-main-container {
             padding: 18px 18px 32px !important;
@@ -170,14 +175,6 @@ const PatientPortalContent = () => {
         .portal-float-med  { animation: float-med  4s ease-in-out infinite; }
         .portal-pulse-glow { animation: pulse-glow 3s ease-in-out infinite; }
         .portal-depth-pop  { animation: depth-pop  5s ease-in-out infinite; }
-
-        /* Perspective wrapper for the whole main content */
-        .patient-portal-layout {
-          perspective: 1200px;
-        }
-        .patient-portal-main-area {
-          transform-style: preserve-3d;
-        }
 
         /* Shimmer on active nav items */
         .portal-shimmer {
