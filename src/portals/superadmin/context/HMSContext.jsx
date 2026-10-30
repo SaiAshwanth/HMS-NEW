@@ -23,6 +23,7 @@ import {
   parseTimeRangeTo24H,
   convertTo24Hour
 } from '../../../services/doctorProfileService.js';
+import { superAdminUserService } from '../../../services/superAdminUserService.js';
 
 export const HMSContext = createContext(undefined);
 
@@ -704,6 +705,7 @@ export const HMSProvider = ({ children }) => {
   const [selectedPatientForDetail, setSelectedPatientForDetail] = useState(null);
   const [selectedDoctorForDetail, setSelectedDoctorForDetail] = useState(null);
   const [doctorToEdit, setDoctorToEdit] = useState(null);
+  const [patientToEdit, setPatientToEdit] = useState(null);
 
   const [toast, setToast] = useState(null);
 
@@ -1390,6 +1392,98 @@ export const HMSProvider = ({ children }) => {
     logAudit('Doctor', 'Doctor Removed', `Deactivated ${existing?.name || keyOrId} from Lunar Hospitals roster`);
   };
 
+  // Deactivate Doctor without deleting (Super Admin status update: PUT /doctor-profiles/:key)
+  // Strictly preserves doctor records and does NOT delete from database
+  const deactivateDoctor = async (keyOrId) => {
+    const existing = doctors.find(
+      (d) =>
+        String(d.id) === String(keyOrId) ||
+        String(d.DoctorId) === String(keyOrId) ||
+        String(d.doctorId) === String(keyOrId) ||
+        d.username === keyOrId
+    );
+    const key = existing?.DoctorId || existing?.doctorId || existing?.username || keyOrId;
+    const doctorName = existing?.name || `Dr. #${key}`;
+
+    const merged = { ...existing, dutyStatus: 'Inactive', status: 'Inactive' };
+
+    let opdStartTime = merged.opdStartTime ? convertTo24Hour(merged.opdStartTime) : '';
+    let opdEndTime = merged.opdEndTime ? convertTo24Hour(merged.opdEndTime) : '';
+    if (!opdStartTime || !opdEndTime) {
+      const parsed = parseTimeRangeTo24H(merged.opdTimings);
+      opdStartTime = opdStartTime || parsed.opdStartTime;
+      opdEndTime = opdEndTime || parsed.opdEndTime;
+    }
+
+    const cleanPhone = String(merged.phone || '').replace(/^\+91\s*/, '').trim();
+
+    let fName = merged.firstName;
+    let lName = merged.lastName;
+    if (!fName && merged.name) {
+      const cleanName = merged.name.replace(/^Dr\.?\s*/i, '').trim();
+      const parts = cleanName.split(' ');
+      fName = parts[0] || 'Doctor';
+      lName = parts.slice(1).join(' ') || null;
+    }
+
+    const payload = {
+      firstName: fName || 'Doctor',
+      lastName: lName !== undefined ? lName : null,
+      gender: merged.gender || 'Male',
+      specialization: merged.specialization || merged.specialty || 'General Medicine',
+      yearsOfExperience: Number(merged.yearsOfExperience ?? merged.experience ?? 0),
+      qualificationDegree: merged.qualificationDegree || merged.qualification || 'MBBS',
+      phone: cleanPhone,
+      email: merged.email || '',
+      consultationFee: Number(merged.consultationFee || 0),
+      availableDays: Array.isArray(merged.availableDays) ? merged.availableDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+      opdStartTime: opdStartTime || '09:00',
+      opdEndTime: opdEndTime || '14:00',
+      opdCabin: merged.opdCabin || merged.roomNumber || 'OPD Suite 201',
+      dutyStatus: 'Inactive',
+      registrationNumber: merged.registrationNumber || merged.licenseNumber || null,
+    };
+
+    try {
+      await doctorProfileService.updateDoctorProfileByKey(key, payload);
+
+      // If doctor has linked user account, also deactivate login
+      const linkedUserId = existing?.userId || existing?.UserId;
+      if (linkedUserId) {
+        try {
+          await superAdminUserService.setUserActive(linkedUserId, false);
+        } catch {
+          // Non-blocking user active sync
+        }
+      }
+
+      showToast('Doctor Deactivated', `${doctorName} has been deactivated successfully.`, 'success');
+      logAudit('Doctor', 'Doctor Deactivated', `Deactivated profile status for ${doctorName}`);
+
+      // Refresh doctor list immediately from backend
+      try {
+        await fetchDoctors();
+      } catch {
+        setDoctors((prev) =>
+          prev.map((d) => {
+            if (
+              String(d.id) === String(keyOrId) ||
+              String(d.DoctorId) === String(keyOrId) ||
+              String(d.doctorId) === String(keyOrId)
+            ) {
+              return normalizeDoctorRecord({ ...d, ...merged, dutyStatus: 'Inactive', status: 'Inactive' });
+            }
+            return d;
+          })
+        );
+      }
+    } catch (err) {
+      const parsed = extractDoctorApiError(err, 'Failed to deactivate doctor.');
+      showToast('Deactivation Failed', parsed.message, 'error');
+      throw parsed;
+    }
+  };
+
   // Pharmacist Registration (CareSphere HIMS API):
   // Single call: POST /pharmacist-auth/register creates login account + profile in one request.
   // Backend returns PharmacistId and UserId, which are captured and kept distinct.
@@ -1780,6 +1874,8 @@ export const HMSProvider = ({ children }) => {
       setSelectedDoctorForDetail,
       doctorToEdit,
       setDoctorToEdit,
+      patientToEdit,
+      setPatientToEdit,
       toast,
       showToast,
       dismissToast,
@@ -1789,6 +1885,7 @@ export const HMSProvider = ({ children }) => {
       registerDoctor,
       updateDoctor,
       deleteDoctor,
+      deactivateDoctor,
       getDoctorDetailsByKey,
       registerPharmacist,
       allocateBed,
@@ -1848,6 +1945,8 @@ export const HMSProvider = ({ children }) => {
       selectedDoctorForDetail,
       doctorToEdit,
       setDoctorToEdit,
+      patientToEdit,
+      setPatientToEdit,
       toast,
       showToast,
       dismissToast,
@@ -1857,6 +1956,7 @@ export const HMSProvider = ({ children }) => {
       registerDoctor,
       updateDoctor,
       deleteDoctor,
+      deactivateDoctor,
       getDoctorDetailsByKey,
       registerPharmacist,
       allocateBed,
