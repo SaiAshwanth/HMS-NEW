@@ -4,6 +4,7 @@ import { useHMS } from '../context/HMSContext.jsx';
 import { validateShiftTimes } from '../../../services/pharmacistService.js';
 import { useFormValidation } from '../hooks/useFormValidation.js';
 import { PasswordInput } from './PasswordInput.jsx';
+import { PhoneInput } from './PhoneInput.jsx';
 
 export const PharmacistRegistrationModal = () => {
   const {
@@ -31,13 +32,13 @@ export const PharmacistRegistrationModal = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Live client-side validation of the current values (order = visual order in the form)
-  const cleanPhone = phone.trim().replace(/^\+91\s*/, '');
+  const cleanPhone = phone.replace(/\D/g, '');
   const clientErrors = {};
   if (!firstName.trim()) clientErrors.firstName = 'First name is required';
   else if (firstName.trim().length > 75) clientErrors.firstName = 'First name cannot exceed 75 characters';
   if (lastName.trim().length > 75) clientErrors.lastName = 'Last name cannot exceed 75 characters';
-  if (!cleanPhone) clientErrors.phone = 'Phone number is required';
-  else if (cleanPhone.length < 7 || cleanPhone.length > 20) clientErrors.phone = 'Enter a valid phone number (up to 20 digits)';
+  if (!cleanPhone) clientErrors.phone = 'Contact phone number is required';
+  else if (cleanPhone.length !== 10) clientErrors.phone = 'Enter a valid 10-digit mobile number';
   if (!email.trim()) clientErrors.email = 'Login email is required';
   else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) clientErrors.email = 'Enter a valid email address';
   if (!shiftStartTime) clientErrors.shiftStartTime = 'Shift start time is required';
@@ -184,9 +185,8 @@ export const PharmacistRegistrationModal = () => {
                     setFirstName(e.target.value);
                     if (errors.firstName) setErrors((prev) => ({ ...prev, firstName: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.firstName ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.firstName ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
                 {errors.firstName && <p className="text-[11px] text-rose-500 mt-1">{errors.firstName}</p>}
               </div>
@@ -212,22 +212,16 @@ export const PharmacistRegistrationModal = () => {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Phone Number <span className="text-rose-500">*</span>
+                  Contact Phone Number (+91) <span className="text-rose-500">*</span>
                 </label>
-                <input
-                  type="tel"
+                <PhoneInput
                   name="phone"
-                  required
-                  maxLength={20}
-                  placeholder="e.g. 9876543210"
                   value={phone}
-                  onChange={(e) => {
-                    setPhone(e.target.value);
+                  onChange={(digits) => {
+                    setPhone(digits);
                     if (errors.phone) setErrors((prev) => ({ ...prev, phone: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-mono ${
-                    errors.phone ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  error={errors.phone}
                 />
                 {errors.phone && <p className="text-[11px] text-rose-500 mt-1">{errors.phone}</p>}
               </div>
@@ -247,9 +241,8 @@ export const PharmacistRegistrationModal = () => {
                     setEmail(e.target.value);
                     if (errors.email) setErrors((prev) => ({ ...prev, email: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.email ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.email ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
                 {errors.email && <p className="text-[11px] text-rose-500 mt-1">{errors.email}</p>}
               </div>
@@ -279,9 +272,8 @@ export const PharmacistRegistrationModal = () => {
                         if (errors.shiftEndTime) setErrors((prev) => ({ ...prev, shiftEndTime: '' }));
                         if (errors.shiftStartTime) setErrors((prev) => ({ ...prev, shiftStartTime: '' }));
                       }}
-                      className={`w-full px-3 py-2 text-xs font-mono bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                        errors.shiftStartTime ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                      }`}
+                      className={`w-full px-3 py-2 text-xs font-mono bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.shiftStartTime ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                        }`}
                     />
                     {errors.shiftStartTime && (
                       <p className="text-[11px] text-rose-500 mt-1">{errors.shiftStartTime}</p>
@@ -301,9 +293,8 @@ export const PharmacistRegistrationModal = () => {
                         setShiftEndTime(e.target.value);
                         if (errors.shiftEndTime) setErrors((prev) => ({ ...prev, shiftEndTime: '' }));
                       }}
-                      className={`w-full px-3 py-2 text-xs font-mono bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                        errors.shiftEndTime ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                      }`}
+                      className={`w-full px-3 py-2 text-xs font-mono bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.shiftEndTime ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                        }`}
                     />
                     {errors.shiftEndTime && (
                       <p className="text-[11px] text-rose-500 mt-1">{errors.shiftEndTime}</p>
@@ -319,7 +310,7 @@ export const PharmacistRegistrationModal = () => {
             <div className="flex items-center gap-2 pb-2 border-b border-slate-200">
               <span className="text-xs font-bold text-teal-800 uppercase tracking-wider flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-teal-600"></span>
-                Step 2: Portal Login Account (POST /pharmacist-auth/register)
+                Pharmacist Registration
               </span>
             </div>
 
@@ -340,9 +331,8 @@ export const PharmacistRegistrationModal = () => {
                     setUsername(e.target.value);
                     if (errors.username) setErrors((prev) => ({ ...prev, username: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-mono ${
-                    errors.username ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-mono ${errors.username ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
                 {errors.username && <p className="text-[11px] text-rose-500 mt-1">{errors.username}</p>}
                 <p className="text-[10px] text-slate-400 mt-0.5">3-50 chars</p>
@@ -363,9 +353,8 @@ export const PharmacistRegistrationModal = () => {
                     setPassword(e.target.value);
                     if (errors.password) setErrors((prev) => ({ ...prev, password: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.password ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.password ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
                 {errors.password && <p className="text-[11px] text-rose-500 mt-1">{errors.password}</p>}
                 <p className="text-[10px] text-slate-400 mt-0.5">6-128 chars</p>
@@ -384,9 +373,8 @@ export const PharmacistRegistrationModal = () => {
                     setConfirmPassword(e.target.value);
                     if (errors.confirmPassword) setErrors((prev) => ({ ...prev, confirmPassword: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.confirmPassword ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.confirmPassword ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
                 {errors.confirmPassword && (
                   <p className="text-[11px] text-rose-500 mt-1">{errors.confirmPassword}</p>

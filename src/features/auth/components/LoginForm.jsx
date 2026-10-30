@@ -93,18 +93,6 @@ const LoginForm = ({ onSubmit, isLoading }) => {
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
         )}
       </button>
-
-      {role === 'patient' && (
-        <div className="mt-4 text-center">
-          <span className="text-xs text-gray-500">New patient to Lunar Hospitals? </span>
-          <Link
-            to="/register"
-            className="text-xs font-bold text-teal-700 hover:text-teal-900 underline decoration-teal-400"
-          >
-            Create an Account / Register
-          </Link>
-        </div>
-      )}
     </form>
   );
 };
