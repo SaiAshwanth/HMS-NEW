@@ -6,7 +6,14 @@ import { Calendar, Clock, X, Check, AlertCircle } from 'lucide-react';
 export const RescheduleModal = ({ appointment, onClose }) => {
   const { rescheduleAppointment } = useDoctorStore();
 
-  const [selectedDate, setSelectedDate] = useState('2026-09-23');
+  const todayIso = new Date().toISOString().split('T')[0];
+  const tomorrowIso = (() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return d.toISOString().split('T')[0];
+  })();
+
+  const [selectedDate, setSelectedDate] = useState(tomorrowIso);
   const [selectedSlot, setSelectedSlot] = useState('10:00 AM - 10:20 AM');
   const [reason, setReason] = useState('Patient request for morning slot adjustment');
 
@@ -86,7 +93,7 @@ export const RescheduleModal = ({ appointment, onClose }) => {
                 type="date"
                 required
                 value={selectedDate}
-                min="2026-09-22"
+                min={todayIso}
                 onChange={(e) => setSelectedDate(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-teal-700 transition-all"
               />

@@ -16,6 +16,7 @@ import { DepartmentsView } from './DepartmentsView';
 import { ReportsView } from './ReportsView';
 
 import { useLocalStorageState } from '../hooks/useLocalStorageState';
+import { useAuth } from '../../../features/auth/hooks/useAuth';
 import {
   INITIAL_PATIENTS,
   INITIAL_APPOINTMENTS,
@@ -28,6 +29,7 @@ import {
 
 const StaffDashboard = () => {
   const navigate = useNavigate();
+  const { logout } = useAuth();
 
   const [activeView, setActiveView] = useState('dashboard');
   const [collapsed, setCollapsed] = useState(false);
@@ -58,7 +60,10 @@ const StaffDashboard = () => {
     setSearchQuery('');
   };
 
-  const handleLogout = () => navigate('/login');
+  const handleLogout = () => {
+    logout();
+    navigate('/login');
+  };
 
   // Quick-action modals available from the dashboard (also duplicated locally per section as "Add" buttons)
   const [qaPatientOpen, setQaPatientOpen] = useState(false);

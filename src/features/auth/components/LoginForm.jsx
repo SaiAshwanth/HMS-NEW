@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import RoleSelector from './RoleSelector';
+import { Link } from 'react-router-dom';
 
 const LoginForm = ({ onSubmit, isLoading }) => {
   const [role, setRole] = useState('patient');
@@ -85,7 +86,7 @@ const LoginForm = ({ onSubmit, isLoading }) => {
         type="submit"
         disabled={isLoading}
         // Reduced padding y from py-4 to py-3.5
-        className="w-full bg-teal-700 hover:bg-teal-800 text-white font-bold py-3.5 px-6 rounded-full transition-colors flex justify-center items-center gap-2 uppercase tracking-wide text-sm disabled:opacity-70 disabled:cursor-not-allowed"
+        className="w-full bg-teal-700 hover:bg-teal-800 text-white font-bold py-3.5 px-6 rounded-full transition-colors flex justify-center items-center gap-2 uppercase tracking-wide text-sm disabled:opacity-70 disabled:cursor-not-allowed cursor-pointer"
       >
         {isLoading ? 'Authenticating...' : 'Secure Login'}
         {!isLoading && (

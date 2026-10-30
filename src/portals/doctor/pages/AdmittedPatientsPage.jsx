@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 
 export const AdmittedPatientsPage = () => {
-  const { admittedPatients, setActiveTab, setSelectedPatientId, addToast } =
+  const { admittedPatients, setActiveTab, setSelectedPatientId, addToast, activeDoctor } =
     useDoctorStore();
 
   // Search & Filter state
@@ -165,7 +165,7 @@ export const AdmittedPatientsPage = () => {
       bedNumber: newAdmissionData.bedNumber,
       condition: newAdmissionData.condition,
       diagnosis: newAdmissionData.diagnosis || 'Under initial observation and clinical workup.',
-      attendingDoctor: 'Dr. Samatha Arora',
+      attendingDoctor: activeDoctor?.name || 'Dr. Medical Specialist',
       primaryNurse: 'Staff Nurse Maria Teresa',
       vitals: {
         hr: '76 bpm',

@@ -66,11 +66,13 @@ export const ProtectedRoute = ({ children, allowedRole, allowedRoles }) => {
     window.addEventListener('pageshow', handlePageShow);
     window.addEventListener('popstate', verifyAuth);
     window.addEventListener('storage', verifyAuth);
+    window.addEventListener('auth-change', verifyAuth);
 
     return () => {
       window.removeEventListener('pageshow', handlePageShow);
       window.removeEventListener('popstate', verifyAuth);
       window.removeEventListener('storage', verifyAuth);
+      window.removeEventListener('auth-change', verifyAuth);
     };
   }, [navigate, allowedRole, allowedRoles]);
 

@@ -104,10 +104,14 @@ export const authService = {
           });
         } catch (postErr) {
           if (postErr.response?.status === 404) {
-            response = await axiosInstance.post('/auth/admin-login', {
-              usernameOrEmail: cleanUsernameOrEmail,
-              password,
-            });
+            response = await axiosInstance.post(
+              '/auth/admin-login',
+              {
+                usernameOrEmail: cleanUsernameOrEmail,
+                password,
+              },
+              { skipAuth: true }
+            );
           } else {
             throw postErr;
           }
@@ -206,7 +210,140 @@ export const authService = {
           return {
             user: { ...(rawUser || {}), role },
             token,
-            refreshToken: json.data?.refreshToken || json.refreshToken,
+            refreshToken: json.data?.refreshToken,
+            message:
+              rawUser?.Message ||
+              json.message ||
+              'Signed in successfully.',
+          };
+        }
+
+        throw new Error(
+          rawUser?.Message ||
+          json.message ||
+          'Invalid username/email or password'
+        );
+      } catch (error) {
+        const status = error.response?.status;
+        const body = error.response?.data;
+
+        const serverMessage =
+          body?.message ||
+          body?.Message;
+
+        // Network / server connection failure
+        if (!error.response && error.request) {
+          throw new Error(
+            "Can't reach the backend server at 10.10.10.142:5000. Check your network connection and try again."
+          );
+        }
+
+        // Invalid credentials
+        if (status === 401) {
+          throw new Error(
+            serverMessage ||
+            'Invalid username/email or password (HTTP 401).'
+          );
+        }
+
+        // Inactive account
+        if (status === 403) {
+          throw new Error(
+            serverMessage ||
+            'Your pharmacist account is inactive or lacks access (HTTP 403). Please contact the Super Admin.'
+          );
+        }
+
+        // Locked account
+        if (status === 423) {
+          throw new Error(
+            serverMessage ||
+            'Your pharmacist account is locked (HTTP 423). Please contact the Super Admin.'
+          );
+        }
+
+        // Validation errors
+        if (status === 422) {
+          const validationMessage = Array.isArray(body?.errors)
+            ? body.errors
+                .map((e) => e.message)
+                .filter(Boolean)
+                .join(' ')
+            : '';
+
+          throw new Error(
+            validationMessage ||
+            serverMessage ||
+            'Validation failed (HTTP 422). Please check your username and password.'
+          );
+        }
+
+        // Server errors
+        if (status >= 500) {
+          throw new Error(
+            'Internal server error (HTTP 500). Please try again later.'
+          );
+        }
+
+        throw new Error(
+          serverMessage ||
+          error.message ||
+          'Pharmacist login failed.'
+        );
+      }
+    }
+
+    // 5. DOCTOR LOGIN
+    // POST /doctor-auth/login (Auth: none)
+    // Expected response: { success, message, data: { token, user } }
+    else if (role === 'doctor') {
+      try {
+        const response = await axiosInstance.post(
+          '/doctor-auth/login',
+          {
+            usernameOrEmail: cleanUsernameOrEmail,
+            password,
+          },
+          { skipAuth: true }
+        );
+
+        const json = response.data;
+
+        const token =
+          json.data?.token ||
+          json.data?.accessToken ||
+          json.token;
+
+        const rawUser =
+          json.data?.user ||
+          json.data?.doctor ||
+          json.data;
+
+        if (
+          (json.success || rawUser?.StatusCode === 200 || response.status === 200) &&
+          token
+        ) {
+          const doctorId = rawUser?.DoctorId ?? rawUser?.doctorId ?? null;
+          const userId = rawUser?.UserId ?? rawUser?.userId ?? rawUser?.id ?? null;
+
+          const doctorUser = {
+            ...rawUser,
+            role,
+            roleName: rawUser?.RoleName || 'Doctor',
+            doctorId: doctorId ? String(doctorId) : null,
+            DoctorId: doctorId ? String(doctorId) : null,
+            userId: userId ? String(userId) : null,
+            UserId: userId ? String(userId) : null,
+          };
+
+          sessionStorage.setItem('doctorToken', token);
+          sessionStorage.setItem('authToken', token);
+          sessionStorage.setItem('doctorUser', JSON.stringify(doctorUser));
+
+          return {
+            user: doctorUser,
+            token,
+            refreshToken: json.data?.refreshToken,
             message: rawUser?.Message || json.message || 'Signed in successfully.',
           };
         }
@@ -217,11 +354,78 @@ export const authService = {
           'Invalid username/email or password'
         );
       } catch (error) {
-        throw new Error(extractErrorMessage(error, 'Pharmacist login failed.'));
+        const status = error.response?.status;
+        const body = error.response?.data;
+
+        const serverMessage =
+          body?.message ||
+          body?.Message;
+
+        // Network / server connection failure
+        if (!error.response && error.request) {
+          throw new Error(
+            "Can't reach the backend server. Check your network connection and try again."
+          );
+        }
+
+        // Invalid credentials
+        if (status === 401) {
+          throw new Error(
+            serverMessage ||
+            'Invalid username/email or password (HTTP 401).'
+          );
+        }
+
+        // Inactive account
+        if (status === 403) {
+          throw new Error(
+            serverMessage ||
+            'Your doctor account is inactive or lacks access (HTTP 403). Please contact the Super Admin.'
+          );
+        }
+
+        // Locked account
+        if (status === 423) {
+          throw new Error(
+            serverMessage ||
+            'Your doctor account is locked (HTTP 423). Please contact the Super Admin.'
+          );
+        }
+
+        // Validation errors
+        if (status === 422) {
+          const validationMessage = Array.isArray(body?.errors)
+            ? body.errors
+                .map((e) => e.message)
+                .filter(Boolean)
+                .join(' ')
+            : '';
+
+          throw new Error(
+            validationMessage ||
+            serverMessage ||
+            'Validation failed (HTTP 422). Please check your username and password.'
+          );
+        }
+
+        // Server errors
+        if (status >= 500) {
+          throw new Error(
+            'Internal server error (HTTP 500). Please try again later.'
+          );
+        }
+
+        throw new Error(
+          serverMessage ||
+          error.message ||
+          'Doctor login failed.'
+        );
       }
     }
 
     // 5. DOCTOR LOGIN
+    // POST /doctor-auth/login (Auth: none)
+    // Expected response: { success, message, data: { token, user } }
     else if (role === 'doctor') {
       try {
         const response = await axiosInstance.post('/api/v1/doctor-auth/login', {

@@ -2,23 +2,37 @@
 // Attending Consultant: Dr. Samatha Arora (Chief Cardiologist & Chair of Heart Institute)
 
 export const DEFAULT_DOCTOR = {
-  id: 'dr-samatha-mehra',
-  name: 'Dr. Samatha Arora',
-  title: 'Chief Cardiologist & Chair of Heart Institute',
-  department: 'Cardiology & Cardiac Sciences',
+  id: 'dr-radhakrishnan',
+  doctorId: 12,
+  name: 'Dr. Radhakrishnan K',
+  firstName: 'Radhakrishnan',
+  lastName: 'K',
+  gender: 'Male',
+  title: 'Senior Consultant Cardiologist',
+  department: 'Cardiology',
+  specialization: 'Cardiology',
   departmentId: 'cardiology',
-  email: 'dr.samatha@lunarhospitals.com',
-  phone: '+91 98450 12890',
-  registrationNumber: 'MCI-2008-847291',
-  qualifications: ['MBBS (AIIMS New Delhi)', 'MD (Internal Medicine)', 'DM (Interventional Cardiology)', 'FACC (USA)'],
-  experienceYears: 18,
-  roomNumber: 'OPD Suite 302, 3rd Floor, Heart & Vascular Tower',
-  status: 'Available (OPD)',
+  email: 'radha.k@lunarhospitals.in',
+  phone: '9876543210',
+  registrationNumber: 'KMC/84210/2014',
+  qualificationDegree: 'MBBS, MD (Medicine), DM (Cardiology)',
+  qualifications: ['MBBS', 'MD (Medicine)', 'DM (Cardiology)'],
+  yearsOfExperience: 10,
+  experienceYears: 10,
+  consultationFee: 1000,
+  availableDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+  opdStartTime: '09:00',
+  opdEndTime: '14:00',
+  shiftTime: '09:00-14:00',
+  opdCabin: 'OPD Suite 201',
+  roomNumber: 'OPD Suite 201',
+  status: 'On Duty',
+  dutyStatus: 'On Duty',
   avatar: '/assets/doctor-profile.png',
-  bio: 'Pioneered complex robotic angioplasties and minimally invasive TAVI valve repairs with over 4,500 successful interventional procedures across 18 years of clinical leadership.',
-  languages: ['English', 'Hindi', 'Telugu'],
-  rating: 4.92,
-  totalConsultations: 12480,
+  bio: 'Pioneered complex coronary interventions and advanced clinical cardiac evaluation with over 10 years of specialized cardiology experience.',
+  languages: ['English', 'Hindi', 'Tamil'],
+  rating: 4.9,
+  totalConsultations: 8420,
   emergencyOnCall: true,
 };
 
@@ -79,6 +93,15 @@ export const INITIAL_NOTIFICATIONS = [
   }
 ];
 
+export const getDynamicDateIso = (offsetDays = 0) => {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
 export const INITIAL_APPOINTMENTS = [
   {
     id: 'apt-01',
@@ -91,7 +114,7 @@ export const INITIAL_APPOINTMENTS = [
     bloodGroup: 'B+',
     phone: '+91 98451 22345',
     email: 'rajesh.kumar@gmail.com',
-    appointmentDate: '2026-09-22',
+    appointmentDate: getDynamicDateIso(0),
     appointmentTime: '09:30 AM',
     slotTime: '09:30 AM - 09:50 AM',
     type: 'Emergency Follow-up',
@@ -124,7 +147,7 @@ export const INITIAL_APPOINTMENTS = [
     bloodGroup: 'O+',
     phone: '+91 97112 34567',
     email: 'sunita.sharma@yahoo.com',
-    appointmentDate: '2026-09-22',
+    appointmentDate: getDynamicDateIso(0),
     appointmentTime: '10:00 AM',
     slotTime: '10:00 AM - 10:20 AM',
     type: 'Post-PTCA Follow-up',
@@ -157,7 +180,7 @@ export const INITIAL_APPOINTMENTS = [
     bloodGroup: 'A+',
     phone: '+91 99882 10982',
     email: 'dev.patel@techcorp.in',
-    appointmentDate: '2026-09-22',
+    appointmentDate: getDynamicDateIso(0),
     appointmentTime: '10:30 AM',
     slotTime: '10:30 AM - 10:50 AM',
     type: 'New Consultation',
@@ -190,7 +213,7 @@ export const INITIAL_APPOINTMENTS = [
     bloodGroup: 'AB+',
     phone: '+91 94440 98123',
     email: 'meenakshi.s@outlook.com',
-    appointmentDate: '2026-09-22',
+    appointmentDate: getDynamicDateIso(0),
     appointmentTime: '11:00 AM',
     slotTime: '11:00 AM - 11:20 AM',
     type: 'Teleconsultation',
@@ -223,7 +246,7 @@ export const INITIAL_APPOINTMENTS = [
     bloodGroup: 'O-',
     phone: '+91 93120 44556',
     email: 'hcverma71@rediffmail.com',
-    appointmentDate: '2026-09-22',
+    appointmentDate: getDynamicDateIso(0),
     appointmentTime: '11:30 AM',
     slotTime: '11:30 AM - 11:50 AM',
     type: 'Routine Review',
@@ -256,7 +279,7 @@ export const INITIAL_APPOINTMENTS = [
     bloodGroup: 'B-',
     phone: '+91 98230 77112',
     email: 'ananya.d@gmail.com',
-    appointmentDate: '2026-09-22',
+    appointmentDate: getDynamicDateIso(0),
     appointmentTime: '12:00 PM',
     slotTime: '12:00 PM - 12:20 PM',
     type: 'Pre-Op Clearance',
@@ -289,7 +312,7 @@ export const INITIAL_APPOINTMENTS = [
     bloodGroup: 'A-',
     phone: '+91 98101 55667',
     email: 'girish.mathur@corp.com',
-    appointmentDate: '2026-09-22',
+    appointmentDate: getDynamicDateIso(0),
     appointmentTime: '08:30 AM',
     slotTime: '08:30 AM - 08:50 AM',
     type: 'Routine Review',
@@ -322,7 +345,7 @@ export const INITIAL_APPOINTMENTS = [
     bloodGroup: 'O+',
     phone: '+91 99100 88223',
     email: 'farhan.zaidi@gmail.com',
-    appointmentDate: '2026-09-22',
+    appointmentDate: getDynamicDateIso(0),
     appointmentTime: '09:00 AM',
     slotTime: '09:00 AM - 09:20 AM',
     type: 'Second Opinion',

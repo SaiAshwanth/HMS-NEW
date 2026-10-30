@@ -127,11 +127,11 @@ const InputField = ({
 const SectionCard = ({ icon: Icon, title, children }) => (
   <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-4 sm:space-y-5">
     <h3
-      className="text-[11px] font-mono font-extrabold uppercase tracking-[0.18em] flex items-center gap-2 pb-3 border-b border-slate-100"
+      className="text-[10.5px] sm:text-[11px] font-mono font-extrabold uppercase tracking-[0.18em] flex items-center gap-2 pb-3 border-b border-slate-100"
       style={{ color: '#0F172A' }}
     >
-      <Icon className="w-4 h-4" style={{ color: PRIMARY }} />
-      {title}
+      <Icon className="w-4 h-4 shrink-0" style={{ color: PRIMARY }} />
+      <span>{title}</span>
     </h3>
     {children}
   </div>
@@ -385,10 +385,10 @@ const ProfileHistory = () => {
               LUNAR HOSPITALS — PATIENT PORTAL
             </span>
           </div>
-          <h2 className="text-2xl font-extrabold uppercase tracking-tight" style={{ color: '#0F172A' }}>
-            PATIENT CHART &<br />MEDICAL HISTORY
+          <h2 className="text-xl sm:text-2xl font-extrabold uppercase tracking-tight" style={{ color: '#0F172A' }}>
+            PATIENT CHART & MEDICAL HISTORY
           </h2>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
             Manage your personal demographic chart, emergency contacts, and health conditions.
           </p>
         </div>
@@ -716,5 +716,4 @@ const ProfileHistory = () => {
 };
 
 export default ProfileHistory;
-
 

@@ -9,26 +9,338 @@ import {
   INITIAL_AVAILABILITY,
   CLINICAL_STATS,
 } from '../data/mockDoctorData';
+import {
+  doctorProfileService,
+  extractDoctorApiError,
+  convertTo24Hour,
+  parseTimeRangeTo24H,
+} from '../../../services/doctorProfileService.js';
+import { authService } from '../../../features/auth/services/authService.js';
+
+export const EMPTY_DOCTOR = {
+  id: '',
+  DoctorId: '',
+  doctorId: '',
+  UserId: '',
+  userId: '',
+  username: '',
+  Username: '',
+  name: 'Doctor',
+  firstName: '',
+  lastName: '',
+  gender: 'Male',
+  specialization: 'General Medicine',
+  specialty: 'General Medicine',
+  department: 'General Medicine',
+  title: 'Consultant Physician',
+  qualificationDegree: 'MBBS',
+  qualification: 'MBBS',
+  qualifications: ['MBBS'],
+  yearsOfExperience: 0,
+  experience: 0,
+  experienceYears: 0,
+  phone: '',
+  email: '',
+  consultationFee: 0,
+  ConsultationFee: 0,
+  availableDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+  AvailableDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+  opdStartTime: '09:00',
+  opdEndTime: '14:00',
+  shiftTime: '09:00-14:00',
+  ShiftTime: '09:00-14:00',
+  opdCabin: 'OPD Suite 201',
+  roomNumber: 'OPD Suite 201',
+  OpdCabin: 'OPD Suite 201',
+  dutyStatus: 'On Duty',
+  status: 'On Duty',
+  DutyStatus: 'On Duty',
+  registrationNumber: '',
+  RegistrationNumber: '',
+  avatar: '/assets/doctor-profile.png',
+};
+
+export const normalizeDoctorProfileResponse = (raw) => {
+  if (!raw) return EMPTY_DOCTOR;
+  const doctorId = raw.DoctorId ?? raw.doctorId ?? raw.id ?? '';
+  const userId = raw.UserId ?? raw.userId ?? null;
+
+  let f = raw.firstName || raw.FirstName || '';
+  let l = raw.lastName || raw.LastName || '';
+  let name = raw.name || raw.Name || '';
+
+  if (!name && (f || l)) {
+    name = `${f}${l ? ' ' + l : ''}`.trim();
+  }
+  if (name && (!f || !l)) {
+    const cleanName = name.replace(/^Dr\.?\s*/i, '').trim();
+    const parts = cleanName.split(' ');
+    if (!f) f = parts[0] || '';
+    if (!l && parts.length > 1) l = parts.slice(1).join(' ');
+  }
+  if (name && !name.startsWith('Dr.')) {
+    name = `Dr. ${name}`;
+  }
+
+  // AvailableDays conversion: Stored format comes back as comma-delimited text "Mon,Tue,Wed"
+  let availableDays = raw.AvailableDays ?? raw.availableDays;
+  if (typeof availableDays === 'string') {
+    availableDays = availableDays.split(',').map((s) => s.trim()).filter(Boolean);
+  }
+  if (!Array.isArray(availableDays) || availableDays.length === 0) {
+    availableDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+  }
+
+  // ShiftTime conversion: Stored format comes back as "09:00-14:00" (split on dash for start / end)
+  const shiftTime = raw.ShiftTime ?? raw.shiftTime ?? '';
+  let opdStartTime = raw.opdStartTime || '09:00';
+  let opdEndTime = raw.opdEndTime || '14:00';
+  if (shiftTime && (shiftTime.includes('-') || shiftTime.includes('–') || shiftTime.includes('—'))) {
+    const parts = shiftTime.split(/[-–—]/);
+    if (parts[0]) opdStartTime = convertTo24Hour(parts[0].trim());
+    if (parts[1]) opdEndTime = convertTo24Hour(parts[1].trim());
+  }
+
+  const qualification = raw.qualificationDegree ?? raw.QualificationDegree ?? raw.qualification ?? raw.Qualification ?? '';
+  const specialization = raw.specialization ?? raw.Specialization ?? raw.specialty ?? 'General Medicine';
+  const experience = Number(raw.yearsOfExperience ?? raw.YearsOfExperience ?? raw.experience ?? raw.Experience ?? 0);
+  const consultationFee = Number(raw.ConsultationFee ?? raw.consultationFee ?? 0);
+  const opdCabin = raw.OpdCabin || raw.opdCabin || raw.roomNumber || 'OPD Suite 201';
+  const dutyStatus = raw.DutyStatus || raw.dutyStatus || raw.status || 'On Duty';
+  const registrationNumber = raw.RegistrationNumber ?? raw.registrationNumber ?? '';
+  const gender = raw.gender || raw.Gender || 'Male';
+  const phone = raw.phone || raw.Phone || '';
+  const email = raw.email || raw.Email || '';
+
+  let username = raw.username || raw.Username || '';
+  if (!username && typeof window !== 'undefined') {
+    try {
+      const storedAuth = JSON.parse(sessionStorage.getItem('authUser') || '{}');
+      const storedDoc = JSON.parse(sessionStorage.getItem('doctorUser') || '{}');
+      username = storedAuth?.username || storedAuth?.Username || storedDoc?.username || storedDoc?.Username || '';
+    } catch {}
+  }
+
+  return {
+    ...EMPTY_DOCTOR,
+    id: String(doctorId),
+    DoctorId: String(doctorId),
+    doctorId: String(doctorId),
+    UserId: userId ? String(userId) : null,
+    userId: userId ? String(userId) : null,
+    username,
+    Username: username,
+    name: name || 'Dr. Medical Specialist',
+    firstName: f,
+    lastName: l,
+    gender,
+    phone,
+    email,
+    qualification,
+    qualificationDegree: qualification,
+    qualifications: qualification ? qualification.split(',').map((q) => q.trim()).filter(Boolean) : [],
+    specialization,
+    specialty: specialization,
+    department: specialization,
+    title: `Senior Consultant - ${specialization}`,
+    experience,
+    yearsOfExperience: experience,
+    experienceYears: experience,
+    consultationFee,
+    ConsultationFee: consultationFee,
+    availableDays,
+    AvailableDays: availableDays,
+    shiftTime: `${opdStartTime}-${opdEndTime}`,
+    ShiftTime: `${opdStartTime}-${opdEndTime}`,
+    opdStartTime,
+    opdEndTime,
+    roomNumber: opdCabin,
+    opdCabin,
+    OpdCabin: opdCabin,
+    status: dutyStatus,
+    dutyStatus,
+    DutyStatus: dutyStatus,
+    registrationNumber,
+    RegistrationNumber: registrationNumber,
+    avatar: raw.avatar || '/assets/doctor-profile.png',
+  };
+};
 
 export const useDoctorStore = create((set, get) => ({
   // Authentication State
-  isAuthenticated: true,
-  activeDoctor: DEFAULT_DOCTOR,
-  doctorStatus: DEFAULT_DOCTOR.status,
+  isAuthenticated: typeof window !== 'undefined' && Boolean(sessionStorage.getItem('authToken')) && (() => {
+    try {
+      const u = JSON.parse(sessionStorage.getItem('authUser') || '{}');
+      return u?.role === 'doctor';
+    } catch {
+      return false;
+    }
+  })(),
+  activeDoctor: EMPTY_DOCTOR,
+  doctorStatus: EMPTY_DOCTOR.status,
+  loadingProfile: false,
+  profileError: null,
 
   setDoctorStatus: (status) => set({ doctorStatus: status }),
-  updateDoctorProfile: (updates) =>
-    set((state) => ({ activeDoctor: { ...state.activeDoctor, ...updates } })),
 
-  login: (email, password) => {
-    set({ isAuthenticated: true, activeDoctor: DEFAULT_DOCTOR });
-    get().addToast('Welcome back, Dr. Samatha Arora. Clinical workstation loaded.', 'success');
-    return { success: true };
+  fetchProfile: async () => {
+    set({ loadingProfile: true, profileError: null });
+    try {
+      const data = await doctorProfileService.getMyDoctorProfile();
+      if (data) {
+        const normalized = normalizeDoctorProfileResponse(data);
+        set({ activeDoctor: normalized, doctorStatus: normalized.dutyStatus || normalized.status });
+        return normalized;
+      }
+      return null;
+    } catch (err) {
+      const parsed = extractDoctorApiError(err, 'Failed to retrieve doctor profile from backend.');
+      set({ profileError: parsed });
+      throw parsed;
+    } finally {
+      set({ loadingProfile: false });
+    }
+  },
+
+  updateDoctorProfile: async (updates) => {
+    const current = get().activeDoctor;
+    const merged = { ...current, ...updates };
+
+    let fName = merged.firstName;
+    let lName = merged.lastName;
+    if (!fName && merged.name) {
+      const cleanName = merged.name.replace(/^Dr\.?\s*/i, '').trim();
+      const parts = cleanName.split(' ');
+      fName = parts[0] || 'Doctor';
+      lName = parts.slice(1).join(' ') || null;
+    }
+
+    const opdStartTime = merged.opdStartTime ? convertTo24Hour(merged.opdStartTime) : '09:00';
+    const opdEndTime = merged.opdEndTime ? convertTo24Hour(merged.opdEndTime) : '14:00';
+
+    const payload = {
+      firstName: String(fName || '').trim(),
+      lastName: lName ? String(lName).trim() : null,
+      gender: merged.gender || 'Male',
+      specialization: String(merged.specialization || merged.specialty || 'General Medicine').trim(),
+      yearsOfExperience: Number(merged.yearsOfExperience ?? merged.experience ?? 0),
+      qualificationDegree: String(merged.qualificationDegree || merged.qualification || 'MBBS').trim(),
+      phone: String(merged.phone || '').replace(/^\+91\s*/, '').trim(),
+      email: String(merged.email || '').trim(),
+      consultationFee: Number(merged.consultationFee ?? merged.ConsultationFee ?? 0),
+      availableDays: Array.isArray(merged.availableDays) ? merged.availableDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+      opdStartTime,
+      opdEndTime,
+      opdCabin: merged.opdCabin || merged.roomNumber || 'OPD Suite 201',
+      dutyStatus: merged.dutyStatus || merged.status || 'On Duty',
+      registrationNumber: merged.registrationNumber || null,
+    };
+
+    try {
+      await doctorProfileService.updateMyDoctorProfile(payload);
+      get().addToast('Doctor profile updated successfully.', 'success');
+      // Verify persistence via fresh GET request
+      const fresh = await get().fetchProfile();
+      return fresh;
+    } catch (err) {
+      const parsed = extractDoctorApiError(err, 'Failed to update profile on backend.');
+      get().addToast(`Profile update failed: ${parsed.message}`, 'error');
+      // Do NOT fall back to local mock update
+      throw parsed;
+    }
+  },
+
+  login: async (usernameOrEmail, password, options = {}) => {
+    // 1. Quick demo / custom doctor bypass
+    if (options.isDemo) {
+      sessionStorage.setItem('doctorToken', 'demo-doctor-token');
+      sessionStorage.setItem('authToken', 'demo-doctor-token');
+      const docToSet = options.doctorData
+        ? {
+            ...EMPTY_DOCTOR,
+            ...options.doctorData,
+            name: options.doctorData.name || EMPTY_DOCTOR.name,
+            specialization: options.doctorData.speciality || options.doctorData.specialization || EMPTY_DOCTOR.specialization,
+            department: options.doctorData.speciality || options.doctorData.department || EMPTY_DOCTOR.department,
+            avatar: options.doctorData.image || options.doctorData.avatar || EMPTY_DOCTOR.avatar,
+            dutyStatus: options.doctorData.dutyStatus || options.doctorData.status || 'On Duty',
+            status: options.doctorData.status || options.doctorData.dutyStatus || 'Available (OPD)',
+          }
+        : EMPTY_DOCTOR;
+
+      set({
+        isAuthenticated: true,
+        activeDoctor: docToSet,
+        doctorStatus: docToSet.dutyStatus || docToSet.status || 'Available (OPD)',
+      });
+      get().addToast(`Clinical workstation loaded for ${docToSet.name}.`, 'info');
+      return { success: true };
+    }
+
+    // 2. Real API login
+    try {
+      const res = await authService.login(usernameOrEmail, password, 'doctor');
+      sessionStorage.setItem('authToken', res.token);
+      if (res.refreshToken) sessionStorage.setItem('refreshToken', res.refreshToken);
+      sessionStorage.setItem('authUser', JSON.stringify({ role: 'doctor', ...res.user }));
+      set({ isAuthenticated: true });
+      get().addToast(`Welcome back, ${res.user?.firstName || 'Doctor'}. Clinical workstation loaded.`, 'success');
+      try {
+        await get().fetchProfile();
+      } catch (profileErr) {
+        console.warn('Profile fetch note upon login:', profileErr.message);
+        const u = res.user || {};
+        set((state) => ({
+          activeDoctor: {
+            ...state.activeDoctor,
+            id: u.UserId || u.userId || state.activeDoctor.id,
+            DoctorId: u.UserId || u.userId || state.activeDoctor.DoctorId,
+            doctorId: u.UserId || u.userId || state.activeDoctor.doctorId,
+            name: u.Username ? `Dr. ${u.Username}` : state.activeDoctor.name,
+            email: u.Email || u.email || state.activeDoctor.email,
+            username: u.Username || u.username || state.activeDoctor.username,
+          },
+        }));
+      }
+      return { success: true };
+    } catch (err) {
+      // If network is offline and fallback is permitted
+      if (options.allowFallbackOnNetworkError && (err.message?.includes('connect') || err.message?.includes('Network Error') || err.message?.includes('reach'))) {
+        sessionStorage.setItem('doctorToken', 'demo-doctor-token');
+        sessionStorage.setItem('authToken', 'demo-doctor-token');
+        const fallbackDoc = options.doctorData
+          ? {
+              ...EMPTY_DOCTOR,
+              ...options.doctorData,
+              name: options.doctorData.name || EMPTY_DOCTOR.name,
+              specialization: options.doctorData.speciality || options.doctorData.specialization || EMPTY_DOCTOR.specialization,
+              department: options.doctorData.speciality || options.doctorData.department || EMPTY_DOCTOR.department,
+              avatar: options.doctorData.image || options.doctorData.avatar || EMPTY_DOCTOR.avatar,
+            }
+          : EMPTY_DOCTOR;
+        set({ isAuthenticated: true, activeDoctor: fallbackDoc });
+        get().addToast(`Backend unreachable: running in clinical fallback preview for ${fallbackDoc.name}.`, 'info');
+        return { success: true, offline: true };
+      }
+      const msg = err.message || 'Doctor login failed';
+      get().addToast(msg, 'error');
+      throw err;
+    }
   },
 
   logout: () => {
+    sessionStorage.removeItem('doctorToken');
+    sessionStorage.removeItem('authToken');
+    sessionStorage.removeItem('refreshToken');
+    sessionStorage.removeItem('authUser');
+    sessionStorage.removeItem('doctorUser');
+    sessionStorage.clear();
     set({ isAuthenticated: false, activeTab: 'dashboard' });
     get().addToast('Signed out of Doctor Portal successfully.', 'info');
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('auth-change'));
+      window.dispatchEvent(new Event('storage'));
+    }
   },
 
   resetPassword: (email) => {
@@ -99,24 +411,24 @@ export const useDoctorStore = create((set, get) => ({
       const newAdmitted = alreadyAdmitted
         ? state.admittedPatients
         : [
-            {
-              id: 'p-emg-01',
-              uhid: updatedCase.uhid,
-              patientName: updatedCase.patientName,
-              age: updatedCase.age,
-              gender: updatedCase.gender,
-              roomType: 'Cath Lab ICU / CCU',
-              bedNumber: 'CCU-01',
-              admissionDate: '2026-10-09',
-              primaryConsultant: 'Dr. Samatha Arora',
-              diagnosis: 'Acute Inferior Wall STEMI - Post Primary PCI',
-              status: 'Critical',
-              vitals: updatedCase.vitals,
-              nursingNotes:
-                'Direct admission from Casualty. Primary coronary intervention initiated under Dr. Samatha Arora.',
-            },
-            ...state.admittedPatients,
-          ];
+          {
+            id: 'p-emg-01',
+            uhid: updatedCase.uhid,
+            patientName: updatedCase.patientName,
+            age: updatedCase.age,
+            gender: updatedCase.gender,
+            roomType: 'Cath Lab ICU / CCU',
+            bedNumber: 'CCU-01',
+            admissionDate: '2026-10-09',
+            primaryConsultant: 'Dr. Samatha Arora',
+            diagnosis: 'Acute Inferior Wall STEMI - Post Primary PCI',
+            status: 'Critical',
+            vitals: updatedCase.vitals,
+            nursingNotes:
+              'Direct admission from Casualty. Primary coronary intervention initiated under Dr. Samatha Arora.',
+          },
+          ...state.admittedPatients,
+        ];
 
       return {
         activeEmergencyCase: updatedCase,
@@ -133,8 +445,8 @@ export const useDoctorStore = create((set, get) => ({
         a.patientId === patientId || a.id === patientId
           ? { ...a, status: 'In-Room' }
           : a.status === 'In-Room'
-          ? { ...a, status: 'Waiting' }
-          : a
+            ? { ...a, status: 'Waiting' }
+            : a
       ),
     }));
     get().startConsultationForPatient(patientId);

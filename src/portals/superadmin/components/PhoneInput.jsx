@@ -34,6 +34,8 @@ export const PhoneInput = ({ value, onChange, onBlur, error, placeholder = '9876
         pattern="[0-9]*"
         maxLength={10}
         required
+        name={name}
+        onBlur={onBlur}
         placeholder={placeholder}
         value={value}
         onChange={handleChange}

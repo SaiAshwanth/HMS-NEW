@@ -1,7 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import adminService from '../services/adminService';
 import {
-  DEFAULT_PHARMACISTS,
   INITIAL_APPOINTMENTS,
   INITIAL_BILLING,
   INITIAL_PHARMACY_ITEMS,
@@ -169,16 +168,15 @@ export const AdminProvider = ({ children }) => {
     } catch (err) {
       const status = err.response?.status;
       setPharmacistsStatus(status || 500);
-      // If 404, the endpoint is not yet active on the backend, so we gracefully use default fallback
+      setPharmacists([]);
       if (status === 404) {
-        setPharmacists(DEFAULT_PHARMACISTS);
-        setPharmacistsError(null);
+        setPharmacistsError('Pharmacist records endpoint is not available on the server (HTTP 404).');
       } else if (status === 401) {
         setPharmacistsError('Session expired. Please log in again.');
       } else if (status === 403) {
         setPharmacistsError('Access forbidden: Insufficient administrative privileges.');
       } else {
-        setPharmacists(DEFAULT_PHARMACISTS);
+        setPharmacistsError(err.response?.data?.message || err.message || 'Failed to fetch pharmacists from server.');
       }
     } finally {
       setLoadingPharmacists(false);

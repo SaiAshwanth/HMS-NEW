@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { X, Pill, CheckCircle2, AlertCircle, Clock, Shield, User, Phone, Mail, Lock } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
 import { validateShiftTimes } from '../../../services/pharmacistService.js';
+import { useFormValidation } from '../hooks/useFormValidation.js';
+import { PasswordInput } from './PasswordInput.jsx';
+import { PhoneInput } from './PhoneInput.jsx';
 
 export const PharmacistRegistrationModal = () => {
   const {
@@ -23,9 +26,42 @@ export const PharmacistRegistrationModal = () => {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
-  const [errors, setErrors] = useState({});
+  // Backend (server-side) field errors; client-side errors are derived live below
+  const [serverErrors, setErrors] = useState({});
   const [generalError, setGeneralError] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Live client-side validation of the current values (order = visual order in the form)
+  const cleanPhone = phone.replace(/\D/g, '');
+  const clientErrors = {};
+  if (!firstName.trim()) clientErrors.firstName = 'First name is required';
+  else if (firstName.trim().length > 75) clientErrors.firstName = 'First name cannot exceed 75 characters';
+  if (lastName.trim().length > 75) clientErrors.lastName = 'Last name cannot exceed 75 characters';
+  if (!cleanPhone) clientErrors.phone = 'Contact phone number is required';
+  else if (cleanPhone.length !== 10) clientErrors.phone = 'Enter a valid 10-digit mobile number';
+  if (!email.trim()) clientErrors.email = 'Login email is required';
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) clientErrors.email = 'Enter a valid email address';
+  if (!shiftStartTime) clientErrors.shiftStartTime = 'Shift start time is required';
+  if (!shiftEndTime) clientErrors.shiftEndTime = 'Shift end time is required';
+  if (shiftStartTime && shiftEndTime) {
+    // 24-hr shift times validation
+    const timeCheck = validateShiftTimes(shiftStartTime, shiftEndTime);
+    if (!timeCheck.valid) clientErrors.shiftEndTime = timeCheck.error;
+  }
+  if (!username.trim()) clientErrors.username = 'Username is required';
+  else if (username.trim().length < 3 || username.trim().length > 50) clientErrors.username = 'Username must be 3-50 characters';
+  if (!password) clientErrors.password = 'Password is required';
+  else if (password.length < 6 || password.length > 128) clientErrors.password = 'Password must be 6-128 characters';
+  if (!confirmPassword) clientErrors.confirmPassword = 'Please confirm the password';
+  else if (confirmPassword !== password) clientErrors.confirmPassword = 'Passwords do not match';
+
+  const {
+    formRef,
+    errors,
+    markTouched,
+    markDirty,
+    attemptSubmit,
+  } = useFormValidation({ isOpen: isPharmacistModalOpen, clientErrors, serverErrors });
 
   if (!isPharmacistModalOpen) return null;
 
@@ -53,53 +89,8 @@ export const PharmacistRegistrationModal = () => {
     setErrors({});
     setGeneralError(null);
 
-    const newErrors = {};
-
-    // Validate fields
-    if (!firstName.trim()) {
-      newErrors.firstName = 'First name is required (max 75 characters)';
-    } else if (firstName.trim().length > 75) {
-      newErrors.firstName = 'First name cannot exceed 75 characters';
-    }
-
-    if (lastName.trim().length > 75) {
-      newErrors.lastName = 'Last name cannot exceed 75 characters';
-    }
-
-    const cleanPhone = phone.trim().replace(/^\+91\s*/, '');
-    if (!cleanPhone) {
-      newErrors.phone = 'Phone number is required';
-    } else if (cleanPhone.length < 7 || cleanPhone.length > 20) {
-      newErrors.phone = 'Enter a valid phone number (up to 20 digits)';
-    }
-
-    if (!email.trim()) {
-      newErrors.email = 'Login email is required';
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      newErrors.email = 'Enter a valid email address';
-    }
-
-    // 24-hr Shift times validation
-    const timeCheck = validateShiftTimes(shiftStartTime, shiftEndTime);
-    if (!timeCheck.valid) {
-      newErrors.shiftEndTime = timeCheck.error;
-    }
-
-    // Login credentials validation
-    if (username.trim().length < 3 || username.trim().length > 50) {
-      newErrors.username = 'Username must be 3-50 characters';
-    }
-    if (!password || password.length < 6 || password.length > 128) {
-      newErrors.password = 'Password must be 6-128 characters';
-    }
-    if (confirmPassword !== password) {
-      newErrors.confirmPassword = 'Passwords do not match';
-    }
-
-    if (Object.keys(newErrors).length > 0) {
-      setErrors(newErrors);
-      return;
-    }
+    // Reveals ALL missing/invalid fields at once and focuses the first one
+    if (!attemptSubmit()) return;
 
     setIsSubmitting(true);
     try {
@@ -151,7 +142,14 @@ export const PharmacistRegistrationModal = () => {
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-5 max-h-[82vh] overflow-y-auto">
+        <form
+          ref={formRef}
+          noValidate
+          onSubmit={handleSubmit}
+          onBlur={markTouched}
+          onChange={markDirty}
+          className="p-6 space-y-5 max-h-[82vh] overflow-y-auto"
+        >
           {generalError && (
             <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2.5">
               <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
@@ -178,6 +176,7 @@ export const PharmacistRegistrationModal = () => {
                 </label>
                 <input
                   type="text"
+                  name="firstName"
                   required
                   maxLength={75}
                   placeholder="e.g. Asha"
@@ -186,9 +185,8 @@ export const PharmacistRegistrationModal = () => {
                     setFirstName(e.target.value);
                     if (errors.firstName) setErrors((prev) => ({ ...prev, firstName: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.firstName ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.firstName ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
                 {errors.firstName && <p className="text-[11px] text-rose-500 mt-1">{errors.firstName}</p>}
               </div>
@@ -199,6 +197,7 @@ export const PharmacistRegistrationModal = () => {
                 </label>
                 <input
                   type="text"
+                  name="lastName"
                   maxLength={75}
                   placeholder="e.g. Reddy"
                   value={lastName}
@@ -213,21 +212,16 @@ export const PharmacistRegistrationModal = () => {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Phone Number <span className="text-rose-500">*</span>
+                  Contact Phone Number (+91) <span className="text-rose-500">*</span>
                 </label>
-                <input
-                  type="tel"
-                  required
-                  maxLength={20}
-                  placeholder="e.g. 9876543210"
+                <PhoneInput
+                  name="phone"
                   value={phone}
-                  onChange={(e) => {
-                    setPhone(e.target.value);
+                  onChange={(digits) => {
+                    setPhone(digits);
                     if (errors.phone) setErrors((prev) => ({ ...prev, phone: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-mono ${
-                    errors.phone ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  error={errors.phone}
                 />
                 {errors.phone && <p className="text-[11px] text-rose-500 mt-1">{errors.phone}</p>}
               </div>
@@ -238,6 +232,7 @@ export const PharmacistRegistrationModal = () => {
                 </label>
                 <input
                   type="email"
+                  name="email"
                   required
                   maxLength={150}
                   placeholder="asha.reddy@test.com"
@@ -246,9 +241,8 @@ export const PharmacistRegistrationModal = () => {
                     setEmail(e.target.value);
                     if (errors.email) setErrors((prev) => ({ ...prev, email: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.email ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.email ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
                 {errors.email && <p className="text-[11px] text-rose-500 mt-1">{errors.email}</p>}
               </div>
@@ -270,14 +264,20 @@ export const PharmacistRegistrationModal = () => {
                     </label>
                     <input
                       type="time"
+                      name="shiftStartTime"
                       required
                       value={shiftStartTime}
                       onChange={(e) => {
                         setShiftStartTime(e.target.value);
                         if (errors.shiftEndTime) setErrors((prev) => ({ ...prev, shiftEndTime: '' }));
+                        if (errors.shiftStartTime) setErrors((prev) => ({ ...prev, shiftStartTime: '' }));
                       }}
-                      className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                      className={`w-full px-3 py-2 text-xs font-mono bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.shiftStartTime ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                        }`}
                     />
+                    {errors.shiftStartTime && (
+                      <p className="text-[11px] text-rose-500 mt-1">{errors.shiftStartTime}</p>
+                    )}
                   </div>
 
                   <div>
@@ -286,15 +286,15 @@ export const PharmacistRegistrationModal = () => {
                     </label>
                     <input
                       type="time"
+                      name="shiftEndTime"
                       required
                       value={shiftEndTime}
                       onChange={(e) => {
                         setShiftEndTime(e.target.value);
                         if (errors.shiftEndTime) setErrors((prev) => ({ ...prev, shiftEndTime: '' }));
                       }}
-                      className={`w-full px-3 py-2 text-xs font-mono bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                        errors.shiftEndTime ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                      }`}
+                      className={`w-full px-3 py-2 text-xs font-mono bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.shiftEndTime ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                        }`}
                     />
                     {errors.shiftEndTime && (
                       <p className="text-[11px] text-rose-500 mt-1">{errors.shiftEndTime}</p>
@@ -310,7 +310,7 @@ export const PharmacistRegistrationModal = () => {
             <div className="flex items-center gap-2 pb-2 border-b border-slate-200">
               <span className="text-xs font-bold text-teal-800 uppercase tracking-wider flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-teal-600"></span>
-                Step 2: Portal Login Account (POST /pharmacist-auth/register)
+                Pharmacist Registration
               </span>
             </div>
 
@@ -321,6 +321,7 @@ export const PharmacistRegistrationModal = () => {
                 </label>
                 <input
                   type="text"
+                  name="username"
                   required
                   minLength={3}
                   maxLength={50}
@@ -330,9 +331,8 @@ export const PharmacistRegistrationModal = () => {
                     setUsername(e.target.value);
                     if (errors.username) setErrors((prev) => ({ ...prev, username: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-mono ${
-                    errors.username ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-mono ${errors.username ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
                 {errors.username && <p className="text-[11px] text-rose-500 mt-1">{errors.username}</p>}
                 <p className="text-[10px] text-slate-400 mt-0.5">3-50 chars</p>
@@ -342,8 +342,8 @@ export const PharmacistRegistrationModal = () => {
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Portal Password <span className="text-rose-500">*</span>
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
+                  name="password"
                   required
                   minLength={6}
                   maxLength={128}
@@ -353,9 +353,8 @@ export const PharmacistRegistrationModal = () => {
                     setPassword(e.target.value);
                     if (errors.password) setErrors((prev) => ({ ...prev, password: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.password ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.password ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
                 {errors.password && <p className="text-[11px] text-rose-500 mt-1">{errors.password}</p>}
                 <p className="text-[10px] text-slate-400 mt-0.5">6-128 chars</p>
@@ -365,8 +364,8 @@ export const PharmacistRegistrationModal = () => {
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Confirm Password <span className="text-rose-500">*</span>
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
+                  name="confirmPassword"
                   required
                   placeholder="••••••••"
                   value={confirmPassword}
@@ -374,9 +373,8 @@ export const PharmacistRegistrationModal = () => {
                     setConfirmPassword(e.target.value);
                     if (errors.confirmPassword) setErrors((prev) => ({ ...prev, confirmPassword: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.confirmPassword ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.confirmPassword ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
                 {errors.confirmPassword && (
                   <p className="text-[11px] text-rose-500 mt-1">{errors.confirmPassword}</p>

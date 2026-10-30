@@ -23,28 +23,40 @@ export const pharmacyService = {
   getReturns: () => clone(returns),
 
   // ---- Real backend --------------------------------------------------------
-  // The logged-in pharmacist's own profile (read-only — only SuperAdmin can edit it).
-  // GET /api/v1/pharmacist-profile → { success, message, data: { PharmacistId, UserId, FirstName, LastName, Phone, ShiftStartTime, ShiftEndTime } }
+  // The logged-in pharmacist's own profile: GET /pharmacist-profile, PUT /pharmacist-profile
   // Resolves to null when no profile has been created yet (404).
   getMyProfile: async () => {
     try {
-      // Base URL is http://192.168.0.105:5000, so the full path includes /api/v1.
-      const { data: json } = await axiosInstance.get('/api/v1/pharmacist-profile', { timeout: 15000 }); // don't hang on 'Loading…' if the server is slow
+      const { data: json } = await axiosInstance.get('/pharmacist-profile', { timeout: 15000 });
       const p = Array.isArray(json?.data) ? json.data[0] : json?.data;
       if (!p) return null;
       const time = (t) => String(t || '').slice(0, 5); // "09:00" (also trims "09:00:00")
       return {
-        pharmacistId: p.PharmacistId,
-        userId: p.UserId,
-        firstName: p.FirstName || '',
-        lastName: p.LastName || '',
-        phone: p.Phone || '',
-        shiftStart: time(p.ShiftStartTime),
-        shiftEnd: time(p.ShiftEndTime),
+        pharmacistId: p.PharmacistId ?? p.pharmacistId,
+        PharmacistId: p.PharmacistId ?? p.pharmacistId,
+        userId: p.UserId ?? p.userId,
+        UserId: p.UserId ?? p.userId,
+        firstName: p.FirstName || p.firstName || '',
+        lastName: p.LastName || p.lastName || '',
+        phone: p.Phone || p.phone || '',
+        email: p.Email || p.email || '',
+        shiftStart: time(p.ShiftStartTime || p.shiftStartTime),
+        shiftEnd: time(p.ShiftEndTime || p.shiftEndTime),
       };
     } catch (error) {
       if (error.response?.status === 404) return null;
       throw error;
     }
+  },
+
+  updateMyProfile: async ({ firstName, lastName, phone, email }) => {
+    const payload = {
+      firstName: String(firstName || '').trim(),
+      lastName: lastName ? String(lastName).trim() : '',
+      phone: String(phone || '').replace(/^\+91\s*/, '').trim(),
+      email: String(email || '').trim(),
+    };
+    const response = await axiosInstance.put('/pharmacist-profile', payload);
+    return response.data;
   },
 };

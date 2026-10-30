@@ -152,9 +152,10 @@ export const ReportsPage = () => {
     );
   };
 
-  const doctorDisplayName = activeDoctor?.name?.includes('Samatha')
-    ? 'Samatha'
-    : (activeDoctor?.name?.split(' ')?.[1] || 'Samatha');
+  const doctorDisplayName =
+    activeDoctor?.firstName ||
+    activeDoctor?.name?.replace(/^Dr\.?\s*/i, '').split(' ')[0] ||
+    'Physician';
 
   return (
     <div className="relative overflow-hidden p-3 sm:p-4 lg:p-4.5 bg-gradient-to-br from-[#E2F2E7] via-[#EDF8F1] to-[#DBEFE1] rounded-2xl sm:rounded-3xl border border-white/90 ring-1 ring-emerald-200/50 shadow-[0_8px_30px_rgba(20,75,45,0.05)] space-y-2.5 font-sans text-slate-800 select-none">

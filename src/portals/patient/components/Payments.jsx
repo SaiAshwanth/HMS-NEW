@@ -53,10 +53,10 @@ const Payments = () => {
               LUNAR HOSPITALS — PATIENT PORTAL
             </span>
           </div>
-          <h2 className="text-2xl font-extrabold uppercase tracking-tight" style={{ color: '#0F172A' }}>
-            BILLING &<br />PAYMENTS HUB
+          <h2 className="text-xl sm:text-2xl font-extrabold uppercase tracking-tight" style={{ color: '#0F172A' }}>
+            BILLING & PAYMENTS HUB
           </h2>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
             Pay outstanding hospital invoices securely or review tax receipts and insurance claims.
           </p>
         </div>
@@ -106,9 +106,9 @@ const Payments = () => {
         </h3>
 
         {pendingInvoices.length === 0 ? (
-          <div className="bg-white p-8 rounded-2xl border border-slate-200/80 text-center">
+          <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200/80 text-center">
             <CheckCircle2 className="w-8 h-8 mx-auto mb-2" style={{ color: PRIMARY }} />
-            <p className="font-bold text-slate-700">All clear! No pending hospital bills.</p>
+            <p className="font-bold text-slate-700 text-sm">All clear! No pending hospital bills.</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -134,9 +134,9 @@ const Payments = () => {
 
                   <div className="my-3 py-2.5 border-y border-slate-100 space-y-1.5 text-[11px] text-slate-600">
                     {inv.items.map((item, idx) => (
-                      <div key={idx} className="flex justify-between">
-                        <span>{item.description}</span>
-                        <span className="font-mono font-semibold">${item.cost.toFixed(2)}</span>
+                      <div key={idx} className="flex justify-between gap-2">
+                        <span className="truncate">{item.description}</span>
+                        <span className="font-mono font-semibold shrink-0">${item.cost.toFixed(2)}</span>
                       </div>
                     ))}
                   </div>
@@ -145,7 +145,7 @@ const Payments = () => {
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-0 pt-2 border-t sm:border-t-0 border-slate-100">
                   <div>
                     <span className="text-[9.5px] text-slate-400 uppercase font-mono font-bold block">Total Payable</span>
-                    <span className="text-xl font-black text-slate-900">${inv.amount.toFixed(2)}</span>
+                    <span className="text-lg sm:text-xl font-black text-slate-900">${inv.amount.toFixed(2)}</span>
                   </div>
                   <button
                     onClick={() => { setSelectedInvoice(inv); setPaymentComplete(false); }}
@@ -220,34 +220,34 @@ const Payments = () => {
             {!paymentComplete ? (
               <>
                 <div className="flex justify-between items-center pb-3 border-b border-slate-100">
-                  <h3 className="font-extrabold uppercase tracking-tight text-slate-900">PAY INVOICE</h3>
+                  <h3 className="font-extrabold uppercase tracking-tight text-slate-900 text-sm sm:text-base">PAY INVOICE</h3>
                   <button onClick={handleCloseModal} className="text-slate-400 hover:text-slate-600 cursor-pointer">
                     <X className="w-5 h-5" />
                   </button>
                 </div>
 
                 {/* Invoice Summary */}
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1.5 text-sm">
+                <div className="p-3.5 sm:p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1.5 text-xs sm:text-sm">
                   <div className="flex justify-between">
                     <span className="text-slate-500 text-xs font-mono">Invoice</span>
                     <span className="font-bold text-slate-900 text-xs font-mono">{selectedInvoice.id}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-500 text-xs">Service</span>
-                    <span className="font-bold text-slate-900 text-xs">{selectedInvoice.service}</span>
+                    <span className="font-bold text-slate-900 text-xs truncate max-w-[200px] text-right">{selectedInvoice.service}</span>
                   </div>
                   <div className="flex justify-between pt-2 border-t border-slate-200">
-                    <span className="font-bold text-slate-700 text-sm">Amount Due</span>
-                    <span className="text-xl font-black text-slate-900">${selectedInvoice.amount.toFixed(2)}</span>
+                    <span className="font-bold text-slate-700 text-xs sm:text-sm">Amount Due</span>
+                    <span className="text-lg sm:text-xl font-black text-slate-900">${selectedInvoice.amount.toFixed(2)}</span>
                   </div>
                 </div>
 
                 {/* Payment Method */}
                 <div>
-                  <label className="block text-[10.5px] font-mono font-bold uppercase tracking-[0.15em] text-slate-700 mb-2">
+                  <label className="block text-[10px] sm:text-[10.5px] font-mono font-bold uppercase tracking-[0.15em] text-slate-700 mb-2">
                     Payment Method
                   </label>
-                  <div className="flex gap-2">
+                  <div className="flex gap-1.5 sm:gap-2">
                     {[
                       { id: 'card', label: 'CARD' },
                       { id: 'upi', label: 'UPI' },
@@ -273,30 +273,30 @@ const Payments = () => {
                 <form onSubmit={handleProcessPayment} className="space-y-4">
                   {paymentMethod === 'card' && (
                     <div>
-                      <label className="block text-[10.5px] font-mono font-bold uppercase tracking-[0.15em] text-slate-700 mb-1.5">Card Number</label>
+                      <label className="block text-[10px] sm:text-[10.5px] font-mono font-bold uppercase tracking-[0.15em] text-slate-700 mb-1.5">Card Number</label>
                       <input
                         type="text"
                         value={cardNumber}
                         onChange={(e) => setCardNumber(e.target.value)}
-                        className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 text-sm font-mono focus:outline-none"
+                        className="w-full px-3.5 py-2 sm:py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 text-xs sm:text-sm font-mono focus:outline-none"
                         placeholder="**** **** **** ****"
                       />
                     </div>
                   )}
                   {paymentMethod === 'upi' && (
                     <div>
-                      <label className="block text-[10.5px] font-mono font-bold uppercase tracking-[0.15em] text-slate-700 mb-1.5">UPI ID</label>
+                      <label className="block text-[10px] sm:text-[10.5px] font-mono font-bold uppercase tracking-[0.15em] text-slate-700 mb-1.5">UPI ID</label>
                       <input
                         type="text"
                         value={upiId}
                         onChange={(e) => setUpiId(e.target.value)}
-                        className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 text-sm font-mono focus:outline-none"
+                        className="w-full px-3.5 py-2 sm:py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 text-xs sm:text-sm font-mono focus:outline-none"
                         placeholder="name@bank"
                       />
                     </div>
                   )}
                   {paymentMethod === 'insurance' && (
-                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-700">
+                    <div className="p-3 sm:p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-700">
                       <p className="font-bold">Aethel Global Health Insurance</p>
                       <p className="text-xs text-slate-500 mt-0.5">Policy: AGH-992014-X • Coverage: 80% OPD</p>
                     </div>
@@ -305,7 +305,7 @@ const Payments = () => {
                   <button
                     type="submit"
                     disabled={isProcessing}
-                    className="w-full text-white font-mono font-bold py-3.5 px-6 rounded-full text-[10.5px] uppercase tracking-[0.12em] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70"
+                    className="w-full text-white font-mono font-bold py-3 sm:py-3.5 px-6 rounded-full text-[10px] sm:text-[10.5px] uppercase tracking-[0.12em] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70"
                     style={{ background: PRIMARY }}
                     onMouseEnter={e => { if (!isProcessing) e.currentTarget.style.background = PRIMARY_DARK; }}
                     onMouseLeave={e => e.currentTarget.style.background = PRIMARY}
@@ -321,22 +321,22 @@ const Payments = () => {
             ) : (
               <div className="text-center space-y-4 py-4">
                 <div
-                  className="w-16 h-16 rounded-full flex items-center justify-center mx-auto"
+                  className="w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center mx-auto"
                   style={{ background: `${PRIMARY}15` }}
                 >
-                  <CheckCircle2 className="w-10 h-10" style={{ color: PRIMARY }} />
+                  <CheckCircle2 className="w-8 h-8 sm:w-10 sm:h-10" style={{ color: PRIMARY }} />
                 </div>
                 <div>
-                  <h3 className="text-2xl font-extrabold uppercase tracking-tight" style={{ color: '#0F172A' }}>
+                  <h3 className="text-xl sm:text-2xl font-extrabold uppercase tracking-tight" style={{ color: '#0F172A' }}>
                     PAYMENT SUCCESSFUL
                   </h3>
-                  <p className="text-sm text-slate-500 mt-1">
+                  <p className="text-xs sm:text-sm text-slate-500 mt-1">
                     ${selectedInvoice.amount.toFixed(2)} paid for {selectedInvoice.service}
                   </p>
                 </div>
                 <button
                   onClick={handleCloseModal}
-                  className="text-white font-mono font-bold py-3 px-6 rounded-full text-[10.5px] uppercase tracking-[0.12em] cursor-pointer"
+                  className="w-full sm:w-auto text-white font-mono font-bold py-2.5 sm:py-3 px-6 rounded-full text-[10.5px] uppercase tracking-[0.12em] cursor-pointer"
                   style={{ background: PRIMARY }}
                   onMouseEnter={e => e.currentTarget.style.background = PRIMARY_DARK}
                   onMouseLeave={e => e.currentTarget.style.background = PRIMARY}

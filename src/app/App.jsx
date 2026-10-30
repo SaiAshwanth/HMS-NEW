@@ -4,6 +4,7 @@ import {
   Routes,
   Route,
   useLocation,
+  Navigate,
 } from 'react-router-dom';
 
 import { PageContainer } from '../components/layout/PageContainer';
@@ -26,6 +27,7 @@ import { CampusSection } from '../features/campus/pages/CampusSection';
 import { VisitReimaginedSection } from '../features/home/sections/VisitReimaginedSection';
 import { AppointmentSection } from '../features/appointments/pages/AppointmentSection';
 import LoginPage from '../features/auth/pages/LoginPage';
+import PatientRegister from '../portals/patient/components/PatientRegister';
 
 // Portal Dashboards
 import PatientDashboard from '../portals/patient/pages/PatientDashboard';
@@ -95,8 +97,8 @@ export function App() {
         {/* <Route
             path="/portal/pharmacist"
             element={
-              <ProtectedRoute allowedRole="pharmacist">
-                <PharmacistDashboard />
+              <ProtectedRoute allowedRole="staff">
+                <StaffDashboard />
               </ProtectedRoute>
             }
           /> */}
@@ -127,14 +129,12 @@ export function App() {
           }
         />
 
-
-            <Route path="/portal/doctor" element={<DoctorDashboard />} />
-        <Route path="/portal/doctor/*" element={<DoctorDashboard />} />
-        <Route path="/portal/doctor/login" element={<DoctorLogin />} />
-        <Route path="/doctor" element={<DoctorDashboard />} />
-        <Route path="/doctor-portal" element={<DoctorDashboard />} />
-        <Route path="/portals/doctor" element={<DoctorDashboard />} />
-        <Route path="/doctor/login" element={<DoctorLogin />} />
+          {/* Shorthand / legacy redirects for Doctor portal */}
+          <Route path="/portal/doctor/login" element={<Navigate to="/login" replace />} />
+          <Route path="/doctor" element={<Navigate to="/portal/doctor" replace />} />
+          <Route path="/doctor-portal" element={<Navigate to="/portal/doctor" replace />} />
+          <Route path="/portals/doctor" element={<Navigate to="/portal/doctor" replace />} />
+          <Route path="/doctor/login" element={<Navigate to="/login" replace />} />
 
 
         {/* 2. Public Layout Routes (Includes Header, Footer, and Overlays) */}
@@ -169,6 +169,8 @@ export function App() {
                   }
                 />
                 <Route path="/login" element={<LoginPage />} />
+                <Route path="/register" element={<PatientRegister isStandalone />} />
+                <Route path="/patient/register" element={<PatientRegister isStandalone />} />
               </Routes>
 
               <Footer />

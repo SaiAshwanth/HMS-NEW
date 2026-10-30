@@ -477,6 +477,7 @@ const DashboardOverview = () => {
               return (
                 <motion.button
                   key={m.label}
+                  className="metric-strip-card"
                   whileHover={{ y: -2, borderColor: m.color }}
                   whileTap={{ scale: 0.98 }}
                   onClick={() => setActiveTab(m.tab)}
@@ -571,6 +572,34 @@ const DashboardOverview = () => {
             }
           }
 
+          @media (max-width: 420px) {
+            .specialists-overview-grid {
+              grid-template-columns: 1fr !important;
+            }
+          }
+
+          @media (max-width: 374px) {
+            .metric-strip-card {
+              padding: 8px 8px !important;
+            }
+            .metric-value-num {
+              font-size: 19px !important;
+            }
+            .metric-badge-pill {
+              font-size: 8px !important;
+              padding: 1.5px 5px !important;
+            }
+            .metric-label-text {
+              font-size: 10px !important;
+            }
+            .overview-hero-card {
+              padding: 12px 10px !important;
+            }
+            .quick-actions-grid {
+              gap: 8px !important;
+            }
+          }
+
           @media (min-width: 640px) {
             .appointment-meta-grid {
               grid-template-columns: 1fr 1fr !important;
@@ -601,6 +630,9 @@ const DashboardOverview = () => {
             .quick-actions-grid {
               grid-template-columns: repeat(3, 1fr) !important;
               gap: 10px !important;
+            }
+            .specialists-overview-grid {
+              grid-template-columns: repeat(2, 1fr) !important;
             }
             .overview-hero-card {
               padding: 20px 24px !important;

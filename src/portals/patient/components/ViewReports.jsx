@@ -151,15 +151,15 @@ const ViewReports = () => {
     <div className="space-y-6" style={{ fontFamily: ff }}>
 
       {/* Header & Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
             <span className="text-[9px] font-mono tracking-[0.2em] font-bold uppercase" style={{ color: PRIMARY }}>
               LUNAR HOSPITALS — PATIENT PORTAL
             </span>
           </div>
-          <h2 className="text-2xl font-extrabold uppercase tracking-tight" style={{ color: '#0F172A' }}>
-            MEDICAL RECORDS &<br />DIAGNOSTICS
+          <h2 className="text-xl sm:text-2xl font-extrabold uppercase tracking-tight" style={{ color: '#0F172A' }}>
+            MEDICAL RECORDS & DIAGNOSTICS
           </h2>
           <p className="text-sm text-slate-500 mt-0.5">
             Access verified lab results, clinical scans, and previous medical documentation.

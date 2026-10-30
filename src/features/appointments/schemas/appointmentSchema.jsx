@@ -1,4 +1,7 @@
 import { z } from 'zod';
+
+const getTodayDateString = () => new Date().toISOString().split('T')[0];
+
 export const appointmentSchema = z.object({
     specialityId: z.string().min(1, 'Please select a medical speciality'),
     doctorId: z.string().min(1, 'Please select a consultant physician'),

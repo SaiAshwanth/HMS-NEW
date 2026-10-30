@@ -345,11 +345,11 @@ const PatientHeader = () => {
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               fontSize: 12.5, fontWeight: 800, color: '#fff',
             }}>
-              {patient.fullName?.charAt(0) || 'P'}
+              {patient?.fullName?.charAt(0) || 'P'}
             </div>
             <div className="hidden lg:block" style={{ textAlign: 'left' }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#0F172A', lineHeight: 1 }}>{patient.fullName?.split(' ')[0]}</div>
-              <div style={{ fontSize: 9.5, color: '#64748B', fontFamily: 'monospace', marginTop: 2 }}>{patient.id}</div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: '#0F172A', lineHeight: 1 }}>{patient?.fullName?.split(' ')[0]}</div>
+              <div style={{ fontSize: 9.5, color: '#64748B', fontFamily: 'monospace', marginTop: 2 }}>{patient?.id}</div>
             </div>
             <ChevronDown size={13} color="#64748B" />
           </motion.button>
@@ -359,7 +359,7 @@ const PatientHeader = () => {
               <motion.div
                 variants={dropdownVariants} initial="hidden" animate="visible" exit="exit"
                 style={{
-                  position: 'absolute', right: 0, top: 46, width: 220,
+                  position: 'absolute', right: 0, top: 46, width: 220, maxWidth: 'min(220px, calc(100vw - 24px))',
                   background: '#FFFFFF',
                   border: '1px solid #E2E8F0',
                   borderRadius: 14, boxShadow: '0 12px 36px rgba(15,23,42,0.12)',
@@ -367,8 +367,8 @@ const PatientHeader = () => {
                 }}
               >
                 <div style={{ padding: '10px 12px', borderBottom: '1px solid #F1F5F9', marginBottom: 4 }}>
-                  <p style={{ fontSize: 12.5, fontWeight: 700, color: '#0F172A', margin: '0 0 2px' }}>{patient.fullName}</p>
-                  <p style={{ fontSize: 10.5, color: '#64748B', fontFamily: 'monospace', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{patient.email}</p>
+                  <p style={{ fontSize: 12.5, fontWeight: 700, color: '#0F172A', margin: '0 0 2px' }}>{patient?.fullName}</p>
+                  <p style={{ fontSize: 10.5, color: '#64748B', fontFamily: 'monospace', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{patient?.email}</p>
                 </div>
                 {[
                   { icon: User, label: 'View Profile', tab: 'profile' },
