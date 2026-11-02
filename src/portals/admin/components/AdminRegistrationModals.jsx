@@ -1,5 +1,5 @@
 import React from 'react';
-import axiosInstance from '../../../axios/axios';
+import adminService from '../services/adminService';
 import { useAdmin } from '../context/AdminContext';
 import {
   HMSContext,
@@ -8,7 +8,8 @@ import {
 } from '../../superadmin/context/HMSContext.jsx';
 import { PatientRegistrationModal } from '../../superadmin/components/PatientRegistrationModal.jsx';
 
-// Reuses the Super Admin patient registration modal by feeding it an admin-backed HMSContext value.
+// Reuses the Super Admin patient registration modal (UI only) by feeding it an admin-backed HMSContext value.
+// The request itself goes to the admin endpoint POST /admin-profile/patients.
 // Doctor and pharmacist registration are Super Admin only.
 // ponytail: only the fields this modal reads from useHMS() are provided.
 export const AdminRegistrationModals = () => {
@@ -23,8 +24,12 @@ export const AdminRegistrationModals = () => {
 
   const registerPatient = async (patientData) => {
     const payload = buildPatientRegistrationPayload(patientData);
+    // The admin API accepts only Outpatient | Inpatient, and rejects "" for dateOfBirth.
+    if (payload.admissionType === 'OPD') payload.admissionType = 'Outpatient';
+    if (!['Outpatient', 'Inpatient'].includes(payload.admissionType)) delete payload.admissionType;
+    if (!payload.dateOfBirth) delete payload.dateOfBirth;
     try {
-      await axiosInstance.post('/patient-auth/register', payload);
+      await adminService.registerPatient(payload);
     } catch (error) {
       const parsed = extractApiError(error, 'Could not register patient.');
       showToast('Patient Registration Failed', parsed.message, 'warning');

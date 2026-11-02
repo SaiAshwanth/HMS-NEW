@@ -1,11 +1,11 @@
 import axiosInstance from '../../../axios/axios';
-import { doctorProfileService } from '../../../services/doctorProfileService.js';
-import { normalizeDoctorRecord } from '../../superadmin/context/HMSContext.jsx';
 
 /**
  * Service for handling Admin portal API requests.
- * Patient and doctor lists use the same endpoints as the Super Admin portal so both portals show
- * the same data; the /admin-profile/ endpoints are the fallback if the server rejects the admin token.
+ * Patients and doctors use the /admin-profile/ endpoints from the backend's Admin Portal API guide (1 Nov 2026).
+ *
+ * Paged list responses: { success, message, data: { items, page, pageSize, totalCount, totalPages } }
+ * Single-record responses: { success, message, data: {...} }
  */
 
 const getWithFallback = async (primaryPath, fallbackPath) => {
@@ -21,13 +21,36 @@ const getWithFallback = async (primaryPath, fallbackPath) => {
   }
 };
 
-const isForbiddenOrMissing = (error) => [403, 404].includes(error.response?.status);
+const PAGE_SIZE = 100;
 
-const listFrom = (resData) =>
-  resData?.data?.patients ||
-  resData?.patients ||
-  (Array.isArray(resData?.data) ? resData.data : null) ||
-  (Array.isArray(resData) ? resData : []);
+// Walks every page of a paged list endpoint, since the dashboard, reports and header search need the full list.
+// pageSize 100 is the server maximum (larger values return 422).
+// ponytail: loads every page up front; switch the tables to server-side paging if lists reach thousands of rows
+const getAllPages = async (path) => {
+  const items = [];
+  for (let page = 1; ; page++) {
+    const res = await axiosInstance.get(path, { params: { page, pageSize: PAGE_SIZE } });
+    const data = res.data?.data || {};
+    // The deployed server (2 Nov 2026) still returns a bare array with no totals; a short page means the last one.
+    if (Array.isArray(data)) {
+      items.push(...data);
+      if (data.length < PAGE_SIZE) return items.map(camelKeys);
+      continue;
+    }
+    items.push(...(data.items || []));
+    if (page >= (data.totalPages || 1)) return items.map(camelKeys);
+  }
+};
+
+// The deployed server still sends PascalCase / snake_case keys (PatientId, first_name); the guide's format is camelCase.
+// ponytail: drop this once the server matches the guide
+const camelKeys = (o) =>
+  Object.fromEntries(
+    Object.entries(o).map(([k, v]) => [
+      k.replace(/_(\w)/g, (_, c) => c.toUpperCase()).replace(/^[A-Z]/, (c) => c.toLowerCase()),
+      v,
+    ])
+  );
 
 const ageFromDob = (dob) => {
   const birth = new Date(dob);
@@ -38,131 +61,128 @@ const ageFromDob = (dob) => {
   return age;
 };
 
-// Maps a patient from either endpoint into the Super Admin table shape, keeping the
-// PascalCase keys the admin detail modal and dashboard read.
-export const normalizePatientRecord = (p, idx = 0) => {
-  const patientId = p.PatientId ?? p.patientId ?? p.id ?? `pat-${idx + 1}`;
-  const userId = p.UserId ?? p.userId ?? null;
-  const firstName = p.FirstName || p.firstName || '';
-  const lastName = p.LastName || p.lastName || '';
-  const name =
-    p.FullName || p.fullName || p.name || `${firstName} ${lastName}`.trim() || p.Username || p.username || 'Unnamed Patient';
-  const dob = p.DateOfBirth || p.dateOfBirth || p.dob || '';
-  const rawBlood = p.BloodGroup || p.bloodGroup || '';
-  const bloodGroup = rawBlood.includes('Not Tested') ? '' : rawBlood;
-  const phone = p.Phone || p.phone || '';
-  const email = p.Email || p.email || '';
-  const gender = p.Gender || p.gender || 'Unspecified';
-  const address = p.Address || p.address || '';
-  const username = p.Username || p.username || '';
-  const admissionType = p.admissionType || p.AdmissionType;
+// Maps an /admin-profile/patients record into the table shape, keeping the PascalCase keys the
+// admin detail modal and dashboard read.
+export const normalizePatientRecord = (p) => {
+  const patientId = String(p.patientId);
+  const name = p.fullName || `${p.firstName || ''} ${p.lastName || ''}`.trim() || p.username || 'Unnamed Patient';
+  const gender = p.gender || 'Unspecified';
+  const bloodGroup = p.bloodGroup || '';
 
   return {
     ...p,
-    id: String(patientId),
-    PatientId: String(patientId),
-    UserId: userId ? String(userId) : null,
-    mrn: p.PatientMRN ?? p.patientMRN ?? p.mrn ?? `MRN-2026-${String(patientId).padStart(4, '0')}`,
+    id: patientId,
+    PatientId: patientId,
+    UserId: p.userId ? String(p.userId) : null,
+    mrn: p.patientMRN || `MRN-${patientId.padStart(4, '0')}`,
     name,
     FullName: name,
-    FirstName: firstName,
-    LastName: lastName,
+    FirstName: p.firstName || '',
+    LastName: p.lastName || '',
     gender,
     Gender: gender,
-    age: Number(p.age ?? p.Age) || ageFromDob(dob),
-    DateOfBirth: dob,
-    phone,
-    Phone: phone,
-    email,
-    Email: email,
-    address,
-    Address: address,
-    username,
-    Username: username,
+    age: Number(p.age) || ageFromDob(p.dateOfBirth),
+    DateOfBirth: p.dateOfBirth || '',
+    phone: p.phone || '',
+    Phone: p.phone || '',
+    email: p.email || '',
+    Email: p.email || '',
+    address: p.address || '',
+    Address: p.address || '',
+    username: p.username || '',
+    Username: p.username || '',
     bloodGroup,
     BloodGroup: bloodGroup,
     relative: {
-      name: p.relative?.name || p.relativeName || p.RelativeName || p.attendantName || '',
-      relationship: p.relative?.relationship || p.relativeRelationship || p.RelativeRelationship || p.relativeRelation || 'Attendant',
-      phone: p.relative?.phone || p.relativePhone || p.RelativePhone || p.attendantPhone || '',
+      name: p.relativeName || '',
+      relationship: p.relativeRelationship || 'Attendant',
+      phone: p.relativePhone || '',
     },
-    assignedDoctorName: p.assignedDoctorName ?? p.doctorName ?? p.DoctorName ?? '',
-    department: p.department || p.Department || 'General Internal Medicine',
-    status: p.status || p.Status || (admissionType === 'Inpatient' ? 'Admitted' : 'Active OPD'),
-    wardBed: p.wardBed || p.WardBed || '',
+    assignedDoctorName: p.doctorName || '',
+    department: p.department || 'General Internal Medicine',
+    status: p.status || (p.admissionType === 'Inpatient' ? 'Admitted' : 'Active OPD'),
+    wardBed: p.wardBed || '',
+  };
+};
+
+// Maps an /admin-profile/doctors record into the roster shape the admin views and detail modal read.
+// dayOfWeek / startTime / endTime / isActive are what the deployed server sends in place of the guide's fields.
+export const normalizeDoctorRecord = (d) => {
+  const doctorId = String(d.doctorId);
+  const fullName = d.fullName || `${d.firstName || ''} ${d.lastName || ''}`.trim();
+  const name = fullName.startsWith('Dr.') ? fullName : `Dr. ${fullName || 'Medical Specialist'}`;
+  const availableDays = Array.isArray(d.availableDays) ? d.availableDays : d.dayOfWeek ? [d.dayOfWeek.slice(0, 3)] : [];
+  const opdStart = d.opdStartTime || d.startTime;
+  const opdEnd = d.opdEndTime || d.endTime;
+  const opdTimings = opdStart && opdEnd ? `${opdStart} - ${opdEnd}` : '';
+  const specialty = d.specialization || 'General Medicine';
+  const experience = Number(d.yearsOfExperience) || 0;
+
+  return {
+    ...d,
+    id: doctorId,
+    DoctorId: doctorId,
+    doctorId,
+    userId: d.userId ? String(d.userId) : null,
+    UserId: d.userId ? String(d.userId) : null,
+    name,
+    DoctorName: name,
+    firstName: d.firstName || '',
+    FirstName: d.firstName || '',
+    lastName: d.lastName || '',
+    LastName: d.lastName || '',
+    gender: d.gender || '',
+    specialty,
+    specialization: specialty,
+    experience,
+    yearsOfExperience: experience,
+    qualification: d.qualification || '',
+    phone: d.phone || '',
+    email: d.email || '',
+    consultationFee: Number(d.consultationFee) || 0,
+    availableDays,
+    opdTimings,
+    roomNumber: d.opdCabin || '',
+    opdCabin: d.opdCabin || '',
+    status: d.dutyStatus || (d.isActive === false ? 'Off Duty' : 'On Duty'),
+    registrationNumber: d.registrationNumber || '',
+    licenseNumber: d.registrationNumber || '',
+    doctorCode: d.doctorCode || `LH-DOC-${doctorId}`,
+    WorkingDays: availableDays.join(', '),
+    ShiftTiming: opdTimings,
   };
 };
 
 export const adminService = {
   /**
-   * Fetch all registered patients
-   * GET /api/v1/superadmin/patients (same as Super Admin), falls back to /admin-profile/patients
+   * Fetch all registered patients (every page)
+   * GET /api/v1/admin-profile/patients?page=&pageSize=
    */
-  getPatients: async () => {
-    let resData;
-    try {
-      // ponytail: one page of 100, add server-side paging when the patient count outgrows it
-      const res = await axiosInstance.get('/superadmin/patients', { params: { page: 1, pageSize: 100 } });
-      resData = res.data;
-    } catch (error) {
-      if (!isForbiddenOrMissing(error)) throw error;
-      resData = await getWithFallback('/api/v1/admin-profile/patients', '/admin-profile/patients');
-    }
-    return listFrom(resData).map(normalizePatientRecord);
+  getPatients: async () => (await getAllPages('/admin-profile/patients')).map(normalizePatientRecord),
+
+  /**
+   * Register a new patient
+   * POST /api/v1/admin-profile/patients
+   */
+  registerPatient: async (payload) => {
+    const res = await axiosInstance.post('/admin-profile/patients', payload);
+    return res.data;
   },
 
   /**
-   * Fetch single patient by PatientId, UserId, or Username
-   * GET /api/v1/admin-profile/patients/:key
+   * Update a patient's demographics and attendant details
+   * PUT /api/v1/admin-profile/patients/:patientId
    */
-  getPatientByKey: async (key) => {
-    const encoded = encodeURIComponent(key);
-    return getWithFallback(
-      `/api/v1/admin-profile/patients/${encoded}`,
-      `/admin-profile/patients/${encoded}`
-    );
+  updatePatient: async (patientId, payload) => {
+    const res = await axiosInstance.put(`/admin-profile/patients/${encodeURIComponent(patientId)}`, payload);
+    return res.data;
   },
 
   /**
-   * Fetch all registered doctors
-   * GET /doctor-profiles (same as Super Admin), falls back to /admin-profile/doctors
+   * Fetch all registered doctors (every page)
+   * GET /api/v1/admin-profile/doctors?page=&pageSize=
    */
-  getDoctors: async () => {
-    let list;
-    try {
-      list = await doctorProfileService.getDoctorProfiles();
-    } catch (error) {
-      if (!isForbiddenOrMissing(error)) throw error;
-      const raw = listFrom(await getWithFallback('/api/v1/admin-profile/doctors', '/admin-profile/doctors'));
-      // admin-profile uses different key names than /doctor-profiles
-      list = raw.map((d) => ({
-        ...d,
-        name: d.DoctorName || d.doctorName || d.fullName || d.FullName || d.name,
-        specialization: d.Specialization || d.specialization || d.specialty,
-        consultationFee: d.Fee ?? d.fee ?? d.consultationFee ?? d.ConsultationFee,
-        yearsOfExperience: d.ExperienceYears ?? d.experienceYears ?? d.yearsOfExperience ?? d.experience,
-        opdCabin: d.OPDCabin || d.opdCabin || d.OpdCabin || d.RoomNumber || d.roomNumber,
-      }));
-    }
-    // WorkingDays / ShiftTiming are what the admin detail modal and dashboard read
-    return list.map(normalizeDoctorRecord).map((d) => ({
-      WorkingDays: d.availableDays.join(', '),
-      ShiftTiming: d.opdTimings,
-      ...d,
-    }));
-  },
-
-  /**
-   * Fetch single doctor by DoctorId or DoctorName
-   * GET /api/v1/admin-profile/doctors/:key
-   */
-  getDoctorByKey: async (key) => {
-    const encoded = encodeURIComponent(key);
-    return getWithFallback(
-      `/api/v1/admin-profile/doctors/${encoded}`,
-      `/admin-profile/doctors/${encoded}`
-    );
-  },
+  getDoctors: async () => (await getAllPages('/admin-profile/doctors')).map(normalizeDoctorRecord),
 
   /**
    * Fetch all registered pharmacists
@@ -170,18 +190,6 @@ export const adminService = {
    */
   getPharmacists: async () => {
     return getWithFallback('/api/v1/admin-profile/pharmacists', '/admin-profile/pharmacists');
-  },
-
-  /**
-   * Fetch single pharmacist by key
-   * GET /api/v1/admin-profile/pharmacists/:key
-   */
-  getPharmacistByKey: async (key) => {
-    const encoded = encodeURIComponent(key);
-    return getWithFallback(
-      `/api/v1/admin-profile/pharmacists/${encoded}`,
-      `/admin-profile/pharmacists/${encoded}`
-    );
   },
 };
 

@@ -177,60 +177,6 @@ export const AdminProvider = ({ children }) => {
     }
   }, []);
 
-  // Fetch Single Patient Details: GET /admin-profile/patients/:key
-  const fetchPatientDetail = useCallback(async (key) => {
-    try {
-      const response = await adminService.getPatientByKey(key);
-      return response?.data || response;
-    } catch (err) {
-      console.error('Failed to fetch patient detail for key:', key, err);
-      // Fallback to local item if already in list
-      return (
-        patients.find(
-          (p) =>
-            String(p.PatientId) === String(key) ||
-            String(p.UserId) === String(key) ||
-            p.Username === key
-        ) || null
-      );
-    }
-  }, [patients]);
-
-  // Fetch Single Doctor Details: GET /admin-profile/doctors/:key
-  const fetchDoctorDetail = useCallback(async (key) => {
-    try {
-      const response = await adminService.getDoctorByKey(key);
-      return response?.data || response;
-    } catch (err) {
-      console.error('Failed to fetch doctor detail for key:', key, err);
-      return (
-        doctors.find(
-          (d) =>
-            String(d.DoctorId) === String(key) ||
-            d.DoctorName === key
-        ) || null
-      );
-    }
-  }, [doctors]);
-
-  // Fetch Single Pharmacist Details: GET /admin-profile/pharmacists/:key
-  const fetchPharmacistDetail = useCallback(async (key) => {
-    try {
-      const response = await adminService.getPharmacistByKey(key);
-      return response?.data || response;
-    } catch (err) {
-      console.error('Failed to fetch pharmacist detail for key:', key, err);
-      return (
-        pharmacists.find(
-          (p) =>
-            String(p.pharmacistId || p.PharmacistId || p.id) === String(key) ||
-            p.name === key ||
-            p.username === key
-        ) || null
-      );
-    }
-  }, [pharmacists]);
-
   // Refetch all API data
   const refetchAll = useCallback(() => {
     fetchPatients();
@@ -259,7 +205,6 @@ export const AdminProvider = ({ children }) => {
     patientsError,
     patientsStatus,
     fetchPatients,
-    fetchPatientDetail,
     selectedPatient,
     setSelectedPatient,
 
@@ -269,7 +214,6 @@ export const AdminProvider = ({ children }) => {
     doctorsError,
     doctorsStatus,
     fetchDoctors,
-    fetchDoctorDetail,
     selectedDoctor,
     setSelectedDoctor,
 
@@ -279,7 +223,6 @@ export const AdminProvider = ({ children }) => {
     pharmacistsError,
     pharmacistsStatus,
     fetchPharmacists,
-    fetchPharmacistDetail,
     selectedPharmacist,
     setSelectedPharmacist,
 
