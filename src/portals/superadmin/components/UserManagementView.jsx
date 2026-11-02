@@ -50,6 +50,12 @@ export const UserManagementView = () => {
   // Pagination state (10 records per page by default)
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [paginationMeta, setPaginationMeta] = useState({
+    total: 0,
+    page: 1,
+    pageSize: 10,
+    totalPages: 1,
+  });
 
   // Selected user actions & modals state
   const [selectedUserForDetail, setSelectedUserForDetail] = useState(null);
@@ -94,32 +100,40 @@ export const UserManagementView = () => {
     [authUser]
   );
 
-  // Fetch users from API (GET /superadmin/users)
-  const fetchUsers = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await superAdminUserService.getUsers({
-        roleName: roleFilter,
-        isActive: activeFilter,
-      });
-      setUsers(response.users);
-    } catch (err) {
-      const { status, message } = extractApiError(err, 'Failed to fetch users list.');
-      setError({ status, message });
-      if (status !== 401) {
-        showToast('User Management Error', message, 'error');
+  // Fetch users from API with server-side pagination (GET /superadmin/users?page=X&pageSize=Y)
+  const fetchUsers = useCallback(
+    async (pageToFetch = currentPage, sizeToFetch = pageSize) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const response = await superAdminUserService.getUsers({
+          page: pageToFetch,
+          pageSize: sizeToFetch,
+          roleName: roleFilter,
+          isActive: activeFilter,
+        });
+        setUsers(response.users);
+        if (response.meta) {
+          setPaginationMeta(response.meta);
+        }
+      } catch (err) {
+        const { status, message } = extractApiError(err, 'Failed to fetch users list.');
+        setError({ status, message });
+        if (status !== 401) {
+          showToast('User Management Error', message, 'error');
+        }
+      } finally {
+        setLoading(false);
       }
-    } finally {
-      setLoading(false);
-    }
-  }, [roleFilter, activeFilter, showToast]);
+    },
+    [currentPage, pageSize, roleFilter, activeFilter, showToast]
+  );
 
   useEffect(() => {
-    fetchUsers();
-  }, [fetchUsers]);
+    fetchUsers(currentPage, pageSize);
+  }, [currentPage, pageSize, roleFilter, activeFilter]);
 
-  // Client-side search and lock filter
+  // Client-side search and lock filter on currently loaded page slice
   const filteredUsers = useMemo(() => {
     return users.filter((u) => {
       const q = searchQuery.toLowerCase().trim();
@@ -138,34 +152,27 @@ export const UserManagementView = () => {
     });
   }, [users, searchQuery, lockFilter]);
 
-  // Reset to page 1 whenever search query or filters change
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, roleFilter, activeFilter, lockFilter]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / pageSize));
+  const totalRecords = paginationMeta.total || users.length;
+  const totalPages = Math.max(1, paginationMeta.totalPages || Math.ceil(totalRecords / pageSize));
 
   // Automatically adjust current page if total pages decreases (e.g. after deletion)
   useEffect(() => {
-    if (currentPage > totalPages) {
+    if (currentPage > totalPages && totalPages > 0) {
       setCurrentPage(totalPages);
     }
   }, [totalPages, currentPage]);
 
-  // Slice paginated slice of users
-  const paginatedUsers = useMemo(() => {
-    const startIndex = (currentPage - 1) * pageSize;
-    return filteredUsers.slice(startIndex, startIndex + pageSize);
-  }, [filteredUsers, currentPage, pageSize]);
+  // Users displayed on table (already paginated by backend)
+  const paginatedUsers = filteredUsers;
 
   // Summary Metrics
   const metrics = useMemo(() => {
-    const total = users.length;
+    const total = paginationMeta.total || users.length;
     const active = users.filter((u) => u.IsActive).length;
-    const inactive = total - active;
+    const inactive = users.length - active;
     const locked = users.filter((u) => u.IsLocked).length;
     return { total, active, inactive, locked };
-  }, [users]);
+  }, [paginationMeta.total, users]);
 
   // View User Detail
   const handleOpenDetail = async (user) => {
@@ -430,7 +437,7 @@ export const UserManagementView = () => {
         </div>
 
         <button
-          onClick={fetchUsers}
+          onClick={() => fetchUsers(currentPage, pageSize)}
           disabled={loading}
           className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors shadow-2xs self-start sm:self-auto cursor-pointer disabled:opacity-50"
         >
@@ -506,7 +513,10 @@ export const UserManagementView = () => {
               <span className="text-[11px] text-slate-500 font-medium hidden sm:inline">Role:</span>
               <select
                 value={roleFilter}
-                onChange={(e) => setRoleFilter(e.target.value)}
+                onChange={(e) => {
+                  setRoleFilter(e.target.value);
+                  setCurrentPage(1);
+                }}
                 className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
               >
                 <option value="All">All Roles</option>
@@ -523,7 +533,10 @@ export const UserManagementView = () => {
               <span className="text-[11px] text-slate-500 font-medium hidden sm:inline">Status:</span>
               <select
                 value={activeFilter}
-                onChange={(e) => setActiveFilter(e.target.value)}
+                onChange={(e) => {
+                  setActiveFilter(e.target.value);
+                  setCurrentPage(1);
+                }}
                 className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
               >
                 <option value="All">All Statuses</option>
@@ -562,7 +575,7 @@ export const UserManagementView = () => {
           <h3 className="text-sm font-bold text-slate-900">Failed to Load User Accounts</h3>
           <p className="text-xs text-slate-600 mt-1 max-w-md mx-auto">{error.message}</p>
           <button
-            onClick={fetchUsers}
+            onClick={() => fetchUsers(currentPage, pageSize)}
             className="mt-4 px-4 py-2 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors"
           >
             Retry Request
@@ -611,8 +624,12 @@ export const UserManagementView = () => {
                       {/* Username & ID */}
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-2">
-                          <div className="w-7 h-7 rounded-lg bg-slate-100 text-slate-700 font-bold flex items-center justify-center text-xs shrink-0 border border-slate-200">
-                            {u.Username ? u.Username.charAt(0).toUpperCase() : 'U'}
+                          <div className="w-7 h-7 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center shrink-0 border border-slate-200 overflow-hidden">
+                            {u.avatar || u.profileImage ? (
+                              <img src={u.avatar || u.profileImage} alt={u.Username} className="w-full h-full object-cover" />
+                            ) : (
+                              <User className="w-3.5 h-3.5 text-slate-500" />
+                            )}
                           </div>
                           <div>
                             <div className="font-bold text-slate-900 flex items-center gap-1.5">
@@ -760,9 +777,11 @@ export const UserManagementView = () => {
           {/* Pagination Controls */}
           <Pagination
             currentPage={currentPage}
-            totalRecords={filteredUsers.length}
+            totalRecords={totalRecords}
             pageSize={pageSize}
-            onPageChange={setCurrentPage}
+            onPageChange={(newPage) => {
+              setCurrentPage(newPage);
+            }}
             onPageSizeChange={(newSize) => {
               setPageSize(newSize);
               setCurrentPage(1);

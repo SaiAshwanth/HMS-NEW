@@ -29,7 +29,8 @@ export const PatientRegistrationModal = () => {
   } = useHMS();
 
   // Form State
-  const [name, setName] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [gender, setGender] = useState('Male');
@@ -66,7 +67,7 @@ export const PatientRegistrationModal = () => {
   // Live client-side validation of the current values (order = visual order in the form)
   const todayStr = new Date().toISOString().split('T')[0];
   const clientErrors = {};
-  if (!name.trim()) clientErrors.name = 'Patient full name is required';
+  if (!firstName.trim()) clientErrors.firstName = 'First name is required';
   if (!gender) clientErrors.gender = 'Gender is required (Male, Female, or Other)';
   if (!dob) clientErrors.dob = 'Date of birth is required';
   else if (dob > todayStr) clientErrors.dob = 'Date of birth cannot be in the future';
@@ -85,6 +86,36 @@ export const PatientRegistrationModal = () => {
   else if (password.length < 6 || password.length > 128) clientErrors.password = 'Password must be 6-128 characters';
   if (!confirmPassword) clientErrors.confirmPassword = 'Please confirm the password';
   else if (confirmPassword !== password) clientErrors.confirmPassword = 'Passwords do not match';
+
+  const resetForm = () => {
+    setFirstName('');
+    setLastName('');
+    setPhone('');
+    setEmail('');
+    setGender('Male');
+    setDob('1990-01-01');
+    setAddress('');
+    setRelativeName('');
+    setRelativeRelation('Spouse');
+    setRelativePhone('');
+    setBloodGroup('');
+    setDepartment('General Internal Medicine');
+    setAssignedDoctorId('');
+    setAdmissionType('OPD');
+    setSelectedBed('');
+    setChiefComplaint('');
+    setAllergies('');
+    setMedicalNotes('');
+    setUsername('');
+    setPassword('');
+    setConfirmPassword('');
+    setErrors({});
+  };
+
+  const handleClose = () => {
+    resetForm();
+    setIsPatientModalOpen(false);
+  };
 
   const {
     formRef,
@@ -116,9 +147,14 @@ export const PatientRegistrationModal = () => {
 
     setIsSubmitting(true);
     try {
+      const trimmedFirst = firstName.trim();
+      const trimmedLast = lastName.trim();
+      const combined = `${trimmedFirst}${trimmedLast ? ` ${trimmedLast}` : ''}`;
       await registerPatient({
-        name: name.trim(),
-        fullName: name.trim(),
+        firstName: trimmedFirst,
+        lastName: trimmedLast || undefined,
+        name: combined,
+        fullName: combined,
         phone: phone.startsWith('+') ? phone : `+91${phone}`,
         email: email.trim(),
         gender,
@@ -145,6 +181,7 @@ export const PatientRegistrationModal = () => {
         password,
       });
 
+      resetForm();
       setIsPatientModalOpen(false);
     } catch (err) {
       // registerPatient already surfaced a toast; map any field-level (422) errors onto the form.
@@ -172,7 +209,7 @@ export const PatientRegistrationModal = () => {
             </div>
           </div>
           <button
-            onClick={() => setIsPatientModalOpen(false)}
+            onClick={handleClose}
             className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
           >
             <X className="w-5 h-5" />
@@ -205,25 +242,45 @@ export const PatientRegistrationModal = () => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5">
-              <div className="sm:col-span-2">
+              <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Full Name <span className="text-rose-500">*</span>
+                  First Name <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
-                  name="name"
+                  name="firstName"
                   required
-                  placeholder="e.g. Ramesh K. Sharma"
-                  value={name}
+                  placeholder="e.g. Ramesh"
+                  value={firstName}
                   onChange={(e) => {
-                    setName(e.target.value);
-                    if (errors.name) setErrors((prev) => ({ ...prev, name: '' }));
+                    setFirstName(e.target.value);
+                    if (errors.firstName) setErrors((prev) => ({ ...prev, firstName: '' }));
                   }}
                   className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.name ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                    errors.firstName ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
                   }`}
                 />
-                {errors.name && <p className="text-[11px] text-rose-500 mt-1">{errors.name}</p>}
+                {errors.firstName && <p className="text-[11px] text-rose-500 mt-1">{errors.firstName}</p>}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Last Name
+                </label>
+                <input
+                  type="text"
+                  name="lastName"
+                  placeholder="e.g. Sharma"
+                  value={lastName}
+                  onChange={(e) => {
+                    setLastName(e.target.value);
+                    if (errors.lastName) setErrors((prev) => ({ ...prev, lastName: '' }));
+                  }}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                    errors.lastName ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  }`}
+                />
+                {errors.lastName && <p className="text-[11px] text-rose-500 mt-1">{errors.lastName}</p>}
               </div>
 
               <div>
@@ -629,7 +686,7 @@ export const PatientRegistrationModal = () => {
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
             <button
               type="button"
-              onClick={() => setIsPatientModalOpen(false)}
+              onClick={handleClose}
               disabled={isSubmitting}
               className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors disabled:opacity-50"
             >
