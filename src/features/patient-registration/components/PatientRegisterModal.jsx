@@ -20,7 +20,8 @@ import {
   Sparkles,
   Lock,
   User,
-  Stethoscope
+  Stethoscope,
+  Search
 } from 'lucide-react';
 import { useUIStore } from '../../../stores/uiStore';
 import axiosInstance from '../../../axios/axios';
@@ -59,7 +60,7 @@ export const PatientRegisterModal = () => {
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [gender, setGender] = useState('Male');
-  const [dob, setDob] = useState('1990-01-01');
+  const [dob, setDob] = useState('');
   const [address, setAddress] = useState('');
 
   // Section 2: Relative / Attendant Details
@@ -71,6 +72,12 @@ export const PatientRegisterModal = () => {
   const [bloodGroup, setBloodGroup] = useState('');
   const [department, setDepartment] = useState('General Internal Medicine');
   const [assignedDoctorId, setAssignedDoctorId] = useState('');
+  const [showDeptSearch, setShowDeptSearch] = useState(false);
+  const [deptSearchQuery, setDeptSearchQuery] = useState('');
+  const deptInputRef = React.useRef(null);
+  const [showDocSearch, setShowDocSearch] = useState(false);
+  const [docSearchQuery, setDocSearchQuery] = useState('');
+  const docInputRef = React.useRef(null);
   const [admissionType, setAdmissionType] = useState('OPD');
   const [selectedBed, setSelectedBed] = useState('');
   const [chiefComplaint, setChiefComplaint] = useState('');
@@ -109,12 +116,34 @@ export const PatientRegisterModal = () => {
   // Calculate age from DOB
   const calculateAge = (birthDate) => {
     if (!birthDate) return 0;
-    const diff = Date.now() - new Date(birthDate).getTime();
-    const ageDate = new Date(diff);
-    return Math.abs(ageDate.getUTCFullYear() - 1970);
+    const birth = new Date(birthDate);
+    if (isNaN(birth.getTime())) return 0;
+    const today = new Date();
+    let age = today.getFullYear() - birth.getFullYear();
+    const m = today.getMonth() - birth.getMonth();
+    if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) {
+      age--;
+    }
+    return Math.max(0, age);
   };
 
   const availableBeds = wardBedsList.filter((b) => b.status === 'Available');
+
+  // Filtered departments based on search query
+  const filteredDepartments = HOSPITAL_DEPARTMENTS.filter((dept) =>
+    dept.toLowerCase().includes(deptSearchQuery.toLowerCase().trim())
+  );
+
+  // Filtered doctors based on search query
+  const filteredDoctors = doctorsList.filter((d) => {
+    const q = docSearchQuery.toLowerCase().trim();
+    if (!q) return true;
+    const nameMatch = (d.name || '').toLowerCase().includes(q);
+    const specialtyMatch = (d.specialty || '').toLowerCase().includes(q);
+    const feeMatch = String(d.consultationFee || '').includes(q);
+    const deptMatch = (d.department || '').toLowerCase().includes(q);
+    return nameMatch || specialtyMatch || feeMatch || deptMatch;
+  });
 
   const handleClose = () => {
     closePatientRegisterModal();
@@ -129,7 +158,7 @@ export const PatientRegisterModal = () => {
     setPhone('');
     setEmail('');
     setGender('Male');
-    setDob('1990-01-01');
+    setDob('');
     setAddress('');
     setRelativeName('');
     setRelativeRelation('Spouse');
@@ -137,6 +166,10 @@ export const PatientRegisterModal = () => {
     setBloodGroup('');
     setDepartment('General Internal Medicine');
     setAssignedDoctorId('');
+    setShowDeptSearch(false);
+    setDeptSearchQuery('');
+    setShowDocSearch(false);
+    setDocSearchQuery('');
     setAdmissionType('OPD');
     setSelectedBed('');
     setChiefComplaint('');
@@ -172,6 +205,14 @@ export const PatientRegisterModal = () => {
     if (!relativeName.trim()) newErrors.relativeName = 'Accompanying relative / attendant name is required';
     const cleanRelativePhone = relativePhone.replace(/\D/g, '').slice(-10);
     if (cleanRelativePhone.length !== 10) newErrors.relativePhone = 'Enter a valid 10-digit mobile number';
+
+    // Blood group is mandatory
+    const validBloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+    if (!bloodGroup || !validBloodGroups.includes(bloodGroup)) {
+      newErrors.bloodGroup = 'Blood group is mandatory. Please select a valid blood group';
+    }
+
+    if (!department) newErrors.department = 'Department / Speciality is required';
     if (!chiefComplaint.trim()) newErrors.chiefComplaint = 'Chief clinical complaint is required';
     if (username.trim().length < 3 || username.trim().length > 50) {
       newErrors.username = 'Username must be 3-50 characters';
@@ -184,6 +225,67 @@ export const PatientRegisterModal = () => {
     }
     if (confirmPassword !== password) {
       newErrors.confirmPassword = 'Passwords do not match';
+    }
+
+    // 1. Accompanying relative name and patient full name cannot be the same
+    if (name.trim() && relativeName.trim() && name.trim().toLowerCase() === relativeName.trim().toLowerCase()) {
+      newErrors.relativeName = 'Accompanying relative name cannot be the same as patient full name';
+    }
+
+    // 2. Database validation rules:
+    // - Unique email required: Cannot use single email for different patients
+    // - Unique username required for patient portal
+    // - Number of patients can register on a single phone, but patient name and relative relationship cannot be duplicate under that phone
+    let storedPatients = [];
+    try {
+      storedPatients = JSON.parse(localStorage.getItem('lunar_patients_v2') || '[]');
+    } catch {
+      storedPatients = [];
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedName = name.trim().toLowerCase();
+    const normalizedUsername = username.trim().toLowerCase();
+    const normalizedRelativeName = relativeName.trim().toLowerCase();
+
+    // Rule: Cannot use single email for different patients
+    const duplicateEmail = storedPatients.find(
+      (p) => p.email && p.email.trim().toLowerCase() === normalizedEmail
+    );
+    if (duplicateEmail) {
+      newErrors.email = 'This email address is already in use by another patient. Cannot use a single email for different patients.';
+    }
+
+    // Rule: Username must be unique
+    const duplicateUsername = storedPatients.find(
+      (p) => p.username && p.username.trim().toLowerCase() === normalizedUsername
+    );
+    if (duplicateUsername) {
+      newErrors.username = 'This username is already taken. Please choose a different username.';
+    }
+
+    // Rule: Multi-patient on single phone number checks
+    const existingWithSamePhone = storedPatients.filter((p) => {
+      const pPhone = (p.phone || '').replace(/\D/g, '').slice(-10);
+      return pPhone === cleanPhone;
+    });
+
+    for (const existing of existingWithSamePhone) {
+      const existingPatientName = (existing.name || '').trim().toLowerCase();
+      const existingRelName = (existing.relative?.name || '').trim().toLowerCase();
+      const existingRelType = (existing.relative?.relationship || existing.relativeRelationship || '').toLowerCase();
+
+      // Same phone cannot have another patient with identical name
+      if (existingPatientName === normalizedName) {
+        newErrors.name = 'A patient with this name is already registered under this contact phone number.';
+        break;
+      }
+
+      // Same phone cannot have identical relative name and relationship
+      if (existingRelName === normalizedRelativeName && existingRelType === relativeRelation.toLowerCase()) {
+        newErrors.relativeRelation = `A patient with relationship '${relativeRelation}' and relative '${existing.relative?.name || existingRelName}' is already registered under this contact phone number.`;
+        break;
+      }
     }
 
     if (Object.keys(newErrors).length > 0) {
@@ -211,9 +313,8 @@ export const PatientRegisterModal = () => {
     // Gender matching API specs (Male | Female | Other)
     const backendGender = ['Male', 'Female'].includes(gender) ? gender : 'Other';
 
-    // Valid blood group list
-    const validBloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
-    const backendBloodGroup = validBloodGroups.includes(bloodGroup) ? bloodGroup : null;
+    // Valid blood group list (guaranteed non-empty by validation)
+    const backendBloodGroup = validBloodGroups.includes(bloodGroup) ? bloodGroup : 'O+';
 
     // Admission type formatted for backend
     let backendAdmissionType = 'Outpatient (OPD)';
@@ -281,11 +382,27 @@ export const PatientRegisterModal = () => {
           setSubmitError(apiErr.response?.data?.message || 'Validation error from hospital authentication server.');
           return;
         } else if (apiErr.response?.status === 409 || apiErr.response?.data?.message?.includes('already exists') || apiErr.response?.data?.message?.includes('already used')) {
-          const msg = apiErr.response?.data?.message || 'This username, email, or phone number is already registered.';
-          setErrors({ username: msg });
-          setIsSubmitting(false);
-          setSubmitError(msg);
-          return;
+          const msg = apiErr.response?.data?.message || 'This username or email is already registered.';
+          const lowerMsg = msg.toLowerCase();
+          if (lowerMsg.includes('email')) {
+            setErrors({ email: msg });
+            setIsSubmitting(false);
+            setSubmitError(msg);
+            return;
+          } else if (lowerMsg.includes('username')) {
+            setErrors({ username: msg });
+            setIsSubmitting(false);
+            setSubmitError(msg);
+            return;
+          } else if (lowerMsg.includes('phone') && !lowerMsg.includes('email') && !lowerMsg.includes('username')) {
+            // Server checked phone globally, but multi-family patient registration on shared phone is allowed locally
+            console.warn('Backend server flagged phone, continuing with local multi-patient hospital record:', msg);
+          } else {
+            setErrors({ username: msg });
+            setIsSubmitting(false);
+            setSubmitError(msg);
+            return;
+          }
         } else if (apiErr.response?.status === 401 || apiErr.response?.status === 403) {
           setSubmitError(apiErr.response?.data?.message || 'Access denied by hospital server. Please try again.');
           setIsSubmitting(false);
@@ -610,9 +727,9 @@ export const PatientRegisterModal = () => {
                     <span className="w-2.5 h-2.5 rounded-full bg-teal-600" />
                     1. Patient Personal Details
                   </span>
-                  <span className="text-[10px] text-slate-500 font-medium font-mono">
+                  {/* <span className="text-[10px] text-slate-500 font-medium font-mono">
                     Official Demographics
-                  </span>
+                  </span> */}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5">
@@ -658,14 +775,29 @@ export const PatientRegisterModal = () => {
                     <input
                       type="date"
                       required
+                      placeholder="Select Date"
                       value={dob}
                       max={new Date().toISOString().split('T')[0]}
-                      onChange={(e) => setDob(e.target.value)}
+                      onChange={(e) => {
+                        setDob(e.target.value);
+                        if (errors.dob) setErrors((prev) => ({ ...prev, dob: '' }));
+                      }}
                       style={{ colorScheme: 'light' }}
-                      className="w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 font-mono"
+                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium border rounded-lg focus:outline-none focus:ring-2 font-mono ${
+                        errors.dob
+                          ? 'border-rose-400 bg-rose-50/20 focus:ring-rose-500/20'
+                          : 'border-slate-300 focus:ring-teal-500/20 focus:border-teal-600'
+                      }`}
                     />
+                    {errors.dob && <p className="text-[11px] text-rose-500 mt-1">{errors.dob}</p>}
                     <div className="text-[10px] text-slate-600 mt-1 font-mono">
-                      Calculated Age: <strong className="text-teal-900 font-bold">{calculateAge(dob)} years</strong>
+                      {dob ? (
+                        <>
+                          Calculated Age: <strong className="text-teal-900 font-bold">{calculateAge(dob)} years</strong>
+                        </>
+                      ) : (
+                        <span className="text-slate-400 italic">Select date to calculate age</span>
+                      )}
                     </div>
                   </div>
 
@@ -764,8 +896,15 @@ export const PatientRegisterModal = () => {
                     </label>
                     <select
                       value={relativeRelation}
-                      onChange={(e) => setRelativeRelation(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 cursor-pointer"
+                      onChange={(e) => {
+                        setRelativeRelation(e.target.value);
+                        if (errors.relativeRelation) setErrors((prev) => ({ ...prev, relativeRelation: '' }));
+                      }}
+                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium border rounded-lg focus:outline-none focus:ring-2 cursor-pointer ${
+                        errors.relativeRelation
+                          ? 'border-rose-400 bg-rose-50/20 focus:ring-rose-500/20'
+                          : 'border-slate-300 focus:ring-teal-500/20 focus:border-teal-600'
+                      }`}
                     >
                       <option value="Spouse" className="text-slate-900 bg-white">Spouse</option>
                       <option value="Father" className="text-slate-900 bg-white">Father</option>
@@ -778,6 +917,9 @@ export const PatientRegisterModal = () => {
                       <option value="Friend / Caregiver" className="text-slate-900 bg-white">Friend / Caregiver</option>
                       <option value="Other Relative" className="text-slate-900 bg-white">Other Relative</option>
                     </select>
+                    {errors.relativeRelation && (
+                      <p className="text-[11px] text-rose-500 mt-1">{errors.relativeRelation}</p>
+                    )}
                   </div>
 
                   <div>
@@ -809,19 +951,33 @@ export const PatientRegisterModal = () => {
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                   {/* Blood Group */}
-                  <div className="p-3 bg-amber-50/70 rounded-xl border border-amber-200">
+                  <div className={`p-3 rounded-xl border transition-colors ${
+                    errors.bloodGroup
+                      ? 'bg-rose-50/70 border-rose-300 ring-1 ring-rose-400'
+                      : 'bg-rose-50/30 border-rose-200'
+                  }`}>
                     <div className="flex items-center justify-between mb-1">
-                      <label className="text-xs font-bold text-slate-800">Blood Group</label>
-                      <span className="text-[10px] uppercase font-bold text-amber-800 bg-amber-100 px-1.5 py-0.2 rounded border border-amber-300">
-                        Optional
+                      <label className="text-xs font-bold text-slate-800">
+                        Blood Group <span className="text-rose-500">*</span>
+                      </label>
+                      <span className="text-[10px] uppercase font-bold text-rose-700 bg-rose-100 px-1.5 py-0.5 rounded border border-rose-300">
+                        Mandatory
                       </span>
                     </div>
                     <select
+                      required
                       value={bloodGroup}
-                      onChange={(e) => setBloodGroup(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-white text-slate-900 font-semibold border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-600 cursor-pointer"
+                      onChange={(e) => {
+                        setBloodGroup(e.target.value);
+                        if (errors.bloodGroup) setErrors((prev) => ({ ...prev, bloodGroup: '' }));
+                      }}
+                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-semibold border rounded-lg focus:outline-none focus:ring-2 cursor-pointer ${
+                        errors.bloodGroup
+                          ? 'border-rose-400 focus:ring-rose-500/20'
+                          : 'border-slate-300 focus:ring-teal-500/20 focus:border-teal-600'
+                      }`}
                     >
-                      <option value="" className="text-slate-900 bg-white">-- Leave Optional / Not Tested --</option>
+                      <option value="" className="text-slate-500 bg-white">-- Select Blood Group * --</option>
                       <option value="A+" className="text-slate-900 bg-white">A+ (A Positive)</option>
                       <option value="A-" className="text-slate-900 bg-white">A- (A Negative)</option>
                       <option value="B+" className="text-slate-900 bg-white">B+ (B Positive)</option>
@@ -830,48 +986,189 @@ export const PatientRegisterModal = () => {
                       <option value="AB-" className="text-slate-900 bg-white">AB- (AB Negative)</option>
                       <option value="O+" className="text-slate-900 bg-white">O+ (O Positive)</option>
                       <option value="O-" className="text-slate-900 bg-white">O- (O Negative)</option>
-                      <option value="Unknown / Not Tested" className="text-slate-900 bg-white">Unknown / Pending Lab Confirmation</option>
                     </select>
+                    {errors.bloodGroup && (
+                      <p className="text-[11px] text-rose-500 font-medium mt-1">{errors.bloodGroup}</p>
+                    )}
                     <p className="text-[10px] text-slate-600 mt-1">
-                      Can be verified on-site at Lunar Pathology Lab.
+                      Mandatory clinical intake requirement for emergency & cross-matching.
                     </p>
                   </div>
 
                   {/* Department */}
                   <div>
-                    <label className="block text-xs font-bold text-slate-800 mb-1">
-                      Department / Speciality <span className="text-rose-500">*</span>
-                    </label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-xs font-bold text-slate-800">
+                        Department / Speciality <span className="text-rose-500">*</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextState = !showDeptSearch;
+                          setShowDeptSearch(nextState);
+                          if (nextState) {
+                            setTimeout(() => deptInputRef.current?.focus(), 80);
+                          } else {
+                            setDeptSearchQuery('');
+                          }
+                        }}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-md border transition-all cursor-pointer ${
+                          showDeptSearch || deptSearchQuery
+                            ? 'bg-teal-700 text-white border-teal-800 shadow-sm'
+                            : 'bg-white text-teal-700 border-teal-300 hover:bg-teal-50'
+                        }`}
+                        title="Search departments"
+                      >
+                        <Search className="w-3 h-3" />
+                        <span>Search</span>
+                        {deptSearchQuery && (
+                          <span className="text-[9px] bg-teal-800 text-teal-200 px-1 rounded-full">
+                            {filteredDepartments.length}
+                          </span>
+                        )}
+                      </button>
+                    </div>
+
+                    {/* Department Search Input Field */}
+                    {showDeptSearch && (
+                      <div className="mb-1.5 relative flex items-center">
+                        <Search className="w-3.5 h-3.5 absolute left-2.5 text-teal-700 pointer-events-none" />
+                        <input
+                          ref={deptInputRef}
+                          type="text"
+                          placeholder="Search department..."
+                          value={deptSearchQuery}
+                          onChange={(e) => setDeptSearchQuery(e.target.value)}
+                          className="w-full pl-8 pr-7 py-1 text-xs bg-teal-50/50 text-slate-900 border border-teal-400 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-medium placeholder:text-slate-400"
+                        />
+                        {deptSearchQuery && (
+                          <button
+                            type="button"
+                            onClick={() => setDeptSearchQuery('')}
+                            className="absolute right-2 text-slate-400 hover:text-slate-700 p-0.5 cursor-pointer"
+                            title="Clear search"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
+                    )}
+
                     <select
                       value={department}
                       onChange={(e) => setDepartment(e.target.value)}
                       className="w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 cursor-pointer"
                     >
-                      {HOSPITAL_DEPARTMENTS.map((dept) => (
-                        <option key={dept} value={dept} className="text-slate-900 bg-white">
-                          {dept}
-                        </option>
-                      ))}
+                      {filteredDepartments.length > 0 ? (
+                        filteredDepartments.map((dept) => (
+                          <option key={dept} value={dept} className="text-slate-900 bg-white">
+                            {dept}
+                          </option>
+                        ))
+                      ) : (
+                        <>
+                          {department && (
+                            <option value={department} className="text-slate-900 bg-white">
+                              {department} (Current)
+                            </option>
+                          )}
+                          <option value="" disabled className="text-slate-500 bg-white">
+                            No department matches "{deptSearchQuery}"
+                          </option>
+                        </>
+                      )}
                     </select>
+                    {deptSearchQuery && filteredDepartments.length > 0 && (
+                      <p className="text-[10px] text-teal-700 mt-1 font-medium">
+                        Showing {filteredDepartments.length} matching {filteredDepartments.length === 1 ? 'department' : 'departments'}
+                      </p>
+                    )}
                   </div>
 
                   {/* Doctor */}
                   <div>
-                    <label className="block text-xs font-bold text-slate-800 mb-1">
-                      Attending Specialist Doctor
-                    </label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-xs font-bold text-slate-800">
+                        Attending Specialist Doctor
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextState = !showDocSearch;
+                          setShowDocSearch(nextState);
+                          if (nextState) {
+                            setTimeout(() => docInputRef.current?.focus(), 80);
+                          } else {
+                            setDocSearchQuery('');
+                          }
+                        }}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-md border transition-all cursor-pointer ${
+                          showDocSearch || docSearchQuery
+                            ? 'bg-teal-700 text-white border-teal-800 shadow-sm'
+                            : 'bg-white text-teal-700 border-teal-300 hover:bg-teal-50'
+                        }`}
+                        title="Search specialist doctors"
+                      >
+                        <Search className="w-3 h-3" />
+                        <span>Search</span>
+                        {docSearchQuery && (
+                          <span className="text-[9px] bg-teal-800 text-teal-200 px-1 rounded-full">
+                            {filteredDoctors.length}
+                          </span>
+                        )}
+                      </button>
+                    </div>
+
+                    {/* Doctor Search Input Field */}
+                    {showDocSearch && (
+                      <div className="mb-1.5 relative flex items-center">
+                        <Search className="w-3.5 h-3.5 absolute left-2.5 text-teal-700 pointer-events-none" />
+                        <input
+                          ref={docInputRef}
+                          type="text"
+                          placeholder="Search doctor or specialty..."
+                          value={docSearchQuery}
+                          onChange={(e) => setDocSearchQuery(e.target.value)}
+                          className="w-full pl-8 pr-7 py-1 text-xs bg-teal-50/50 text-slate-900 border border-teal-400 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-medium placeholder:text-slate-400"
+                        />
+                        {docSearchQuery && (
+                          <button
+                            type="button"
+                            onClick={() => setDocSearchQuery('')}
+                            className="absolute right-2 text-slate-400 hover:text-slate-700 p-0.5 cursor-pointer"
+                            title="Clear search"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
+                    )}
+
                     <select
                       value={assignedDoctorId}
                       onChange={(e) => setAssignedDoctorId(e.target.value)}
                       className="w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 cursor-pointer"
                     >
-                      <option value="" className="text-slate-900 bg-white">-- Assign Doctor (or leave for triage) --</option>
-                      {doctorsList.map((d) => (
-                        <option key={d.id} value={d.id} className="text-slate-900 bg-white">
-                          {d.name} ({d.specialty}) — ₹{d.consultationFee}
+                      <option value="" className="text-slate-900 bg-white">
+                        -- Assign Doctor (or leave for triage) --
+                      </option>
+                      {filteredDoctors.length > 0 ? (
+                        filteredDoctors.map((d) => (
+                          <option key={d.id} value={d.id} className="text-slate-900 bg-white">
+                            {d.name} ({d.specialty}) — ₹{d.consultationFee}
+                          </option>
+                        ))
+                      ) : (
+                        <option value="" disabled className="text-slate-500 bg-white">
+                          No doctors match "{docSearchQuery}"
                         </option>
-                      ))}
+                      )}
                     </select>
+                    {docSearchQuery && filteredDoctors.length > 0 && (
+                      <p className="text-[10px] text-teal-700 mt-1 font-medium">
+                        Showing {filteredDoctors.length} matching {filteredDoctors.length === 1 ? 'doctor' : 'doctors'}
+                      </p>
+                    )}
                   </div>
 
                   {/* Admission Type */}

@@ -23,9 +23,12 @@ export const appointmentSchema = z.object({
     .max(150, 'Email must not exceed 150 characters'),
   patientPhone: z
     .string()
-    .min(10, 'Phone number must be at least 10 digits')
-    .max(20, 'Phone number cannot exceed 20 characters')
-    .regex(/^[0-9+\-\s()]+$/, 'Please enter a valid phone number'),
+    .min(1, 'Phone number is required')
+    .refine((val) => /^\d{10}$/.test((val || '').trim()), 'Phone number must be exactly 10 digits')
+    .refine(
+      (val) => /^[6-9]\d{9}$/.test((val || '').trim()),
+      'Enter a valid 10-digit mobile number starting with 6, 7, 8, or 9'
+    ),
   dateOfBirth: z
     .string()
     .min(1, 'Date of birth is required')

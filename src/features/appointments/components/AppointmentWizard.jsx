@@ -169,7 +169,7 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
       patientPhone: '',
       dateOfBirth: '1995-01-01',
       gender: 'Male',
-      reasonForVisit: 'General clinical consultation and specialist evaluation',
+      reasonForVisit: '',
       isFirstVisit: true,
     },
   });
@@ -417,12 +417,12 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
               ...aptsList.filter((a) => a.id !== newDoctorAppointment.id),
             ])
           );
-        } catch (e) {}
+        } catch (e) { }
 
         // 4. Save anchor date so Doctor Portal Schedule opens right onto this appointment's date
         try {
           localStorage.setItem('doctor_schedule_target_date', data.appointmentDate);
-        } catch (e) {}
+        } catch (e) { }
 
         // 5. Synchronize to SuperAdmin Appointments Roster
         try {
@@ -450,7 +450,7 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
             'lunar_appointments_v2',
             JSON.stringify([adminApt, ...lunarList])
           );
-        } catch (e) {}
+        } catch (e) { }
 
         // 6. Broadcast real-time sync events across windows/tabs
         window.dispatchEvent(
@@ -493,7 +493,7 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
       if (err.status === 409) {
         setSubmitError(
           err.message ||
-            'This appointment slot is already booked or the consultant is unavailable. Please select another slot.'
+          'This appointment slot is already booked or the consultant is unavailable. Please select another slot.'
         );
       } else if (err.status === 400) {
         setSubmitError(err.message || 'Required booking details are missing or invalid.');
@@ -502,7 +502,7 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
       } else {
         setSubmitError(
           err.message ||
-            'Unable to connect to the hospital appointment system. Please check your connection and try again.'
+          'Unable to connect to the hospital appointment system. Please check your connection and try again.'
         );
       }
     } finally {
@@ -565,11 +565,10 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
         <motion.div
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
-          className={`bg-white text-slate-900 ${
-            isModal
+          className={`bg-white text-slate-900 ${isModal
               ? 'p-5 sm:p-7 max-h-[88vh] overflow-y-auto space-y-5 rounded-2xl sm:rounded-3xl'
               : 'p-6 sm:p-10 rounded-3xl border border-teal-500/30 shadow-2xl space-y-6'
-          }`}
+            }`}
         >
           {/* Header */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 sm:pb-6 border-b border-slate-100">
@@ -805,28 +804,24 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <div
-                  className={`h-1.5 sm:h-2 rounded-full transition-all duration-400 ${
-                    currentScreen >= 1 ? 'bg-teal-600' : 'bg-slate-200'
-                  }`}
+                  className={`h-1.5 sm:h-2 rounded-full transition-all duration-400 ${currentScreen >= 1 ? 'bg-teal-600' : 'bg-slate-200'
+                    }`}
                 />
                 <span
-                  className={`text-[10px] font-mono font-bold uppercase ${
-                    currentScreen === 1 ? 'text-teal-800' : 'text-slate-400'
-                  }`}
+                  className={`text-[10px] font-mono font-bold uppercase ${currentScreen === 1 ? 'text-teal-800' : 'text-slate-400'
+                    }`}
                 >
                   1. Patient Details
                 </span>
               </div>
               <div className="space-y-1">
                 <div
-                  className={`h-1.5 sm:h-2 rounded-full transition-all duration-400 ${
-                    currentScreen >= 2 ? 'bg-teal-600' : 'bg-slate-200'
-                  }`}
+                  className={`h-1.5 sm:h-2 rounded-full transition-all duration-400 ${currentScreen >= 2 ? 'bg-teal-600' : 'bg-slate-200'
+                    }`}
                 />
                 <span
-                  className={`text-[10px] font-mono font-bold uppercase ${
-                    currentScreen === 2 ? 'text-teal-800' : 'text-slate-400'
-                  }`}
+                  className={`text-[10px] font-mono font-bold uppercase ${currentScreen === 2 ? 'text-teal-800' : 'text-slate-400'
+                    }`}
                 >
                   2. Doctor & Schedule
                 </span>
@@ -879,11 +874,10 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                           type="text"
                           placeholder="e.g. Rahul Sharma"
                           {...register('patientName')}
-                          className={`w-full p-2.5 sm:p-3 bg-slate-50 border rounded-xl text-slate-900 text-sm font-sans focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${
-                            errors.patientName
+                          className={`w-full p-2.5 sm:p-3 bg-slate-50 border rounded-xl text-slate-900 text-sm font-sans focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${errors.patientName
                               ? 'border-rose-400 bg-rose-50/20'
                               : 'border-slate-200 focus:border-teal-500'
-                          }`}
+                            }`}
                         />
                         {errors.patientName && (
                           <p className="text-[11px] font-mono text-rose-600">
@@ -901,11 +895,10 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                           type="email"
                           placeholder="rahul@example.com"
                           {...register('patientEmail')}
-                          className={`w-full p-2.5 sm:p-3 bg-slate-50 border rounded-xl text-slate-900 text-sm font-sans focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${
-                            errors.patientEmail
+                          className={`w-full p-2.5 sm:p-3 bg-slate-50 border rounded-xl text-slate-900 text-sm font-sans focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${errors.patientEmail
                               ? 'border-rose-400 bg-rose-50/20'
                               : 'border-slate-200 focus:border-teal-500'
-                          }`}
+                            }`}
                         />
                         {errors.patientEmail && (
                           <p className="text-[11px] font-mono text-rose-600">
@@ -919,19 +912,48 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                     <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 sm:gap-4">
                       {/* Phone */}
                       <div className="sm:col-span-5 space-y-1 sm:space-y-1.5">
-                        <label className="flex items-center gap-1.5 text-xs font-mono font-bold text-slate-800 uppercase">
-                          <Phone className="w-3.5 h-3.5 text-teal-600" />
-                          <span>Phone Number *</span>
-                        </label>
+                        <div className="flex items-center justify-between">
+                          <label className="flex items-center gap-1.5 text-xs font-mono font-bold text-slate-800 uppercase">
+                            <Phone className="w-3.5 h-3.5 text-teal-600" />
+                            <span>Phone Number *</span>
+                          </label>
+                          <span className="text-[10px] font-mono text-slate-500">
+                            {patientPhone ? `${patientPhone.length}/10 digits` : '10 digits'}
+                          </span>
+                        </div>
                         <input
                           type="tel"
+                          inputMode="numeric"
+                          maxLength={10}
                           placeholder="9876543210"
-                          {...register('patientPhone')}
-                          className={`w-full p-2.5 sm:p-3 bg-slate-50 border rounded-xl text-slate-900 text-sm font-sans focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${
-                            errors.patientPhone
+                          {...register('patientPhone', {
+                            onChange: (e) => {
+                              const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                              e.target.value = digits;
+                              setValue('patientPhone', digits, { shouldValidate: true });
+                            },
+                          })}
+                          onKeyDown={(e) => {
+                            if (
+                              ['Backspace', 'Tab', 'Enter', 'Delete', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) ||
+                              e.ctrlKey ||
+                              e.metaKey
+                            ) {
+                              return;
+                            }
+                            if (!/^\d$/.test(e.key)) {
+                              e.preventDefault();
+                            }
+                          }}
+                          onPaste={(e) => {
+                            e.preventDefault();
+                            const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 10);
+                            setValue('patientPhone', pasted, { shouldValidate: true });
+                          }}
+                          className={`w-full p-2.5 sm:p-3 bg-slate-50 border rounded-xl text-slate-900 text-sm font-sans focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${errors.patientPhone
                               ? 'border-rose-400 bg-rose-50/20'
                               : 'border-slate-200 focus:border-teal-500'
-                          }`}
+                            }`}
                         />
                         {errors.patientPhone && (
                           <p className="text-[11px] font-mono text-rose-600">
@@ -956,11 +978,10 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                           type="date"
                           max={todayStr}
                           {...register('dateOfBirth')}
-                          className={`w-full p-2.5 sm:p-3 bg-slate-50 border rounded-xl text-slate-900 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${
-                            errors.dateOfBirth
+                          className={`w-full p-2.5 sm:p-3 bg-slate-50 border rounded-xl text-slate-900 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${errors.dateOfBirth
                               ? 'border-rose-400 bg-rose-50/20'
                               : 'border-slate-200 focus:border-teal-500'
-                          }`}
+                            }`}
                         />
                         {errors.dateOfBirth && (
                           <p className="text-[11px] font-mono text-rose-600">
@@ -980,11 +1001,10 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                               type="button"
                               key={g}
                               onClick={() => setValue('gender', g)}
-                              className={`p-2 sm:p-2.5 rounded-lg text-xs font-mono font-bold uppercase transition-all cursor-pointer border text-center ${
-                                selectedGender === g
+                              className={`p-2 sm:p-2.5 rounded-lg text-xs font-mono font-bold uppercase transition-all cursor-pointer border text-center ${selectedGender === g
                                   ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
                                   : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                              }`}
+                                }`}
                             >
                               {g === 'Other' ? 'Oth' : g === 'Male' ? 'M' : 'F'}
                             </button>
@@ -1011,11 +1031,10 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                         rows={2}
                         placeholder="Briefly describe your symptoms or reason for visit (max 500 characters)..."
                         {...register('reasonForVisit')}
-                        className={`w-full p-2.5 sm:p-3 bg-slate-50 border rounded-xl text-slate-900 text-sm font-sans resize-none focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${
-                          errors.reasonForVisit
+                        className={`w-full p-2.5 sm:p-3 bg-slate-50 border rounded-xl text-slate-900 text-sm font-sans resize-none focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${errors.reasonForVisit
                             ? 'border-rose-400'
                             : 'border-slate-200 focus:border-teal-500'
-                        }`}
+                          }`}
                       />
                       {errors.reasonForVisit && (
                         <p className="text-[11px] font-mono text-rose-600">
@@ -1102,11 +1121,10 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                                 type="button"
                                 key={doc.id}
                                 onClick={() => setValue('doctorId', Number(doc.id))}
-                                className={`w-full p-2.5 sm:p-3 rounded-2xl border text-left transition-all duration-200 cursor-pointer flex items-center justify-between gap-3 ${
-                                  isSelected
+                                className={`w-full p-2.5 sm:p-3 rounded-2xl border text-left transition-all duration-200 cursor-pointer flex items-center justify-between gap-3 ${isSelected
                                     ? 'bg-teal-50/80 border-teal-600 shadow-xs ring-2 ring-teal-500/20'
                                     : 'bg-white hover:bg-slate-50 border-slate-200'
-                                }`}
+                                  }`}
                               >
                                 <div className="flex items-center gap-3 min-w-0">
                                   <div className="relative shrink-0">
@@ -1164,11 +1182,10 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
 
                                 <div className="shrink-0 pl-1">
                                   <div
-                                    className={`w-5 h-5 rounded-full flex items-center justify-center transition-all ${
-                                      isSelected
+                                    className={`w-5 h-5 rounded-full flex items-center justify-center transition-all ${isSelected
                                         ? 'bg-teal-600 text-white'
                                         : 'border-2 border-slate-300 text-transparent'
-                                    }`}
+                                      }`}
                                   >
                                     <CheckCircle2 className="w-4 h-4 fill-teal-600 text-white" />
                                   </div>
@@ -1219,11 +1236,10 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                                   type="button"
                                   key={item.label}
                                   onClick={() => setValue('appointmentDate', item.date)}
-                                  className={`flex-1 py-2 px-2 rounded-xl text-xs font-mono font-bold transition-all border cursor-pointer text-center ${
-                                    isSelected
+                                  className={`flex-1 py-2 px-2 rounded-xl text-xs font-mono font-bold transition-all border cursor-pointer text-center ${isSelected
                                       ? 'bg-teal-700 text-white border-teal-700 shadow-2xs'
                                       : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
-                                  }`}
+                                    }`}
                                 >
                                   {item.label}
                                 </button>
@@ -1271,11 +1287,10 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                                     type="button"
                                     key={slot}
                                     onClick={() => setValue('timeSlot', slot)}
-                                    className={`py-2 px-1 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer border text-center ${
-                                      isSelected
+                                    className={`py-2 px-1 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer border text-center ${isSelected
                                         ? 'bg-teal-700 text-white border-teal-700 shadow-2xs scale-[1.01]'
                                         : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
-                                    }`}
+                                      }`}
                                   >
                                     {slot}
                                   </button>
@@ -1300,11 +1315,10 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                                     type="button"
                                     key={slot}
                                     onClick={() => setValue('timeSlot', slot)}
-                                    className={`py-2 px-1 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer border text-center ${
-                                      isSelected
+                                    className={`py-2 px-1 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer border text-center ${isSelected
                                         ? 'bg-teal-700 text-white border-teal-700 shadow-2xs scale-[1.01]'
                                         : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
-                                    }`}
+                                      }`}
                                   >
                                     {slot}
                                   </button>
