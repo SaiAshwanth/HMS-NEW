@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   X,
   User,
@@ -20,6 +20,49 @@ import { PhoneInput } from './PhoneInput.jsx';
 import { useFormValidation } from '../hooks/useFormValidation.js';
 import { PasswordInput } from './PasswordInput.jsx';
 import { Autocomplete } from './Autocomplete.jsx';
+
+// Matches department and doctor specialty flexibly (exact, substring, or token/prefix matching)
+const isSpecialtyMatch = (dept, specialty) => {
+  if (!dept || !specialty) return false;
+  const d = String(dept).toLowerCase().trim();
+  const s = String(specialty).toLowerCase().trim();
+  if (d === s) return true;
+  if (d.includes(s) || s.includes(d)) return true;
+
+  const dWords = d.split(/[\s,&/]+/).filter((w) => w.length > 2);
+  const sWords = s.split(/[\s,&/]+/).filter((w) => w.length > 2);
+
+  return dWords.some((dw) =>
+    sWords.some((sw) => {
+      if (dw === sw) return true;
+      const minLen = Math.min(dw.length, sw.length);
+      if (minLen >= 4 && (dw.startsWith(sw.slice(0, 4)) || sw.startsWith(dw.slice(0, 4)))) {
+        return true;
+      }
+      return false;
+    })
+  );
+};
+
+const findMatchingDepartment = (specialty) => {
+  if (!specialty) return '';
+  const s = String(specialty).trim();
+
+  // 1. Direct exact match in HOSPITAL_DEPARTMENTS
+  const exact = HOSPITAL_DEPARTMENTS.find(
+    (dept) => dept.toLowerCase().trim() === s.toLowerCase()
+  );
+  if (exact) return exact;
+
+  // 2. Specialty match in HOSPITAL_DEPARTMENTS
+  const matched = HOSPITAL_DEPARTMENTS.find((dept) =>
+    isSpecialtyMatch(dept, s)
+  );
+  if (matched) return matched;
+
+  // 3. Fallback: return the specialty itself
+  return s;
+};
 
 export const PatientRegistrationModal = () => {
   const {
@@ -128,6 +171,38 @@ export const PatientRegistrationModal = () => {
     markDirty,
     attemptSubmit,
   } = useFormValidation({ isOpen: isPatientModalOpen, clientErrors, serverErrors });
+
+  // Filter doctors based on selected department (shows all doctors when no department is selected)
+  const availableDoctors = useMemo(() => {
+    if (!department) return doctors;
+    return doctors.filter((d) => isSpecialtyMatch(department, d.specialty));
+  }, [department, doctors]);
+
+  // When department is selected, filter doctors and reset attending doctor if specialty doesn't match
+  const handleDepartmentChange = (dept) => {
+    setDepartment(dept);
+    if (errors.department) setErrors((prev) => ({ ...prev, department: '' }));
+
+    if (assignedDoctorId) {
+      const currentDoc = doctors.find((d) => String(d.id) === String(assignedDoctorId));
+      if (dept && currentDoc && !isSpecialtyMatch(dept, currentDoc.specialty)) {
+        setAssignedDoctorId('');
+      }
+    }
+  };
+
+  // When a doctor is selected, auto-select their specialty in the Department section
+  const handleDoctorChange = (docId, selectedDoctor) => {
+    setAssignedDoctorId(docId);
+    const doc = selectedDoctor || doctors.find((d) => String(d.id) === String(docId));
+    if (doc?.specialty) {
+      const matchedDept = findMatchingDepartment(doc.specialty);
+      if (matchedDept) {
+        setDepartment(matchedDept);
+        if (errors.department) setErrors((prev) => ({ ...prev, department: '' }));
+      }
+    }
+  };
 
   if (!isPatientModalOpen) return null;
 
@@ -507,10 +582,7 @@ export const PatientRegistrationModal = () => {
                 <Autocomplete
                   name="department"
                   value={department}
-                  onChange={(dept) => {
-                    setDepartment(dept);
-                    if (errors.department) setErrors((prev) => ({ ...prev, department: '' }));
-                  }}
+                  onChange={handleDepartmentChange}
                   options={HOSPITAL_DEPARTMENTS}
                   placeholder="-- Select Department / Speciality --"
                   emptyOptionLabel="-- Select Department / Speciality --"
@@ -527,8 +599,8 @@ export const PatientRegistrationModal = () => {
                 <Autocomplete
                   name="assignedDoctorId"
                   value={assignedDoctorId}
-                  onChange={(docId) => setAssignedDoctorId(docId)}
-                  options={doctors}
+                  onChange={handleDoctorChange}
+                  options={availableDoctors}
                   getOptionLabel={(d) => d.name}
                   getOptionValue={(d) => d.id}
                   getOptionSubtitle={(d) => `${d.specialty} — ₹${d.consultationFee}`}
