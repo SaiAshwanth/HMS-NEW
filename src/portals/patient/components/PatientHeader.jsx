@@ -113,7 +113,7 @@ const PatientHeader = () => {
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.95 }}
           onClick={() => setIsMobileSidebarOpen(true)}
-          className="flex lg:hidden"
+          className="patient-mobile-menu-btn"
           type="button"
           aria-label="Open navigation menu"
           style={{
@@ -122,7 +122,6 @@ const PatientHeader = () => {
             borderRadius: 10,
             background: '#F0FDFA',
             border: '1px solid #CCFBF1',
-            display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             color: TEAL,
@@ -413,6 +412,14 @@ const PatientHeader = () => {
       <style>{`
         .patient-header-left {
           padding-left: 0;
+        }
+        .patient-mobile-menu-btn {
+          display: flex !important;
+        }
+        @media (min-width: 1024px) {
+          .patient-mobile-menu-btn {
+            display: none !important;
+          }
         }
       `}</style>
     </motion.header>

@@ -274,12 +274,12 @@ export const PatientRegistrationModal = () => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
-      <div className="relative w-full max-w-3xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-6">
+      <div className="relative w-full max-w-3xl bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col max-h-[calc(100dvh-2rem)] overflow-hidden my-auto">
         {/* Header */}
-        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 bg-slate-900 text-white border-b border-slate-800">
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-teal-600 flex items-center justify-center text-white shrink-0">
-              <UserPlus className="w-4 h-4 sm:w-5 sm:h-5" />
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 bg-slate-900 text-white border-b border-slate-800 shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 pr-2">
+            <div className="w-8 sm:w-9 h-8 sm:h-9 rounded-xl bg-teal-600 flex items-center justify-center text-white shrink-0">
+              <UserPlus className="w-4 sm:w-5 h-4 sm:h-5" />
             </div>
             <div className="min-w-0">
               <h2 className="text-sm sm:text-base font-bold text-white leading-tight truncate">Patient Registration · Lunar Hospitals</h2>
@@ -289,9 +289,8 @@ export const PatientRegistrationModal = () => {
             </div>
           </div>
           <button
-            onClick={() => setIsPatientModalOpen(false)}
-            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors shrink-0"
-            aria-label="Close modal"
+            onClick={handleClose}
+            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -340,8 +339,9 @@ export const PatientRegistrationModal = () => {
                     setFirstName(e.target.value);
                     if (errors.firstName) setErrors((prev) => ({ ...prev, firstName: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.firstName ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                    }`}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                    errors.firstName ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  }`}
                 />
                 {errors.firstName && <p className="text-[11px] text-rose-500 mt-1">{errors.firstName}</p>}
               </div>
@@ -359,8 +359,9 @@ export const PatientRegistrationModal = () => {
                     setLastName(e.target.value);
                     if (errors.lastName) setErrors((prev) => ({ ...prev, lastName: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.lastName ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                    }`}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                    errors.lastName ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  }`}
                 />
                 {errors.lastName && <p className="text-[11px] text-rose-500 mt-1">{errors.lastName}</p>}
               </div>
@@ -396,8 +397,9 @@ export const PatientRegistrationModal = () => {
                     setDob(e.target.value);
                     if (errors.dob) setErrors((prev) => ({ ...prev, dob: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-mono ${errors.dob ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                    }`}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-mono ${
+                    errors.dob ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  }`}
                 />
                 <div className="text-[10px] text-slate-500 mt-1">
                   Calculated Age: <span className="font-semibold text-slate-700">{calculateAge(dob)} years</span>
@@ -436,8 +438,9 @@ export const PatientRegistrationModal = () => {
                     setEmail(e.target.value);
                     if (errors.email) setErrors((prev) => ({ ...prev, email: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.email ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                    }`}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                    errors.email ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  }`}
                 />
                 {errors.email && <p className="text-[11px] text-rose-500 mt-1">{errors.email}</p>}
               </div>
@@ -456,8 +459,9 @@ export const PatientRegistrationModal = () => {
                     setAddress(e.target.value);
                     if (errors.address) setErrors((prev) => ({ ...prev, address: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.address ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                    }`}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                    errors.address ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  }`}
                 />
                 {errors.address && <p className="text-[11px] text-rose-500 mt-1">{errors.address}</p>}
               </div>
@@ -488,8 +492,9 @@ export const PatientRegistrationModal = () => {
                     setRelativeName(e.target.value);
                     if (errors.relativeName) setErrors((prev) => ({ ...prev, relativeName: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.relativeName ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                    }`}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                    errors.relativeName ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  }`}
                 />
                 {errors.relativeName && <p className="text-[11px] text-rose-500 mt-1">{errors.relativeName}</p>}
               </div>
@@ -550,7 +555,6 @@ export const PatientRegistrationModal = () => {
                   Blood Group <span className="text-rose-500">*</span>
                 </label>
                 <select
-                  name="bloodGroup"
                   value={bloodGroup}
                   onChange={(e) => {
                     setBloodGroup(e.target.value);
@@ -561,7 +565,7 @@ export const PatientRegistrationModal = () => {
                     : 'border-slate-200 focus:border-teal-600'
                     }`}
                 >
-                  <option value="">-- Select Blood Group --</option>
+                  <option value="">-- Leave Optional / Not Tested --</option>
                   <option value="A+">A+ (A Positive)</option>
                   <option value="A-">A- (A Negative)</option>
                   <option value="B+">B+ (B Positive)</option>
@@ -570,7 +574,7 @@ export const PatientRegistrationModal = () => {
                   <option value="AB-">AB- (AB Negative)</option>
                   <option value="O+">O+ (O Positive)</option>
                   <option value="O-">O- (O Negative)</option>
-                  <option value="Unknown">Unknown</option>
+                  <option value="Unknown / Not Tested">Unknown / Pending Lab Confirmation</option>
                 </select>
                 {errors.bloodGroup && <p className="text-[11px] text-rose-500 mt-1">{errors.bloodGroup}</p>}
               </div>
@@ -658,8 +662,9 @@ export const PatientRegistrationModal = () => {
                     setChiefComplaint(e.target.value);
                     if (errors.chiefComplaint) setErrors((prev) => ({ ...prev, chiefComplaint: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.chiefComplaint ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                    }`}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                    errors.chiefComplaint ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  }`}
                 />
                 {errors.chiefComplaint && <p className="text-[11px] text-rose-500 mt-1">{errors.chiefComplaint}</p>}
               </div>
@@ -684,7 +689,7 @@ export const PatientRegistrationModal = () => {
             <div className="flex items-center gap-2 pb-2 mb-3 border-b border-slate-200">
               <ShieldAlert className="w-4 h-4 text-teal-700" />
               <span className="text-xs font-bold text-teal-900 uppercase tracking-wider">
-                4. Patient Registration
+                4. Patient Portal Login Credentials
               </span>
             </div>
 
@@ -705,8 +710,9 @@ export const PatientRegistrationModal = () => {
                     setUsername(e.target.value);
                     if (errors.username) setErrors((prev) => ({ ...prev, username: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.username ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                    }`}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                    errors.username ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  }`}
                 />
                 {errors.username && <p className="text-[11px] text-rose-500 mt-1">{errors.username}</p>}
               </div>
@@ -724,8 +730,9 @@ export const PatientRegistrationModal = () => {
                     setPassword(e.target.value);
                     if (errors.password) setErrors((prev) => ({ ...prev, password: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.password ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                    }`}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                    errors.password ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  }`}
                 />
                 {errors.password && <p className="text-[11px] text-rose-500 mt-1">{errors.password}</p>}
               </div>
@@ -743,8 +750,9 @@ export const PatientRegistrationModal = () => {
                     setConfirmPassword(e.target.value);
                     if (errors.confirmPassword) setErrors((prev) => ({ ...prev, confirmPassword: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.confirmPassword ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                    }`}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                    errors.confirmPassword ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  }`}
                 />
                 {errors.confirmPassword && <p className="text-[11px] text-rose-500 mt-1">{errors.confirmPassword}</p>}
               </div>
@@ -752,19 +760,19 @@ export const PatientRegistrationModal = () => {
           </div>
 
           {/* Action Buttons */}
-          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 sm:gap-3 pt-4 border-t border-slate-100">
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 sm:gap-3 pt-4 border-t border-slate-100 shrink-0">
             <button
               type="button"
               onClick={handleClose}
               disabled={isSubmitting}
-              className="w-full sm:w-auto px-4 py-2.5 sm:py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors disabled:opacity-50 text-center"
+              className="w-full sm:w-auto px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors disabled:opacity-50 cursor-pointer text-center"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 sm:py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
               {isSubmitting ? 'Registering...' : 'Register Patient at Lunar Hospitals'}

@@ -29,7 +29,7 @@ export const AdminDoctorDetailModal = () => {
     selectedDoctor.specialization ||
     selectedDoctor.specialty ||
     selectedDoctor.Specialty ||
-    'General Medicine';
+    'Not specified';
   const fee = selectedDoctor.Fee ?? selectedDoctor.fee ?? selectedDoctor.consultationFee ?? 0;
   const exp =
     selectedDoctor.ExperienceYears ??
@@ -136,7 +136,7 @@ export const AdminDoctorDetailModal = () => {
                   Duty Timings & Shift Hours
                 </span>
                 <div className="font-semibold text-slate-800 font-mono">
-                  {selectedDoctor.ShiftTiming || '09:00 AM - 05:00 PM (Standard OPD Rotation)'}
+                  {selectedDoctor.ShiftTiming || 'Not specified'}
                 </div>
               </div>
             </div>

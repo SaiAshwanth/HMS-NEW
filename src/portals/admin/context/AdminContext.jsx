@@ -1,14 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import adminService from '../services/adminService';
-import {
-  INITIAL_APPOINTMENTS,
-  INITIAL_BILLING,
-  INITIAL_PHARMACY_ITEMS,
-  INITIAL_LAB_ORDERS,
-  INITIAL_RADIOLOGY_ORDERS,
-  INITIAL_INVENTORY,
-  INITIAL_AUDIT_LOGS,
-} from '../data/adminData';
 import { useAuth } from '../../../features/auth/hooks/useAuth';
 import { getUserDisplayName, formatRoleLabel } from '../../../utils/format.jsx';
 
@@ -37,19 +28,24 @@ export const AdminProvider = ({ children }) => {
   const [pharmacistsError, setPharmacistsError] = useState(null);
   const [pharmacistsStatus, setPharmacistsStatus] = useState(null);
 
-  // Management modules states
-  const [appointments, setAppointments] = useState(INITIAL_APPOINTMENTS);
-  const [billingRecords, setBillingRecords] = useState(INITIAL_BILLING);
-  const [pharmacyItems, setPharmacyItems] = useState(INITIAL_PHARMACY_ITEMS);
-  const [labOrders, setLabOrders] = useState(INITIAL_LAB_ORDERS);
-  const [radiologyOrders, setRadiologyOrders] = useState(INITIAL_RADIOLOGY_ORDERS);
-  const [inventoryItems, setInventoryItems] = useState(INITIAL_INVENTORY);
-  const [auditLogs, setAuditLogs] = useState(INITIAL_AUDIT_LOGS);
+  // Management modules states (no backend endpoints yet, so these start empty)
+  const [appointments, setAppointments] = useState([]);
+  const [billingRecords, setBillingRecords] = useState([]);
+  const [pharmacyItems, setPharmacyItems] = useState([]);
+  const [labOrders, setLabOrders] = useState([]);
+  const [radiologyOrders, setRadiologyOrders] = useState([]);
+  const [inventoryItems, setInventoryItems] = useState([]);
+  const [auditLogs, setAuditLogs] = useState([]);
 
   // Selected item detail modals
   const [selectedPatient, setSelectedPatient] = useState(null);
   const [selectedDoctor, setSelectedDoctor] = useState(null);
   const [selectedPharmacist, setSelectedPharmacist] = useState(null);
+
+  // Registration modals (shared with the Super Admin portal)
+  const [isPatientModalOpen, setIsPatientModalOpen] = useState(false);
+  const [isDoctorModalOpen, setIsDoctorModalOpen] = useState(false);
+  const [isPharmacistModalOpen, setIsPharmacistModalOpen] = useState(false);
 
   // Toast feedback
   const [toast, setToast] = useState(null);
@@ -288,6 +284,14 @@ export const AdminProvider = ({ children }) => {
     fetchPharmacistDetail,
     selectedPharmacist,
     setSelectedPharmacist,
+
+    // Registration modals
+    isPatientModalOpen,
+    setIsPatientModalOpen,
+    isDoctorModalOpen,
+    setIsDoctorModalOpen,
+    isPharmacistModalOpen,
+    setIsPharmacistModalOpen,
 
     // Modules data
     appointments,
