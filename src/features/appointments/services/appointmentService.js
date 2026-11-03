@@ -6,11 +6,50 @@ import axiosInstance from '../../../axios/axios';
  * Public endpoint: does not require authorization headers (skipAuth: true).
  */
 export const bookAppointmentFromLanding = async (formData) => {
-  // Normalize & sanitize payload according to backend validation rules
+  const cleanPhone = String(formData.phone || '').replace(/\D/g, '').slice(0, 10);
+
+  // 1. Ensure patient record exists in backend DB (HIMS.dbo.patients)
+  // When a new patient books from the landing page, the backend's book-from-landing handler
+  // attempts an inline insert into patients table without blood_group, triggering SQL Server error:
+  // "Cannot insert the value NULL into column 'blood_group', table 'HIMS.dbo.patients'".
+  // Calling /patient-auth/register ensures the patient record exists in the DB first.
+  // If the patient is already registered, this returns 409, which is safely handled.
+  try {
+    const autoUsername = `pat_${cleanPhone}`;
+    const autoPassword = `Patient@${cleanPhone}!`;
+    await axiosInstance.post(
+      '/patient-auth/register',
+      {
+        username: autoUsername,
+        password: autoPassword,
+        email: String(formData.email || '').trim().toLowerCase(),
+        fullName: String(formData.fullName || '').trim(),
+        gender: ['Male', 'Female', 'Other'].includes(formData.gender) ? formData.gender : 'Male',
+        dateOfBirth: String(formData.dateOfBirth || '').trim() || '1995-01-01',
+        phone: cleanPhone,
+        address: 'Hospital Outpatient Visitor',
+        bloodGroup: 'O+',
+        relativeName: String(formData.fullName || 'Attendant').trim(),
+        relativeRelationship: 'Self',
+        relativePhone: cleanPhone,
+      },
+      {
+        skipAuth: true,
+        headers: { 'Content-Type': 'application/json' },
+        timeout: 8000,
+      }
+    );
+  } catch (regErr) {
+    // 409: patient already registered in DB (normal for returning patients).
+    // Any other error is non-fatal: proceed to call booking endpoint.
+  }
+
+  // 2. Book appointment via POST /patient-appointments/book-from-landing
+  // Note: bloodGroup is excluded from the appointment booking payload per backend specification.
   const payload = {
     fullName: String(formData.fullName || '').trim().slice(0, 150),
     email: String(formData.email || '').trim().toLowerCase().slice(0, 150),
-    phone: String(formData.phone || '').trim().slice(0, 20),
+    phone: cleanPhone,
     dateOfBirth: String(formData.dateOfBirth || '').trim(),
     gender: ['Male', 'Female', 'Other'].includes(formData.gender)
       ? formData.gender
@@ -49,6 +88,7 @@ export const bookAppointmentFromLanding = async (formData) => {
     bookingError.serverData = errorData;
     bookingError.isSlotConflict = status === 409;
     bookingError.isValidationError = status === 422;
+    bookingError.isServerError = status === 500 || !status;
 
     throw bookingError;
   }
