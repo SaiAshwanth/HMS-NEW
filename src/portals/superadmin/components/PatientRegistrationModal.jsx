@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   X,
+  User,
   UserPlus,
   HeartPulse,
   Users2,
@@ -18,6 +19,7 @@ import { HOSPITAL_DEPARTMENTS } from '../data/mockData.js';
 import { PhoneInput } from './PhoneInput.jsx';
 import { useFormValidation } from '../hooks/useFormValidation.js';
 import { PasswordInput } from './PasswordInput.jsx';
+import { Autocomplete } from './Autocomplete.jsx';
 
 export const PatientRegistrationModal = () => {
   const {
@@ -47,7 +49,7 @@ export const PatientRegistrationModal = () => {
   const [bloodGroup, setBloodGroup] = useState('');
 
   // Clinical
-  const [department, setDepartment] = useState('General Internal Medicine');
+  const [department, setDepartment] = useState('');
   const [assignedDoctorId, setAssignedDoctorId] = useState('');
   const [admissionType, setAdmissionType] = useState('OPD');
   const [selectedBed, setSelectedBed] = useState('');
@@ -80,6 +82,7 @@ export const PatientRegistrationModal = () => {
   if (!relativePhone) clientErrors.relativePhone = 'Relative phone number is required';
   else if (relativePhone.length !== 10) clientErrors.relativePhone = 'Enter a valid 10-digit mobile number';
   if (!bloodGroup) clientErrors.bloodGroup = 'Blood group is required';
+  if (!department.trim()) clientErrors.department = 'Department / Speciality is required';
   if (!chiefComplaint.trim()) clientErrors.chiefComplaint = 'Reason for visit is required';
   if (!username.trim()) clientErrors.username = 'Username is required';
   else if (username.trim().length < 3 || username.trim().length > 50) clientErrors.username = 'Username must be 3-50 characters';
@@ -100,7 +103,7 @@ export const PatientRegistrationModal = () => {
     setRelativeRelation('Spouse');
     setRelativePhone('');
     setBloodGroup('');
-    setDepartment('General Internal Medicine');
+    setDepartment('');
     setAssignedDoctorId('');
     setAdmissionType('OPD');
     setSelectedBed('');
@@ -140,38 +143,10 @@ export const PatientRegistrationModal = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setErrors({});
 
-    if (!name.trim()) {
-      newErrors.name = 'Patient full name is required';
-    } else if (/\d/.test(name)) {
-      newErrors.name = 'Name cannot contain numbers';
-    } else if (!/^[a-zA-Z\s'-]+$/.test(name)) {
-      newErrors.name = 'Name must contain only alphabetic characters, spaces, hyphens, or apostrophes';
-    }
-
-    if (!phone || phone.length !== 10) newErrors.phone = 'Phone number must be exactly 10 digits.';
-    if (!dob) {
-      newErrors.dob = 'Date of birth is required';
-    } else if (dob > new Date().toISOString().split('T')[0]) {
-      newErrors.dob = 'Date of birth cannot be in the future';
-    }
-
-    if (!relativeName.trim()) {
-      newErrors.relativeName = 'Accompanying relative / attendant name is required';
-    } else if (/\d/.test(relativeName)) {
-      newErrors.relativeName = 'Name cannot contain numbers';
-    } else if (!/^[a-zA-Z\s'-]+$/.test(relativeName)) {
-      newErrors.relativeName = 'Name must contain only alphabetic characters, spaces, hyphens, or apostrophes';
-    }
-
-    if (!relativePhone || relativePhone.length !== 10) newErrors.relativePhone = 'Phone number must be exactly 10 digits.';
-    if (!chiefComplaint.trim()) newErrors.chiefComplaint = 'Chief clinical complaint is required';
-    if (username.trim().length < 3 || username.trim().length > 50) newErrors.username = 'Username must be 3-50 characters';
-    if (!email.trim() || !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(email.trim())) {
-      newErrors.email = 'Please enter a valid email address';
-    }
-    if (!password || password.length < 8) newErrors.password = 'Password must be at least 8 characters';
-    if (confirmPassword !== password) newErrors.confirmPassword = 'Passwords do not match';
+    // Reveals ALL missing/invalid fields at once and focuses the first one
+    if (!attemptSubmit()) return;
 
     const assignedDoctor = doctors.find((d) => String(d.id) === String(assignedDoctorId));
 
@@ -248,12 +223,29 @@ export const PatientRegistrationModal = () => {
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-5 sm:space-y-6 max-h-[82vh] overflow-y-auto">
+        <form
+          ref={formRef}
+          noValidate
+          onSubmit={handleSubmit}
+          onBlur={markTouched}
+          onChange={markDirty}
+          className="p-4 sm:p-6 space-y-5 sm:space-y-6 max-h-[82vh] overflow-y-auto"
+        >
+          {errors.general && (
+            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold">Registration Alert</p>
+                <p className="text-[11px] mt-0.5 text-rose-700">{errors.general}</p>
+              </div>
+            </div>
+          )}
+
           {/* Section 1: Patient Personal Details */}
           <div>
             <div className="flex items-center gap-2 pb-2 mb-3 border-b border-slate-100">
-              <span className="text-xs font-bold text-teal-800 uppercase tracking-wider flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-teal-600"></span>
+              <User className="w-4 h-4 text-teal-700 shrink-0" />
+              <span className="text-xs font-bold text-teal-800 uppercase tracking-wider">
                 1. Patient Personal Details
               </span>
             </div>
@@ -399,15 +391,10 @@ export const PatientRegistrationModal = () => {
 
           {/* Section 2: Relative / Attendant Coming With Patient */}
           <div className="p-4 bg-teal-50/50 rounded-xl border border-teal-100">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 mb-3 border-b border-teal-200/60">
-              <div className="flex items-center gap-2 min-w-0">
-                <Users2 className="w-4 h-4 text-teal-700 shrink-0" />
-                <span className="text-xs font-bold text-teal-900 uppercase tracking-wider">
-                  2. Accompanying Relative / Attendant Details
-                </span>
-              </div>
-              <span className="text-[10px] text-teal-700 bg-teal-100 px-2 py-0.5 rounded-full font-medium shrink-0">
-                Lunar Hospitals Mandatory Triage
+            <div className="flex items-center gap-2 pb-2 mb-3 border-b border-teal-200/60">
+              <Users2 className="w-4 h-4 text-teal-700 shrink-0" />
+              <span className="text-xs font-bold text-teal-900 uppercase tracking-wider">
+                2. Accompanying Relative / Attendant Details
               </span>
             </div>
 
@@ -483,12 +470,10 @@ export const PatientRegistrationModal = () => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              <div className="p-3 bg-amber-50/50 rounded-lg border border-amber-200/60">
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-semibold text-slate-800">
-                    Blood Group <span className="text-rose-500">*</span>
-                  </label>
-                </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Blood Group <span className="text-rose-500">*</span>
+                </label>
                 <select
                   name="bloodGroup"
                   value={bloodGroup}
@@ -496,9 +481,9 @@ export const PatientRegistrationModal = () => {
                     setBloodGroup(e.target.value);
                     if (errors.bloodGroup) setErrors((prev) => ({ ...prev, bloodGroup: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 font-semibold text-slate-800 ${errors.bloodGroup
-                    ? 'border-rose-400 bg-rose-50/20 focus:ring-rose-500/20'
-                    : 'border-slate-200 focus:ring-amber-500/20 focus:border-amber-600'
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-medium ${errors.bloodGroup
+                    ? 'border-rose-400 bg-rose-50/20'
+                    : 'border-slate-200 focus:border-teal-600'
                     }`}
                 >
                   <option value="">-- Select Blood Group --</option>
@@ -513,42 +498,43 @@ export const PatientRegistrationModal = () => {
                   <option value="Unknown">Unknown</option>
                 </select>
                 {errors.bloodGroup && <p className="text-[11px] text-rose-500 mt-1">{errors.bloodGroup}</p>}
-                <p className="text-[10px] text-slate-500 mt-1">Can be screened at Lunar Hospitals Pathology Lab.</p>
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Department / Speciality <span className="text-rose-500">*</span>
                 </label>
-                <select
+                <Autocomplete
+                  name="department"
                   value={department}
-                  onChange={(e) => setDepartment(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 font-medium"
-                >
-                  {HOSPITAL_DEPARTMENTS.map((dept) => (
-                    <option key={dept} value={dept}>
-                      {dept}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(dept) => {
+                    setDepartment(dept);
+                    if (errors.department) setErrors((prev) => ({ ...prev, department: '' }));
+                  }}
+                  options={HOSPITAL_DEPARTMENTS}
+                  placeholder="-- Select Department / Speciality --"
+                  emptyOptionLabel="-- Select Department / Speciality --"
+                  error={Boolean(errors.department)}
+                  required
+                />
+                {errors.department && <p className="text-[11px] text-rose-500 mt-1">{errors.department}</p>}
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Attending Doctor
                 </label>
-                <select
+                <Autocomplete
+                  name="assignedDoctorId"
                   value={assignedDoctorId}
-                  onChange={(e) => setAssignedDoctorId(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
-                >
-                  <option value="">-- Assign Doctor (or leave for triage) --</option>
-                  {doctors.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name} ({d.specialty}) — ₹{d.consultationFee}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(docId) => setAssignedDoctorId(docId)}
+                  options={doctors}
+                  getOptionLabel={(d) => d.name}
+                  getOptionValue={(d) => d.id}
+                  getOptionSubtitle={(d) => `${d.specialty} — ₹${d.consultationFee}`}
+                  placeholder="-- Assign Doctor (or leave for triage) --"
+                  emptyOptionLabel="-- Assign Doctor (or leave for triage) --"
+                />
               </div>
 
               <div>
@@ -691,9 +677,6 @@ export const PatientRegistrationModal = () => {
                 {errors.confirmPassword && <p className="text-[11px] text-rose-500 mt-1">{errors.confirmPassword}</p>}
               </div>
             </div>
-            <p className="text-[10px] text-slate-500 mt-2">
-              These credentials create the patient's login for the patient portal (same username/password they'll use at /login).
-            </p>
           </div>
 
           {/* Action Buttons */}

@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { usePatient } from '../context/PatientContext';
 import {
-  UserPlus, X, Users, HeartPulse, ShieldCheck,
+  User, UserPlus, X, Users, HeartPulse, ShieldCheck,
   CheckCircle2, AlertCircle, CheckCircle, ArrowLeft, Home
 } from 'lucide-react';
 
@@ -411,7 +411,7 @@ const PatientRegister = ({ onClose }) => {
           ══════════════════════════════════════════════════════════════════ */}
           <div>
             <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-teal-700 uppercase tracking-wide mb-4">
-              <span className="w-2 h-2 rounded-full bg-teal-600"></span>
+              <User className="w-4 h-4 text-teal-600" />
               1. PATIENT PERSONAL DETAILS
             </div>
 
@@ -565,14 +565,11 @@ const PatientRegister = ({ onClose }) => {
               SECTION 2: ACCOMPANYING RELATIVE / ATTENDANT DETAILS
           ══════════════════════════════════════════════════════════════════ */}
           <div className="rounded-2xl border border-teal-100 bg-teal-50/25 p-4 sm:p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-teal-100/70 pb-3">
+            <div className="flex items-center gap-2 border-b border-teal-100/70 pb-3">
               <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-teal-800 uppercase tracking-wide">
                 <Users className="w-4 h-4 text-teal-600" />
                 2. ACCOMPANYING RELATIVE / ATTENDANT DETAILS
               </div>
-              <span className="text-[11px] font-semibold text-teal-700 bg-teal-100/70 px-2.5 py-0.5 rounded-full border border-teal-200/60">
-                Lunar Hospitals Mandatory Triage
-              </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -695,9 +692,6 @@ const PatientRegister = ({ onClose }) => {
                       <option value="AB-">AB-</option>
                     </select>
                   </div>
-                  <p className="text-[10.5px] text-slate-500 mt-2 leading-tight">
-                    Can be screened at Lunar Hospitals Pathology Lab.
-                  </p>
                 </div>
 
                 {/* Department / Speciality */}
@@ -868,10 +862,6 @@ const PatientRegister = ({ onClose }) => {
                 )}
               </div>
             </div>
-
-            <p className="text-xs text-slate-500 mt-2">
-              These credentials create the patient's login for the patient portal (same username/password they'll use at /login).
-            </p>
           </div>
 
           {/* ── MODAL FOOTER BUTTONS ── */}
