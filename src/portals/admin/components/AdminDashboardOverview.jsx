@@ -148,7 +148,7 @@ export const AdminDashboardOverview = () => {
           </div>
           <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-1 text-xs text-slate-500 min-w-0">
             <span className="text-teal-700 font-medium truncate">● Verified Backend Data</span>
-            <span className="text-[11px] font-mono shrink-0">GET /patients</span>
+            <span className="text-[11px] font-mono shrink-0">GET /admin-profile/patients</span>
           </div>
         </div>
 
@@ -175,7 +175,7 @@ export const AdminDashboardOverview = () => {
           </div>
           <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-1 text-xs text-slate-500 min-w-0">
             <span className="text-emerald-700 font-medium truncate">● On Roster</span>
-            <span className="text-[11px] font-mono shrink-0">GET /doctors</span>
+            <span className="text-[11px] font-mono shrink-0">GET /doctor-profiles</span>
           </div>
         </div>
 
@@ -366,7 +366,7 @@ export const AdminDashboardOverview = () => {
                     Recent Doctor Activity & Specialists
                   </h3>
                   <p className="text-[11px] text-slate-500 truncate">
-                    Physician credentials from backend API (GET /admin-profile/doctors)
+                    Physician credentials from backend API (GET /doctor-profiles)
                   </p>
                 </div>
               </div>

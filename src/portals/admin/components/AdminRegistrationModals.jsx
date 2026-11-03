@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import adminService from '../services/adminService';
 import { useAdmin } from '../context/AdminContext';
 import {
@@ -9,9 +9,21 @@ import {
 import { PatientRegistrationModal } from '../../superadmin/components/PatientRegistrationModal.jsx';
 
 // Reuses the Super Admin patient registration modal (UI only) by feeding it an admin-backed HMSContext value.
-// The request itself goes to the admin endpoint POST /admin-profile/patients.
+// The request goes to POST /patient-auth/register with the Admin token.
 // Doctor and pharmacist registration are Super Admin only.
 // ponytail: only the fields this modal reads from useHMS() are provided.
+// Patient modal's doctor dropdown expects { id, name, specialty, consultationFee }
+const toDoctorOption = (d) => ({
+  id: d.doctorId,
+  name: d.name,
+  specialty: d.specialty,
+  consultationFee: d.consultationFee,
+});
+
+// Attending Doctor dropdown: GET /doctors?specialization=X. Module-level so the modal's effect sees a stable function.
+const fetchDoctorsBySpecialization = async (specialization) =>
+  (await adminService.getDoctorsBySpecialization(specialization)).map(toDoctorOption);
+
 export const AdminRegistrationModals = () => {
   const {
     doctors,
@@ -24,10 +36,6 @@ export const AdminRegistrationModals = () => {
 
   const registerPatient = async (patientData) => {
     const payload = buildPatientRegistrationPayload(patientData);
-    // The admin API accepts only Outpatient | Inpatient, and rejects "" for dateOfBirth.
-    if (payload.admissionType === 'OPD') payload.admissionType = 'Outpatient';
-    if (!['Outpatient', 'Inpatient'].includes(payload.admissionType)) delete payload.admissionType;
-    if (!payload.dateOfBirth) delete payload.dateOfBirth;
     try {
       await adminService.registerPatient(payload);
     } catch (error) {
@@ -43,19 +51,20 @@ export const AdminRegistrationModals = () => {
     fetchPatients();
   };
 
-  // Patient modal's doctor dropdown expects { id, name, specialty, consultationFee }
-  const doctorOptions = doctors.map((d) => ({
-    id: d.DoctorId ?? d.doctorId ?? d.id,
-    name: d.DoctorName || d.name || `Dr. ${d.FirstName || d.firstName || ''} ${d.LastName || d.lastName || ''}`.trim(),
-    specialty: d.Specialization || d.specialization || d.specialty || '',
-    consultationFee: d.ConsultationFee ?? d.consultationFee ?? '',
-  }));
+  // Department / Speciality dropdown: GET /doctors/specializations, loaded each time the form opens
+  const [specializations, setSpecializations] = useState([]);
+  useEffect(() => {
+    if (!isPatientModalOpen) return;
+    adminService.getSpecializations().then(setSpecializations).catch(() => setSpecializations([]));
+  }, [isPatientModalOpen]);
 
   const value = {
     isPatientModalOpen,
     setIsPatientModalOpen,
     registerPatient,
-    doctors: doctorOptions,
+    doctors: doctors.map(toDoctorOption),
+    specializations,
+    fetchDoctorsBySpecialization,
     wardBeds: [], // ponytail: no ward/bed API for admin yet
   };
 

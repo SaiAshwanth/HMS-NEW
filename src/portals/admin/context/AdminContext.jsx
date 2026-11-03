@@ -116,7 +116,7 @@ export const AdminProvider = ({ children }) => {
     }
   }, []);
 
-  // Fetch Doctors from GET /admin-profile/doctors
+  // Fetch Doctors from GET /doctor-profiles
   const fetchDoctors = useCallback(async () => {
     setLoadingDoctors(true);
     setDoctorsError(null);

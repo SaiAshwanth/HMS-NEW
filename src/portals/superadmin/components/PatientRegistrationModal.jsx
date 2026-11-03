@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   UserPlus,
@@ -25,7 +25,10 @@ export const PatientRegistrationModal = () => {
     setIsPatientModalOpen,
     registerPatient,
     doctors,
-    wardBeds
+    wardBeds,
+    // Optional (Admin portal): live specialities + doctors-by-speciality; without them the static list is used
+    specializations,
+    fetchDoctorsBySpecialization,
   } = useHMS();
 
   // Form State
@@ -46,8 +49,28 @@ export const PatientRegistrationModal = () => {
   const [bloodGroup, setBloodGroup] = useState('');
 
   // Clinical
-  const [department, setDepartment] = useState('General Internal Medicine');
+  const [department, setDepartment] = useState(fetchDoctorsBySpecialization ? '' : 'General Internal Medicine');
   const [assignedDoctorId, setAssignedDoctorId] = useState('');
+  const [specialityDoctors, setSpecialityDoctors] = useState([]);
+
+  // Speciality changed: clear the chosen doctor and load that speciality's doctors
+  useEffect(() => {
+    if (!fetchDoctorsBySpecialization) return;
+    let alive = true;
+    setAssignedDoctorId('');
+    setSpecialityDoctors([]);
+    if (department) {
+      fetchDoctorsBySpecialization(department)
+        .then((list) => alive && setSpecialityDoctors(list))
+        .catch(() => alive && setSpecialityDoctors([]));
+    }
+    return () => {
+      alive = false;
+    };
+  }, [department, fetchDoctorsBySpecialization]);
+
+  const departmentOptions = specializations || HOSPITAL_DEPARTMENTS;
+  const doctorOptions = fetchDoctorsBySpecialization ? specialityDoctors : doctors;
   const [admissionType, setAdmissionType] = useState('OPD');
   const [selectedBed, setSelectedBed] = useState('');
   const [chiefComplaint, setChiefComplaint] = useState('');
@@ -112,7 +135,7 @@ export const PatientRegistrationModal = () => {
     // Reveals ALL missing/invalid fields at once and focuses the first one
     if (!attemptSubmit()) return;
 
-    const assignedDoctor = doctors.find((d) => String(d.id) === String(assignedDoctorId));
+    const assignedDoctor = doctorOptions.find((d) => String(d.id) === String(assignedDoctorId));
 
     setIsSubmitting(true);
     try {
@@ -450,7 +473,8 @@ export const PatientRegistrationModal = () => {
                   onChange={(e) => setDepartment(e.target.value)}
                   className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 font-medium"
                 >
-                  {HOSPITAL_DEPARTMENTS.map((dept) => (
+                  {fetchDoctorsBySpecialization && <option value="">-- Select Speciality --</option>}
+                  {departmentOptions.map((dept) => (
                     <option key={dept} value={dept}>
                       {dept}
                     </option>
@@ -467,8 +491,12 @@ export const PatientRegistrationModal = () => {
                   onChange={(e) => setAssignedDoctorId(e.target.value)}
                   className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
                 >
-                  <option value="">-- Assign Doctor (or leave for triage) --</option>
-                  {doctors.map((d) => (
+                  <option value="">
+                    {fetchDoctorsBySpecialization && !department
+                      ? '-- Select a speciality first --'
+                      : '-- Assign Doctor (or leave for triage) --'}
+                  </option>
+                  {doctorOptions.map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.name} ({d.specialty}) — ₹{d.consultationFee}
                     </option>
