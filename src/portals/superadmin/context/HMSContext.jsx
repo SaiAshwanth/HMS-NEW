@@ -23,8 +23,9 @@ import {
   parseTimeRangeTo24H,
   convertTo24Hour
 } from '../../../services/doctorProfileService.js';
+import { superAdminUserService } from '../../../services/superAdminUserService.js';
 
-const HMSContext = createContext(undefined);
+export const HMSContext = createContext(undefined);
 
 // Normalizes doctor record from backend or local data into standard UI format
 export const normalizeDoctorRecord = (d) => {
@@ -409,7 +410,7 @@ export const sortPatientsLatestFirst = (list) => {
 
 // Maps the CareSphere API's { success, message, errors: [{field, message}] } envelope into
 // a display message plus a field->message map for inline form errors (422 validation).
-const extractApiError = (error, fallbackMessage) => {
+export const extractApiError = (error, fallbackMessage) => {
   const status = error.response?.status;
   const message = error.response?.data?.message || error.message || fallbackMessage;
   const fieldErrors = {};
@@ -417,6 +418,115 @@ const extractApiError = (error, fallbackMessage) => {
     if (e?.field) fieldErrors[e.field] = e.message;
   });
   return { message, fieldErrors, status };
+};
+
+// Maps the registration form fields to the POST /patient-auth/register body. Shared with the admin portal.
+export const buildPatientRegistrationPayload = (patientData) => {
+  const payload = {
+    username: String(patientData.username || '').trim(),
+    password: patientData.password,
+    email: String(patientData.email || '').trim(),
+    fullName: String(patientData.name || patientData.fullName || '').trim(),
+    gender: patientData.gender,
+    dateOfBirth: patientData.dob || patientData.dateOfBirth,
+    phone: String(patientData.phone || '').trim(),
+    address: String(patientData.address || '').trim(),
+    relativeName: String(patientData.relative?.name || patientData.relativeName || '').trim(),
+    relativeRelationship: String(patientData.relative?.relationship || patientData.relativeRelation || patientData.relativeRelationship || '').trim(),
+    relativePhone: String(patientData.relative?.phone || patientData.relativePhone || '').trim(),
+  };
+
+  if (patientData.bloodGroup && patientData.bloodGroup !== '-- Leave Optional / Not Tested --' && patientData.bloodGroup !== 'Unknown / Not Tested') {
+    payload.bloodGroup = patientData.bloodGroup;
+  }
+  if (patientData.allergies && patientData.allergies.trim()) {
+    payload.allergies = patientData.allergies.trim();
+  }
+  if (patientData.height) {
+    const h = Number(String(patientData.height).replace(/[^0-9.]/g, ''));
+    if (!isNaN(h) && h > 0) payload.height = h;
+  }
+  if (patientData.weight) {
+    const w = Number(String(patientData.weight).replace(/[^0-9.]/g, ''));
+    if (!isNaN(w) && w > 0) payload.weight = w;
+  }
+  if (patientData.department && patientData.department.trim()) {
+    payload.department = patientData.department.trim();
+  }
+  if (patientData.assignedDoctorId || patientData.doctorId) {
+    const dId = Number(patientData.assignedDoctorId || patientData.doctorId);
+    if (!isNaN(dId) && dId > 0) payload.doctorId = dId;
+  }
+  if (patientData.admissionType && patientData.admissionType.trim()) {
+    payload.admissionType = patientData.admissionType.trim();
+  }
+  if (patientData.chiefComplaint && patientData.chiefComplaint.trim()) {
+    payload.chiefComplaint = patientData.chiefComplaint.trim();
+  }
+  return payload;
+};
+
+// Maps the registration form fields to the POST /doctor-auth/register body. Shared with the admin portal.
+export const buildDoctorRegistrationPayload = (doctorData) => {
+  const {
+    username,
+    email,
+    password,
+    firstName,
+    lastName,
+    gender,
+    specialty,
+    specialization,
+    qualification,
+    qualificationDegree,
+    experience,
+    yearsOfExperience,
+    phone,
+    consultationFee,
+    roomNumber,
+    opdCabin,
+    status,
+    dutyStatus,
+    licenseNumber,
+    registrationNumber,
+    selectedDays,
+    availableDays,
+    opdTimings,
+    opdStartTime: rawOpdStartTime,
+    opdEndTime: rawOpdEndTime,
+  } = doctorData;
+
+  // Parse times to HH:mm
+  let opdStartTime = rawOpdStartTime ? convertTo24Hour(rawOpdStartTime) : '';
+  let opdEndTime = rawOpdEndTime ? convertTo24Hour(rawOpdEndTime) : '';
+  if (!opdStartTime || !opdEndTime) {
+    const parsed = parseTimeRangeTo24H(opdTimings);
+    opdStartTime = opdStartTime || parsed.opdStartTime;
+    opdEndTime = opdEndTime || parsed.opdEndTime;
+  }
+
+  const cleanPhone = (phone || '').replace(/^\+91\s*/, '').trim();
+
+  const payload = {
+    firstName: (firstName || '').trim(),
+    lastName: lastName ? lastName.trim() : null,
+    gender: gender || 'Male',
+    specialization: (specialty || specialization || 'Cardiology').trim(),
+    yearsOfExperience: Number(experience ?? yearsOfExperience ?? 10),
+    qualificationDegree: (qualification || qualificationDegree || 'MBBS').trim(),
+    phone: cleanPhone,
+    email: (email || '').trim(),
+    consultationFee: Number(consultationFee ?? 1000),
+    availableDays: Array.isArray(availableDays) ? availableDays : (Array.isArray(selectedDays) ? selectedDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']),
+    opdStartTime: opdStartTime || '09:00',
+    opdEndTime: opdEndTime || '14:00',
+    opdCabin: (roomNumber || opdCabin || 'OPD Suite 201').trim(),
+    dutyStatus: dutyStatus || status || 'On Duty',
+    registrationNumber: (registrationNumber || licenseNumber || '').trim() || null,
+    username: (username || '').trim(),
+    password,
+  };
+  return payload;
 };
 
 export const HMSProvider = ({ children }) => {
@@ -568,7 +678,26 @@ export const HMSProvider = ({ children }) => {
   });
 
   const [activePortal, setActivePortal] = useState('superadmin');
-  const [activeModule, setActiveModule] = useState('dashboard');
+  const [activeModule, setActiveModuleRaw] = useState('dashboard');
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+
+  const setActiveModule = useCallback((mod) => {
+    setActiveModuleRaw(mod);
+    setIsMobileSidebarOpen(false);
+  }, []);
+
+  const toggleMobileSidebar = useCallback(() => {
+    setIsMobileSidebarOpen((prev) => !prev);
+  }, []);
+
+  const closeMobileSidebar = useCallback(() => {
+    setIsMobileSidebarOpen(false);
+  }, []);
+
+  const toggleSidebarCollapsed = useCallback(() => {
+    setIsSidebarCollapsed((prev) => !prev);
+  }, []);
   const [searchQuery, setSearchQuery] = useState('');
 
   const [isPatientModalOpen, setIsPatientModalOpen] = useState(false);
@@ -577,6 +706,7 @@ export const HMSProvider = ({ children }) => {
   const [selectedPatientForDetail, setSelectedPatientForDetail] = useState(null);
   const [selectedDoctorForDetail, setSelectedDoctorForDetail] = useState(null);
   const [doctorToEdit, setDoctorToEdit] = useState(null);
+  const [patientToEdit, setPatientToEdit] = useState(null);
 
   const [toast, setToast] = useState(null);
 
@@ -1111,64 +1241,7 @@ export const HMSProvider = ({ children }) => {
   // Single call: POST /doctor-auth/register creates login account + profile in one request.
   // Backend returns DoctorId and UserId, which are captured and kept distinct.
   const registerDoctor = async (doctorData) => {
-    const {
-      username,
-      email,
-      password,
-      firstName,
-      lastName,
-      gender,
-      specialty,
-      specialization,
-      qualification,
-      qualificationDegree,
-      experience,
-      yearsOfExperience,
-      phone,
-      consultationFee,
-      roomNumber,
-      opdCabin,
-      status,
-      dutyStatus,
-      licenseNumber,
-      registrationNumber,
-      selectedDays,
-      availableDays,
-      opdTimings,
-      opdStartTime: rawOpdStartTime,
-      opdEndTime: rawOpdEndTime,
-    } = doctorData;
-
-    // Parse times to HH:mm
-    let opdStartTime = rawOpdStartTime ? convertTo24Hour(rawOpdStartTime) : '';
-    let opdEndTime = rawOpdEndTime ? convertTo24Hour(rawOpdEndTime) : '';
-    if (!opdStartTime || !opdEndTime) {
-      const parsed = parseTimeRangeTo24H(opdTimings);
-      opdStartTime = opdStartTime || parsed.opdStartTime;
-      opdEndTime = opdEndTime || parsed.opdEndTime;
-    }
-
-    const cleanPhone = (phone || '').replace(/^\+91\s*/, '').trim();
-
-    const payload = {
-      firstName: (firstName || '').trim(),
-      lastName: lastName ? lastName.trim() : null,
-      gender: gender || 'Male',
-      specialization: (specialty || specialization || 'Cardiology').trim(),
-      yearsOfExperience: Number(experience ?? yearsOfExperience ?? 10),
-      qualificationDegree: (qualification || qualificationDegree || 'MBBS').trim(),
-      phone: cleanPhone,
-      email: (email || '').trim(),
-      consultationFee: Number(consultationFee ?? 1000),
-      availableDays: Array.isArray(availableDays) ? availableDays : (Array.isArray(selectedDays) ? selectedDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']),
-      opdStartTime: opdStartTime || '09:00',
-      opdEndTime: opdEndTime || '14:00',
-      opdCabin: (roomNumber || opdCabin || 'OPD Suite 201').trim(),
-      dutyStatus: dutyStatus || status || 'On Duty',
-      registrationNumber: (registrationNumber || licenseNumber || '').trim() || null,
-      username: (username || '').trim(),
-      password,
-    };
+    const payload = buildDoctorRegistrationPayload(doctorData);
 
     let result;
     try {
@@ -1203,7 +1276,7 @@ export const HMSProvider = ({ children }) => {
     logAudit(
       'Doctor',
       'Doctor Registered at Lunar Hospitals',
-      `Registered ${normalizedNewDoctor.name} (${normalizedNewDoctor.doctorCode}) in ${normalizedNewDoctor.specialty} with login '${normalizedNewDoctor.username}' (Doctor ID #${doctorId}, User ID #${userId}). Contact: ${cleanPhone}`
+      `Registered ${normalizedNewDoctor.name} (${normalizedNewDoctor.doctorCode}) in ${normalizedNewDoctor.specialty} with login '${normalizedNewDoctor.username}' (Doctor ID #${doctorId}, User ID #${userId}). Contact: ${payload.phone}`
     );
 
     showToast(
@@ -1319,6 +1392,98 @@ export const HMSProvider = ({ children }) => {
       )
     );
     logAudit('Doctor', 'Doctor Removed', `Deactivated ${existing?.name || keyOrId} from Lunar Hospitals roster`);
+  };
+
+  // Deactivate Doctor without deleting (Super Admin status update: PUT /doctor-profiles/:key)
+  // Strictly preserves doctor records and does NOT delete from database
+  const deactivateDoctor = async (keyOrId) => {
+    const existing = doctors.find(
+      (d) =>
+        String(d.id) === String(keyOrId) ||
+        String(d.DoctorId) === String(keyOrId) ||
+        String(d.doctorId) === String(keyOrId) ||
+        d.username === keyOrId
+    );
+    const key = existing?.DoctorId || existing?.doctorId || existing?.username || keyOrId;
+    const doctorName = existing?.name || `Dr. #${key}`;
+
+    const merged = { ...existing, dutyStatus: 'Inactive', status: 'Inactive' };
+
+    let opdStartTime = merged.opdStartTime ? convertTo24Hour(merged.opdStartTime) : '';
+    let opdEndTime = merged.opdEndTime ? convertTo24Hour(merged.opdEndTime) : '';
+    if (!opdStartTime || !opdEndTime) {
+      const parsed = parseTimeRangeTo24H(merged.opdTimings);
+      opdStartTime = opdStartTime || parsed.opdStartTime;
+      opdEndTime = opdEndTime || parsed.opdEndTime;
+    }
+
+    const cleanPhone = String(merged.phone || '').replace(/^\+91\s*/, '').trim();
+
+    let fName = merged.firstName;
+    let lName = merged.lastName;
+    if (!fName && merged.name) {
+      const cleanName = merged.name.replace(/^Dr\.?\s*/i, '').trim();
+      const parts = cleanName.split(' ');
+      fName = parts[0] || 'Doctor';
+      lName = parts.slice(1).join(' ') || null;
+    }
+
+    const payload = {
+      firstName: fName || 'Doctor',
+      lastName: lName !== undefined ? lName : null,
+      gender: merged.gender || 'Male',
+      specialization: merged.specialization || merged.specialty || 'General Medicine',
+      yearsOfExperience: Number(merged.yearsOfExperience ?? merged.experience ?? 0),
+      qualificationDegree: merged.qualificationDegree || merged.qualification || 'MBBS',
+      phone: cleanPhone,
+      email: merged.email || '',
+      consultationFee: Number(merged.consultationFee || 0),
+      availableDays: Array.isArray(merged.availableDays) ? merged.availableDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+      opdStartTime: opdStartTime || '09:00',
+      opdEndTime: opdEndTime || '14:00',
+      opdCabin: merged.opdCabin || merged.roomNumber || 'OPD Suite 201',
+      dutyStatus: 'Inactive',
+      registrationNumber: merged.registrationNumber || merged.licenseNumber || null,
+    };
+
+    try {
+      await doctorProfileService.updateDoctorProfileByKey(key, payload);
+
+      // If doctor has linked user account, also deactivate login
+      const linkedUserId = existing?.userId || existing?.UserId;
+      if (linkedUserId) {
+        try {
+          await superAdminUserService.setUserActive(linkedUserId, false);
+        } catch {
+          // Non-blocking user active sync
+        }
+      }
+
+      showToast('Doctor Deactivated', `${doctorName} has been deactivated successfully.`, 'success');
+      logAudit('Doctor', 'Doctor Deactivated', `Deactivated profile status for ${doctorName}`);
+
+      // Refresh doctor list immediately from backend
+      try {
+        await fetchDoctors();
+      } catch {
+        setDoctors((prev) =>
+          prev.map((d) => {
+            if (
+              String(d.id) === String(keyOrId) ||
+              String(d.DoctorId) === String(keyOrId) ||
+              String(d.doctorId) === String(keyOrId)
+            ) {
+              return normalizeDoctorRecord({ ...d, ...merged, dutyStatus: 'Inactive', status: 'Inactive' });
+            }
+            return d;
+          })
+        );
+      }
+    } catch (err) {
+      const parsed = extractDoctorApiError(err, 'Failed to deactivate doctor.');
+      showToast('Deactivation Failed', parsed.message, 'error');
+      throw parsed;
+    }
   };
 
   // Pharmacist Registration (CareSphere HIMS API):
@@ -1676,6 +1841,13 @@ export const HMSProvider = ({ children }) => {
       setActivePortal,
       activeModule,
       setActiveModule,
+      isMobileSidebarOpen,
+      setIsMobileSidebarOpen,
+      isSidebarCollapsed,
+      setIsSidebarCollapsed,
+      toggleMobileSidebar,
+      closeMobileSidebar,
+      toggleSidebarCollapsed,
       searchQuery,
       setSearchQuery,
       isPatientModalOpen,
@@ -1704,6 +1876,8 @@ export const HMSProvider = ({ children }) => {
       setSelectedDoctorForDetail,
       doctorToEdit,
       setDoctorToEdit,
+      patientToEdit,
+      setPatientToEdit,
       toast,
       showToast,
       dismissToast,
@@ -1713,6 +1887,7 @@ export const HMSProvider = ({ children }) => {
       registerDoctor,
       updateDoctor,
       deleteDoctor,
+      deactivateDoctor,
       getDoctorDetailsByKey,
       registerPharmacist,
       allocateBed,
@@ -1759,6 +1934,11 @@ export const HMSProvider = ({ children }) => {
       logAudit,
       activePortal,
       activeModule,
+      isMobileSidebarOpen,
+      isSidebarCollapsed,
+      toggleMobileSidebar,
+      closeMobileSidebar,
+      toggleSidebarCollapsed,
       searchQuery,
       isPatientModalOpen,
       isDoctorModalOpen,
@@ -1767,6 +1947,8 @@ export const HMSProvider = ({ children }) => {
       selectedDoctorForDetail,
       doctorToEdit,
       setDoctorToEdit,
+      patientToEdit,
+      setPatientToEdit,
       toast,
       showToast,
       dismissToast,
@@ -1776,6 +1958,7 @@ export const HMSProvider = ({ children }) => {
       registerDoctor,
       updateDoctor,
       deleteDoctor,
+      deactivateDoctor,
       getDoctorDetailsByKey,
       registerPharmacist,
       allocateBed,

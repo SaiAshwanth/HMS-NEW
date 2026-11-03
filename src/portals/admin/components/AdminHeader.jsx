@@ -116,7 +116,9 @@ export const AdminHeader = ({ setMobileOpen }) => {
             aria-label="Activity Notifications"
           >
             <Bell className="w-4 h-4" />
-            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-teal-600 ring-2 ring-white"></span>
+            {auditLogs.length > 0 && (
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-teal-600 ring-2 ring-white"></span>
+            )}
           </button>
 
           {showNotifications && (
@@ -137,6 +139,9 @@ export const AdminHeader = ({ setMobileOpen }) => {
               </div>
 
               <div className="max-h-64 overflow-y-auto px-4 py-2 divide-y divide-slate-100">
+                {auditLogs.length === 0 && (
+                  <div className="py-4 text-center text-[11px] text-slate-400">No admin activity in this session yet.</div>
+                )}
                 {auditLogs.slice(0, 4).map((log) => (
                   <div key={log.id} className="py-2.5 text-xs">
                     <div className="flex items-center justify-between">

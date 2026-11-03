@@ -652,11 +652,11 @@ export const AppointmentsView = () => {
   return (
     <div className="space-y-6">
       {/* 1. Header Section */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold text-slate-900">OPD & Specialist Consultation Tokens</h1>
-            <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-lg sm:text-xl font-bold text-slate-900 break-words">OPD & Specialist Consultation Tokens</h1>
+            <span className="text-[11px] sm:text-xs font-mono font-semibold px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200 shrink-0">
               {appointments.length} Consultations · Lunar Hospitals
             </span>
           </div>
@@ -665,11 +665,11 @@ export const AppointmentsView = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto w-full sm:w-auto">
           <button
             onClick={() => fetchAppointments()}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors shadow-2xs disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors shadow-2xs disabled:opacity-50 flex-1 sm:flex-none cursor-pointer"
             title="Refresh from API"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-teal-600' : ''}`} />
@@ -678,7 +678,7 @@ export const AppointmentsView = () => {
 
           <button
             onClick={handleOpenBookModal}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm cursor-pointer flex-1 sm:flex-none"
           >
             <Plus className="w-4 h-4" />
             <span>Book OPD Token</span>
@@ -687,7 +687,7 @@ export const AppointmentsView = () => {
       </div>
 
       {/* 2. Metrics KPI Summary Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
         <div className="p-3.5 bg-white rounded-xl border border-slate-200 shadow-2xs">
           <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total Consultations</div>
           <div className="text-2xl font-black text-slate-900 mt-1">{metrics.total}</div>
@@ -915,11 +915,11 @@ export const AppointmentsView = () => {
             </div>
           </div>
         ) : (
-          <div className="overflow-x-auto relative">
+          <div className="overflow-x-auto relative min-w-0">
             {loading && (
               <div className="absolute top-0 left-0 right-0 h-0.5 bg-teal-600 animate-pulse z-10" />
             )}
-            <table className={`w-full text-left border-collapse transition-opacity ${loading ? 'opacity-75' : 'opacity-100'}`}>
+            <table className={`w-full min-w-[850px] text-left border-collapse transition-opacity ${loading ? 'opacity-75' : 'opacity-100'}`}>
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
                   <th className="py-3 px-4">Token / ID</th>
@@ -1069,29 +1069,29 @@ export const AppointmentsView = () => {
           MODAL 1: Book OPD Token (POST /superadmin/appointments)
       ========================================================================= */}
       {isBookModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 p-6 w-full max-w-lg space-y-4">
-            <div className="flex items-center justify-between border-b pb-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
+          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 p-4 sm:p-6 w-full max-w-lg flex flex-col max-h-[calc(100dvh-2rem)] overflow-hidden my-auto">
+            <div className="flex items-center justify-between border-b pb-3 shrink-0">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">Book Outpatient Token · Lunar Hospitals</h3>
                 <span className="text-[10px] text-slate-500 font-mono">POST /superadmin/appointments</span>
               </div>
               <button
                 onClick={() => setIsBookModalOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded-md"
+                className="p-1 text-slate-400 hover:text-slate-600 rounded-md cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {bookGeneralError && (
-              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 flex items-start gap-2">
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 flex items-start gap-2 mt-3 shrink-0">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{bookGeneralError}</span>
               </div>
             )}
 
-            <form onSubmit={handleBookSubmit} className="space-y-3.5 text-xs">
+            <form onSubmit={handleBookSubmit} className="space-y-3.5 text-xs overflow-y-auto flex-1 min-h-0 pt-3">
               {/* Doctor Selection */}
               <div>
                 <div className="flex items-center justify-between mb-1">
@@ -1101,7 +1101,7 @@ export const AppointmentsView = () => {
                   <button
                     type="button"
                     onClick={() => setManualDoctorEntry(!manualDoctorEntry)}
-                    className="text-[11px] text-teal-600 hover:underline"
+                    className="text-[11px] text-teal-600 hover:underline cursor-pointer"
                   >
                     {manualDoctorEntry ? 'Select from doctors list' : 'Enter Doctor ID manually'}
                   </button>
@@ -1122,7 +1122,7 @@ export const AppointmentsView = () => {
                   <select
                     value={bookForm.doctorId}
                     onChange={(e) => setBookForm({ ...bookForm, doctorId: e.target.value })}
-                    className={`w-full p-2 bg-slate-50 border rounded-lg ${
+                    className={`w-full p-2 bg-slate-50 border rounded-lg cursor-pointer ${
                       bookFieldErrors.doctorId ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200'
                     }`}
                   >
@@ -1151,7 +1151,7 @@ export const AppointmentsView = () => {
                   <button
                     type="button"
                     onClick={() => setManualPatientEntry(!manualPatientEntry)}
-                    className="text-[11px] text-teal-600 hover:underline"
+                    className="text-[11px] text-teal-600 hover:underline cursor-pointer"
                   >
                     {manualPatientEntry ? 'Select from patients list' : 'Enter Patient ID manually'}
                   </button>
@@ -1172,7 +1172,7 @@ export const AppointmentsView = () => {
                   <select
                     value={bookForm.patientId}
                     onChange={(e) => setBookForm({ ...bookForm, patientId: e.target.value })}
-                    className={`w-full p-2 bg-slate-50 border rounded-lg ${
+                    className={`w-full p-2 bg-slate-50 border rounded-lg cursor-pointer ${
                       bookFieldErrors.patientId ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200'
                     }`}
                   >
@@ -1231,19 +1231,19 @@ export const AppointmentsView = () => {
                 )}
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t">
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-3 border-t shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsBookModalOpen(false)}
                   disabled={submittingBook}
-                  className="px-3.5 py-2 font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                  className="px-3.5 py-2 font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submittingBook}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
                 >
                   {submittingBook ? (
                     <>
@@ -1264,12 +1264,12 @@ export const AppointmentsView = () => {
           MODAL 2: Appointment Details (GET /superadmin/appointments/:id)
       ========================================================================= */}
       {detailAppointment && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 p-6 w-full max-w-lg space-y-4">
-            <div className="flex items-center justify-between border-b pb-3">
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-bold text-slate-900">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
+          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 p-4 sm:p-6 w-full max-w-lg flex flex-col max-h-[calc(100dvh-2rem)] overflow-hidden my-auto">
+            <div className="flex items-center justify-between border-b pb-3 shrink-0">
+              <div className="min-w-0 pr-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-bold text-slate-900 truncate">
                     Consultation Token #{detailAppointment.tokenNumber || detailAppointment.id}
                   </h3>
                   {getStatusBadge(detailAppointment.status)}
@@ -1280,7 +1280,7 @@ export const AppointmentsView = () => {
               </div>
               <button
                 onClick={() => setDetailAppointment(null)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded-md"
+                className="p-1 text-slate-400 hover:text-slate-600 rounded-md shrink-0 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1292,13 +1292,13 @@ export const AppointmentsView = () => {
                 <div className="text-xs text-slate-600 font-medium">Fetching details from API...</div>
               </div>
             ) : detailError ? (
-              <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800">
+              <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800 mt-3">
                 {detailError}
               </div>
             ) : (
-              <div className="space-y-3.5 text-xs">
+              <div className="space-y-3.5 text-xs overflow-y-auto flex-1 min-h-0 pt-3">
                 {/* Core Grid */}
-                <div className="grid grid-cols-2 gap-3 p-3 bg-slate-50 rounded-lg border border-slate-100">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-slate-50 rounded-lg border border-slate-100">
                   <div>
                     <span className="text-[10px] uppercase font-bold text-slate-400">Appointment ID</span>
                     <div className="font-mono font-bold text-slate-800 mt-0.5">{detailAppointment.id}</div>
@@ -1319,17 +1319,17 @@ export const AppointmentsView = () => {
                       ID: {detailAppointment.doctorId} · {detailAppointment.department}
                     </div>
                   </div>
-                  <div className="col-span-2">
+                  <div className="sm:col-span-2">
                     <span className="text-[10px] uppercase font-bold text-slate-400">Scheduled Date & Time</span>
                     <div className="font-mono text-sm font-bold text-teal-700 mt-0.5">
                       {formatDisplayDateTime(detailAppointment.appointmentDateTime).date} at{' '}
                       {formatDisplayDateTime(detailAppointment.appointmentDateTime).time}
                     </div>
-                    <div className="text-[10px] font-mono text-slate-400">
+                    <div className="text-[10px] font-mono text-slate-400 break-all">
                       Raw ISO: {detailAppointment.appointmentDateTime}
                     </div>
                   </div>
-                  <div className="col-span-2">
+                  <div className="sm:col-span-2">
                     <span className="text-[10px] uppercase font-bold text-slate-400">Consultation Reason</span>
                     <div className="font-medium text-slate-800 mt-0.5">{detailAppointment.reason || 'None specified'}</div>
                   </div>
@@ -1343,8 +1343,8 @@ export const AppointmentsView = () => {
                 )}
 
                 {/* Action buttons inside detail */}
-                <div className="flex items-center justify-between pt-3 border-t">
-                  <div className="flex gap-2">
+                <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2 pt-3 border-t shrink-0">
+                  <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
                       onClick={() => {
@@ -1352,7 +1352,7 @@ export const AppointmentsView = () => {
                         setDetailAppointment(null);
                         handleOpenRescheduleModal(target);
                       }}
-                      className="px-3 py-1.5 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 rounded-lg transition-colors flex items-center gap-1.5"
+                      className="flex-1 sm:flex-none px-3 py-1.5 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <CalendarClock className="w-3.5 h-3.5" />
                       <span>Reschedule</span>
@@ -1365,7 +1365,7 @@ export const AppointmentsView = () => {
                         setDetailAppointment(null);
                         handleOpenStatusModal(target);
                       }}
-                      className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors flex items-center gap-1.5"
+                      className="flex-1 sm:flex-none px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Activity className="w-3.5 h-3.5" />
                       <span>Change Status</span>
@@ -1375,7 +1375,7 @@ export const AppointmentsView = () => {
                   <button
                     type="button"
                     onClick={() => setDetailAppointment(null)}
-                    className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                    className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
                   >
                     Close
                   </button>
@@ -1390,32 +1390,32 @@ export const AppointmentsView = () => {
           MODAL 3: Reschedule Appointment (PATCH /superadmin/appointments/:id/reschedule)
       ========================================================================= */}
       {rescheduleAppointmentItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 p-6 w-full max-w-md space-y-4">
-            <div className="flex items-center justify-between border-b pb-3">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">Reschedule Consultation Token</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
+          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 p-4 sm:p-6 w-full max-w-md flex flex-col max-h-[calc(100dvh-2rem)] overflow-hidden my-auto">
+            <div className="flex items-center justify-between border-b pb-3 shrink-0">
+              <div className="min-w-0 pr-2">
+                <h3 className="text-sm font-bold text-slate-900 truncate">Reschedule Consultation Token</h3>
                 <span className="text-[10px] text-slate-500 font-mono">
                   PATCH /superadmin/appointments/{rescheduleAppointmentItem.id}/reschedule
                 </span>
               </div>
               <button
                 onClick={() => setRescheduleAppointmentItem(null)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded-md"
+                className="p-1 text-slate-400 hover:text-slate-600 rounded-md cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {rescheduleGeneralError && (
-              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 flex items-start gap-2">
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 flex items-start gap-2 mt-3 shrink-0">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{rescheduleGeneralError}</span>
               </div>
             )}
 
             {/* Current summary */}
-            <div className="p-3 bg-slate-50 rounded-lg text-xs space-y-1 border border-slate-100">
+            <div className="p-3 bg-slate-50 rounded-lg text-xs space-y-1 border border-slate-100 mt-3 shrink-0">
               <div className="text-slate-500">
                 Patient: <span className="font-semibold text-slate-800">{rescheduleAppointmentItem.patientName}</span>
               </div>
@@ -1431,7 +1431,7 @@ export const AppointmentsView = () => {
               </div>
             </div>
 
-            <form onSubmit={handleRescheduleSubmit} className="space-y-3.5 text-xs">
+            <form onSubmit={handleRescheduleSubmit} className="space-y-3.5 text-xs overflow-y-auto flex-1 min-h-0 pt-3">
               <div>
                 <label className="font-semibold text-slate-700 block mb-1">
                   New Appointment Date & Time <span className="text-rose-500">*</span>{' '}
@@ -1455,19 +1455,19 @@ export const AppointmentsView = () => {
                 )}
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t">
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-3 border-t shrink-0">
                 <button
                   type="button"
                   onClick={() => setRescheduleAppointmentItem(null)}
                   disabled={submittingReschedule}
-                  className="px-3.5 py-2 font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                  className="px-3.5 py-2 font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submittingReschedule}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
                 >
                   {submittingReschedule ? (
                     <>
@@ -1488,31 +1488,31 @@ export const AppointmentsView = () => {
           MODAL 4: Update Appointment Status (PATCH /superadmin/appointments/:id/status)
       ========================================================================= */}
       {statusAppointmentItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 p-6 w-full max-w-md space-y-4">
-            <div className="flex items-center justify-between border-b pb-3">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">Update Appointment Status</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
+          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 p-4 sm:p-6 w-full max-w-md flex flex-col max-h-[calc(100dvh-2rem)] overflow-hidden my-auto">
+            <div className="flex items-center justify-between border-b pb-3 shrink-0">
+              <div className="min-w-0 pr-2">
+                <h3 className="text-sm font-bold text-slate-900 truncate">Update Appointment Status</h3>
                 <span className="text-[10px] text-slate-500 font-mono">
                   PATCH /superadmin/appointments/{statusAppointmentItem.id}/status
                 </span>
               </div>
               <button
                 onClick={() => setStatusAppointmentItem(null)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded-md"
+                className="p-1 text-slate-400 hover:text-slate-600 rounded-md cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {statusGeneralError && (
-              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 flex items-start gap-2">
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 flex items-start gap-2 mt-3 shrink-0">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{statusGeneralError}</span>
               </div>
             )}
 
-            <div className="p-3 bg-slate-50 rounded-lg text-xs space-y-1 border border-slate-100">
+            <div className="p-3 bg-slate-50 rounded-lg text-xs space-y-1 border border-slate-100 mt-3 shrink-0">
               <div className="text-slate-500">
                 Token: <span className="font-bold text-slate-900">#{statusAppointmentItem.tokenNumber || statusAppointmentItem.id}</span>
               </div>
@@ -1524,12 +1524,12 @@ export const AppointmentsView = () => {
               </div>
             </div>
 
-            <form onSubmit={handleStatusSubmit} className="space-y-3.5 text-xs">
+            <form onSubmit={handleStatusSubmit} className="space-y-3.5 text-xs overflow-y-auto flex-1 min-h-0 pt-3">
               <div>
                 <label className="font-semibold text-slate-700 block mb-1">
                   Select New Status <span className="text-rose-500">*</span>
                 </label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {['Scheduled', 'In-Consultation', 'Completed', 'Cancelled'].map((st) => {
                     const isSelected = statusForm.status === st;
                     return (
@@ -1537,7 +1537,7 @@ export const AppointmentsView = () => {
                         key={st}
                         type="button"
                         onClick={() => setStatusForm({ status: st })}
-                        className={`p-2.5 rounded-lg border text-left font-semibold transition-all ${
+                        className={`p-2.5 rounded-lg border text-left font-semibold transition-all cursor-pointer ${
                           isSelected
                             ? 'border-teal-600 bg-teal-50 text-teal-900 ring-2 ring-teal-600/20'
                             : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
@@ -1556,19 +1556,19 @@ export const AppointmentsView = () => {
                 )}
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t">
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-3 border-t shrink-0">
                 <button
                   type="button"
                   onClick={() => setStatusAppointmentItem(null)}
                   disabled={submittingStatus}
-                  className="px-3.5 py-2 font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                  className="px-3.5 py-2 font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submittingStatus}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
                 >
                   {submittingStatus ? (
                     <>

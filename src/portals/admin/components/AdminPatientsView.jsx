@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Users,
   Search,
@@ -16,6 +16,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
+import { Pagination } from '../../superadmin/components/Pagination.jsx';
 
 export const AdminPatientsView = () => {
   const {
@@ -32,6 +33,10 @@ export const AdminPatientsView = () => {
   const [selectedBloodGroup, setSelectedBloodGroup] = useState('All');
   const [selectedGender, setSelectedGender] = useState('All');
   const [viewMode, setViewMode] = useState('table'); // 'table' or 'grid'
+
+  // Pagination state (10 records per page by default)
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const bloodGroups = ['All', 'O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'];
   const genders = ['All', 'Female', 'Male'];
@@ -62,6 +67,19 @@ export const AdminPatientsView = () => {
 
     return matchesSearch && matchesBlood && matchesGender;
   });
+
+  // Pagination: reset to page 1 when filters change, clamp when the list shrinks
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, selectedBloodGroup, selectedGender]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredPatients.length / pageSize));
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [totalPages, currentPage]);
+
+  const pageStart = (currentPage - 1) * pageSize;
+  const paginatedPatients = filteredPatients.slice(pageStart, pageStart + pageSize);
 
   return (
     <div className="space-y-6">
@@ -221,7 +239,8 @@ export const AdminPatientsView = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
-                {filteredPatients.map((p, idx) => {
+                {paginatedPatients.map((p, i) => {
+                  const idx = pageStart + i;
                   const fullName =
                     p.FirstName || p.LastName
                       ? `${p.FirstName || ''} ${p.LastName || ''}`.trim()
@@ -293,11 +312,26 @@ export const AdminPatientsView = () => {
               </tbody>
             </table>
           </div>
+
+          {/* Pagination for Table View */}
+          <Pagination
+            currentPage={currentPage}
+            totalRecords={filteredPatients.length}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={(newSize) => {
+              setPageSize(newSize);
+              setCurrentPage(1);
+            }}
+            recordLabel="patients"
+          />
         </div>
       ) : (
         /* Grid Card View */
+        <div className="space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredPatients.map((p, idx) => {
+          {paginatedPatients.map((p, i) => {
+            const idx = pageStart + i;
             const fullName =
               p.FirstName || p.LastName
                 ? `${p.FirstName || ''} ${p.LastName || ''}`.trim()
@@ -357,6 +391,23 @@ export const AdminPatientsView = () => {
               </div>
             );
           })}
+        </div>
+
+        {/* Pagination for Grid View */}
+        <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+          <Pagination
+            currentPage={currentPage}
+            totalRecords={filteredPatients.length}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={(newSize) => {
+              setPageSize(newSize);
+              setCurrentPage(1);
+            }}
+            recordLabel="patients"
+            className="border-t-0"
+          />
+        </div>
         </div>
       )}
     </div>

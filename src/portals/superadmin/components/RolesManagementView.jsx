@@ -234,10 +234,10 @@ export const RolesManagementView = () => {
       </div>
 
       {/* Navigation Tabs */}
-      <div className="flex items-center gap-2 border-b border-slate-200 pb-px">
+      <div className="flex items-center gap-2 border-b border-slate-200 pb-px overflow-x-auto no-scrollbar">
         <button
           onClick={() => setActiveTab('permissions')}
-          className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold border-b-2 transition-colors ${
+          className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
             activeTab === 'permissions'
               ? 'border-teal-600 text-teal-800 bg-teal-50/40 rounded-t-lg'
               : 'border-transparent text-slate-600 hover:text-slate-900'
@@ -249,7 +249,7 @@ export const RolesManagementView = () => {
 
         <button
           onClick={() => setActiveTab('departments')}
-          className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold border-b-2 transition-colors ${
+          className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
             activeTab === 'departments'
               ? 'border-teal-600 text-teal-800 bg-teal-50/40 rounded-t-lg'
               : 'border-transparent text-slate-600 hover:text-slate-900'
@@ -264,7 +264,7 @@ export const RolesManagementView = () => {
 
         <button
           onClick={() => setActiveTab('personnel')}
-          className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold border-b-2 transition-colors ${
+          className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
             activeTab === 'personnel'
               ? 'border-teal-600 text-teal-800 bg-teal-50/40 rounded-t-lg'
               : 'border-transparent text-slate-600 hover:text-slate-900'
@@ -453,7 +453,7 @@ export const RolesManagementView = () => {
       {/* TAB 2: DEPARTMENT-LEVEL ACCESS MAPPING */}
       {activeTab === 'departments' && (
         <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
-          <div className="p-5 border-b border-slate-200 bg-slate-50 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="p-4 sm:p-5 border-b border-slate-200 bg-slate-50 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
             <div>
               <div className="flex items-center gap-2">
                 <Building2 className="w-5 h-5 text-teal-600" />
@@ -466,12 +466,12 @@ export const RolesManagementView = () => {
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
               <span className="text-xs font-medium text-slate-500 mr-1">Active Role:</span>
               <select
                 value={selectedRoleKey}
                 onChange={(e) => setSelectedRoleKey(e.target.value)}
-                className="px-3 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
+                className="px-3 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500/20 cursor-pointer"
               >
                 {rolesConfig.map((r) => (
                   <option key={r.roleKey} value={r.roleKey}>
@@ -481,28 +481,28 @@ export const RolesManagementView = () => {
               </select>
 
               {selectedRole.roleKey !== 'superadmin' && (
-                <div className="flex items-center gap-1.5 ml-2">
+                <div className="flex flex-wrap items-center gap-1.5 sm:ml-2">
                   <button
                     onClick={() => bulkUpdateDepartmentAccess(selectedRole.roleKey, 'Full Access')}
-                    className="px-2.5 py-1 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-md border border-emerald-200"
+                    className="px-2.5 py-1 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-md border border-emerald-200 cursor-pointer"
                   >
                     Set All Full Access
                   </button>
                   <button
                     onClick={() => bulkUpdateDepartmentAccess(selectedRole.roleKey, 'Read Only')}
-                    className="px-2.5 py-1 text-xs font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100 rounded-md border border-sky-200"
+                    className="px-2.5 py-1 text-xs font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100 rounded-md border border-sky-200 cursor-pointer"
                   >
                     Set All Read Only
                   </button>
                   <button
                     onClick={() => bulkUpdateDepartmentAccess(selectedRole.roleKey, 'OPD Only')}
-                    className="px-2.5 py-1 text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 rounded-md border border-amber-200"
+                    className="px-2.5 py-1 text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 rounded-md border border-amber-200 cursor-pointer"
                   >
                     Set All OPD Only
                   </button>
                   <button
                     onClick={() => bulkUpdateDepartmentAccess(selectedRole.roleKey, 'No Access')}
-                    className="px-2.5 py-1 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md border border-slate-300"
+                    className="px-2.5 py-1 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md border border-slate-300 cursor-pointer"
                   >
                     Revoke All
                   </button>
@@ -512,15 +512,15 @@ export const RolesManagementView = () => {
           </div>
 
           {/* Department Access Grid */}
-          <div className="p-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="p-4 sm:p-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
               {HOSPITAL_DEPARTMENTS.map((dept) => {
                 const currentAccess = selectedRole.departmentAccess[dept] || 'No Access';
 
                 return (
                   <div
                     key={dept}
-                    className="p-4 rounded-xl border border-slate-200 hover:border-slate-300 transition-all bg-white flex flex-col justify-between gap-3 shadow-2xs"
+                    className="p-3.5 sm:p-4 rounded-xl border border-slate-200 hover:border-slate-300 transition-all bg-white flex flex-col justify-between gap-3 shadow-2xs"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
@@ -532,9 +532,9 @@ export const RolesManagementView = () => {
                       </span>
                     </div>
 
-                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                    <div className="pt-2 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <span className="text-[11px] text-slate-500 font-medium">Access Scope:</span>
-                      <div className="flex items-center gap-1">
+                      <div className="flex flex-wrap items-center gap-1">
                         {['Full Access', 'Read Only', 'OPD Only', 'No Access'].map((level) => {
                           const isActive = currentAccess === level;
                           const isSuperAdminLocked = selectedRole.roleKey === 'superadmin';
@@ -671,22 +671,22 @@ export const RolesManagementView = () => {
 
       {/* MODAL 1: CREATE CUSTOM ROLE */}
       {isCreateRoleModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 p-6 w-full max-w-lg space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 p-4 sm:p-6 w-full max-w-lg space-y-4 max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden my-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
               <div className="flex items-center gap-2">
                 <Shield className="w-5 h-5 text-teal-600" />
                 <h3 className="text-base font-bold text-slate-900">Define New Role in Lunar Hospitals</h3>
               </div>
               <button
                 onClick={() => setIsCreateRoleModalOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded"
+                className="p-1 text-slate-400 hover:text-slate-600 rounded cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleCreateRoleSubmit} className="space-y-4 text-xs">
+            <form onSubmit={handleCreateRoleSubmit} className="space-y-4 text-xs overflow-y-auto flex-1 min-h-0">
               <div>
                 <label className="font-semibold text-slate-700 block mb-1">
                   Role Display Name <span className="text-rose-500">*</span>
@@ -728,17 +728,17 @@ export const RolesManagementView = () => {
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-3 border-t border-slate-100 shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsCreateRoleModalOpen(false)}
-                  className="px-4 py-2 font-semibold text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200"
+                  className="px-4 py-2 font-semibold text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 font-bold text-white bg-teal-600 rounded-lg hover:bg-teal-700"
+                  className="px-5 py-2 font-bold text-white bg-teal-600 rounded-lg hover:bg-teal-700 cursor-pointer"
                 >
                   Create & Configure Role
                 </button>
@@ -750,11 +750,11 @@ export const RolesManagementView = () => {
 
       {/* MODAL 2: REASSIGN PERSONNEL ROLE & DEPARTMENTS */}
       {isAssignUserModalOpen && selectedUserForEdit && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 p-6 w-full max-w-lg space-y-4 max-h-[85vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 p-4 sm:p-6 w-full max-w-lg flex flex-col max-h-[calc(100dvh-2rem)] overflow-hidden my-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
+              <div className="min-w-0 pr-2">
+                <h3 className="text-sm font-bold text-slate-900 truncate">
                   Reassign {selectedUserForEdit.name} ({selectedUserForEdit.employeeCode})
                 </h3>
                 <p className="text-[11px] text-slate-500">
@@ -763,13 +763,13 @@ export const RolesManagementView = () => {
               </div>
               <button
                 onClick={() => setIsAssignUserModalOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded"
+                className="p-1 text-slate-400 hover:text-slate-600 rounded shrink-0 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="space-y-4 text-xs">
+            <div className="space-y-4 text-xs overflow-y-auto flex-1 min-h-0 pt-3">
               <div>
                 <label className="font-semibold text-slate-700 block mb-1">
                   Assigned Hospital Role
@@ -777,7 +777,7 @@ export const RolesManagementView = () => {
                 <select
                   value={editUserRoleKey}
                   onChange={(e) => setEditUserRoleKey(e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-semibold"
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-semibold cursor-pointer"
                 >
                   {rolesConfig.map((r) => (
                     <option key={r.roleKey} value={r.roleKey}>
@@ -809,18 +809,18 @@ export const RolesManagementView = () => {
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-3 border-t border-slate-100 shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsAssignUserModalOpen(false)}
-                  className="px-4 py-2 font-semibold text-slate-700 bg-slate-100 rounded-lg"
+                  className="px-4 py-2 font-semibold text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
                   onClick={handleSaveUserAssignment}
-                  className="px-5 py-2 font-bold text-white bg-teal-600 rounded-lg hover:bg-teal-700"
+                  className="px-5 py-2 font-bold text-white bg-teal-600 rounded-lg hover:bg-teal-700 cursor-pointer"
                 >
                   Save Mapping
                 </button>
