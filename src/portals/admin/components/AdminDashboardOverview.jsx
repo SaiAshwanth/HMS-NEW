@@ -47,8 +47,6 @@ export const AdminDashboardOverview = () => {
     auditLogs,
     setActiveModule,
     setIsPatientModalOpen,
-    setIsDoctorModalOpen,
-    setIsPharmacistModalOpen,
     setSelectedPatient,
     setSelectedDoctor,
     formatINR,
@@ -99,20 +97,6 @@ export const AdminDashboardOverview = () => {
             >
               <UserPlus className="w-4 h-4 text-slate-900" />
               <span>Register Patient</span>
-            </button>
-            <button
-              onClick={() => setIsDoctorModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-slate-800/90 hover:bg-slate-700 border border-slate-700 rounded-xl transition-all shadow-sm active:scale-98 shrink-0 cursor-pointer"
-            >
-              <Stethoscope className="w-4 h-4 text-teal-400" />
-              <span>Register Doctor</span>
-            </button>
-            <button
-              onClick={() => setIsPharmacistModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-slate-800/90 hover:bg-slate-700 border border-slate-700 rounded-xl transition-all shadow-sm active:scale-98 shrink-0 cursor-pointer"
-            >
-              <Pill className="w-4 h-4 text-teal-400" />
-              <span>Register Pharmacist</span>
             </button>
           </div>
         </div>
