@@ -5,7 +5,6 @@ import {
   X,
   UserPlus,
   HeartPulse,
-  Users2,
   Calendar,
   Phone,
   Mail,
@@ -718,7 +717,7 @@ export const PatientRegisterModal = () => {
               {/* SECTION 2: Accompanying Relative / Attendant Details */}
               <div className="p-4 sm:p-5 bg-teal-50/70 rounded-2xl border border-teal-200">
                 <div className="flex items-center gap-2 pb-2 mb-3.5 border-b border-teal-200">
-                  <Users2 className="w-4 h-4 text-teal-700" />
+                  <span className="w-2 h-2 rounded-full bg-teal-600"></span>
                   <span className="text-xs font-bold text-teal-900 uppercase tracking-wider">
                     2. Accompanying Relative / Attendant Details
                   </span>

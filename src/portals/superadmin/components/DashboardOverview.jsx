@@ -15,10 +15,10 @@ import {
   Building2,
   Clock,
   Sparkles,
-  Users2,
   Pill
 } from 'lucide-react';
 import { useHMS, sortPatientsLatestFirst, sortDoctorsLatestFirst } from '../context/HMSContext.jsx';
+import { formatPersonName } from '../../../utils/format.jsx';
 
 export const DashboardOverview = () => {
   const {
@@ -305,9 +305,8 @@ export const DashboardOverview = () => {
 
                       {/* Attendant / Relative Column */}
                       <td className="py-3 px-3">
-                        <div className="flex items-center gap-1.5 font-medium text-slate-800">
-                          <Users2 className="w-3.5 h-3.5 text-teal-600 shrink-0" />
-                          <span>{p.relative?.name || 'Attendant'}</span>
+                        <div className="font-medium text-slate-800">
+                          {p.relative?.name ? formatPersonName(p.relative.name) : 'Attendant'}
                         </div>
                         <div className="text-[10px] text-slate-500 mt-0.5">
                           {p.relative?.relationship || 'Attendant'} · <span className="font-mono">{p.relative?.phone}</span>

@@ -91,7 +91,7 @@ export const HeroSection = () => {
             if (target && !target.closest('button') && !target.closest('a') && !target.closest('[data-interactive="true"]')) {
                 setSelectedOrganId(null);
             }
-        }} className="relative h-screen min-h-[560px] max-h-[100dvh] w-full flex flex-col justify-between pt-16 sm:pt-20 pb-1 overflow-hidden bg-slate-50 text-slate-900 selection:bg-teal-500 selection:text-white">
+        }} className="relative h-screen min-h-[560px] max-h-[100dvh] w-full flex flex-col justify-between pt-16 sm:pt-20 pb-1 overflow-hidden bg-slate-50 text-slate-900">
       {/* 3D Animated Anatomical Flesh Human Body & Orbiting Organs Canvas */}
       <HeroHeart3D scrollProgress={0} activeOrganId={selectedOrganId} onSelectOrgan={(id) => setSelectedOrganId(id)}/>
 

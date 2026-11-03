@@ -1,23 +1,33 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Search, X, Users, Stethoscope, Pill, BedDouble, CalendarClock, CornerDownLeft } from 'lucide-react';
+import {
+  Search,
+  X,
+  Users,
+  Stethoscope,
+  Pill,
+  CalendarClock,
+  CornerDownLeft,
+  UserCheck,
+  RefreshCw,
+  AlertCircle
+} from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
+import { superAdminSearchService } from '../../../services/superAdminSearchService.js';
+import { formatPersonName, formatDoctorDisplayName } from '../../../utils/format.jsx';
 
 const MAX_PER_GROUP = 5;
 
-// Case-insensitive text match, plus digit-only match so "98450 91823" finds "+919845091823".
-const matches = (query, fields) => {
-  const q = query.toLowerCase();
-  const qDigits = query.replace(/\D/g, '');
+// Case-insensitive text and digit match for fallback search
+const matchesQuery = (q, fields) => {
+  const queryStr = q.toLowerCase();
+  const qDigits = q.replace(/\D/g, '');
   return fields.some((f) => {
     if (f === undefined || f === null || f === '') return false;
     const s = String(f);
-    if (s.toLowerCase().includes(q)) return true;
+    if (s.toLowerCase().includes(queryStr)) return true;
     return qDigits.length >= 3 && s.replace(/\D/g, '').includes(qDigits);
   });
 };
-
-const pharmacistName = (p) =>
-  p.name || p.fullName || `${p.FirstName || p.firstName || ''} ${p.LastName || p.lastName || ''}`.trim() || p.Username || p.username;
 
 export const GlobalSearch = () => {
   const {
@@ -26,7 +36,6 @@ export const GlobalSearch = () => {
     patients,
     doctors,
     pharmacists,
-    wardBeds,
     appointments,
     setActiveModule,
     setSelectedPatientForDetail,
@@ -36,88 +45,257 @@ export const GlobalSearch = () => {
 
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [loadingLive, setLoadingLive] = useState(false);
+  const [searchError, setSearchError] = useState(null);
+  const [liveResults, setLiveResults] = useState(null);
+
   const wrapperRef = useRef(null);
   const inputRef = useRef(null);
 
   const query = searchQuery.trim();
 
+  // Debounced server-side search across Users, Patients, Doctors, Pharmacists, and Appointments (GET /superadmin/search)
+  useEffect(() => {
+    if (!query) {
+      setLiveResults(null);
+      setLoadingLive(false);
+      setSearchError(null);
+      return;
+    }
+
+    setLoadingLive(true);
+    setSearchError(null);
+
+    const timer = setTimeout(async () => {
+      try {
+        const res = await superAdminSearchService.search({
+          search: query,
+          page: 1,
+          pageSize: MAX_PER_GROUP,
+        });
+        setLiveResults(res);
+      } catch (err) {
+        setSearchError(err?.response?.data?.message || err?.message || 'GET /superadmin/search route returned error.');
+        setLiveResults(null);
+      } finally {
+        setLoadingLive(false);
+      }
+    }, 250);
+
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  // Transform live server-side search results into categorized display groups
   const groups = useMemo(() => {
     if (!query) return [];
 
-    const all = [
+    // If live API returned data:
+    if (liveResults) {
+      const all = [
+        {
+          key: 'users',
+          label: 'Users & Staff Accounts',
+          moduleKey: 'users',
+          Icon: UserCheck,
+          total: liveResults.users?.meta?.total ?? liveResults.users?.data?.length ?? 0,
+          items: (liveResults.users?.data || []).map((u) => ({
+            id: `usr-${u.UserId || u.userId || u.id}`,
+            title: (u.FullName || u.fullName) ? formatPersonName(u.FullName || u.fullName) : (u.Username || u.username || 'System User'),
+            subtitle: [
+              u.Username ? `@${u.Username}` : null,
+              u.RoleName || u.roleName,
+              u.Email || u.email,
+            ]
+              .filter(Boolean)
+              .join(' · '),
+            onSelect: () => setActiveModule('users'),
+          })),
+        },
+        {
+          key: 'patients',
+          label: 'Patients',
+          moduleKey: 'patients',
+          Icon: Users,
+          total: liveResults.patients?.meta?.total ?? liveResults.patients?.data?.length ?? 0,
+          items: (liveResults.patients?.data || []).map((p) => ({
+            id: `pat-${p.PatientId || p.patientId || p.id}`,
+            title: formatPersonName(
+              p.FullName ||
+              p.fullName ||
+              (p.FirstName ? `${p.FirstName} ${p.LastName || ''}`.trim() : p.name) ||
+              'Patient'
+            ),
+            subtitle: [
+              p.PatientMRN || p.mrn,
+              p.Phone || p.phone,
+              p.BloodGroup || p.bloodGroup,
+              p.Gender || p.gender,
+            ]
+              .filter(Boolean)
+              .join(' · '),
+            onSelect: () => setSelectedPatientForDetail(p),
+          })),
+        },
+        {
+          key: 'doctors',
+          label: 'Doctors',
+          moduleKey: 'doctors',
+          Icon: Stethoscope,
+          total: liveResults.doctors?.meta?.total ?? liveResults.doctors?.data?.length ?? 0,
+          items: (liveResults.doctors?.data || []).map((d) => ({
+            id: `doc-${d.DoctorId || d.doctorId || d.id}`,
+            title: formatDoctorDisplayName(
+              d.DoctorName ||
+              d.name ||
+              `${d.FirstName || ''} ${d.LastName || ''}`.trim() ||
+              'Physician'
+            ),
+            subtitle: [
+              d.RegistrationNumber || d.doctorCode,
+              d.Specialization || d.specialty,
+              d.Phone || d.phone,
+            ]
+              .filter(Boolean)
+              .join(' · '),
+            onSelect: () => setSelectedDoctorForDetail(d),
+          })),
+        },
+        {
+          key: 'pharmacists',
+          label: 'Pharmacists',
+          moduleKey: 'pharmacy',
+          Icon: Pill,
+          total: liveResults.pharmacists?.meta?.total ?? liveResults.pharmacists?.data?.length ?? 0,
+          items: (liveResults.pharmacists?.data || []).map((phm) => ({
+            id: `phm-${phm.PharmacistId || phm.pharmacistId || phm.id}`,
+            title:
+              formatPersonName(`${phm.FirstName || ''} ${phm.LastName || ''}`.trim()) ||
+              phm.Username ||
+              phm.username ||
+              'Pharmacist',
+            subtitle: [
+              phm.Username ? `@${phm.Username}` : null,
+              phm.Email || phm.email,
+              phm.Phone || phm.phone,
+            ]
+              .filter(Boolean)
+              .join(' · '),
+            onSelect: () => setSelectedPharmacistForDetail(phm),
+          })),
+        },
+        {
+          key: 'appointments',
+          label: 'Appointments',
+          moduleKey: 'appointments',
+          Icon: CalendarClock,
+          total: liveResults.appointments?.meta?.total ?? liveResults.appointments?.data?.length ?? 0,
+          items: (liveResults.appointments?.data || []).map((a) => ({
+            id: `apt-${a.AppointmentId || a.appointmentId || a.id}`,
+            title: `${formatPersonName(a.PatientName || 'Patient')} → ${formatDoctorDisplayName(a.DoctorName || 'Doctor')}`,
+            subtitle: [
+              a.TokenNumber ? `Token #${a.TokenNumber}` : (a.AppointmentId ? `ID #${a.AppointmentId}` : null),
+              a.Status || a.status,
+              a.Reason || a.reason,
+            ]
+              .filter(Boolean)
+              .join(' · '),
+            onSelect: () => setActiveModule('appointments'),
+          })),
+        },
+      ];
+
+      const nonEmpty = all.filter((g) => g.items.length > 0);
+      if (nonEmpty.length > 0) return nonEmpty;
+    }
+
+    // Client-side fallback if live search endpoint returns 404 or no items
+    const localPatients = (patients || []).filter((p) =>
+      matchesQuery(query, [p.name, p.FullName, p.mrn, p.phone, p.email, p.relative?.name, p.department])
+    );
+    const localDoctors = (doctors || []).filter((d) =>
+      matchesQuery(query, [d.name, d.specialty, d.qualification, d.phone, d.doctorCode])
+    );
+    const localPharmacists = (pharmacists || []).filter((phm) =>
+      matchesQuery(query, [
+        phm.FirstName,
+        phm.LastName,
+        phm.Username,
+        phm.Email,
+        phm.Phone,
+      ])
+    );
+    const localAppointments = (appointments || []).filter((a) =>
+      matchesQuery(query, [a.patientName, a.doctorName, a.tokenNumber, a.reason, a.status])
+    );
+
+    const fallback = [
       {
         key: 'patients',
         label: 'Patients',
+        moduleKey: 'patients',
         Icon: Users,
-        items: (patients || [])
-          .filter((p) => matches(query, [p.name, p.mrn, p.phone, p.email, p.relative?.name, p.relative?.phone, p.department, p.assignedDoctorName, p.wardBed]))
-          .map((p) => ({
-            id: `pat-${p.id}`,
-            title: p.name,
-            subtitle: [p.mrn, p.phone, p.status].filter(Boolean).join(' · '),
-            onSelect: () => setSelectedPatientForDetail(p),
-          })),
+        total: localPatients.length,
+        items: localPatients.slice(0, MAX_PER_GROUP).map((p) => ({
+          id: `pat-${p.id}`,
+          title: formatPersonName(p.name || p.FullName),
+          subtitle: [p.mrn, p.phone, p.status].filter(Boolean).join(' · '),
+          onSelect: () => setSelectedPatientForDetail(p),
+        })),
       },
       {
         key: 'doctors',
         label: 'Doctors',
+        moduleKey: 'doctors',
         Icon: Stethoscope,
-        items: (doctors || [])
-          .filter((d) => matches(query, [d.name, d.specialty, d.qualification, d.phone, d.email, d.doctorCode]))
-          .map((d) => ({
-            id: `doc-${d.id}`,
-            title: d.name,
-            subtitle: [d.doctorCode, d.specialty, d.phone].filter(Boolean).join(' · '),
-            onSelect: () => setSelectedDoctorForDetail(d),
-          })),
+        total: localDoctors.length,
+        items: localDoctors.slice(0, MAX_PER_GROUP).map((d) => ({
+          id: `doc-${d.id}`,
+          title: formatDoctorDisplayName(d.name),
+          subtitle: [d.doctorCode, d.specialty, d.phone].filter(Boolean).join(' · '),
+          onSelect: () => setSelectedDoctorForDetail(d),
+        })),
       },
       {
-        key: 'pharmacy',
+        key: 'pharmacists',
         label: 'Pharmacists',
+        moduleKey: 'pharmacy',
         Icon: Pill,
-        items: (pharmacists || [])
-          .filter((p) =>
-            matches(query, [pharmacistName(p), p.Username || p.username, p.Email || p.email, p.Phone || p.phone, p.PharmacistId || p.pharmacistId || p.id])
-          )
-          .map((p) => ({
-            id: `phm-${p.PharmacistId || p.pharmacistId || p.id || p.UserId}`,
-            title: pharmacistName(p),
-            subtitle: [p.Username || p.username, p.Email || p.email, p.Phone || p.phone].filter(Boolean).join(' · '),
-            onSelect: () => setSelectedPharmacistForDetail(p),
-          })),
-      },
-      {
-        key: 'beds',
-        label: 'Beds & Wards',
-        Icon: BedDouble,
-        items: (wardBeds || [])
-          .filter((b) => matches(query, [b.bedNumber, b.ward, b.patientName, b.status]))
-          .map((b) => ({
-            id: `bed-${b.id}`,
-            title: `${b.ward} · ${b.bedNumber}`,
-            subtitle: [b.status, b.patientName].filter(Boolean).join(' · '),
-            onSelect: () => setActiveModule('beds'),
-          })),
+        total: localPharmacists.length,
+        items: localPharmacists.slice(0, MAX_PER_GROUP).map((phm) => ({
+          id: `phm-${phm.PharmacistId || phm.id}`,
+          title: formatPersonName(`${phm.FirstName || ''} ${phm.LastName || ''}`.trim()) || phm.Username || 'Pharmacist',
+          subtitle: [phm.Username ? `@${phm.Username}` : null, phm.Email, phm.Phone].filter(Boolean).join(' · '),
+          onSelect: () => setSelectedPharmacistForDetail(phm),
+        })),
       },
       {
         key: 'appointments',
         label: 'Appointments',
+        moduleKey: 'appointments',
         Icon: CalendarClock,
-        items: (appointments || [])
-          .filter((a) => matches(query, [a.patientName, a.doctorName, a.tokenNumber, a.id, a.department, a.reason]))
-          .map((a) => ({
-            id: `apt-${a.id}`,
-            title: `${a.patientName || 'Patient'} → ${a.doctorName || 'Doctor'}`,
-            subtitle: [a.tokenNumber && `Token ${a.tokenNumber}`, a.department, a.status].filter(Boolean).join(' · '),
-            onSelect: () => setActiveModule('appointments'),
-          })),
+        total: localAppointments.length,
+        items: localAppointments.slice(0, MAX_PER_GROUP).map((a) => ({
+          id: `apt-${a.id}`,
+          title: `${formatPersonName(a.patientName || 'Patient')} → ${formatDoctorDisplayName(a.doctorName || 'Doctor')}`,
+          subtitle: [a.tokenNumber && `Token #${a.tokenNumber}`, a.department, a.status].filter(Boolean).join(' · '),
+          onSelect: () => setActiveModule('appointments'),
+        })),
       },
     ];
 
-    return all
-      .filter((g) => g.items.length > 0)
-      .map((g) => ({ ...g, total: g.items.length, items: g.items.slice(0, MAX_PER_GROUP) }));
-  }, [query, patients, doctors, pharmacists, wardBeds, appointments, setActiveModule, setSelectedPatientForDetail, setSelectedDoctorForDetail, setSelectedPharmacistForDetail]);
+    return fallback.filter((g) => g.items.length > 0);
+  }, [
+    query,
+    liveResults,
+    patients,
+    doctors,
+    pharmacists,
+    appointments,
+    setActiveModule,
+    setSelectedPatientForDetail,
+    setSelectedDoctorForDetail,
+    setSelectedPharmacistForDetail,
+  ]);
 
   const flatItems = useMemo(() => groups.flatMap((g) => g.items), [groups]);
 
@@ -146,13 +324,13 @@ export const GlobalSearch = () => {
   }, []);
 
   const selectItem = (item) => {
+    if (!item) return;
     item.onSelect();
     setSearchQuery('');
     setOpen(false);
     inputRef.current?.blur();
   };
 
-  // Keep the query so the module's table opens pre-filtered (patients/doctors share this query)
   const viewAll = (moduleKey) => {
     setActiveModule(moduleKey);
     setOpen(false);
@@ -197,10 +375,12 @@ export const GlobalSearch = () => {
         }}
         onFocus={() => setOpen(true)}
         onKeyDown={handleKeyDown}
-        placeholder="Search patients, doctors, beds..."
+        placeholder="Search users, patients, doctors, appointments..."
         className="w-full pl-9 pr-12 sm:pr-16 py-1.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600 transition-all truncate"
       />
-      {searchQuery ? (
+      {loadingLive ? (
+        <RefreshCw className="absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-teal-600 animate-spin pointer-events-none" />
+      ) : searchQuery ? (
         <button
           type="button"
           onClick={() => {
@@ -222,29 +402,41 @@ export const GlobalSearch = () => {
         <div
           id="global-search-results"
           role="listbox"
-          className="absolute left-0 w-[calc(100vw-2rem)] sm:w-[420px] max-w-sm sm:max-w-md mt-2 max-h-[70vh] overflow-y-auto bg-white rounded-xl shadow-xl border border-slate-200 z-50 py-1.5"
+          className="absolute left-0 w-[calc(100vw-2rem)] sm:w-[460px] max-w-sm sm:max-w-md mt-2 max-h-[70vh] overflow-y-auto bg-white rounded-xl shadow-xl border border-slate-200 z-50 py-1.5"
         >
-          {groups.length === 0 ? (
+          <div className="px-3 py-1 border-b border-slate-100 flex items-center justify-between text-[10px] text-slate-400 font-mono">
+            <span>GET /superadmin/search</span>
+            {loadingLive && <span className="text-teal-600 font-semibold">Searching live registry...</span>}
+            {searchError && <span className="text-amber-600 font-medium">Local Fallback</span>}
+          </div>
+
+          {loadingLive && !liveResults && groups.length === 0 ? (
+            <div className="px-4 py-8 text-center space-y-2">
+              <RefreshCw className="w-6 h-6 text-teal-600 animate-spin mx-auto" />
+              <p className="text-xs text-slate-600 font-semibold">Searching Across Hospital Database...</p>
+              <p className="text-[11px] text-slate-400 font-mono">Users · Patients · Doctors · Pharmacists · Appointments</p>
+            </div>
+          ) : groups.length === 0 ? (
             <div className="px-4 py-6 text-center">
-              <p className="text-xs font-semibold text-slate-700">No results for "{query}"</p>
-              <p className="text-[11px] text-slate-400 mt-0.5">Try a name, MRN, phone number, or bed number.</p>
+              <p className="text-xs font-semibold text-slate-700">No results found for "{query}"</p>
+              <p className="text-[11px] text-slate-400 mt-0.5">Try a patient name, MRN, doctor code, phone, or token number.</p>
             </div>
           ) : (
             groups.map((g) => (
               <div key={g.key} className="py-1">
                 <div className="flex items-center justify-between px-3 py-1">
                   <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                    <g.Icon className="w-3 h-3" />
+                    <g.Icon className="w-3 h-3 text-teal-600" />
                     {g.label}
                     <span className="font-mono text-slate-400">({g.total})</span>
                   </span>
                   {g.total > MAX_PER_GROUP && (
                     <button
                       type="button"
-                      onClick={() => viewAll(g.key)}
-                      className="text-[10px] font-semibold text-teal-700 hover:underline"
+                      onClick={() => viewAll(g.moduleKey)}
+                      className="text-[10px] font-semibold text-teal-700 hover:underline cursor-pointer"
                     >
-                      View all
+                      View all ({g.total})
                     </button>
                   )}
                 </div>
@@ -260,7 +452,7 @@ export const GlobalSearch = () => {
                       aria-selected={active}
                       onMouseEnter={() => setActiveIndex(index)}
                       onClick={() => selectItem(item)}
-                      className={`w-full flex items-center justify-between gap-3 px-3 py-2 text-left transition-colors ${
+                      className={`w-full flex items-center justify-between gap-3 px-3 py-2 text-left transition-colors cursor-pointer ${
                         active ? 'bg-teal-50' : 'hover:bg-slate-50'
                       }`}
                     >

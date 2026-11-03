@@ -25,6 +25,7 @@ import {
   Check,
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
+import { Pagination } from './Pagination.jsx';
 import { useAuth } from '../../../features/auth/hooks/useAuth.js';
 import {
   superAdminAppointmentService,
@@ -32,6 +33,7 @@ import {
   formatDateOnly,
   formatLocalDateTime,
 } from '../../../services/superAdminAppointmentService.js';
+import { formatPersonName, formatDoctorDisplayName } from '../../../utils/format.jsx';
 
 export const AppointmentsView = () => {
   const { user: authUser } = useAuth();
@@ -84,6 +86,11 @@ export const AppointmentsView = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterDateError, setFilterDateError] = useState('');
 
+  // Server-side pagination states (10 per page by default)
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [paginationMeta, setPaginationMeta] = useState(null);
+
   // Keep latest filter values in a ref so fetchAppointments remains stable and only fetches on explicit apply/refresh
   const filtersRef = useRef({
     fromDate: '',
@@ -91,6 +98,9 @@ export const AppointmentsView = () => {
     selectedDoctorId: 'All',
     selectedPatientId: 'All',
     selectedStatus: 'All',
+    searchQuery: '',
+    page: 1,
+    pageSize: 10,
   });
 
   useEffect(() => {
@@ -100,8 +110,11 @@ export const AppointmentsView = () => {
       selectedDoctorId,
       selectedPatientId,
       selectedStatus,
+      searchQuery,
+      page: currentPage,
+      pageSize,
     };
-  }, [fromDate, toDate, selectedDoctorId, selectedPatientId, selectedStatus]);
+  }, [fromDate, toDate, selectedDoctorId, selectedPatientId, selectedStatus, searchQuery, currentPage, pageSize]);
 
   // Modals state
   const [isBookModalOpen, setIsBookModalOpen] = useState(false);
@@ -170,6 +183,9 @@ export const AppointmentsView = () => {
       const activeDoc = overrideFilters?.doctorId !== undefined ? overrideFilters.doctorId : current.selectedDoctorId;
       const activePat = overrideFilters?.patientId !== undefined ? overrideFilters.patientId : current.selectedPatientId;
       const activeStatus = overrideFilters?.status !== undefined ? overrideFilters.status : current.selectedStatus;
+      const activeSearch = overrideFilters?.search !== undefined ? overrideFilters.search : current.searchQuery;
+      const activePage = overrideFilters?.page !== undefined ? overrideFilters.page : current.page;
+      const activePageSize = overrideFilters?.pageSize !== undefined ? overrideFilters.pageSize : current.pageSize;
 
       // Validate: toDate cannot be before fromDate
       if (activeFrom && activeTo && activeTo < activeFrom) {
@@ -192,7 +208,11 @@ export const AppointmentsView = () => {
       setError(null);
 
       try {
-        const filters = {};
+        const filters = {
+          page: activePage,
+          pageSize: activePageSize,
+        };
+        if (activeSearch && String(activeSearch).trim()) filters.search = String(activeSearch).trim();
         if (activeFrom) filters.fromDate = activeFrom;
         if (activeTo) filters.toDate = activeTo;
         if (activeDoc && activeDoc !== 'All') filters.doctorId = activeDoc;
@@ -200,7 +220,10 @@ export const AppointmentsView = () => {
         if (activeStatus && activeStatus !== 'All') filters.status = activeStatus;
 
         const res = await superAdminAppointmentService.getAppointments(filters);
-        setAppointments(res.appointments);
+        setAppointments(res.appointments || []);
+        if (res.meta) {
+          setPaginationMeta(res.meta);
+        }
         hasLoadedOnceRef.current = true;
 
         // Keep global HMSContext synchronized for sidebar badge & dashboard counter
@@ -222,14 +245,48 @@ export const AppointmentsView = () => {
     []
   );
 
-  // Initial load: fetches only once on mount
+  // Server-side debounced search & filter effect
   useEffect(() => {
-    fetchAppointments();
-  }, [fetchAppointments]);
+    if (fromDate && toDate && toDate < fromDate) return;
+    const timer = setTimeout(() => {
+      fetchAppointments({
+        page: currentPage,
+        pageSize,
+        search: searchQuery,
+        fromDate,
+        toDate,
+        doctorId: selectedDoctorId,
+        patientId: selectedPatientId,
+        status: selectedStatus,
+      });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [currentPage, pageSize, searchQuery, fromDate, toDate, selectedDoctorId, selectedPatientId, selectedStatus, fetchAppointments]);
+
+  const handleSearchChange = (val) => {
+    setSearchQuery(val);
+    setCurrentPage(1);
+  };
+
+  const handleDoctorChange = (val) => {
+    setSelectedDoctorId(val);
+    setCurrentPage(1);
+  };
+
+  const handlePatientChange = (val) => {
+    setSelectedPatientId(val);
+    setCurrentPage(1);
+  };
+
+  const handleStatusChange = (val) => {
+    setSelectedStatus(val);
+    setCurrentPage(1);
+  };
 
   // Handle date changes with real-time validation
   const handleFromDateChange = (val) => {
     setFromDate(val);
+    setCurrentPage(1);
     if (val && toDate && toDate < val) {
       setFilterDateError('To Date cannot be earlier than From Date.');
     } else {
@@ -239,6 +296,7 @@ export const AppointmentsView = () => {
 
   const handleToDateChange = (val) => {
     setToDate(val);
+    setCurrentPage(1);
     if (fromDate && val && val < fromDate) {
       setFilterDateError('To Date cannot be earlier than From Date.');
     } else {
@@ -255,6 +313,7 @@ export const AppointmentsView = () => {
     setSelectedStatus('All');
     setSearchQuery('');
     setFilterDateError('');
+    setCurrentPage(1);
     fetchAppointments({
       fromDate: '',
       toDate: '',
@@ -264,29 +323,11 @@ export const AppointmentsView = () => {
     });
   };
 
-  // Client-side quick search filter
-  const filteredAppointments = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim();
-    if (!q) return appointments;
-    return appointments.filter((apt) => {
-      const patient = (apt.patientName || '').toLowerCase();
-      const doctor = (apt.doctorName || '').toLowerCase();
-      const reason = (apt.reason || '').toLowerCase();
-      const status = (apt.status || '').toLowerCase();
-      const token = String(apt.tokenNumber || '').toLowerCase();
-      const id = String(apt.id || '').toLowerCase();
-      const dept = (apt.department || '').toLowerCase();
-      return (
-        patient.includes(q) ||
-        doctor.includes(q) ||
-        reason.includes(q) ||
-        status.includes(q) ||
-        token.includes(q) ||
-        id.includes(q) ||
-        dept.includes(q)
-      );
-    });
-  }, [appointments, searchQuery]);
+  // Server-side filtered and paginated appointments list
+  const filteredAppointments = appointments;
+
+  const totalRecords = paginationMeta?.total ?? appointments.length;
+  const totalPages = Math.max(1, paginationMeta?.totalPages || Math.ceil(totalRecords / pageSize));
 
   // Summary Metrics computed from current API results
   const metrics = useMemo(() => {
@@ -657,7 +698,7 @@ export const AppointmentsView = () => {
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-lg sm:text-xl font-bold text-slate-900 break-words">OPD & Specialist Consultation Tokens</h1>
             <span className="text-[11px] sm:text-xs font-mono font-semibold px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200 shrink-0">
-              {appointments.length} Consultations · Lunar Hospitals
+              {totalRecords} Consultations · Lunar Hospitals
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
@@ -768,7 +809,7 @@ export const AppointmentsView = () => {
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">Attending Doctor</label>
             <select
               value={selectedDoctorId}
-              onChange={(e) => setSelectedDoctorId(e.target.value)}
+              onChange={(e) => handleDoctorChange(e.target.value)}
               className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:bg-white focus:outline-teal-600"
             >
               <option value="All">All Doctors</option>
@@ -788,7 +829,7 @@ export const AppointmentsView = () => {
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">Patient</label>
             <select
               value={selectedPatientId}
-              onChange={(e) => setSelectedPatientId(e.target.value)}
+              onChange={(e) => handlePatientChange(e.target.value)}
               className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:bg-white focus:outline-teal-600"
             >
               <option value="All">All Patients</option>
@@ -808,7 +849,7 @@ export const AppointmentsView = () => {
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">Status</label>
             <select
               value={selectedStatus}
-              onChange={(e) => setSelectedStatus(e.target.value)}
+              onChange={(e) => handleStatusChange(e.target.value)}
               className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:bg-white focus:outline-teal-600"
             >
               <option value="All">All Statuses</option>
@@ -836,7 +877,7 @@ export const AppointmentsView = () => {
               type="text"
               placeholder="Search by patient, doctor, token #, reason..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => handleSearchChange(e.target.value)}
               className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:bg-white focus:outline-teal-600"
             />
           </div>
@@ -915,7 +956,8 @@ export const AppointmentsView = () => {
             </div>
           </div>
         ) : (
-          <div className="overflow-x-auto relative min-w-0">
+          <>
+            <div className="overflow-x-auto relative min-w-0">
             {loading && (
               <div className="absolute top-0 left-0 right-0 h-0.5 bg-teal-600 animate-pulse z-10" />
             )}
@@ -957,7 +999,7 @@ export const AppointmentsView = () => {
                       <td className="py-3.5 px-4">
                         <div className="font-bold text-slate-900 flex items-center gap-1.5">
                           <User className="w-3.5 h-3.5 text-slate-400" />
-                          <span>{apt.patientName}</span>
+                          <span>{formatPersonName(apt.patientName)}</span>
                         </div>
                         <div className="text-[10px] text-slate-500 font-mono">
                           Patient ID: {apt.patientId || '—'}
@@ -968,7 +1010,7 @@ export const AppointmentsView = () => {
                       <td className="py-3.5 px-4">
                         <div className="font-semibold text-slate-800 flex items-center gap-1.5">
                           <Stethoscope className="w-3.5 h-3.5 text-teal-600" />
-                          <span>{apt.doctorName}</span>
+                          <span>{formatDoctorDisplayName(apt.doctorName)}</span>
                         </div>
                         <div className="text-[11px] text-slate-500">
                           {apt.department} · Doc ID: {apt.doctorId || '—'}
@@ -1062,7 +1104,24 @@ export const AppointmentsView = () => {
               </tbody>
             </table>
           </div>
-        )}
+
+          {/* Server-side Pagination Controls */}
+          <Pagination
+            currentPage={currentPage}
+            totalRecords={totalRecords}
+            pageSize={pageSize}
+            onPageChange={(newPage) => {
+              setCurrentPage(newPage);
+            }}
+            onPageSizeChange={(newSize) => {
+              setPageSize(newSize);
+              setCurrentPage(1);
+            }}
+            recordLabel="appointments"
+            className="border-t border-slate-200"
+          />
+        </>
+      )}
       </div>
 
       {/* =========================================================================
@@ -1309,12 +1368,12 @@ export const AppointmentsView = () => {
                   </div>
                   <div>
                     <span className="text-[10px] uppercase font-bold text-slate-400">Patient ID & Name</span>
-                    <div className="font-semibold text-slate-900 mt-0.5">{detailAppointment.patientName}</div>
+                    <div className="font-semibold text-slate-900 mt-0.5">{formatPersonName(detailAppointment.patientName)}</div>
                     <div className="text-[10px] font-mono text-slate-500">ID: {detailAppointment.patientId}</div>
                   </div>
                   <div>
                     <span className="text-[10px] uppercase font-bold text-slate-400">Doctor ID & Name</span>
-                    <div className="font-semibold text-slate-900 mt-0.5">{detailAppointment.doctorName}</div>
+                    <div className="font-semibold text-slate-900 mt-0.5">{formatDoctorDisplayName(detailAppointment.doctorName)}</div>
                     <div className="text-[10px] font-mono text-slate-500">
                       ID: {detailAppointment.doctorId} · {detailAppointment.department}
                     </div>
@@ -1417,10 +1476,10 @@ export const AppointmentsView = () => {
             {/* Current summary */}
             <div className="p-3 bg-slate-50 rounded-lg text-xs space-y-1 border border-slate-100 mt-3 shrink-0">
               <div className="text-slate-500">
-                Patient: <span className="font-semibold text-slate-800">{rescheduleAppointmentItem.patientName}</span>
+                Patient: <span className="font-semibold text-slate-800">{formatPersonName(rescheduleAppointmentItem.patientName)}</span>
               </div>
               <div className="text-slate-500">
-                Doctor: <span className="font-semibold text-slate-800">{rescheduleAppointmentItem.doctorName}</span>
+                Doctor: <span className="font-semibold text-slate-800">{formatDoctorDisplayName(rescheduleAppointmentItem.doctorName)}</span>
               </div>
               <div className="text-slate-500">
                 Current Time:{' '}
@@ -1517,7 +1576,7 @@ export const AppointmentsView = () => {
                 Token: <span className="font-bold text-slate-900">#{statusAppointmentItem.tokenNumber || statusAppointmentItem.id}</span>
               </div>
               <div className="text-slate-500">
-                Patient: <span className="font-semibold text-slate-800">{statusAppointmentItem.patientName}</span>
+                Patient: <span className="font-semibold text-slate-800">{formatPersonName(statusAppointmentItem.patientName)}</span>
               </div>
               <div className="text-slate-500">
                 Current Status: <span className="font-semibold text-teal-700">{statusAppointmentItem.status}</span>

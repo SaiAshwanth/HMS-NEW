@@ -58,9 +58,11 @@ export const authService = {
         });
 
         const json = response.data;
+        const statusCode = json.data?.StatusCode ?? json.data?.statusCode ?? json.statusCode;
         const token = json.data?.token || json.data?.accessToken || json.token;
 
-        if (json.data && (json.data.StatusCode === 200 || json.statusCode === 200 || token) && token) {
+        // Check data.StatusCode (200 = success, 401 = wrong password, 403 = inactive / not a Super Admin, 404 = account not found, 423 = locked)
+        if (statusCode === 200 && token) {
           let userId = json.data.UserId || json.data.id;
 
           if (!userId && token) {
@@ -79,13 +81,24 @@ export const authService = {
               userId: userId ? String(userId) : null,
             },
             token,
-            message: json.data.Message || json.message,
+            message: json.data.Message || json.message || 'Login successful',
           };
         }
 
+        // Handle specific status codes when HTTP response is 200
+        let errorMessage = json.data?.Message || json.message;
+        if (statusCode === 401) {
+          errorMessage = errorMessage || 'Incorrect password';
+        } else if (statusCode === 403) {
+          errorMessage = errorMessage || 'Inactive account or not a Super Admin';
+        } else if (statusCode === 404) {
+          errorMessage = errorMessage || 'Account not found';
+        } else if (statusCode === 423) {
+          errorMessage = errorMessage || 'Locked account';
+        }
+
         throw new Error(
-          json.data?.Message ||
-          json.message ||
+          errorMessage ||
           'Superadmin login failed'
         );
       } catch (error) {

@@ -3,7 +3,6 @@ import {
   X,
   Edit2,
   HeartPulse,
-  Users2,
   Calendar,
   Phone,
   Mail,
@@ -27,41 +26,59 @@ export const PatientEditModal = ({ patient, onClose }) => {
     updatePatient,
     doctors,
     wardBeds,
-    showToast
+    showToast,
+    fetchPatients,
+    setSelectedPatientForDetail
   } = useHMS();
 
   if (!patient) return null;
 
-  // Split name into first and last if needed
-  const initialFirst = patient.firstName || (patient.name ? patient.name.split(' ')[0] : '');
-  const initialLast = patient.lastName || (patient.name ? patient.name.split(' ').slice(1).join(' ') : '');
+  // Helper to extract clean 10 digits
+  const cleanPhone = (val) => {
+    if (!val) return '';
+    const digits = String(val).replace(/\D/g, '');
+    return digits.length > 10 ? digits.slice(-10) : digits;
+  };
+
+  // Helper to format ISO date to YYYY-MM-DD for <input type="date">
+  const formatDob = (val) => {
+    if (!val) return '1990-01-01';
+    if (typeof val === 'string' && val.includes('T')) {
+      return val.split('T')[0];
+    }
+    return String(val).slice(0, 10);
+  };
+
+  // Split name into first and last if needed (supporting camelCase and PascalCase API shapes)
+  const initialFirst = patient.firstName || patient.FirstName || (patient.name || patient.FullName ? String(patient.name || patient.FullName).split(' ')[0] : '');
+  const initialLast = patient.lastName || patient.LastName || (patient.name || patient.FullName ? String(patient.name || patient.FullName).split(' ').slice(1).join(' ') : '');
 
   // Form states
   const [firstName, setFirstName] = useState(initialFirst);
   const [lastName, setLastName] = useState(initialLast);
-  const [gender, setGender] = useState(patient.gender || 'Male');
-  const [dob, setDob] = useState(patient.dob || patient.dateOfBirth || '1990-01-01');
-  const [phone, setPhone] = useState(patient.phone || '');
-  const [email, setEmail] = useState(patient.email || '');
-  const [address, setAddress] = useState(patient.address || '');
+  const [gender, setGender] = useState(patient.gender || patient.Gender || 'Male');
+  const [dob, setDob] = useState(formatDob(patient.dob || patient.dateOfBirth || patient.DateOfBirth));
+  const [phone, setPhone] = useState(cleanPhone(patient.phone || patient.Phone));
+  const [email, setEmail] = useState(patient.email || patient.Email || '');
+  const [address, setAddress] = useState(patient.address || patient.Address || '');
 
   // Relative / Attendant person
-  const [relativeName, setRelativeName] = useState(patient.relative?.name || patient.relativeName || '');
-  const [relativeRelation, setRelativeRelation] = useState(patient.relative?.relationship || patient.relativeRelation || 'Spouse');
-  const [relativePhone, setRelativePhone] = useState(patient.relative?.phone || patient.relativePhone || '');
+  const [relativeName, setRelativeName] = useState(patient.relative?.name || patient.relativeName || patient.RelativeName || '');
+  const [relativeRelation, setRelativeRelation] = useState(patient.relative?.relationship || patient.relativeRelation || patient.RelativeRelationship || 'Spouse');
+  const [relativePhone, setRelativePhone] = useState(cleanPhone(patient.relative?.phone || patient.relativePhone || patient.RelativePhone));
 
   // Clinical & Triage
-  const [bloodGroup, setBloodGroup] = useState(patient.bloodGroup || '');
-  const [department, setDepartment] = useState(patient.department || 'General Internal Medicine');
-  const [assignedDoctorId, setAssignedDoctorId] = useState(patient.assignedDoctorId ? String(patient.assignedDoctorId) : '');
-  const [admissionType, setAdmissionType] = useState(patient.admissionType || 'OPD');
-  const [selectedBed, setSelectedBed] = useState(patient.wardBed || '');
-  const [chiefComplaint, setChiefComplaint] = useState(patient.chiefComplaint || '');
-  const [allergies, setAllergies] = useState(patient.allergies || '');
+  const [bloodGroup, setBloodGroup] = useState(patient.bloodGroup || patient.BloodGroup || '');
+  const [department, setDepartment] = useState(patient.department || patient.Department || 'General Internal Medicine');
+  const [assignedDoctorId, setAssignedDoctorId] = useState(patient.assignedDoctorId ? String(patient.assignedDoctorId) : (patient.doctorId ? String(patient.doctorId) : ''));
+  const [admissionType, setAdmissionType] = useState(patient.admissionType || patient.AdmissionType || 'OPD');
+  const [selectedBed, setSelectedBed] = useState(patient.wardBed || patient.WardBed || '');
+  const [chiefComplaint, setChiefComplaint] = useState(patient.chiefComplaint || patient.ChiefComplaint || '');
+  const [allergies, setAllergies] = useState(patient.allergies || patient.Allergies || '');
 
   // System & Credentials
-  const [username, setUsername] = useState(patient.username || '');
-  const [status, setStatus] = useState(patient.status || 'Active OPD');
+  const [username, setUsername] = useState(patient.username || patient.Username || '');
+  const [status, setStatus] = useState(patient.status || patient.Status || 'Active OPD');
 
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -69,27 +86,27 @@ export const PatientEditModal = ({ patient, onClose }) => {
   // Sync state if patient changes
   useEffect(() => {
     if (patient) {
-      const f = patient.firstName || (patient.name ? patient.name.split(' ')[0] : '');
-      const l = patient.lastName || (patient.name ? patient.name.split(' ').slice(1).join(' ') : '');
+      const f = patient.firstName || patient.FirstName || (patient.name || patient.FullName ? String(patient.name || patient.FullName).split(' ')[0] : '');
+      const l = patient.lastName || patient.LastName || (patient.name || patient.FullName ? String(patient.name || patient.FullName).split(' ').slice(1).join(' ') : '');
       setFirstName(f);
       setLastName(l);
-      setGender(patient.gender || 'Male');
-      setDob(patient.dob || patient.dateOfBirth || '1990-01-01');
-      setPhone(patient.phone || '');
-      setEmail(patient.email || '');
-      setAddress(patient.address || '');
-      setRelativeName(patient.relative?.name || patient.relativeName || '');
-      setRelativeRelation(patient.relative?.relationship || patient.relativeRelation || 'Spouse');
-      setRelativePhone(patient.relative?.phone || patient.relativePhone || '');
-      setBloodGroup(patient.bloodGroup || '');
-      setDepartment(patient.department || 'General Internal Medicine');
-      setAssignedDoctorId(patient.assignedDoctorId ? String(patient.assignedDoctorId) : '');
-      setAdmissionType(patient.admissionType || 'OPD');
-      setSelectedBed(patient.wardBed || '');
-      setChiefComplaint(patient.chiefComplaint || '');
-      setAllergies(patient.allergies || '');
-      setUsername(patient.username || '');
-      setStatus(patient.status || 'Active OPD');
+      setGender(patient.gender || patient.Gender || 'Male');
+      setDob(formatDob(patient.dob || patient.dateOfBirth || patient.DateOfBirth));
+      setPhone(cleanPhone(patient.phone || patient.Phone));
+      setEmail(patient.email || patient.Email || '');
+      setAddress(patient.address || patient.Address || '');
+      setRelativeName(patient.relative?.name || patient.relativeName || patient.RelativeName || '');
+      setRelativeRelation(patient.relative?.relationship || patient.relativeRelation || patient.RelativeRelationship || 'Spouse');
+      setRelativePhone(cleanPhone(patient.relative?.phone || patient.relativePhone || patient.RelativePhone));
+      setBloodGroup(patient.bloodGroup || patient.BloodGroup || '');
+      setDepartment(patient.department || patient.Department || 'General Internal Medicine');
+      setAssignedDoctorId(patient.assignedDoctorId ? String(patient.assignedDoctorId) : (patient.doctorId ? String(patient.doctorId) : ''));
+      setAdmissionType(patient.admissionType || patient.AdmissionType || 'OPD');
+      setSelectedBed(patient.wardBed || patient.WardBed || '');
+      setChiefComplaint(patient.chiefComplaint || patient.ChiefComplaint || '');
+      setAllergies(patient.allergies || patient.Allergies || '');
+      setUsername(patient.username || patient.Username || '');
+      setStatus(patient.status || patient.Status || 'Active OPD');
       setErrors({});
     }
   }, [patient]);
@@ -133,37 +150,77 @@ export const PatientEditModal = ({ patient, onClose }) => {
       const trimmedFirst = firstName.trim();
       const trimmedLast = lastName.trim();
       const fullName = `${trimmedFirst}${trimmedLast ? ' ' + trimmedLast : ''}`;
+      const targetId = patient.PatientId || patient.patientId || patient.id || patient.mrn || patient.PatientMRN;
 
-      updatePatient(patient.id, {
+      const updatedRecord = {
+        ...patient,
+        id: patient.id || targetId,
+        PatientId: patient.PatientId || patient.id || targetId,
+        patientId: patient.patientId || patient.id || targetId,
         firstName: trimmedFirst,
+        FirstName: trimmedFirst,
         lastName: trimmedLast,
+        LastName: trimmedLast,
         name: fullName,
         fullName: fullName,
+        FullName: fullName,
         gender,
+        Gender: gender,
         dob,
         dateOfBirth: dob,
+        DateOfBirth: dob,
         age: calculateAge(dob),
         phone: phone.trim(),
+        Phone: phone.trim(),
         email: email.trim(),
+        Email: email.trim(),
         address: address.trim(),
+        Address: address.trim(),
         relative: {
           name: relativeName.trim(),
           relationship: relativeRelation,
           phone: relativePhone.trim(),
         },
-        bloodGroup: bloodGroup || undefined,
+        relativeName: relativeName.trim(),
+        RelativeName: relativeName.trim(),
+        relativeRelation: relativeRelation,
+        relativeRelationship: relativeRelation,
+        RelativeRelationship: relativeRelation,
+        relativePhone: relativePhone.trim(),
+        RelativePhone: relativePhone.trim(),
+        bloodGroup: bloodGroup && bloodGroup !== 'Unknown / Not Tested' ? bloodGroup : undefined,
+        BloodGroup: bloodGroup && bloodGroup !== 'Unknown / Not Tested' ? bloodGroup : undefined,
         department,
+        Department: department,
         assignedDoctorId: assignedDoctor?.id ?? (assignedDoctorId ? Number(assignedDoctorId) : patient.assignedDoctorId),
         assignedDoctorName: assignedDoctor?.name ?? patient.assignedDoctorName,
+        AssignedDoctorName: assignedDoctor?.name ?? patient.assignedDoctorName,
         admissionType,
+        AdmissionType: admissionType,
         wardBed: admissionType === 'Inpatient' ? selectedBed : undefined,
+        WardBed: admissionType === 'Inpatient' ? selectedBed : undefined,
         chiefComplaint: chiefComplaint.trim(),
+        ChiefComplaint: chiefComplaint.trim(),
         allergies: allergies.trim() || undefined,
+        Allergies: allergies.trim() || undefined,
         username: username.trim() || patient.username,
+        Username: username.trim() || patient.username,
         status,
-      });
+        Status: status,
+      };
 
-      showToast('Record Updated', `Successfully updated clinical record for ${fullName}.`, 'success');
+      updatePatient(targetId, updatedRecord);
+
+      // Refresh patient list from API/backend
+      if (fetchPatients) {
+        fetchPatients().catch(() => {});
+      }
+
+      // Reopen / display updated patient details modal
+      if (setSelectedPatientForDetail) {
+        setSelectedPatientForDetail(updatedRecord);
+      }
+
       onClose();
     } catch (err) {
       setErrors({ general: err.message || 'Failed to update patient record.' });
@@ -357,7 +414,7 @@ export const PatientEditModal = ({ patient, onClose }) => {
           {/* Section 2: Relative / Attendant Details */}
           <div className="p-4 bg-teal-50/50 rounded-xl border border-teal-100">
             <div className="flex items-center gap-2 pb-2 mb-3 border-b border-teal-200/60">
-              <Users2 className="w-4 h-4 text-teal-700" />
+              <span className="w-2 h-2 rounded-full bg-teal-600"></span>
               <span className="text-xs font-bold text-teal-900 uppercase tracking-wider">
                 2. Accompanying Relative / Attendant Details
               </span>
