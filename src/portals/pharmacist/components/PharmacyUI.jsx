@@ -5,7 +5,8 @@ import { toneClasses, toneDot } from '../utils/statusStyles';
 
 // Pack-only dispensing (prototype): a medicine with dispensingRule 'pack' is
 // supplied as sealed packs of `packSize` units and is never split.
-export const isPackOnly = (medicine) => medicine?.dispensingRule === 'pack' && medicine.packSize > 0;
+// Case-insensitive: the database returns 'Pack', the mock data uses 'pack'.
+export const isPackOnly = (medicine) => String(medicine?.dispensingRule || '').toLowerCase() === 'pack' && medicine.packSize > 0;
 
 export const PackOnlyBadge = ({ medicine, showSize = false, className }) =>
   isPackOnly(medicine) ? (

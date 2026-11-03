@@ -213,7 +213,7 @@ export const usePharmacyStore = create(persist((set, get) => ({
       }
     }
 
-    const isPack = dispensingRule === 'pack';
+    const isPack = String(dispensingRule || '').toLowerCase() === 'pack';
     if (stock > 0 && isPack && (!Number.isInteger(packSize) || packSize < 2 || stock % packSize !== 0)) {
       return { ok: false, message: 'Pack-only stock must be a whole number of packs.' };
     }

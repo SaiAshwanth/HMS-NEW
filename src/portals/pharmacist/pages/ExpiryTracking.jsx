@@ -1,13 +1,14 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { CalendarClock, Eye, Trash2, Undo2, Truck, CheckCircle2 } from 'lucide-react';
-import { usePharmacyStore } from '../store/pharmacyStore';
 import { useToast } from '../components/Toast';
 import { ConfirmDialog } from '../components/Overlay';
 import { PageHeader, StatusBadge, Table, THead, Th, Tr, Td, EmptyState, IconButton, Button } from '../components/PharmacyUI';
-import { getBatchStatus } from '../utils/pharmacyHelpers';
-import { daysUntil, formatDate } from '../utils/date';
+import { pharmacyService, apiErrorMessage } from '../services/pharmacyService';
+import { formatDate } from '../utils/date';
 import { cn } from '../../../utils/cn';
+
+const expiryApi = pharmacyService.expiry;
 
 const GROUPS = [
   { key: 'expired', label: 'Expired', tone: 'text-rose-700 bg-rose-50 border-rose-200', test: (d) => d < 0 },
@@ -17,48 +18,123 @@ const GROUPS = [
   { key: '90plus', label: '90+ Days', tone: 'text-slate-600 bg-slate-50 border-slate-200', test: (d) => d > 90 },
 ];
 
+const day = (iso) => (iso ? String(iso).slice(0, 10) : null); // API dates are ISO; the screen uses YYYY-MM-DD
+
+// GET /pharmacy-expiry/batches row -> screen row. Tabs use the server's DaysLeft (same ranges as the Bucket column).
+const toBatch = (r) => {
+  const days = Number(r.DaysLeft);
+  return {
+    batchId: r.BatchId,
+    medicineId: r.MedicineId,
+    medicineName: r.MedicineName,
+    batchNumber: r.BatchNumber,
+    expiryDate: day(r.ExpiryDate),
+    quantity: r.Quantity,
+    unit: r.Unit || '',
+    supplier: r.SupplierName || '',
+    days,
+    group: GROUPS.find((g) => g.test(days))?.key,
+    batchStatus: days < 0 ? 'Expired' : days <= 30 ? 'Expiring Soon' : 'Active',
+  };
+};
+
+// GET /pharmacy-expiry/returns row -> Returns log row.
+const toReturn = (r) => ({
+  returnId: r.ReturnId,
+  id: r.ReturnNumber,
+  date: day(r.CreatedAt),
+  medicineName: r.MedicineName,
+  batchNumber: r.BatchNumber,
+  type: r.ReturnType || 'Supplier Return',
+  quantity: r.Quantity,
+  source: r.Source || r.SupplierName || '',
+  reason: r.Reason || '',
+  status: r.Status,
+});
+
 export const ExpiryTracking = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const toast = useToast();
-  const medicines = usePharmacyStore((s) => s.medicines);
-  const adjustStock = usePharmacyStore((s) => s.adjustStock);
-  const createReturn = usePharmacyStore((s) => s.createReturn);
-  const returns = usePharmacyStore((s) => s.returns);
-  const setReturnStatus = usePharmacyStore((s) => s.setReturnStatus);
   const [active, setActive] = useState(location.state?.bucket || 'expired');
   const [disposeRow, setDisposeRow] = useState(null);
   const [returnRow, setReturnRow] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [statusBusy, setStatusBusy] = useState(null); // returnId being updated
+  const [batches, setBatches] = useState({ rows: [], loading: true, error: '' });
+  const [returnsList, setReturnsList] = useState({ rows: [], loading: true, error: '' });
 
-  const rows = useMemo(() => {
-    const all = [];
-    medicines.forEach((m) => {
-      m.batches.filter((b) => b.quantity > 0).forEach((b) => {
-        const d = daysUntil(b.expiryDate);
-        const group = GROUPS.find((g) => g.test(d));
-        all.push({ medicineId: m.id, medicineName: m.name, batchNumber: b.batchNumber, expiryDate: b.expiryDate, quantity: b.quantity, unit: m.unit, supplier: m.supplier, location: m.location, days: d, group: group?.key, batchStatus: getBatchStatus(b) });
-      });
-    });
-    return all.sort((a, b) => a.days - b.days);
-  }, [medicines]);
+  const loadBatches = useCallback(() => {
+    setBatches((b) => ({ ...b, loading: true, error: '' }));
+    return expiryApi.batches()
+      .then((rows) => setBatches({ rows: rows.map(toBatch).sort((a, b) => a.days - b.days), loading: false, error: '' }))
+      .catch((e) => setBatches({ rows: [], loading: false, error: apiErrorMessage(e, 'Could not load batches.') }));
+  }, []);
+  const loadReturns = useCallback(() => {
+    setReturnsList((r) => ({ ...r, loading: true, error: '' }));
+    return expiryApi.returns()
+      .then((rows) => setReturnsList({ rows: rows.map(toReturn), loading: false, error: '' }))
+      .catch((e) => setReturnsList({ rows: [], loading: false, error: apiErrorMessage(e, 'Could not load the returns log.') }));
+  }, []);
+  useEffect(() => { loadBatches(); loadReturns(); }, [loadBatches, loadReturns]);
 
+  const rows = batches.rows;
+  const returns = returnsList.rows;
   const counts = Object.fromEntries(GROUPS.map((g) => [g.key, rows.filter((r) => r.group === g.key).length]));
   const activeRows = rows.filter((r) => r.group === active);
 
   // Sending a batch back takes it out of stock, so it asks for confirmation first.
-  const confirmReturn = () => {
+  const confirmReturn = async () => {
     const r = returnRow;
-    const result = createReturn({ type: 'Supplier Return', medicineId: r.medicineId, medicineName: r.medicineName, batchNumber: r.batchNumber, source: r.supplier || 'Supplier', quantity: r.quantity, reason: r.days < 0 ? 'Batch expired' : `Batch expiring in ${r.days} days` });
-    toast(result.message, result.ok ? 'success' : 'error');
-    setReturnRow(null);
+    setSaving(true);
+    try {
+      const body = { batchId: r.batchId, quantity: r.quantity, reason: r.days < 0 ? 'Batch expired' : `Batch expiring in ${r.days} days` };
+      if (r.supplier) body.source = r.supplier; // blank -> the database uses the supplier name
+      const res = await expiryApi.createReturn(body);
+      toast(res?.message || 'Supplier return created.', 'success');
+      setReturnRow(null);
+      loadBatches();
+      loadReturns();
+    } catch (e) {
+      toast(apiErrorMessage(e), 'error');
+    } finally {
+      setSaving(false);
+    }
   };
   const NEXT_RETURN = { Pending: ['Dispatched', 'Mark sent', Truck], Dispatched: ['Accepted', 'Supplier accepted', CheckCircle2] };
 
-  const confirmDispose = () => {
+  const changeReturnStatus = async (r, status) => {
+    setStatusBusy(r.returnId);
+    try {
+      const res = await expiryApi.setReturnStatus(r.returnId, status);
+      toast(res?.message || `${r.id} marked as ${status}.`, 'info');
+      loadReturns();
+    } catch (e) {
+      toast(apiErrorMessage(e), 'error');
+      loadReturns();
+    } finally {
+      setStatusBusy(null);
+    }
+  };
+
+  const confirmDispose = async () => {
     if (!disposeRow) return;
-    const result = adjustStock({ medicineId: disposeRow.medicineId, batchNumber: disposeRow.batchNumber, type: 'Expired', quantity: disposeRow.quantity, reason: 'Marked for disposal from Expiry Tracking' });
-    toast(result.message, result.ok ? 'success' : 'error');
-    setDisposeRow(null);
+    setSaving(true);
+    try {
+      const res = await pharmacyService.inventory.adjustStock(disposeRow.medicineId, {
+        batchId: disposeRow.batchId,
+        adjustmentType: 'Expired',
+        quantity: disposeRow.quantity,
+        reason: 'Marked for disposal from Expiry Tracking',
+      });
+      toast(res?.message || 'Batch marked for disposal.', 'success');
+      setDisposeRow(null);
+      loadBatches();
+    } catch (e) {
+      toast(apiErrorMessage(e), 'error');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -77,7 +153,11 @@ export const ExpiryTracking = () => {
         ))}
       </div>
 
-      {activeRows.length === 0 ? (
+      {batches.loading && !rows.length ? (
+        <p className="py-16 text-center text-sm text-slate-500">Loading batches…</p>
+      ) : batches.error ? (
+        <EmptyState icon={CalendarClock} title="Could not load batches" subtitle={batches.error} />
+      ) : activeRows.length === 0 ? (
         <EmptyState icon={CalendarClock} title="Nothing in this window" subtitle="No batches fall into this expiry range." />
       ) : (
         <Table>
@@ -93,7 +173,7 @@ export const ExpiryTracking = () => {
           </THead>
           <tbody>
             {activeRows.map((r) => (
-              <Tr key={`${r.medicineId}-${r.batchNumber}`}>
+              <Tr key={r.batchId}>
                 <Td className="font-medium text-slate-800">{r.medicineName}</Td>
                 <Td>{r.batchNumber}</Td>
                 <Td>{formatDate(r.expiryDate)}</Td>
@@ -117,7 +197,11 @@ export const ExpiryTracking = () => {
       <section className="mt-8">
         <h2 className="text-sm font-bold text-slate-800 mb-1">Returns log</h2>
         <p className="text-xs text-slate-500 mb-3">Supplier returns are removed from stock when logged. Track them until the supplier accepts the return.</p>
-        {returns.length === 0 ? (
+        {returnsList.loading && !returns.length ? (
+          <p className="py-10 text-center text-sm text-slate-500">Loading returns…</p>
+        ) : returnsList.error ? (
+          <EmptyState icon={Undo2} title="Could not load the returns log" subtitle={returnsList.error} />
+        ) : returns.length === 0 ? (
           <EmptyState icon={Undo2} title="No returns yet" subtitle="Use “Return to supplier” on a batch above." />
         ) : (
           <Table>
@@ -134,7 +218,7 @@ export const ExpiryTracking = () => {
               {returns.map((r) => {
                 const next = r.type === 'Supplier Return' && NEXT_RETURN[r.status];
                 return (
-                  <Tr key={r.id}>
+                  <Tr key={r.returnId}>
                     <Td className="whitespace-nowrap"><div className="font-medium text-slate-800">{r.id}</div><div className="text-[11px] text-slate-400">{formatDate(r.date)}</div></Td>
                     <Td><div className="text-slate-800">{r.medicineName}</div><div className="text-[11px] text-slate-400">{r.batchNumber}</div></Td>
                     <Td className="whitespace-nowrap">{r.type}</Td>
@@ -142,7 +226,7 @@ export const ExpiryTracking = () => {
                     <Td className="max-w-[180px]"><div className="truncate" title={r.source}>{r.source}</div><div className="text-[11px] text-slate-400 truncate" title={r.reason}>{r.reason}</div></Td>
                     <Td><StatusBadge status={r.status} /></Td>
                     <Td className="text-right">
-                      {next ? <Button size="sm" variant="secondary" icon={next[2]} onClick={() => { setReturnStatus(r.id, next[0]); toast(`${r.id} marked as ${next[0]}.`, 'info'); }}>{next[1]}</Button> : <span className="text-xs text-slate-400">—</span>}
+                      {next ? <Button size="sm" variant="secondary" icon={next[2]} loading={statusBusy === r.returnId} disabled={statusBusy != null} onClick={() => changeReturnStatus(r, next[0])}>{next[1]}</Button> : <span className="text-xs text-slate-400">—</span>}
                     </Td>
                   </Tr>
                 );
@@ -154,8 +238,9 @@ export const ExpiryTracking = () => {
 
       <ConfirmDialog
         open={!!returnRow}
-        onClose={() => setReturnRow(null)}
+        onClose={() => !saving && setReturnRow(null)}
         onConfirm={confirmReturn}
+        loading={saving}
         title="Return batch to supplier?"
         description={returnRow ? `All ${returnRow.quantity} ${returnRow.unit} of batch ${returnRow.batchNumber} (${returnRow.medicineName}) will be removed from stock and logged as a return to ${returnRow.supplier || 'the supplier'}.` : ''}
         confirmLabel="Return to supplier"
@@ -163,8 +248,9 @@ export const ExpiryTracking = () => {
 
       <ConfirmDialog
         open={!!disposeRow}
-        onClose={() => setDisposeRow(null)}
+        onClose={() => !saving && setDisposeRow(null)}
         onConfirm={confirmDispose}
+        loading={saving}
         title="Mark batch for disposal?"
         description={disposeRow ? `This will remove all ${disposeRow.quantity} ${disposeRow.unit} of batch ${disposeRow.batchNumber} (${disposeRow.medicineName}) from stock as disposed/expired.` : ''}
         confirmLabel="Mark for Disposal"
