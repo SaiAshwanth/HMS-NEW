@@ -14,6 +14,7 @@ export const AdminProvider = ({ children }) => {
 
   // Primary API-driven states
   const [patients, setPatients] = useState([]);
+  const [patientsTotal, setPatientsTotal] = useState(0);
   const [loadingPatients, setLoadingPatients] = useState(true);
   const [patientsError, setPatientsError] = useState(null);
   const [patientsStatus, setPatientsStatus] = useState(null);
@@ -86,20 +87,15 @@ export const AdminProvider = ({ children }) => {
     setAuditLogs((prev) => [newLog, ...prev]);
   }, [user]);
 
-  // Fetch Patients from GET /admin-profile/patients
+  // Fetch Patients from GET /admin-profile/patients: the newest 10 (dashboard "recent" list) plus the overall count.
+  // The Patient Management table pages through the rest itself.
   const fetchPatients = useCallback(async () => {
     setLoadingPatients(true);
     setPatientsError(null);
     try {
-      const response = await adminService.getPatients();
-      // Handle response envelope: { success, data: [...] } or array
-      const data = Array.isArray(response?.data)
-        ? response.data
-        : Array.isArray(response)
-        ? response
-        : [];
-      
-      setPatients(data);
+      const { items, overallTotal } = await adminService.getPatientsPage({ page: 1, pageSize: 10 });
+      setPatients(items);
+      setPatientsTotal(overallTotal);
       setPatientsStatus(200);
     } catch (err) {
       const status = err.response?.status;
@@ -199,8 +195,9 @@ export const AdminProvider = ({ children }) => {
     searchQuery,
     setSearchQuery,
 
-    // Patients
+    // Patients (newest 10) and the overall patient count
     patients,
+    patientsTotal,
     loadingPatients,
     patientsError,
     patientsStatus,

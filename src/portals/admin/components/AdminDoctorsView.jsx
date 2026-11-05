@@ -55,7 +55,7 @@ export const AdminDoctorsView = () => {
     page: currentPage,
     pageSize,
     search: searchQuery.trim(),
-    filters: { specialization: selectedSpecialty },
+    filters: { Specialization: selectedSpecialty },
   });
 
   // Refetch the page whenever the full roster reloads (Refresh button)

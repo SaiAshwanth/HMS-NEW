@@ -73,32 +73,22 @@ export const authService = {
     else if (role === 'admin') {
       try {
         let response;
+        const body = { usernameOrEmail: cleanUsernameOrEmail, password };
 
+        // New route (Admin GET APIs guide, 4 Nov 2026); older servers only have /auth/admin-login
         try {
-          response = await axiosInstance.post(
-            '/api/v1/auth/admin-login',
-            {
-              usernameOrEmail: cleanUsernameOrEmail,
-              password,
-            },
-            { skipAuth: true }
-          );
+          response = await axiosInstance.post('/admin-auth/login', body, { skipAuth: true });
         } catch (postErr) {
           if (postErr.response?.status === 404) {
-            response = await axiosInstance.post(
-              '/auth/admin-login',
-              {
-                usernameOrEmail: cleanUsernameOrEmail,
-                password,
-              },
-              { skipAuth: true }
-            );
+            response = await axiosInstance.post('/auth/admin-login', body, { skipAuth: true });
           } else {
             throw postErr;
           }
         }
 
         const json = response.data;
+        // New route nests the account under data.user; the old one puts it on data
+        const account = json.data?.user || json.data || {};
 
         const statusCode =
           json.data?.StatusCode ??
@@ -108,7 +98,7 @@ export const authService = {
         const token = json.data?.token || json.token;
 
         if (statusCode === 200 && token) {
-          let adminUserId = json.data?.UserId || json.data?.id;
+          let adminUserId = account.UserId || account.id;
 
           if (!adminUserId && token) {
             try {
@@ -124,24 +114,24 @@ export const authService = {
           return {
             user: {
               username:
-                json.data?.Username ||
+                account.Username ||
                 json.Username ||
                 cleanUsernameOrEmail,
-              email: json.data?.Email || json.Email,
+              email: account.Email || json.Email,
               roleName:
-                json.data?.RoleName ||
+                account.RoleName ||
                 json.RoleName ||
                 'Admin',
               role,
               userId: adminUserId ? String(adminUserId) : null,
             },
             token,
-            message: json.data?.Message || json.message,
+            message: account.Message || json.message,
           };
         }
 
         throw new Error(
-          json.data?.Message ||
+          account.Message ||
           json.Message ||
           json.message ||
           'Invalid username/email or password'

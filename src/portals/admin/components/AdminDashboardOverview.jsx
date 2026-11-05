@@ -31,6 +31,7 @@ import { getUserDisplayName, formatRoleLabel } from '../../../utils/format.jsx';
 export const AdminDashboardOverview = () => {
   const {
     patients,
+    patientsTotal,
     loadingPatients,
     patientsError,
     patientsStatus,
@@ -59,7 +60,7 @@ export const AdminDashboardOverview = () => {
   const displayRole = formatRoleLabel(user?.role || 'admin');
 
   // Stats calculation
-  const totalPatients = patients.length;
+  const totalPatients = patientsTotal;
   const totalDoctors = doctors.length;
   const totalPharmacists = pharmacists.length;
   const scheduledAppointments = appointments.filter(
@@ -252,7 +253,7 @@ export const AdminDashboardOverview = () => {
                 onClick={() => setActiveModule('patients')}
                 className="text-xs font-semibold text-teal-700 hover:text-teal-800 flex items-center gap-1 shrink-0 cursor-pointer"
               >
-                <span>View All ({patients.length})</span>
+                <span>View All ({patientsTotal})</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>

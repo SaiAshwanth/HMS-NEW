@@ -1,10 +1,10 @@
 import axiosInstance from '../../../axios/axios';
 
 /**
- * Service for handling Admin portal API requests, per the backend's "CareSphere HIMS: Admin Portal API" guide (3 Nov 2026).
+ * Service for handling Admin portal API requests, per the backend's "CareSphere HIMS: Admin GET APIs" guide (4 Nov 2026).
  *
  * List responses: { success, message, data: [...], meta: { total, page, pageSize, totalPages, overallTotal } }
- * Without page/pageSize a list endpoint returns every row.
+ * /admin-profile/patients returns page 1 (10 rows) when no page is sent; /doctor-profiles without paging returns every doctor.
  */
 
 const getWithFallback = async (primaryPath, fallbackPath) => {
@@ -20,7 +20,7 @@ const getWithFallback = async (primaryPath, fallbackPath) => {
   }
 };
 
-// Whole list in one call (no page/pageSize). Used by the dashboard, sidebar badges, reports and the register form.
+// Whole list in one call (no page/pageSize). Only for endpoints that return every row without paging (/doctor-profiles).
 const getAll = async (path, normalize) => {
   const res = await axiosInstance.get(path);
   return (res.data?.data || []).map(camelKeys).map(normalize);
@@ -35,10 +35,23 @@ const getPage = async (path, { page, pageSize, search, filters = {} }, normalize
     if (value) params[`filter[${col}]`] = value;
   });
   const res = await axiosInstance.get(path, { params });
+  const meta = res.data?.meta || {};
   return {
     items: (res.data?.data || []).map(camelKeys).map(normalize),
-    total: res.data?.meta?.total ?? 0,
+    total: meta.total ?? 0, // rows matching search / filters
+    totalPages: meta.totalPages ?? 1,
+    overallTotal: meta.overallTotal ?? meta.total ?? 0, // rows before search, for "N total" badges
   };
+};
+
+// Every row, page by page at the default size (the guide asks not to send pageSize=100). Used only by Export CSV.
+const getEveryPage = async (path, normalize) => {
+  const items = [];
+  for (let page = 1; ; page++) {
+    const res = await getPage(path, { page, pageSize: 10 }, normalize);
+    items.push(...res.items);
+    if (page >= res.totalPages || res.items.length === 0) return items;
+  }
 };
 
 // The server sends PascalCase (PatientId) and snake_case (first_name) keys; the normalizers read camelCase.
@@ -72,6 +85,7 @@ export const normalizePatientRecord = (p) => {
     id: patientId,
     PatientId: patientId,
     UserId: p.userId ? String(p.userId) : null,
+    isGuest: Boolean(p.isGuest) || !p.userId, // guest bookings have no login and can't be edited
     mrn: p.patientMRN || `MRN-${patientId.padStart(4, '0')}`,
     name,
     FullName: name,
@@ -111,10 +125,17 @@ export const normalizeDoctorRecord = (d) => {
   const doctorId = String(d.doctorId ?? d.id);
   const fullName = d.fullName || d.doctorName || `${d.firstName || ''} ${d.lastName || ''}`.trim();
   const name = fullName.startsWith('Dr.') ? fullName : `Dr. ${fullName || 'Medical Specialist'}`;
-  const availableDays = Array.isArray(d.availableDays) ? d.availableDays : d.dayOfWeek ? [d.dayOfWeek.slice(0, 3)] : [];
+  // availableDays: array, or "Mon,Tue,Wed" text from the 4 Nov build; older builds send a single dayOfWeek
+  const availableDays = Array.isArray(d.availableDays)
+    ? d.availableDays
+    : typeof d.availableDays === 'string' && d.availableDays.trim()
+    ? d.availableDays.split(',').map((s) => s.trim())
+    : d.dayOfWeek
+    ? [d.dayOfWeek.slice(0, 3)]
+    : [];
   const opdStart = hhmm(d.opdStartTime || d.startTime);
   const opdEnd = hhmm(d.opdEndTime || d.endTime);
-  const opdTimings = opdStart && opdEnd ? `${opdStart} - ${opdEnd}` : '';
+  const opdTimings = d.shiftTime || (opdStart && opdEnd ? `${opdStart} - ${opdEnd}` : '');
   const specialty = d.specialization || 'General Medicine';
   const experience = Number(d.yearsOfExperience) || 0;
 
@@ -155,10 +176,10 @@ export const normalizeDoctorRecord = (d) => {
 
 export const adminService = {
   /**
-   * Fetch all registered patients
-   * GET /api/v1/admin-profile/patients
+   * Every registered patient, page by page (Export CSV)
+   * GET /api/v1/admin-profile/patients?page=1..N
    */
-  getPatients: () => getAll('/admin-profile/patients', normalizePatientRecord),
+  getAllPatients: () => getEveryPage('/admin-profile/patients', normalizePatientRecord),
 
   /**
    * One page of patients, searched and filtered on the server
@@ -192,7 +213,7 @@ export const adminService = {
 
   /**
    * One page of doctors, searched and filtered on the server
-   * GET /api/v1/doctor-profiles?page=&pageSize=&search=&filter[specialization]=
+   * GET /api/v1/doctor-profiles?page=&pageSize=&search=&filter[Specialization]=
    */
   getDoctorsPage: (opts) => getPage('/doctor-profiles', opts, normalizeDoctorRecord),
 
@@ -207,10 +228,10 @@ export const adminService = {
 
   /**
    * Active doctors of one speciality (no paging, so the full list comes back)
-   * GET /api/v1/doctors?specialization=
+   * GET /api/v1/doctor-profiles?filter[Specialization]=
    */
   getDoctorsBySpecialization: async (specialization) => {
-    const res = await axiosInstance.get('/doctors', { params: { specialization } });
+    const res = await axiosInstance.get('/doctor-profiles', { params: { 'filter[Specialization]': specialization } });
     return (res.data?.data || []).map(camelKeys).map(normalizeDoctorRecord);
   },
 
