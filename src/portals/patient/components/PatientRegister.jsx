@@ -137,6 +137,11 @@ const PatientRegister = ({ onClose }) => {
         return '';
       }
 
+      case 'bloodGroup': {
+        if (!val) return 'Blood group is required.';
+        return '';
+      }
+
       case 'username': {
         if (!val) return 'Username is required.';
         if (val.length < 3 || val.length > 50) return 'Username must be between 3 and 50 characters.';
@@ -258,14 +263,32 @@ const PatientRegister = ({ onClose }) => {
     }
   };
 
+  const isFormValid = useMemo(() => {
+    const requiredFields = [
+      'fullName', 'gender', 'dob', 'phone', 'email', 'address',
+      'relativeName', 'relationship', 'relativePhone', 'bloodGroup',
+      'username', 'password', 'confirmPassword'
+    ];
+    for (const field of requiredFields) {
+      if (validateSingleField(field, formData[field], formData)) {
+        return false;
+      }
+    }
+    return !isLoading;
+  }, [formData, isLoading]);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setHasSubmitted(true);
     setErrorMsg('');
 
+    if (!isFormValid) {
+      return;
+    }
+
     const requiredFields = [
       'fullName', 'gender', 'dob', 'phone', 'email', 'address',
-      'relativeName', 'relationship', 'relativePhone',
+      'relativeName', 'relationship', 'relativePhone', 'bloodGroup',
       'username', 'password', 'confirmPassword'
     ];
 
@@ -304,7 +327,7 @@ const PatientRegister = ({ onClose }) => {
         dateOfBirth: formData.dob,
         phone: formData.phone.trim(),
         address: formData.address.trim(),
-        bloodGroup: formData.bloodGroup && formData.bloodGroup !== 'Not Tested' ? formData.bloodGroup : null,
+        bloodGroup: formData.bloodGroup,
         allergies: formData.allergies?.trim() || null,
         relativeName: formData.relativeName.trim(),
         relativeRelationship: formData.relationship.trim(),
@@ -666,32 +689,35 @@ const PatientRegister = ({ onClose }) => {
               {/* Row 1: Blood Group (Card), Department, Attending Doctor */}
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
 
-                {/* Blood Group with Optional Card Style */}
-                <div className="sm:col-span-4 bg-amber-50/40 border border-amber-200/70 rounded-xl p-3 flex flex-col justify-between">
-                  <div>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="text-xs font-bold text-slate-800">Blood Group</span>
-                      <span className="text-[10px] font-bold text-amber-800 bg-amber-100/90 px-1.5 py-0.5 rounded">
-                        OPTIONAL
-                      </span>
-                    </div>
-                    <select
-                      name="bloodGroup"
-                      value={formData.bloodGroup}
-                      onChange={handleChange}
-                      className={selectCls}
-                    >
-                      <option value="">-- Leave Optional / Not Tested --</option>
-                      <option value="A+">A+</option>
-                      <option value="A-">A-</option>
-                      <option value="B+">B+</option>
-                      <option value="B-">B-</option>
-                      <option value="O+">O+</option>
-                      <option value="O-">O-</option>
-                      <option value="AB+">AB+</option>
-                      <option value="AB-">AB-</option>
-                    </select>
-                  </div>
+                {/* Blood Group */}
+                <div className="sm:col-span-4 flex flex-col justify-start">
+                  <label className={labelCls}>
+                    Blood Group <span className="text-rose-500">*</span>
+                  </label>
+                  <select
+                    name="bloodGroup"
+                    value={formData.bloodGroup}
+                    onChange={handleChange}
+                    onBlur={handleBlur}
+                    className={`w-full px-3.5 py-2.5 bg-slate-50 border rounded-xl text-sm text-slate-800 focus:bg-white focus:ring-2 outline-none transition-all cursor-pointer ${
+                      getFieldError('bloodGroup')
+                        ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500 focus:ring-rose-500/20'
+                        : 'border-slate-200 focus:border-teal-500 focus:ring-teal-500/20'
+                    }`}
+                  >
+                    <option value="">-- Select Blood Group --</option>
+                    <option value="A+">A+</option>
+                    <option value="A-">A-</option>
+                    <option value="B+">B+</option>
+                    <option value="B-">B-</option>
+                    <option value="O+">O+</option>
+                    <option value="O-">O-</option>
+                    <option value="AB+">AB+</option>
+                    <option value="AB-">AB-</option>
+                  </select>
+                  {getFieldError('bloodGroup') && (
+                    <p className="text-xs text-rose-600 mt-1 font-medium">{getFieldError('bloodGroup')}</p>
+                  )}
                 </div>
 
                 {/* Department / Speciality */}
@@ -886,7 +912,7 @@ const PatientRegister = ({ onClose }) => {
 
               <button
                 type="submit"
-                disabled={isLoading}
+                disabled={!isFormValid || isLoading}
                 className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold text-sm transition-all shadow-sm hover:shadow active:scale-[0.98] cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {isLoading ? (
@@ -897,7 +923,7 @@ const PatientRegister = ({ onClose }) => {
                 ) : (
                   <>
                     <CheckCircle2 className="w-4 h-4" />
-                    <span>Register Patient at Lunar Hospitals</span>
+                    <span>Register Patient</span>
                   </>
                 )}
               </button>

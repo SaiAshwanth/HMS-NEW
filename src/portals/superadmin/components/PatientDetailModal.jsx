@@ -217,19 +217,13 @@ export const PatientDetailModal = ({ onOpenEdit }) => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              <div className="p-3 bg-amber-50/50 rounded-lg border border-amber-200/60">
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-semibold text-slate-800">
-                    Blood Group
-                  </label>
-                  <span className="text-[10px] uppercase font-bold text-amber-700 bg-amber-100 px-1.5 py-0.2 rounded">
-                    {p.bloodGroup ? 'Recorded' : 'Optional / Not Tested'}
-                  </span>
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Blood Group
+                </label>
+                <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800">
+                  {p.bloodGroup || '—'}
                 </div>
-                <div className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg font-bold font-mono text-rose-700">
-                  {p.bloodGroup || 'Not Given / Pending Lab Confirmation'}
-                </div>
-                <p className="text-[10px] text-slate-500 mt-1">Screened at Lunar Hospitals Pathology Lab.</p>
               </div>
 
               <div>

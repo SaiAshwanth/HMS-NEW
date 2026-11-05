@@ -438,7 +438,7 @@ export const buildPatientRegistrationPayload = (patientData) => {
     relativePhone: String(patientData.relative?.phone || patientData.relativePhone || '').trim(),
   };
 
-  if (patientData.bloodGroup && patientData.bloodGroup !== '-- Leave Optional / Not Tested --' && patientData.bloodGroup !== 'Unknown / Not Tested') {
+  if (patientData.bloodGroup && patientData.bloodGroup !== '-- Leave Optional / Not Tested --' && patientData.bloodGroup !== '-- Select Blood Group --' && patientData.bloodGroup !== 'Unknown / Not Tested') {
     payload.bloodGroup = patientData.bloodGroup;
   }
   if (patientData.allergies && patientData.allergies.trim()) {

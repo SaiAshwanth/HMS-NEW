@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   User,
@@ -11,21 +11,24 @@ import {
   AlertCircle,
   CheckCircle2,
   BedDouble,
-  ShieldAlert
+  ShieldAlert,
+  Loader2,
+  RefreshCw
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
-import { HOSPITAL_DEPARTMENTS } from '../data/mockData.js';
 import { PhoneInput } from './PhoneInput.jsx';
 import { useFormValidation } from '../hooks/useFormValidation.js';
 import { PasswordInput } from './PasswordInput.jsx';
-import { Autocomplete } from './Autocomplete.jsx';
+import {
+  fetchSpecializations,
+  fetchDoctorsBySpecialization,
+} from '../../../services/specialityDoctorService.js';
 
 export const PatientRegistrationModal = () => {
   const {
     isPatientModalOpen,
     setIsPatientModalOpen,
     registerPatient,
-    doctors,
     wardBeds
   } = useHMS();
 
@@ -56,6 +59,15 @@ export const PatientRegistrationModal = () => {
   const [allergies, setAllergies] = useState('');
   const [medicalNotes, setMedicalNotes] = useState('');
 
+  // Speciality & Doctor API State (HMIS API Integration)
+  const [specialities, setSpecialities] = useState([]);
+  const [isLoadingSpecialities, setIsLoadingSpecialities] = useState(false);
+  const [specialitiesError, setSpecialitiesError] = useState(null);
+
+  const [specialityDoctors, setSpecialityDoctors] = useState([]);
+  const [isLoadingDoctors, setIsLoadingDoctors] = useState(false);
+  const [doctorsError, setDoctorsError] = useState(null);
+
   // Patient portal login credentials
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -64,6 +76,62 @@ export const PatientRegistrationModal = () => {
   // Backend (server-side) field errors; client-side errors are derived live below
   const [serverErrors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Fetch specialities when modal opens
+  useEffect(() => {
+    if (!isPatientModalOpen) return;
+    let isMounted = true;
+    setIsLoadingSpecialities(true);
+    setSpecialitiesError(null);
+
+    fetchSpecializations()
+      .then((data) => {
+        if (isMounted) {
+          setSpecialities(data || []);
+        }
+      })
+      .catch((err) => {
+        if (isMounted) {
+          setSpecialitiesError(err.message || 'Failed to load specialities from server');
+        }
+      })
+      .finally(() => {
+        if (isMounted) setIsLoadingSpecialities(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isPatientModalOpen]);
+
+  // Handle speciality change: clear doctor and fetch active doctors for the selected speciality
+  const handleDepartmentChange = (newDept) => {
+    setDepartment(newDept);
+    setAssignedDoctorId(''); // Clear previously selected doctor
+    setSpecialityDoctors([]);
+    setDoctorsError(null);
+
+    if (errors.department) {
+      setErrors((prev) => ({ ...prev, department: '' }));
+    }
+
+    if (!newDept || !newDept.trim()) {
+      setIsLoadingDoctors(false);
+      return;
+    }
+
+    setIsLoadingDoctors(true);
+    fetchDoctorsBySpecialization(newDept.trim())
+      .then((docs) => {
+        setSpecialityDoctors(docs || []);
+      })
+      .catch((err) => {
+        setDoctorsError(err.message || 'Failed to load doctors for selected speciality');
+      })
+      .finally(() => {
+        setIsLoadingDoctors(false);
+      });
+  };
 
   // Live client-side validation of the current values (order = visual order in the form)
   const todayStr = new Date().toISOString().split('T')[0];
@@ -90,6 +158,32 @@ export const PatientRegistrationModal = () => {
   if (!confirmPassword) clientErrors.confirmPassword = 'Please confirm the password';
   else if (confirmPassword !== password) clientErrors.confirmPassword = 'Passwords do not match';
 
+  // Form validity check for button enable/disable and submit prevention
+  const isFormValid =
+    Boolean(firstName.trim()) &&
+    Boolean(gender) &&
+    Boolean(dob) &&
+    dob <= todayStr &&
+    Boolean(phone) &&
+    phone.length === 10 &&
+    Boolean(email.trim()) &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) &&
+    Boolean(address.trim()) &&
+    Boolean(relativeName.trim()) &&
+    Boolean(relativePhone) &&
+    relativePhone.length === 10 &&
+    Boolean(bloodGroup) &&
+    Boolean(department.trim()) &&
+    Boolean(chiefComplaint.trim()) &&
+    Boolean(username.trim()) &&
+    username.trim().length >= 3 &&
+    username.trim().length <= 50 &&
+    Boolean(password) &&
+    password.length >= 6 &&
+    password.length <= 128 &&
+    confirmPassword === password &&
+    !isSubmitting;
+
   const resetForm = () => {
     setFirstName('');
     setLastName('');
@@ -112,6 +206,12 @@ export const PatientRegistrationModal = () => {
     setUsername('');
     setPassword('');
     setConfirmPassword('');
+    setSpecialities([]);
+    setSpecialityDoctors([]);
+    setIsLoadingSpecialities(false);
+    setIsLoadingDoctors(false);
+    setSpecialitiesError(null);
+    setDoctorsError(null);
     setErrors({});
   };
 
@@ -144,10 +244,11 @@ export const PatientRegistrationModal = () => {
     e.preventDefault();
     setErrors({});
 
-    // Reveals ALL missing/invalid fields at once and focuses the first one
-    if (!attemptSubmit()) return;
+    // Prevent submission if form is invalid
+    if (!isFormValid || !attemptSubmit()) return;
 
-    const assignedDoctor = doctors.find((d) => String(d.id) === String(assignedDoctorId));
+    const selectedDoctor = specialityDoctors.find((d) => String(d.DoctorId) === String(assignedDoctorId));
+    const doctorIdToSubmit = assignedDoctorId ? Number(assignedDoctorId) : undefined;
 
     setIsSubmitting(true);
     try {
@@ -170,11 +271,11 @@ export const PatientRegistrationModal = () => {
           relationship: relativeRelation,
           phone: relativePhone.startsWith('+') ? relativePhone : `+91${relativePhone}`,
         },
-        bloodGroup: bloodGroup ? bloodGroup : undefined, // Optional
+        bloodGroup: bloodGroup,
         department,
-        assignedDoctorId: assignedDoctor?.id,
-        doctorId: assignedDoctor?.id,
-        assignedDoctorName: assignedDoctor?.name,
+        assignedDoctorId: doctorIdToSubmit,
+        doctorId: doctorIdToSubmit,
+        assignedDoctorName: selectedDoctor?.DoctorName,
         admissionType,
         wardBed: admissionType === 'Inpatient' ? selectedBed : undefined,
         status: admissionType === 'Inpatient' ? 'Admitted' : admissionType === 'Emergency' ? 'Critical' : 'Active OPD',
@@ -479,6 +580,7 @@ export const PatientRegistrationModal = () => {
                   Blood Group <span className="text-rose-500">*</span>
                 </label>
                 <select
+                  name="bloodGroup"
                   value={bloodGroup}
                   onChange={(e) => {
                     setBloodGroup(e.target.value);
@@ -489,7 +591,7 @@ export const PatientRegistrationModal = () => {
                     : 'border-slate-200 focus:border-teal-600'
                     }`}
                 >
-                  <option value="">-- Leave Optional / Not Tested --</option>
+                  <option value="">-- Select Blood Group --</option>
                   <option value="A+">A+ (A Positive)</option>
                   <option value="A-">A- (A Negative)</option>
                   <option value="B+">B+ (B Positive)</option>
@@ -498,46 +600,116 @@ export const PatientRegistrationModal = () => {
                   <option value="AB-">AB- (AB Negative)</option>
                   <option value="O+">O+ (O Positive)</option>
                   <option value="O-">O- (O Negative)</option>
-                  <option value="Unknown / Not Tested">Unknown / Pending Lab Confirmation</option>
                 </select>
                 {errors.bloodGroup && <p className="text-[11px] text-rose-500 mt-1">{errors.bloodGroup}</p>}
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Department / Speciality <span className="text-rose-500">*</span>
-                </label>
-                <Autocomplete
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Department / Speciality <span className="text-rose-500">*</span>
+                  </label>
+                  {isLoadingSpecialities && (
+                    <span className="text-[10px] text-teal-600 flex items-center gap-1 font-medium">
+                      <Loader2 className="w-3 h-3 animate-spin" /> Loading...
+                    </span>
+                  )}
+                </div>
+                <select
                   name="department"
                   value={department}
-                  onChange={(dept) => {
-                    setDepartment(dept);
-                    if (errors.department) setErrors((prev) => ({ ...prev, department: '' }));
-                  }}
-                  options={HOSPITAL_DEPARTMENTS}
-                  placeholder="-- Select Department / Speciality --"
-                  emptyOptionLabel="-- Select Department / Speciality --"
-                  error={Boolean(errors.department)}
-                  required
-                />
-                {errors.department && <p className="text-[11px] text-rose-500 mt-1">{errors.department}</p>}
+                  disabled={isLoadingSpecialities}
+                  onChange={(e) => handleDepartmentChange(e.target.value)}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-medium ${
+                    errors.department || specialitiesError
+                      ? 'border-rose-400 bg-rose-50/20'
+                      : 'border-slate-200 focus:border-teal-600'
+                  } ${isLoadingSpecialities ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
+                >
+                  {isLoadingSpecialities ? (
+                    <option value="">Loading specialities from server...</option>
+                  ) : specialitiesError ? (
+                    <option value="">Error loading specialities</option>
+                  ) : specialities.length === 0 ? (
+                    <option value="">No specialities returned</option>
+                  ) : (
+                    <>
+                      <option value="">-- Select Department / Speciality --</option>
+                      {specialities.map((spec) => (
+                        <option key={spec} value={spec}>
+                          {spec}
+                        </option>
+                      ))}
+                    </>
+                  )}
+                </select>
+                {specialitiesError && (
+                  <p className="text-[11px] text-rose-500 mt-1 flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{specialitiesError}</span>
+                  </p>
+                )}
+                {errors.department && !specialitiesError && (
+                  <p className="text-[11px] text-rose-500 mt-1">{errors.department}</p>
+                )}
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Attending Doctor
-                </label>
-                <Autocomplete
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Attending Doctor
+                  </label>
+                  {isLoadingDoctors && (
+                    <span className="text-[10px] text-teal-600 flex items-center gap-1 font-medium">
+                      <Loader2 className="w-3 h-3 animate-spin" /> Fetching...
+                    </span>
+                  )}
+                </div>
+                <select
                   name="assignedDoctorId"
                   value={assignedDoctorId}
-                  onChange={(docId) => setAssignedDoctorId(docId)}
-                  options={doctors}
-                  getOptionLabel={(d) => d.name}
-                  getOptionValue={(d) => d.id}
-                  getOptionSubtitle={(d) => `${d.specialty} — ₹${d.consultationFee}`}
-                  placeholder="-- Assign Doctor (or leave for triage) --"
-                  emptyOptionLabel="-- Assign Doctor (or leave for triage) --"
-                />
+                  disabled={!department || isLoadingDoctors || isLoadingSpecialities}
+                  onChange={(e) => setAssignedDoctorId(e.target.value)}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-medium ${
+                    doctorsError ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  } ${
+                    !department || isLoadingDoctors || isLoadingSpecialities
+                      ? 'opacity-60 cursor-not-allowed'
+                      : 'cursor-pointer'
+                  }`}
+                >
+                  {!department ? (
+                    <option value="">-- Select Department / Speciality first --</option>
+                  ) : isLoadingDoctors ? (
+                    <option value="">Loading doctors for {department}...</option>
+                  ) : doctorsError ? (
+                    <option value="">Error loading doctors</option>
+                  ) : specialityDoctors.length === 0 ? (
+                    <option value="">No active doctors available in this speciality</option>
+                  ) : (
+                    <>
+                      <option value="">-- Select Attending Doctor (or leave for triage) --</option>
+                      {specialityDoctors.map((doc) => (
+                        <option key={doc.DoctorId} value={doc.DoctorId}>
+                          {doc.DoctorName}
+                          {doc.ConsultationFee ? ` — ₹${doc.ConsultationFee}` : ''}
+                          {doc.ShiftTime ? ` (${doc.ShiftTime})` : ''}
+                        </option>
+                      ))}
+                    </>
+                  )}
+                </select>
+                {doctorsError && (
+                  <p className="text-[11px] text-rose-500 mt-1 flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{doctorsError}</span>
+                  </p>
+                )}
+                {!isLoadingDoctors && department && specialityDoctors.length === 0 && !doctorsError && (
+                  <p className="text-[11px] text-amber-600 mt-1">
+                    No active doctors available for {department}.
+                  </p>
+                )}
               </div>
 
               <div>
@@ -698,11 +870,11 @@ export const PatientRegistrationModal = () => {
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
+              disabled={!isFormValid || isSubmitting}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
-              {isSubmitting ? 'Registering...' : 'Register Patient at Lunar Hospitals'}
+              {isSubmitting ? 'Registering...' : 'Register Patient'}
             </button>
           </div>
         </form>

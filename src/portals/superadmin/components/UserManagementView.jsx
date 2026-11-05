@@ -645,12 +645,11 @@ export const UserManagementView = () => {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
-                  <th className="py-3 px-4">User / ID</th>
-                  <th className="py-3 px-4">Email</th>
-                  <th className="py-3 px-3">Role</th>
-                  <th className="py-3 px-3">Status</th>
-                  <th className="py-3 px-3">Security</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-3.5 px-6 w-[30%] sm:w-[32%]">User / ID</th>
+                  <th className="py-3.5 px-6 w-[30%] sm:w-[28%]">Email</th>
+                  <th className="py-3.5 px-6 w-[16%]">Role</th>
+                  <th className="py-3.5 px-6 w-[12%]">Status</th>
+                  <th className="py-3.5 px-6 w-[12%]">Security</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
@@ -660,16 +659,20 @@ export const UserManagementView = () => {
                     <tr key={u.UserId} className={`hover:bg-slate-50/80 transition-colors ${selfUser ? 'bg-teal-50/20' : ''}`}>
                       {/* Username & ID */}
                       <td className="py-3.5 px-6">
-                        <div className="flex items-center gap-2">
-                          <div className="w-7 h-7 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center shrink-0 border border-slate-200 overflow-hidden">
+                        <div
+                          className="flex items-center gap-2 cursor-pointer group"
+                          onClick={() => handleOpenDetail(u)}
+                          title="Click to view User Dossier"
+                        >
+                          <div className="w-7 h-7 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center shrink-0 border border-slate-200 overflow-hidden group-hover:border-teal-500 transition-colors">
                             {u.avatar || u.profileImage ? (
                               <img src={u.avatar || u.profileImage} alt={u.Username} className="w-full h-full object-cover" />
                             ) : (
-                              <User className="w-3.5 h-3.5 text-slate-500" />
+                              <User className="w-3.5 h-3.5 text-slate-500 group-hover:text-teal-600 transition-colors" />
                             )}
                           </div>
                           <div>
-                            <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                            <div className="font-bold text-slate-900 group-hover:text-teal-700 transition-colors flex items-center gap-1.5">
                               <span>{u.Username}</span>
                               {selfUser && (
                                 <span className="text-[10px] bg-teal-100 text-teal-800 font-semibold px-1.5 py-0.2 rounded border border-teal-200" title="Your authenticated Super Admin session">
@@ -686,7 +689,7 @@ export const UserManagementView = () => {
                       <td className="py-3.5 px-6">
                         <div className="flex items-center gap-1.5 text-slate-700">
                           <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span className="font-mono text-[11px] truncate max-w-[200px]">{u.Email}</span>
+                          <span className="font-mono text-[11px] truncate max-w-[220px]">{u.Email}</span>
                         </div>
                       </td>
 
@@ -713,7 +716,7 @@ export const UserManagementView = () => {
                       </td>
 
                       {/* Lock Status */}
-                      <td className="py-3.5 px-3">
+                      <td className="py-3.5 px-6">
                         {u.IsLocked ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
                             <Lock className="w-3 h-3 text-amber-600" />
@@ -725,90 +728,6 @@ export const UserManagementView = () => {
                             Unlocked
                           </span>
                         )}
-                      </td>
-
-                      {/* Actions Column */}
-                      <td className="py-3.5 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          {/* View Detail */}
-                          <button
-                            type="button"
-                            onClick={() => handleOpenDetail(u)}
-                            title="View User Dossier"
-                            className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                          </button>
-
-                          {/* Edit Username/Email */}
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEdit(u)}
-                            title="Edit User Profile"
-                            className="p-1.5 text-teal-600 hover:text-teal-800 hover:bg-teal-50 rounded-md transition-colors cursor-pointer"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
-                          </button>
-
-                          {/* Activate / Deactivate Toggle */}
-                          <button
-                            type="button"
-                            onClick={() => setStatusConfirmUser(u)}
-                            disabled={selfUser}
-                            title={selfUser ? 'Cannot deactivate your own account' : u.IsActive ? 'Deactivate User' : 'Activate User'}
-                            className={`p-1.5 rounded-md transition-colors cursor-pointer ${
-                              selfUser
-                                ? 'text-slate-300 cursor-not-allowed'
-                                : u.IsActive
-                                ? 'text-amber-600 hover:text-amber-800 hover:bg-amber-50'
-                                : 'text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50'
-                            }`}
-                          >
-                            {u.IsActive ? <UserX className="w-3.5 h-3.5" /> : <UserCheck className="w-3.5 h-3.5" />}
-                          </button>
-
-                          {/* Lock / Unlock Toggle */}
-                          <button
-                            type="button"
-                            onClick={() => setLockConfirmUser(u)}
-                            disabled={selfUser}
-                            title={selfUser ? 'Cannot lock your own account' : u.IsLocked ? 'Unlock User' : 'Lock User'}
-                            className={`p-1.5 rounded-md transition-colors cursor-pointer ${
-                              selfUser
-                                ? 'text-slate-300 cursor-not-allowed'
-                                : u.IsLocked
-                                ? 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                                : 'text-amber-600 hover:text-amber-800 hover:bg-amber-50'
-                            }`}
-                          >
-                            {u.IsLocked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-                          </button>
-
-                          {/* Reset Password */}
-                          <button
-                            type="button"
-                            onClick={() => handleOpenPassword(u)}
-                            title="Reset User Password"
-                            className="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-md transition-colors cursor-pointer"
-                          >
-                            <KeyRound className="w-3.5 h-3.5" />
-                          </button>
-
-                          {/* Delete */}
-                          <button
-                            type="button"
-                            onClick={() => setDeleteConfirmUser(u)}
-                            disabled={selfUser}
-                            title={selfUser ? 'Cannot delete your own account' : 'Delete User'}
-                            className={`p-1.5 rounded-md transition-colors cursor-pointer ${
-                              selfUser
-                                ? 'text-slate-300 cursor-not-allowed'
-                                : 'text-rose-500 hover:text-rose-700 hover:bg-rose-50'
-                            }`}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
                       </td>
                     </tr>
                   );

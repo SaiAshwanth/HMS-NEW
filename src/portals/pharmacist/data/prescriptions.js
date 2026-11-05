@@ -1,7 +1,7 @@
 import { daysAgo } from '../utils/date';
 
 // medicineId references src/portals/pharmacist/data/medicines.js
-export const prescriptions = [
+export const prescriptions = [
   // Demo prescriptions for the Inventory → Dispensing availability states:
   // available (Cetirizine), out of stock (Salbutamol), not stocked (Montelukast),
   // and crossing the reorder level (Ondansetron).
