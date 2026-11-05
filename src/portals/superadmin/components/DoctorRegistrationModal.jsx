@@ -12,13 +12,15 @@ import {
   CheckCircle2,
   CalendarCheck,
   User,
+  Loader2,
+  AlertCircle
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
-import { HOSPITAL_DEPARTMENTS } from '../data/mockData.js';
 import { PhoneInput } from './PhoneInput.jsx';
 import { TimeRangePicker } from './TimeRangePicker.jsx';
 import { useFormValidation } from '../hooks/useFormValidation.js';
 import { PasswordInput } from './PasswordInput.jsx';
+import { fetchSpecializations } from '../../../services/specialityDoctorService.js';
 
 export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {}) => {
   const {
@@ -58,6 +60,41 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
   // Backend (server-side) field errors; client-side errors are derived live below
   const [serverErrors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Specialities API state
+  const [specialities, setSpecialities] = useState([]);
+  const [isLoadingSpecialities, setIsLoadingSpecialities] = useState(false);
+  const [specialitiesError, setSpecialitiesError] = useState(null);
+
+  // Fetch specialities when modal opens
+  useEffect(() => {
+    if (!isDoctorModalOpen) return;
+    let isMounted = true;
+    setIsLoadingSpecialities(true);
+    setSpecialitiesError(null);
+
+    fetchSpecializations()
+      .then((data) => {
+        if (isMounted) {
+          setSpecialities(data || []);
+          if (data && data.length > 0 && !editingDoctor && !specialty) {
+            setSpecialty(data[0]);
+          }
+        }
+      })
+      .catch((err) => {
+        if (isMounted) {
+          setSpecialitiesError(err.message || 'Failed to load specialities');
+        }
+      })
+      .finally(() => {
+        if (isMounted) setIsLoadingSpecialities(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isDoctorModalOpen]);
 
   // Populate form when editing an existing doctor; reset when registering
   useEffect(() => {
@@ -143,6 +180,25 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
     if (confirmPassword !== password) clientErrors.confirmPassword = 'Passwords do not match';
   }
 
+  // Form validity check for button enable/disable and submit prevention
+  const isFormValid =
+    Object.keys(clientErrors).length === 0 &&
+    Boolean(firstName.trim()) &&
+    Boolean(gender) &&
+    experience !== '' &&
+    Number(experience) >= 0 &&
+    Boolean(qualification.trim()) &&
+    phone.length === 10 &&
+    Boolean(email.trim()) &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) &&
+    consultationFee !== '' &&
+    Number(consultationFee) >= 0 &&
+    Boolean(specialty) &&
+    (editingDoctor
+      ? (!password || (password.length >= 6 && confirmPassword === password))
+      : (username.trim().length >= 3 && username.trim().length <= 50 && password.length >= 6 && confirmPassword === password)) &&
+    !isSubmitting;
+
   const {
     formRef,
     errors,
@@ -173,8 +229,8 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    // Reveals ALL missing/invalid fields at once and focuses the first one
-    if (!attemptSubmit()) return;
+    // Prevent submission if form is invalid
+    if (!isFormValid || !attemptSubmit()) return;
 
     setIsSubmitting(true);
     try {
@@ -344,20 +400,49 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Medical Department / Speciality <span className="text-rose-500">*</span>
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Medical Department / Speciality <span className="text-rose-500">*</span>
+                  </label>
+                  {isLoadingSpecialities && (
+                    <span className="text-[10px] text-teal-600 flex items-center gap-1 font-medium">
+                      <Loader2 className="w-3 h-3 animate-spin" /> Loading...
+                    </span>
+                  )}
+                </div>
                 <select
                   value={specialty}
+                  disabled={isLoadingSpecialities}
                   onChange={(e) => setSpecialty(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 font-medium"
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-medium ${
+                    specialitiesError ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  } ${isLoadingSpecialities ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
                 >
-                  {HOSPITAL_DEPARTMENTS.map((dept) => (
-                    <option key={dept} value={dept}>
-                      {dept}
-                    </option>
-                  ))}
+                  {isLoadingSpecialities ? (
+                    <option value="">Loading specialities from server...</option>
+                  ) : specialitiesError ? (
+                    <option value="">Error loading specialities</option>
+                  ) : specialities.length === 0 ? (
+                    <option value="">No specialities available</option>
+                  ) : (
+                    <>
+                      {specialty && !specialities.includes(specialty) && (
+                        <option value={specialty}>{specialty}</option>
+                      )}
+                      {specialities.map((dept) => (
+                        <option key={dept} value={dept}>
+                          {dept}
+                        </option>
+                      ))}
+                    </>
+                  )}
                 </select>
+                {specialitiesError && (
+                  <p className="text-[11px] text-rose-500 mt-1 flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{specialitiesError}</span>
+                  </p>
+                )}
               </div>
 
               <div>
@@ -645,15 +730,15 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
+              disabled={!isFormValid || isSubmitting}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
               {isSubmitting
                 ? 'Saving...'
                 : editingDoctor
                   ? 'Save Doctor Changes'
-                  : 'Register Doctor at Lunar Hospitals'}
+                  : 'Register Doctor'}
             </button>
           </div>
         </form>

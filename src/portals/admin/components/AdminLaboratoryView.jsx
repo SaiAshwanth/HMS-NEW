@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatPersonName } from '../../../utils/format.jsx';
 import {
   FlaskConical,
   Search,
@@ -117,7 +118,7 @@ export const AdminLaboratoryView = () => {
                     <div className="text-[11px] text-slate-500 mt-0.5">{order.category} · {order.sampleType}</div>
                   </td>
                   <td className="py-3.5 px-3">
-                    <div className="font-semibold text-slate-800">{order.patientName}</div>
+                    <div className="font-semibold text-slate-800">{formatPersonName(order.patientName)}</div>
                     <div className="text-[10px] text-slate-400 font-mono">ID: #{order.patientId}</div>
                   </td>
                   <td className="py-3.5 px-3 text-slate-700 font-medium">

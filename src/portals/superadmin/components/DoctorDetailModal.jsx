@@ -19,6 +19,8 @@ import {
   ShieldAlert
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
+import { doctorAvailabilityService } from '../../../services/doctorAvailabilityService.js';
+import { formatPersonName, formatDoctorDisplayName } from '../../../utils/format.jsx';
 
 export const DoctorDetailModal = () => {
   const {
@@ -36,6 +38,11 @@ export const DoctorDetailModal = () => {
   const [liveDoc, setLiveDoc] = useState(null);
   const [isLoadingLive, setIsLoadingLive] = useState(false);
   const [fetchError, setFetchError] = useState(null);
+
+  // Doctor Availability schedule (GET /doctor-availability/{doctorId})
+  const [availabilitySlots, setAvailabilitySlots] = useState([]);
+  const [loadingAvailability, setLoadingAvailability] = useState(false);
+  const [availabilityError, setAvailabilityError] = useState(null);
 
   // Deactivation confirmation modal state
   const [showDeactivateConfirm, setShowDeactivateConfirm] = useState(false);
@@ -56,16 +63,43 @@ export const DoctorDetailModal = () => {
       if (detailed) {
         setLiveDoc(detailed);
       }
+      // Fetch availability slots using doctorId
+      const targetDoctorId =
+        detailed?.DoctorId ||
+        detailed?.doctorId ||
+        selectedDoctorForDetail?.DoctorId ||
+        selectedDoctorForDetail?.doctorId ||
+        selectedDoctorForDetail?.id;
+
+      if (targetDoctorId) {
+        setLoadingAvailability(true);
+        setAvailabilityError(null);
+        try {
+          const slots = await doctorAvailabilityService.getDoctorAvailability(targetDoctorId);
+          setAvailabilitySlots(Array.isArray(slots) ? slots : []);
+        } catch (availErr) {
+          setAvailabilityError(availErr.message || 'Availability schedule not found or unavailable.');
+          setAvailabilitySlots([]);
+        } finally {
+          setLoadingAvailability(false);
+        }
+      }
     } catch (err) {
-      setFetchError(err.message || 'Failed to fetch live doctor details from backend.');
+      setFetchError({
+        status: err?.status || err?.response?.status || (err?.statusCode ?? null),
+        message: err?.message || 'Failed to fetch live doctor details from backend.',
+      });
+      setLiveDoc(null);
     } finally {
       setIsLoadingLive(false);
     }
-  }, [key, getDoctorDetailsByKey]);
+  }, [key, getDoctorDetailsByKey, selectedDoctorForDetail]);
 
   useEffect(() => {
     setLiveDoc(null);
     setFetchError(null);
+    setAvailabilitySlots([]);
+    setAvailabilityError(null);
     setShowDeactivateConfirm(false);
     if (key) {
       loadDoctorDetails();
@@ -74,6 +108,115 @@ export const DoctorDetailModal = () => {
 
   if (!selectedDoctorForDetail) return null;
 
+  // Determine if backend responded with 404 or "Doctor not found"
+  const isNotFound = Boolean(
+    fetchError &&
+      (fetchError.status === 404 ||
+        /not found/i.test(fetchError.message || '') ||
+        /doctor not found/i.test(String(fetchError.message || '')))
+  );
+
+  // CASE 1: 404 Doctor Not Found – Hide ALL doctor details, display clean centered state
+  if (isNotFound) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
+        <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-auto p-6 sm:p-8 text-center space-y-4 animate-in fade-in zoom-in-95 duration-150">
+          <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shadow-xs">
+            <UserX className="w-8 h-8" />
+          </div>
+          <div className="space-y-1.5">
+            <h3 className="text-base sm:text-lg font-bold text-slate-900">Doctor Not Found</h3>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              {fetchError?.message || 'The requested doctor profile could not be found on the server (HTTP 404).'}
+            </p>
+            {key && (
+              <span className="inline-block mt-2 font-mono text-[11px] text-slate-600 bg-slate-100 px-2.5 py-1 rounded border border-slate-200">
+                Identifier: {String(key)}
+              </span>
+            )}
+          </div>
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={() => setSelectedDoctorForDetail(null)}
+              className="w-full sm:w-auto px-5 py-2.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // CASE 2: Loading State – Do not display stale or previously loaded information
+  if (isLoadingLive && !liveDoc) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
+        <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-auto p-8 text-center space-y-4 animate-in fade-in duration-150">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-teal-50 border border-teal-200 text-teal-600 flex items-center justify-center shadow-xs">
+            <RefreshCw className="w-7 h-7 animate-spin" />
+          </div>
+          <div className="space-y-1">
+            <h3 className="text-sm sm:text-base font-bold text-slate-900">Loading Doctor Profile...</h3>
+            <p className="text-xs text-slate-500">Retrieving verified clinical roster from server</p>
+          </div>
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={() => setSelectedDoctorForDetail(null)}
+              className="px-4 py-1.5 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // CASE 3: Non-404 API Error (e.g. 500, network error) – Show dedicated retry screen
+  if (fetchError && !liveDoc) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
+        <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-auto p-6 sm:p-8 text-center space-y-4 animate-in fade-in zoom-in-95 duration-150">
+          <div className="w-16 h-16 mx-auto rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center shadow-xs">
+            <AlertCircle className="w-8 h-8" />
+          </div>
+          <div className="space-y-1.5">
+            <h3 className="text-base sm:text-lg font-bold text-slate-900">Failed to Load Doctor Details</h3>
+            <p className="text-xs text-rose-600 leading-relaxed">
+              {fetchError?.message || 'An unexpected error occurred while communicating with the backend.'}
+            </p>
+            {fetchError?.status && (
+              <span className="inline-block mt-2 font-mono text-[11px] text-rose-700 bg-rose-50 px-2.5 py-1 rounded border border-rose-200">
+                HTTP Status: {fetchError.status}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center justify-center gap-2 pt-2">
+            <button
+              type="button"
+              onClick={loadDoctorDetails}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-xl transition-colors cursor-pointer shadow-xs"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Retry</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedDoctorForDetail(null)}
+              className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // CASE 4: Doctor Record Found Successfully – Render full standardized details modal
   const doc = liveDoc || selectedDoctorForDetail;
 
   const docAppointments = appointments.filter(
@@ -118,7 +261,9 @@ export const DoctorDetailModal = () => {
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                <h2 className="text-sm sm:text-base font-bold text-white truncate">{doc.name}</h2>
+                <h2 className="text-sm sm:text-base font-bold text-white truncate">
+                  {formatDoctorDisplayName(doc.name)}
+                </h2>
                 <span className="font-mono text-[11px] text-teal-300 bg-teal-900/60 px-2 py-0.5 rounded border border-teal-700/60 shrink-0">
                   {doc.doctorCode || `LH-DOC-${doc.DoctorId || doc.doctorId || doc.id}`}
                 </span>
@@ -151,22 +296,6 @@ export const DoctorDetailModal = () => {
           </div>
         </div>
 
-        {/* Live Fetch Error Banner */}
-        {fetchError && (
-          <div className="px-4 sm:px-6 py-2.5 bg-rose-50 border-b border-rose-200 text-rose-800 text-xs flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-              <span>{fetchError}</span>
-            </div>
-            <button
-              onClick={loadDoctorDetails}
-              className="px-2 py-0.5 text-[11px] font-semibold bg-rose-100 hover:bg-rose-200 text-rose-900 rounded border border-rose-300 transition-colors cursor-pointer"
-            >
-              Retry
-            </button>
-          </div>
-        )}
-
         {/* Content Body - Standardized Sections */}
         <div className="p-4 sm:p-6 space-y-6 overflow-y-auto flex-1 min-h-0">
           {/* Section 1: Physician Personal & Academic Credentials */}
@@ -184,7 +313,7 @@ export const DoctorDetailModal = () => {
                   First Name
                 </label>
                 <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800">
-                  {cleanFirstName}
+                  {formatPersonName(cleanFirstName)}
                 </div>
               </div>
 
@@ -193,7 +322,7 @@ export const DoctorDetailModal = () => {
                   Last Name
                 </label>
                 <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800">
-                  {cleanLastName || '—'}
+                  {cleanLastName ? formatPersonName(cleanLastName) : '—'}
                 </div>
               </div>
 
@@ -219,158 +348,240 @@ export const DoctorDetailModal = () => {
                 <label className="block text-xs font-semibold text-slate-500 mb-1">
                   Clinical Experience
                 </label>
-                <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono font-bold text-slate-800">
+                <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800">
                   {doc.experience || doc.yearsOfExperience || 0} Years
                 </div>
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-500 mb-1">
-                  Qualification / Degree
+                  Qualifications & Degree
                 </label>
                 <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800">
-                  {doc.qualification || doc.qualificationDegree || 'MBBS'}
+                  {doc.qualification || doc.qualificationDegree || 'MBBS, MD'}
                 </div>
               </div>
+            </div>
+          </div>
 
+          {/* Section 2: Clinical Practice Setup & Contact */}
+          <div>
+            <div className="flex items-center gap-2 pb-2 mb-3 border-b border-slate-100">
+              <span className="text-xs font-bold text-teal-800 uppercase tracking-wider flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-teal-600"></span>
+                2. Clinical Practice Setup & Contact Details
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5">
               <div>
                 <label className="block text-xs font-semibold text-slate-500 mb-1">
-                  Contact Phone Number (+91)
+                  Phone Number (+91)
                 </label>
                 <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono text-slate-800">
-                  {doc.phone || '—'}
+                  {doc.phone ? (doc.phone.startsWith('+91') ? doc.phone : `+91 ${doc.phone}`) : '+91 98765 43210'}
                 </div>
               </div>
 
-              <div className="sm:col-span-2">
+              <div>
                 <label className="block text-xs font-semibold text-slate-500 mb-1">
-                  Official Email Address
+                  Hospital Email
                 </label>
-                <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 truncate">
-                  {doc.email || '—'}
+                <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono text-slate-800 truncate">
+                  {doc.email || 'doctor@lunarmhims.in'}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Consultation Fee (INR)
+                </label>
+                <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-bold text-teal-700">
+                  {formatINR ? formatINR(doc.consultationFee || 1000) : `₹${doc.consultationFee || 1000}`}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  OPD Suite / Cabin
+                </label>
+                <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800">
+                  {doc.roomNumber || doc.opdCabin || 'OPD Suite 201'}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Duty Status
+                </label>
+                <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800">
+                  <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                    doc.dutyStatus === 'On Duty' || doc.status === 'On Duty'
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : doc.dutyStatus === 'Inactive' || doc.status === 'Inactive'
+                      ? 'bg-rose-100 text-rose-800'
+                      : 'bg-amber-100 text-amber-800'
+                  }`}>
+                    <span className="w-1.5 h-1.5 rounded-full bg-current"></span>
+                    {doc.dutyStatus || doc.status || 'On Duty'}
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Registration / Medical License
+                </label>
+                <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono text-slate-800">
+                  {doc.licenseNumber || doc.registrationNumber || 'MCI-2026-REG'}
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Section 2: Clinical OPD & Practice Setup */}
-          <div className="p-4 bg-teal-50/50 rounded-xl border border-teal-100">
-            <div className="flex items-center gap-2 pb-2 mb-3 border-b border-teal-200/60">
-              <Building className="w-4 h-4 text-teal-700" />
-              <span className="text-xs font-bold text-teal-900 uppercase tracking-wider">
-                2. Clinical OPD & Practice Setup
+          {/* Section 3: Live Doctor Availability Schedule */}
+          <div>
+            <div className="flex items-center justify-between pb-2 mb-3 border-b border-slate-100">
+              <span className="text-xs font-bold text-teal-800 uppercase tracking-wider flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-teal-600"></span>
+                3. Live OPD Availability Schedule (GET /doctor-availability/{doc.DoctorId || doc.doctorId || doc.id})
               </span>
+              {loadingAvailability && (
+                <span className="text-[11px] text-teal-600 flex items-center gap-1 font-medium">
+                  <RefreshCw className="w-3 h-3 animate-spin" />
+                  Loading Schedule...
+                </span>
+              )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Consultation Fee (₹ INR)
-                </label>
-                <div className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg font-mono font-bold text-teal-800 text-sm">
-                  {formatINR(doc.consultationFee ?? doc.ConsultationFee ?? 1000)}
-                </div>
+            {loadingAvailability ? (
+              <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
+                <RefreshCw className="w-4 h-4 animate-spin text-teal-600" />
+                <span>Fetching live consultation schedule from backend...</span>
               </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  OPD Cabin / Suite
-                </label>
-                <div className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg font-medium text-slate-800">
-                  {doc.opdCabin || doc.roomNumber || 'OPD Suite 201'}
-                </div>
+            ) : availabilityError ? (
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-500 flex items-center justify-between">
+                <span>{availabilityError}</span>
+                <span className="font-mono text-[11px] text-slate-400">Roster Days: {(doc.availableDays || []).join(', ') || 'Mon-Fri'}</span>
               </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Medical Council Registration No.
-                </label>
-                <div className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg font-mono text-slate-800">
-                  {doc.registrationNumber || doc.licenseNumber || 'NMC/84210/2020'}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  OPD Shift Timings
-                </label>
-                <div className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg font-mono text-slate-700">
-                  {doc.shiftTime || doc.ShiftTime || doc.opdTimings || `${doc.opdStartTime || '09:00'} - ${doc.opdEndTime || '14:00'}`}
-                </div>
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Available Practice Days
-                </label>
-                <div className="flex flex-wrap gap-1.5 pt-0.5">
-                  {(doc.availableDays || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']).map((d) => (
-                    <span
-                      key={d}
-                      className="px-2.5 py-1 text-xs font-semibold bg-white text-teal-800 border border-teal-200 rounded-md shadow-2xs"
+            ) : availabilitySlots.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                {availabilitySlots.map((slot, sIdx) => {
+                  const day = slot.DayOfWeek || slot.dayOfWeek || 'Weekday';
+                  const start = slot.StartTime || slot.startTime || '09:00';
+                  const end = slot.EndTime || slot.endTime || '14:00';
+                  const cabin = slot.OpdCabin || slot.opdCabin || doc.roomNumber || 'Cabin 101';
+                  const feeVal = slot.ConsultationFee ?? slot.consultationFee ?? doc.consultationFee;
+                  const isAvailable = slot.IsAvailable !== false;
+                  return (
+                    <div
+                      key={slot.AvailabilityId || slot.id || sIdx}
+                      className="p-3 rounded-xl border border-slate-200 bg-white hover:border-teal-300 transition-colors shadow-2xs space-y-1.5"
                     >
-                      {d}
-                    </span>
-                  ))}
-                </div>
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-xs text-slate-900 flex items-center gap-1.5">
+                          <Calendar className="w-3.5 h-3.5 text-teal-600" />
+                          {day}
+                        </span>
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                            isAvailable
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : 'bg-rose-50 text-rose-700 border border-rose-200'
+                          }`}
+                        >
+                          {isAvailable ? 'Available' : 'Unavailable'}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-xs text-slate-600 font-mono">
+                        <Clock className="w-3.5 h-3.5 text-slate-400" />
+                        <span>{start} - {end}</span>
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-100">
+                        <span className="flex items-center gap-1 truncate max-w-[120px]">
+                          <Building className="w-3 h-3 text-slate-400" />
+                          {cabin}
+                        </span>
+                        {feeVal != null && (
+                          <span className="font-bold text-teal-700">₹{feeVal}</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-            </div>
+            ) : (
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-500 space-y-1">
+                <p className="font-medium text-slate-700">General OPD Working Days</p>
+                <p className="font-mono text-[11px] text-slate-600">
+                  Days: {(doc.availableDays || []).join(', ') || 'Mon, Tue, Wed, Thu, Fri'} · Timings: {doc.opdTimings || `${doc.opdStartTime || '09:00'} - ${doc.opdEndTime || '14:00'}`}
+                </p>
+              </div>
+            )}
           </div>
 
-          {/* Section 3: System Identification & Workload */}
-          <div className="p-4 bg-slate-900/[0.03] rounded-xl border border-slate-200">
-            <div className="flex items-center gap-2 pb-2 mb-3 border-b border-slate-200">
-              <ShieldAlert className="w-4 h-4 text-teal-700" />
-              <span className="text-xs font-bold text-teal-900 uppercase tracking-wider">
-                3. System Identification & Current Clinical Workload
+          {/* Section 4: System Workload & Assigned Patients */}
+          <div>
+            <div className="flex items-center gap-2 pb-2 mb-3 border-b border-slate-100">
+              <span className="text-xs font-bold text-teal-800 uppercase tracking-wider flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-teal-600"></span>
+                4. System Workload & Patient Allocation
               </span>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-              <div>
-                <label className="block text-xs font-semibold text-slate-500 mb-1">
-                  Doctor Code
-                </label>
-                <div className="px-3 py-2 text-xs font-mono font-bold text-teal-800 bg-teal-50 border border-teal-200 rounded-lg">
-                  {doc.doctorCode || `LH-DOC-${doc.id}`}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-semibold text-slate-700">Assigned Inpatients</span>
+                  <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-teal-100 text-teal-800">
+                    {assignedPatients.length} Active
+                  </span>
+                </div>
+                <div className="space-y-1.5">
+                  {assignedPatients.length > 0 ? (
+                    assignedPatients.slice(0, 3).map((p) => (
+                      <div key={p.id} className="text-xs text-slate-600 flex justify-between">
+                        <span className="font-medium text-slate-800">{formatPersonName(p.name)}</span>
+                        <span className="text-slate-400 font-mono">{p.mrn}</span>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-xs text-slate-400 italic">No inpatients currently assigned to this doctor.</p>
+                  )}
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-500 mb-1">
-                  Portal Login Username
-                </label>
-                <div className="px-3 py-2 text-xs font-mono text-slate-700 bg-white border border-slate-200 rounded-lg">
-                  {doc.username ? `@${doc.username}` : 'No username set'}
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-semibold text-slate-700">Scheduled Appointments</span>
+                  <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-teal-100 text-teal-800">
+                    {docAppointments.length} Booked
+                  </span>
                 </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-500 mb-1">
-                  Assigned Inpatients
-                </label>
-                <div className="px-3 py-2 text-xs font-mono font-bold text-teal-800 bg-white border border-slate-200 rounded-lg">
-                  {assignedPatients.length} Active Patients
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-500 mb-1">
-                  Today's Appointments
-                </label>
-                <div className="px-3 py-2 text-xs font-mono font-bold text-slate-800 bg-white border border-slate-200 rounded-lg">
-                  {docAppointments.length} Booked
+                <div className="space-y-1.5">
+                  {docAppointments.length > 0 ? (
+                    docAppointments.slice(0, 3).map((a) => (
+                      <div key={a.id} className="text-xs text-slate-600 flex justify-between">
+                        <span className="font-medium text-slate-800">{formatPersonName(a.patientName)}</span>
+                        <span className="text-slate-400 font-mono">{a.tokenNumber || a.time}</span>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-xs text-slate-400 italic">No OPD appointments booked for this doctor.</p>
+                  )}
                 </div>
               </div>
             </div>
           </div>
+        </div>
 
-          {/* Footer Actions */}
-          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2.5 pt-4 border-t border-slate-100 shrink-0">
+        {/* Footer Actions */}
+        <div className="p-4 sm:p-6 bg-slate-50 border-t border-slate-200 shrink-0">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
             <button
               type="button"
               onClick={() => setShowDeactivateConfirm(true)}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors cursor-pointer"
+              className="px-3.5 py-2 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5"
             >
               <UserX className="w-3.5 h-3.5" />
               <span>Deactivate Doctor</span>
@@ -409,13 +620,13 @@ export const DoctorDetailModal = () => {
                   Deactivate Doctor
                 </h3>
                 <p className="text-xs text-slate-500 truncate">
-                  {doc.name} · {doc.specialty}
+                  {formatDoctorDisplayName(doc.name)} · {doc.specialty}
                 </p>
               </div>
             </div>
 
             <p className="text-xs text-slate-600 leading-relaxed overflow-y-auto flex-1 min-h-0">
-              Are you sure you want to deactivate {doc.name.startsWith('Dr.') ? doc.name : `Dr. ${doc.name}`}?
+              Are you sure you want to deactivate {formatDoctorDisplayName(doc.name)}?
             </p>
 
             <div className="p-3 rounded-lg bg-amber-50 border border-amber-200/80 text-[11px] text-amber-800 space-y-1">

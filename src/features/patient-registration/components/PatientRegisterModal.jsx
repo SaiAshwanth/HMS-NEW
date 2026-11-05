@@ -5,7 +5,6 @@ import {
   X,
   UserPlus,
   HeartPulse,
-  Users2,
   Calendar,
   Phone,
   Mail,
@@ -416,9 +415,42 @@ export const PatientRegisterModal = () => {
     }
   };
 
+  // Live client-side validation check for button enable/disable
+  const todayStr = new Date().toISOString().split('T')[0];
+  const isFormValid =
+    Boolean(name.trim()) &&
+    !/\d/.test(name) &&
+    /^[a-zA-Z\s'-]+$/.test(name) &&
+    Boolean(phone) &&
+    phone.length === 10 &&
+    Boolean(dob) &&
+    dob <= todayStr &&
+    Boolean(address.trim()) &&
+    Boolean(relativeName.trim()) &&
+    !/\d/.test(relativeName) &&
+    /^[a-zA-Z\s'-]+$/.test(relativeName) &&
+    Boolean(relativePhone) &&
+    relativePhone.length === 10 &&
+    Boolean(bloodGroup) &&
+    Boolean(chiefComplaint.trim()) &&
+    Boolean(username.trim()) &&
+    username.trim().length >= 3 &&
+    username.trim().length <= 50 &&
+    Boolean(email.trim()) &&
+    /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(email.trim()) &&
+    Boolean(password) &&
+    password.length >= 8 &&
+    confirmPassword === password &&
+    !isSubmitting;
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitError('');
+
+    if (!isFormValid) {
+      return;
+    }
+
     const newErrors = {};
 
     // Exact CareSphere HIMS validations
@@ -583,7 +615,7 @@ export const PatientRegisterModal = () => {
           dateOfBirth: dob,
           phone: phone.trim(),
           address: address.trim(),
-          bloodGroup: bloodGroup && bloodGroup !== 'Not Tested' ? bloodGroup : undefined,
+          bloodGroup: bloodGroup,
           allergies: allergies?.trim() || null,
           relativeName: relativeName.trim(),
           relativeRelationship: relativeRelation.trim(),
@@ -1117,7 +1149,7 @@ export const PatientRegisterModal = () => {
               {/* SECTION 2: Accompanying Relative / Attendant Details */}
               <div className="p-4 sm:p-5 bg-teal-50/70 rounded-2xl border border-teal-200">
                 <div className="flex items-center gap-2 pb-2 mb-3.5 border-b border-teal-200">
-                  <Users2 className="w-4 h-4 text-teal-700" />
+                  <span className="w-2 h-2 rounded-full bg-teal-600"></span>
                   <span className="text-xs font-bold text-teal-900 uppercase tracking-wider">
                     2. Accompanying Relative / Attendant Details
                   </span>
@@ -1468,11 +1500,11 @@ export const PatientRegisterModal = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmitting || usernameTaken || isCheckingUsername || Boolean(duplicatePatientError) || isCheckingDuplicatePatient}
+                  disabled={isFormValid || isSubmitting || usernameTaken || isCheckingUsername || Boolean(duplicatePatientError) || isCheckingDuplicatePatient}
                   className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-6 py-2.5 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition-colors shadow-md disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>{isSubmitting ? 'Registering Patient...' : 'Register Patient at Lunar Hospitals'}</span>
+                  <span>{isSubmitting ? 'Registering Patient...' : 'Register Patient'}</span>
                 </button>
               </div>
             </form>

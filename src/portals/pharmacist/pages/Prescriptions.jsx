@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { formatPersonName, formatDoctorDisplayName } from '../../../utils/format.jsx';
 import { createPortal } from 'react-dom';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -162,7 +163,7 @@ const PatientCard = ({ rx, patient }) => (
     <SectionLabel icon={User}>Patient</SectionLabel>
     <div className="flex items-start justify-between gap-3">
       <div>
-        <div className="text-base font-semibold text-slate-900">{rx.patientName}</div>
+        <div className="text-base font-semibold text-slate-900">{formatPersonName(rx.patientName)}</div>
         <div className="text-xs text-slate-500 mt-0.5">
           <span className="font-mono font-semibold text-slate-700">{rx.patientId}</span>
           {patient && <> · {patient.age} yrs · {patient.gender}</>}
@@ -443,7 +444,7 @@ export const Prescriptions = () => {
                       <div className="text-xs text-slate-500 font-mono">{rx.patientId}</div>
                     </Td>
                     <Td className="px-3 align-top">
-                      <div className="text-slate-800 whitespace-nowrap">{rx.doctorName}</div>
+                      <div className="text-slate-800 whitespace-nowrap">{formatDoctorDisplayName(rx.doctorName)}</div>
                       <div className="text-xs text-slate-500">{rx.department}</div>
                     </Td>
                     <Td className="px-3 align-top max-w-[165px]">
@@ -472,12 +473,12 @@ export const Prescriptions = () => {
                   <div className="flex items-start justify-between gap-3">
                     <button type="button" onClick={() => openDetails(rx.id)} className="text-left min-w-0">
                       <div className="text-[11px] font-mono font-semibold text-slate-500">{rx.id} · {formatDate(rx.date)}</div>
-                      <div className="font-semibold text-slate-900 mt-0.5">{rx.patientName} <span className="text-xs font-mono font-normal text-slate-500 whitespace-nowrap">{rx.patientId}</span></div>
+                      <div className="font-semibold text-slate-900 mt-0.5">{formatPersonName(rx.patientName)} <span className="text-xs font-mono font-normal text-slate-500 whitespace-nowrap">{rx.patientId}</span></div>
                     </button>
                     <StatusBadge status={rx.status} />
                   </div>
                   <dl className="grid grid-cols-2 gap-x-4 gap-y-3 mt-3">
-                    <KV label="Doctor"><div className="truncate">{rx.doctorName}</div><div className="text-xs text-slate-500">{rx.department}</div></KV>
+                    <KV label="Doctor"><div className="truncate">{formatDoctorDisplayName(rx.doctorName)}</div><div className="text-xs text-slate-500">{rx.department}</div></KV>
                     <KV label="Priority"><Priority priority={rx.priority} /></KV>
                     <div className="col-span-2"><KV label="Medicines"><span className="truncate">{first}</span>{more > 0 && <span className="text-xs text-slate-500"> +{more} more</span>}</KV></div>
                   </dl>
@@ -496,7 +497,7 @@ export const Prescriptions = () => {
         onClose={() => setActiveId(null)}
         width="max-w-2xl"
         title={active ? `Prescription ${active.id}` : ''}
-        subtitle={active ? `${active.patientName} · ${active.patientId} · ${formatDate(active.date)}` : ''}
+        subtitle={active ? `${formatPersonName(active.patientName)} · ${active.patientId} · ${formatDate(active.date)}` : ''}
         footer={
           active && (
             <>

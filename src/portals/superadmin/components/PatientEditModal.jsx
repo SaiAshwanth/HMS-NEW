@@ -1,9 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   X,
   Edit2,
   HeartPulse,
-  Users2,
   Calendar,
   Phone,
   Mail,
@@ -18,8 +17,7 @@ import { HOSPITAL_DEPARTMENTS } from '../data/mockData.js';
 import { PhoneInput } from './PhoneInput.jsx';
 
 const BLOOD_GROUPS = [
-  'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-',
-  'Unknown / Not Tested'
+  'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'
 ];
 
 export const PatientEditModal = ({ patient, onClose }) => {
@@ -27,41 +25,125 @@ export const PatientEditModal = ({ patient, onClose }) => {
     updatePatient,
     doctors,
     wardBeds,
-    showToast
+    showToast,
+    fetchPatients,
+    setSelectedPatientForDetail
   } = useHMS();
 
   if (!patient) return null;
 
-  // Split name into first and last if needed
-  const initialFirst = patient.firstName || (patient.name ? patient.name.split(' ')[0] : '');
-  const initialLast = patient.lastName || (patient.name ? patient.name.split(' ').slice(1).join(' ') : '');
+  // Helper to extract clean 10 digits
+  const cleanPhone = (val) => {
+    if (!val) return '';
+    const digits = String(val).replace(/\D/g, '');
+    return digits.length > 10 ? digits.slice(-10) : digits;
+  };
+
+  // Helper to format ISO date to YYYY-MM-DD for <input type="date">
+  const formatDob = (val) => {
+    if (!val) return '1990-01-01';
+    if (typeof val === 'string' && val.includes('T')) {
+      return val.split('T')[0];
+    }
+    return String(val).slice(0, 10);
+  };
+
+  // Normalizer for comparing form values accurately
+  const normalizeValues = (data) => ({
+    firstName: String(data.firstName || '').trim(),
+    lastName: String(data.lastName || '').trim(),
+    gender: String(data.gender || 'Male').trim(),
+    dob: formatDob(data.dob),
+    phone: cleanPhone(data.phone),
+    email: String(data.email || '').trim().toLowerCase(),
+    address: String(data.address || '').trim(),
+    relativeName: String(data.relativeName || '').trim(),
+    relativeRelation: String(data.relativeRelation || 'Spouse').trim(),
+    relativePhone: cleanPhone(data.relativePhone),
+    bloodGroup: String(data.bloodGroup || '').trim(),
+    department: String(data.department || 'General Internal Medicine').trim(),
+    assignedDoctorId: data.assignedDoctorId ? String(data.assignedDoctorId).trim() : '',
+    admissionType: String(data.admissionType || 'OPD').trim(),
+    selectedBed: data.admissionType === 'Inpatient' ? String(data.selectedBed || '').trim() : '',
+    chiefComplaint: String(data.chiefComplaint || '').trim(),
+    allergies: String(data.allergies || '').trim(),
+    username: String(data.username || '').trim(),
+    status: String(data.status || 'Active OPD').trim(),
+  });
+
+  // Extract snapshot of initial patient data
+  const extractPatientSnapshot = (p) => {
+    if (!p) return null;
+    const f = p.firstName || p.FirstName || (p.name || p.FullName ? String(p.name || p.FullName).split(' ')[0] : '');
+    const l = p.lastName || p.LastName || (p.name || p.FullName ? String(p.name || p.FullName).split(' ').slice(1).join(' ') : '');
+    const docId = p.assignedDoctorId ? String(p.assignedDoctorId) : (p.doctorId ? String(p.doctorId) : '');
+    const rawBg = p.bloodGroup || p.BloodGroup || '';
+    const cleanBg = rawBg === 'Unknown / Not Tested' || rawBg === '-- Leave Optional / Not Tested --' || rawBg === '-- Select Blood Group --' ? '' : rawBg;
+    const admType = p.admissionType || p.AdmissionType || 'OPD';
+
+    return normalizeValues({
+      firstName: f,
+      lastName: l,
+      gender: p.gender || p.Gender || 'Male',
+      dob: p.dob || p.dateOfBirth || p.DateOfBirth,
+      phone: p.phone || p.Phone,
+      email: p.email || p.Email || '',
+      address: p.address || p.Address || '',
+      relativeName: p.relative?.name || p.relativeName || p.RelativeName || '',
+      relativeRelation: p.relative?.relationship || p.relativeRelation || p.RelativeRelationship || 'Spouse',
+      relativePhone: p.relative?.phone || p.relativePhone || p.RelativePhone,
+      bloodGroup: cleanBg,
+      department: p.department || p.Department || 'General Internal Medicine',
+      assignedDoctorId: docId,
+      admissionType: admType,
+      selectedBed: p.wardBed || p.WardBed || '',
+      chiefComplaint: p.chiefComplaint || p.ChiefComplaint || '',
+      allergies: p.allergies || p.Allergies || '',
+      username: p.username || p.Username || '',
+      status: p.status || p.Status || 'Active OPD',
+    });
+  };
+
+  // Split name into first and last if needed (supporting camelCase and PascalCase API shapes)
+  const initialFirst = patient.firstName || patient.FirstName || (patient.name || patient.FullName ? String(patient.name || patient.FullName).split(' ')[0] : '');
+  const initialLast = patient.lastName || patient.LastName || (patient.name || patient.FullName ? String(patient.name || patient.FullName).split(' ').slice(1).join(' ') : '');
+  const initialDocId = patient.assignedDoctorId ? String(patient.assignedDoctorId) : (patient.doctorId ? String(patient.doctorId) : '');
+  const initialRawBg = patient.bloodGroup || patient.BloodGroup || '';
+  const initialCleanBg = initialRawBg === 'Unknown / Not Tested' || initialRawBg === '-- Leave Optional / Not Tested --' || initialRawBg === '-- Select Blood Group --' ? '' : rawBgMatch(initialRawBg);
+
+  function rawBgMatch(val) {
+    return val === 'Unknown / Not Tested' || val === '-- Leave Optional / Not Tested --' || val === '-- Select Blood Group --' ? '' : val;
+  }
+
+  // Snapshot of original normalized values to compare against
+  const [initialSnapshot, setInitialSnapshot] = useState(() => extractPatientSnapshot(patient));
 
   // Form states
   const [firstName, setFirstName] = useState(initialFirst);
   const [lastName, setLastName] = useState(initialLast);
-  const [gender, setGender] = useState(patient.gender || 'Male');
-  const [dob, setDob] = useState(patient.dob || patient.dateOfBirth || '1990-01-01');
-  const [phone, setPhone] = useState(patient.phone || '');
-  const [email, setEmail] = useState(patient.email || '');
-  const [address, setAddress] = useState(patient.address || '');
+  const [gender, setGender] = useState(patient.gender || patient.Gender || 'Male');
+  const [dob, setDob] = useState(formatDob(patient.dob || patient.dateOfBirth || patient.DateOfBirth));
+  const [phone, setPhone] = useState(cleanPhone(patient.phone || patient.Phone));
+  const [email, setEmail] = useState(patient.email || patient.Email || '');
+  const [address, setAddress] = useState(patient.address || patient.Address || '');
 
   // Relative / Attendant person
-  const [relativeName, setRelativeName] = useState(patient.relative?.name || patient.relativeName || '');
-  const [relativeRelation, setRelativeRelation] = useState(patient.relative?.relationship || patient.relativeRelation || 'Spouse');
-  const [relativePhone, setRelativePhone] = useState(patient.relative?.phone || patient.relativePhone || '');
+  const [relativeName, setRelativeName] = useState(patient.relative?.name || patient.relativeName || patient.RelativeName || '');
+  const [relativeRelation, setRelativeRelation] = useState(patient.relative?.relationship || patient.relativeRelation || patient.RelativeRelationship || 'Spouse');
+  const [relativePhone, setRelativePhone] = useState(cleanPhone(patient.relative?.phone || patient.relativePhone || patient.RelativePhone));
 
   // Clinical & Triage
-  const [bloodGroup, setBloodGroup] = useState(patient.bloodGroup || '');
-  const [department, setDepartment] = useState(patient.department || 'General Internal Medicine');
-  const [assignedDoctorId, setAssignedDoctorId] = useState(patient.assignedDoctorId ? String(patient.assignedDoctorId) : '');
-  const [admissionType, setAdmissionType] = useState(patient.admissionType || 'OPD');
-  const [selectedBed, setSelectedBed] = useState(patient.wardBed || '');
-  const [chiefComplaint, setChiefComplaint] = useState(patient.chiefComplaint || '');
-  const [allergies, setAllergies] = useState(patient.allergies || '');
+  const [bloodGroup, setBloodGroup] = useState(initialCleanBg);
+  const [department, setDepartment] = useState(patient.department || patient.Department || 'General Internal Medicine');
+  const [assignedDoctorId, setAssignedDoctorId] = useState(initialDocId);
+  const [admissionType, setAdmissionType] = useState(patient.admissionType || patient.AdmissionType || 'OPD');
+  const [selectedBed, setSelectedBed] = useState(patient.wardBed || patient.WardBed || '');
+  const [chiefComplaint, setChiefComplaint] = useState(patient.chiefComplaint || patient.ChiefComplaint || '');
+  const [allergies, setAllergies] = useState(patient.allergies || patient.Allergies || '');
 
   // System & Credentials
-  const [username, setUsername] = useState(patient.username || '');
-  const [status, setStatus] = useState(patient.status || 'Active OPD');
+  const [username, setUsername] = useState(patient.username || patient.Username || '');
+  const [status, setStatus] = useState(patient.status || patient.Status || 'Active OPD');
 
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -69,30 +151,83 @@ export const PatientEditModal = ({ patient, onClose }) => {
   // Sync state if patient changes
   useEffect(() => {
     if (patient) {
-      const f = patient.firstName || (patient.name ? patient.name.split(' ')[0] : '');
-      const l = patient.lastName || (patient.name ? patient.name.split(' ').slice(1).join(' ') : '');
-      setFirstName(f);
-      setLastName(l);
-      setGender(patient.gender || 'Male');
-      setDob(patient.dob || patient.dateOfBirth || '1990-01-01');
-      setPhone(patient.phone || '');
-      setEmail(patient.email || '');
-      setAddress(patient.address || '');
-      setRelativeName(patient.relative?.name || patient.relativeName || '');
-      setRelativeRelation(patient.relative?.relationship || patient.relativeRelation || 'Spouse');
-      setRelativePhone(patient.relative?.phone || patient.relativePhone || '');
-      setBloodGroup(patient.bloodGroup || '');
-      setDepartment(patient.department || 'General Internal Medicine');
-      setAssignedDoctorId(patient.assignedDoctorId ? String(patient.assignedDoctorId) : '');
-      setAdmissionType(patient.admissionType || 'OPD');
-      setSelectedBed(patient.wardBed || '');
-      setChiefComplaint(patient.chiefComplaint || '');
-      setAllergies(patient.allergies || '');
-      setUsername(patient.username || '');
-      setStatus(patient.status || 'Active OPD');
+      const snapshot = extractPatientSnapshot(patient);
+      setInitialSnapshot(snapshot);
+
+      setFirstName(snapshot.firstName);
+      setLastName(snapshot.lastName);
+      setGender(snapshot.gender);
+      setDob(snapshot.dob);
+      setPhone(snapshot.phone);
+      setEmail(snapshot.email);
+      setAddress(snapshot.address);
+      setRelativeName(snapshot.relativeName);
+      setRelativeRelation(snapshot.relativeRelation);
+      setRelativePhone(snapshot.relativePhone);
+      setBloodGroup(snapshot.bloodGroup);
+      setDepartment(snapshot.department);
+      setAssignedDoctorId(snapshot.assignedDoctorId);
+      setAdmissionType(snapshot.admissionType);
+      setSelectedBed(snapshot.selectedBed);
+      setChiefComplaint(snapshot.chiefComplaint);
+      setAllergies(snapshot.allergies);
+      setUsername(snapshot.username);
+      setStatus(snapshot.status);
       setErrors({});
     }
   }, [patient]);
+
+  // Current normalized values representation
+  const currentNormalizedValues = useMemo(() => {
+    return normalizeValues({
+      firstName,
+      lastName,
+      gender,
+      dob,
+      phone,
+      email,
+      address,
+      relativeName,
+      relativeRelation,
+      relativePhone,
+      bloodGroup,
+      department,
+      assignedDoctorId,
+      admissionType,
+      selectedBed,
+      chiefComplaint,
+      allergies,
+      username,
+      status,
+    });
+  }, [
+    firstName,
+    lastName,
+    gender,
+    dob,
+    phone,
+    email,
+    address,
+    relativeName,
+    relativeRelation,
+    relativePhone,
+    bloodGroup,
+    department,
+    assignedDoctorId,
+    admissionType,
+    selectedBed,
+    chiefComplaint,
+    allergies,
+    username,
+    status,
+  ]);
+
+  // Track if any field value differs from its original snapshot
+  const isDirty = useMemo(() => {
+    if (!initialSnapshot) return false;
+    const keys = Object.keys(initialSnapshot);
+    return keys.some((key) => currentNormalizedValues[key] !== initialSnapshot[key]);
+  }, [initialSnapshot, currentNormalizedValues]);
 
   // Calculate age from DOB
   const calculateAge = (birthDate) => {
@@ -104,19 +239,66 @@ export const PatientEditModal = ({ patient, onClose }) => {
 
   const availableBeds = wardBeds.filter((b) => b.status === 'Available');
 
+  const todayStr = new Date().toISOString().split('T')[0];
+
+  // Mandatory fields client-side validation
+  const isFormValid = useMemo(() => {
+    const trimmedFirst = firstName.trim();
+    const cleanP = cleanPhone(phone);
+    const trimmedEmail = email.trim();
+    const trimmedAddress = address.trim();
+    const trimmedRelName = relativeName.trim();
+    const cleanRelP = cleanPhone(relativePhone);
+    const trimmedComplaint = chiefComplaint.trim();
+
+    return (
+      Boolean(trimmedFirst) &&
+      Boolean(gender) &&
+      Boolean(dob) &&
+      dob <= todayStr &&
+      cleanP.length === 10 &&
+      Boolean(trimmedEmail) &&
+      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail) &&
+      Boolean(trimmedAddress) &&
+      Boolean(trimmedRelName) &&
+      Boolean(relativeRelation) &&
+      cleanRelP.length === 10 &&
+      Boolean(department.trim()) &&
+      Boolean(trimmedComplaint)
+    );
+  }, [
+    firstName,
+    gender,
+    dob,
+    phone,
+    email,
+    address,
+    relativeName,
+    relativeRelation,
+    relativePhone,
+    department,
+    chiefComplaint,
+    todayStr,
+  ]);
+
+  // Save changes button is only enabled when valid changes exist and submission is not running
+  const canSave = isDirty && isFormValid && !isSubmitting;
+
   const validate = () => {
     const errs = {};
     if (!firstName.trim()) errs.firstName = 'First name is required';
     if (!gender) errs.gender = 'Gender is required';
     if (!dob) errs.dob = 'Date of birth is required';
+    else if (dob > todayStr) errs.dob = 'Date of birth cannot be in the future';
     if (!phone) errs.phone = 'Contact phone number is required';
-    else if (phone.length !== 10) errs.phone = 'Enter a valid 10-digit mobile number';
+    else if (cleanPhone(phone).length !== 10) errs.phone = 'Enter a valid 10-digit mobile number';
     if (!email.trim()) errs.email = 'Email address is required';
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) errs.email = 'Enter a valid email address';
     if (!address.trim()) errs.address = 'Residential address is required';
     if (!relativeName.trim()) errs.relativeName = 'Accompanying relative name is required';
     if (!relativePhone) errs.relativePhone = 'Relative phone number is required';
-    else if (relativePhone.length !== 10) errs.relativePhone = 'Enter a valid 10-digit mobile number';
+    else if (cleanPhone(relativePhone).length !== 10) errs.relativePhone = 'Enter a valid 10-digit mobile number';
+    if (!department.trim()) errs.department = 'Department is required';
     if (!chiefComplaint.trim()) errs.chiefComplaint = 'Reason for visit is required';
 
     setErrors(errs);
@@ -125,7 +307,7 @@ export const PatientEditModal = ({ patient, onClose }) => {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!validate()) return;
+    if (!canSave || !validate()) return;
 
     setIsSubmitting(true);
     try {
@@ -133,37 +315,77 @@ export const PatientEditModal = ({ patient, onClose }) => {
       const trimmedFirst = firstName.trim();
       const trimmedLast = lastName.trim();
       const fullName = `${trimmedFirst}${trimmedLast ? ' ' + trimmedLast : ''}`;
+      const targetId = patient.PatientId || patient.patientId || patient.id || patient.mrn || patient.PatientMRN;
 
-      updatePatient(patient.id, {
+      const updatedRecord = {
+        ...patient,
+        id: patient.id || targetId,
+        PatientId: patient.PatientId || patient.id || targetId,
+        patientId: patient.patientId || patient.id || targetId,
         firstName: trimmedFirst,
+        FirstName: trimmedFirst,
         lastName: trimmedLast,
+        LastName: trimmedLast,
         name: fullName,
         fullName: fullName,
+        FullName: fullName,
         gender,
+        Gender: gender,
         dob,
         dateOfBirth: dob,
+        DateOfBirth: dob,
         age: calculateAge(dob),
         phone: phone.trim(),
+        Phone: phone.trim(),
         email: email.trim(),
+        Email: email.trim(),
         address: address.trim(),
+        Address: address.trim(),
         relative: {
           name: relativeName.trim(),
           relationship: relativeRelation,
           phone: relativePhone.trim(),
         },
-        bloodGroup: bloodGroup || undefined,
+        relativeName: relativeName.trim(),
+        RelativeName: relativeName.trim(),
+        relativeRelation: relativeRelation,
+        relativeRelationship: relativeRelation,
+        RelativeRelationship: relativeRelation,
+        relativePhone: relativePhone.trim(),
+        RelativePhone: relativePhone.trim(),
+        bloodGroup: bloodGroup && bloodGroup !== 'Unknown / Not Tested' ? bloodGroup : undefined,
+        BloodGroup: bloodGroup && bloodGroup !== 'Unknown / Not Tested' ? bloodGroup : undefined,
         department,
+        Department: department,
         assignedDoctorId: assignedDoctor?.id ?? (assignedDoctorId ? Number(assignedDoctorId) : patient.assignedDoctorId),
         assignedDoctorName: assignedDoctor?.name ?? patient.assignedDoctorName,
+        AssignedDoctorName: assignedDoctor?.name ?? patient.assignedDoctorName,
         admissionType,
+        AdmissionType: admissionType,
         wardBed: admissionType === 'Inpatient' ? selectedBed : undefined,
+        WardBed: admissionType === 'Inpatient' ? selectedBed : undefined,
         chiefComplaint: chiefComplaint.trim(),
+        ChiefComplaint: chiefComplaint.trim(),
         allergies: allergies.trim() || undefined,
+        Allergies: allergies.trim() || undefined,
         username: username.trim() || patient.username,
+        Username: username.trim() || patient.username,
         status,
-      });
+        Status: status,
+      };
 
-      showToast('Record Updated', `Successfully updated clinical record for ${fullName}.`, 'success');
+      updatePatient(targetId, updatedRecord);
+
+      // Refresh patient list from API/backend
+      if (fetchPatients) {
+        fetchPatients().catch(() => {});
+      }
+
+      // Reopen / display updated patient details modal
+      if (setSelectedPatientForDetail) {
+        setSelectedPatientForDetail(updatedRecord);
+      }
+
       onClose();
     } catch (err) {
       setErrors({ general: err.message || 'Failed to update patient record.' });
@@ -357,7 +579,7 @@ export const PatientEditModal = ({ patient, onClose }) => {
           {/* Section 2: Relative / Attendant Details */}
           <div className="p-4 bg-teal-50/50 rounded-xl border border-teal-100">
             <div className="flex items-center gap-2 pb-2 mb-3 border-b border-teal-200/60">
-              <Users2 className="w-4 h-4 text-teal-700" />
+              <span className="w-2 h-2 rounded-full bg-teal-600"></span>
               <span className="text-xs font-bold text-teal-900 uppercase tracking-wider">
                 2. Accompanying Relative / Attendant Details
               </span>
@@ -438,21 +660,16 @@ export const PatientEditModal = ({ patient, onClose }) => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              <div className="p-3 bg-amber-50/50 rounded-lg border border-amber-200/60">
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-semibold text-slate-800">
-                    Blood Group
-                  </label>
-                  <span className="text-[10px] uppercase font-bold text-amber-700 bg-amber-100 px-1.5 py-0.2 rounded">
-                    Optional
-                  </span>
-                </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Blood Group
+                </label>
                 <select
                   value={bloodGroup}
                   onChange={(e) => setBloodGroup(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-600 font-semibold text-slate-800"
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 font-medium text-slate-800"
                 >
-                  <option value="">-- Leave Optional / Not Tested --</option>
+                  <option value="">-- Select Blood Group --</option>
                   <option value="A+">A+ (A Positive)</option>
                   <option value="A-">A- (A Negative)</option>
                   <option value="B+">B+ (B Positive)</option>
@@ -461,9 +678,7 @@ export const PatientEditModal = ({ patient, onClose }) => {
                   <option value="AB-">AB- (AB Negative)</option>
                   <option value="O+">O+ (O Positive)</option>
                   <option value="O-">O- (O Negative)</option>
-                  <option value="Unknown / Not Tested">Unknown / Pending Lab Confirmation</option>
                 </select>
-                <p className="text-[10px] text-slate-500 mt-1">Can be screened at Lunar Hospitals Pathology Lab.</p>
               </div>
 
               <div>
@@ -633,11 +848,11 @@ export const PatientEditModal = ({ patient, onClose }) => {
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
+              disabled={!canSave}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
-              {isSubmitting ? 'Saving Changes...' : 'Save Patient Changes'}
+              {isSubmitting ? 'Saving Changes...' : 'Save Changes'}
             </button>
           </div>
         </form>

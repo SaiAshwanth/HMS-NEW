@@ -18,6 +18,7 @@ import { DoctorRegistrationModal } from '../components/DoctorRegistrationModal.j
 import { PharmacistRegistrationModal } from '../components/PharmacistRegistrationModal.jsx';
 import { PharmacistDetailModal } from '../components/PharmacistDetailModal.jsx';
 import { PatientDetailModal } from '../components/PatientDetailModal.jsx';
+import { PatientEditModal } from '../components/PatientEditModal.jsx';
 import { DoctorDetailModal } from '../components/DoctorDetailModal.jsx';
 import { CheckCircle2, AlertTriangle, Info, X } from 'lucide-react';
 
@@ -28,7 +29,9 @@ const SuperAdminDashboardContent = () => {
     dismissToast,
     selectedPharmacistForDetail,
     setSelectedPharmacistForDetail,
-    fetchPharmacists
+    fetchPharmacists,
+    patientToEdit,
+    setPatientToEdit
   } = useHMS();
   const navigate = useNavigate();
 
@@ -100,8 +103,14 @@ const SuperAdminDashboardContent = () => {
         pharmacist={selectedPharmacistForDetail}
         onUpdated={fetchPharmacists}
       />
-      <PatientDetailModal />
+      <PatientDetailModal onOpenEdit={setPatientToEdit} />
       <DoctorDetailModal />
+      {patientToEdit && (
+        <PatientEditModal
+          patient={patientToEdit}
+          onClose={() => setPatientToEdit(null)}
+        />
+      )}
 
       {/* Toast Alert Feedback */}
       {toast && (
