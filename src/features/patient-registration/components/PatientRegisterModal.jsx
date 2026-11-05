@@ -27,6 +27,33 @@ import { useUIStore } from '../../../stores/uiStore';
 import axiosInstance from '../../../axios/axios';
 import { HOSPITAL_DEPARTMENTS, initialDoctors, initialWardBeds } from '../../../portals/superadmin/data/mockData';
 import { PhoneInput } from '../../../portals/superadmin/components/PhoneInput';
+import { Autocomplete } from '../../../portals/superadmin/components/Autocomplete';
+
+const dedupe = (list) => [...new Map((list || []).map((d) => [String(d.id ?? d.DoctorId ?? ''), d])).values()];
+
+const formatDoctorList = (rawList) => {
+  if (!Array.isArray(rawList)) return [];
+  const mapped = rawList.map((d) => {
+    const id = String(d.id ?? d.DoctorId ?? '');
+    const firstName = d.first_name || d.firstName || '';
+    const lastName = d.last_name || d.lastName || '';
+    const fullName = (firstName || lastName)
+      ? `${firstName} ${lastName}`.trim()
+      : (d.name || d.DoctorName || (id ? `Doctor #${id}` : 'Doctor'));
+    const name = fullName.startsWith('Dr.') ? fullName : `Dr. ${fullName}`;
+    const specialization = d.specialization || d.Specialization || d.specialty || '';
+    const consultationFee = d.consultation_fee ?? d.consultationFee ?? d.ConsultationFee ?? '';
+    return {
+      ...d,
+      id,
+      name,
+      specialization,
+      specialty: specialization,
+      consultationFee
+    };
+  });
+  return dedupe(mapped);
+};
 
 export const PatientRegisterModal = () => {
   const navigate = useNavigate();
@@ -36,15 +63,9 @@ export const PatientRegisterModal = () => {
     openAppointmentModal
   } = useUIStore();
 
-  // Retrieve doctors and beds from localStorage (sync with superadmin) or fallback to mockData
-  const [doctorsList] = useState(() => {
-    try {
-      const saved = localStorage.getItem('lunar_doctors_v2');
-      return saved ? JSON.parse(saved) : initialDoctors;
-    } catch {
-      return initialDoctors;
-    }
-  });
+  const [specialityOptions, setSpecialityOptions] = useState(HOSPITAL_DEPARTMENTS);
+  const [doctorsList, setDoctorsList] = useState(() => formatDoctorList(initialDoctors));
+  const [isLoadingDoctors, setIsLoadingDoctors] = useState(false);
 
   const [wardBedsList, setWardBedsList] = useState(() => {
     try {
@@ -70,7 +91,7 @@ export const PatientRegisterModal = () => {
 
   // Section 3: Clinical Intake & Blood Group
   const [bloodGroup, setBloodGroup] = useState('');
-  const [department, setDepartment] = useState('General Internal Medicine');
+  const [department, setDepartment] = useState('');
   const [assignedDoctorId, setAssignedDoctorId] = useState('');
   const [showDeptSearch, setShowDeptSearch] = useState(false);
   const [deptSearchQuery, setDeptSearchQuery] = useState('');
@@ -88,6 +109,13 @@ export const PatientRegisterModal = () => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+
+  // Username availability check while typing
+  const [usernameMsg, setUsernameMsg] = useState('');
+  const [usernameTaken, setUsernameTaken] = useState(false);
+  const [isCheckingUsername, setIsCheckingUsername] = useState(false);
+  const [duplicatePatientError, setDuplicatePatientError] = useState('');
+  const [isCheckingDuplicatePatient, setIsCheckingDuplicatePatient] = useState(false);
 
   // Validation & UI State
   const [errors, setErrors] = useState({});
@@ -112,6 +140,200 @@ export const PatientRegisterModal = () => {
       document.body.style.overflow = 'unset';
     };
   }, [isPatientRegisterModalOpen]);
+
+  // 1. Initial Load when modal opens: Load specialities and all doctors (GET /doctors)
+  useEffect(() => {
+    if (!isPatientRegisterModalOpen) return;
+
+    let isMounted = true;
+
+    const loadInitialData = async () => {
+      try {
+        const specRes = await axiosInstance.get('/doctors/specializations', { skipAuth: true });
+        const rawSpecs = specRes.data?.data || specRes.data || [];
+        if (Array.isArray(rawSpecs) && rawSpecs.length > 0) {
+          const specs = rawSpecs
+            .map((s) => (typeof s === 'string' ? s : s?.specialization || s?.name || s?.specialty || ''))
+            .filter(Boolean);
+          if (specs.length > 0 && isMounted) {
+            setSpecialityOptions(specs);
+          }
+        }
+      } catch (err) {
+        console.warn('Could not load /doctors/specializations:', err.message);
+      }
+
+      try {
+        if (isMounted) setIsLoadingDoctors(true);
+        const docRes = await axiosInstance.get('/doctors', { skipAuth: true });
+        const rawDocs = docRes.data?.data || docRes.data || [];
+        const formatted = formatDoctorList(rawDocs);
+        if (isMounted && formatted.length > 0) {
+          setDoctorsList(formatted);
+        }
+      } catch (err) {
+        console.warn('Could not load /doctors:', err.message);
+      } finally {
+        if (isMounted) setIsLoadingDoctors(false);
+      }
+    };
+
+    loadInitialData();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isPatientRegisterModalOpen]);
+
+  // 2. Username availability check while typing (debounced 500ms, GET /patient-auth/username-available)
+  useEffect(() => {
+    const trimmed = username.trim();
+    if (trimmed.length < 3) {
+      setUsernameMsg('');
+      setUsernameTaken(false);
+      setIsCheckingUsername(false);
+      return;
+    }
+
+    setIsCheckingUsername(true);
+    const t = setTimeout(async () => {
+      try {
+        const r = await axiosInstance.get('/patient-auth/username-available', {
+          params: { username: trimmed },
+          skipAuth: true
+        });
+        const isAvail = Boolean(r.data?.data?.available);
+        setUsernameMsg(isAvail ? 'Username is available.' : (r.data?.message || 'Username already exists.'));
+        setUsernameTaken(!isAvail);
+      } catch (err) {
+        if (err.response?.status === 422) {
+          setUsernameMsg('');
+          setUsernameTaken(false);
+        } else {
+          const msg = err.response?.data?.message || 'Username already exists.';
+          setUsernameMsg(msg);
+          setUsernameTaken(true);
+        }
+      } finally {
+        setIsCheckingUsername(false);
+      }
+    }, 500);
+
+    return () => clearTimeout(t);
+  }, [username]);
+
+  // Debounce check for duplicate patient (Same phone + same name)
+  useEffect(() => {
+    const trimmedName = name.trim().toLowerCase();
+    const cleanDigits = phone.replace(/\D/g, '').slice(-10);
+
+    if (trimmedName.length < 2 || cleanDigits.length !== 10) {
+      setDuplicatePatientError('');
+      setIsCheckingDuplicatePatient(false);
+      return;
+    }
+
+    setIsCheckingDuplicatePatient(true);
+    const timer = setTimeout(() => {
+      try {
+        let knownPatients = [];
+        try {
+          const stored = localStorage.getItem('lunar_patients_v2');
+          if (stored) {
+            const parsed = JSON.parse(stored);
+            if (Array.isArray(parsed)) knownPatients = parsed;
+          }
+        } catch {}
+
+        const isDuplicate = knownPatients.some((p) => {
+          if (!p) return false;
+          const pPhone = String(p.phone || p.Phone || p.mobile || p.contactNumber || '').replace(/\D/g, '').slice(-10);
+          if (pPhone !== cleanDigits) return false;
+
+          const pFullName = String(p.fullName || p.FullName || p.name || `${p.firstName || ''} ${p.lastName || ''}`).trim().toLowerCase();
+          const pFirst = String(p.firstName || p.FirstName || pFullName.split(' ')[0] || '').trim().toLowerCase();
+
+          if (pFullName === trimmedName || pFirst === trimmedName.split(' ')[0]) {
+            return true;
+          }
+          return false;
+        });
+
+        if (isDuplicate) {
+          const duplicateMsg = 'A patient with this name and phone number already exists.';
+          setDuplicatePatientError(duplicateMsg);
+          setErrors((prev) => ({
+            ...prev,
+            name: duplicateMsg,
+            phone: duplicateMsg,
+          }));
+        } else {
+          setDuplicatePatientError('');
+          setErrors((prev) => {
+            const next = { ...prev };
+            if (next.name === 'A patient with this name and phone number already exists.') delete next.name;
+            if (next.phone === 'A patient with this name and phone number already exists.') delete next.phone;
+            return next;
+          });
+        }
+      } finally {
+        setIsCheckingDuplicatePatient(false);
+      }
+    }, 500);
+
+    return () => clearTimeout(timer);
+  }, [name, phone]);
+
+  // 3. User action: Selects or clears a speciality
+  const handleDepartmentChange = async (spec) => {
+    const chosenSpec = spec || '';
+    setDepartment(chosenSpec);
+    if (errors.department) setErrors((prev) => ({ ...prev, department: '' }));
+
+    if (!chosenSpec) {
+      // Clears the speciality: Reload all doctors ( GET /doctors )
+      try {
+        setIsLoadingDoctors(true);
+        const r = await axiosInstance.get('/doctors', { skipAuth: true });
+        setDoctorsList(formatDoctorList(r.data?.data || r.data || []));
+      } catch {
+        // Fallback
+      } finally {
+        setIsLoadingDoctors(false);
+      }
+      return;
+    }
+
+    // Selects a speciality: Reload doctors for that speciality and clear the selected doctor
+    setAssignedDoctorId('');
+    try {
+      setIsLoadingDoctors(true);
+      const r = await axiosInstance.get('/doctors', {
+        params: { specialization: chosenSpec },
+        skipAuth: true
+      });
+      setDoctorsList(formatDoctorList(r.data?.data || r.data || []));
+    } catch (err) {
+      console.warn('Could not load doctors for speciality:', err.message);
+    } finally {
+      setIsLoadingDoctors(false);
+    }
+  };
+
+  // 4. User action: Selects a doctor first (no speciality yet)
+  const handleDoctorChange = (value, selectedDoc) => {
+    const docIdStr = String(value || '');
+    setAssignedDoctorId(docIdStr);
+
+    if (!docIdStr) return;
+
+    // Set Speciality dropdown to that doctor's specialization. Don't reload doctor list!
+    const d = selectedDoc || doctorsList.find((x) => String(x.id) === docIdStr);
+    if (d?.specialization) {
+      setDepartment(d.specialization);
+      if (errors.department) setErrors((prev) => ({ ...prev, department: '' }));
+    }
+  };
 
   // Calculate age from DOB
   const calculateAge = (birthDate) => {
@@ -164,7 +386,7 @@ export const PatientRegisterModal = () => {
     setRelativeRelation('Spouse');
     setRelativePhone('');
     setBloodGroup('');
-    setDepartment('General Internal Medicine');
+    setDepartment('');
     setAssignedDoctorId('');
     setShowDeptSearch(false);
     setDeptSearchQuery('');
@@ -178,6 +400,9 @@ export const PatientRegisterModal = () => {
     setUsername('');
     setPassword('');
     setConfirmPassword('');
+    setUsernameMsg('');
+    setUsernameTaken(false);
+    setIsCheckingUsername(false);
     setErrors({});
     setSubmitError('');
     setSuccessData(null);
@@ -216,6 +441,8 @@ export const PatientRegisterModal = () => {
     if (!chiefComplaint.trim()) newErrors.chiefComplaint = 'Chief clinical complaint is required';
     if (username.trim().length < 3 || username.trim().length > 50) {
       newErrors.username = 'Username must be 3-50 characters';
+    } else if (usernameTaken) {
+      newErrors.username = 'Username already exists. Please choose a different one.';
     }
     if (!email.trim() || !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(email.trim())) {
       newErrors.email = 'Please enter a valid email address';
@@ -369,7 +596,7 @@ export const PatientRegisterModal = () => {
 
         const response = await axiosInstance.post(
           '/patient-auth/register',
-          apiPayload,
+          registrationPayload,
           {
             skipAuth: true,
             headers: {
@@ -385,51 +612,49 @@ export const PatientRegisterModal = () => {
         backendPatientId = responseData.PatientId || responseData.patientId || null;
         registeredViaApi = true;
       } catch (apiErr) {
-        // Backend validation errors (422)
-        if (apiErr.response?.data?.errors?.length) {
+        const status = apiErr.response?.status;
+        const respMsg = apiErr.response?.data?.message || apiErr.message;
+
+        if (status === 401) {
+          setIsSubmitting(false);
+          setSubmitError('Token missing or expired. Please log in again.');
+          return;
+        } else if (status === 403) {
+          setIsSubmitting(false);
+          setSubmitError(respMsg || 'Role not allowed.');
+          return;
+        } else if (status === 409 || respMsg?.includes('already exists')) {
+          const msg = respMsg || 'Username/email exists, or the same name + phone already exists.';
           const fieldMap = {};
-          apiErr.response.data.errors.forEach((errItem) => {
-            if (errItem.field) {
-              let formField = errItem.field;
-              if (formField === 'fullName') formField = 'name';
-              if (formField === 'dateOfBirth') formField = 'dob';
-              if (formField === 'relativeRelationship') formField = 'relativeRelation';
-              fieldMap[formField] = errItem.message;
-            }
+          if (msg.toLowerCase().includes('username')) fieldMap.username = msg;
+          if (msg.toLowerCase().includes('email')) fieldMap.email = msg;
+          if (
+            msg.toLowerCase().includes('name and phone') ||
+            msg.toLowerCase().includes('name and mobile') ||
+            msg.toLowerCase().includes('patient with this name') ||
+            msg.toLowerCase().includes('same name')
+          ) {
+            fieldMap.name = msg;
+            fieldMap.phone = msg;
+            setDuplicatePatientError(msg);
+          } else if (msg.toLowerCase().includes('phone') || msg.toLowerCase().includes('mobile')) {
+            fieldMap.phone = msg;
+          }
+          setErrors(fieldMap);
+          setIsSubmitting(false);
+          setSubmitError(msg);
+          return;
+        } else if (status === 422 || apiErr.response?.data?.errors?.length) {
+          const fieldMap = {};
+          (apiErr.response?.data?.errors || []).forEach((errItem) => {
+            if (errItem.field) fieldMap[errItem.field] = errItem.message;
           });
           setErrors(fieldMap);
           setIsSubmitting(false);
-          setSubmitError(apiErr.response?.data?.message || 'Validation error from hospital authentication server.');
-          return;
-        } else if (apiErr.response?.status === 409 || apiErr.response?.data?.message?.includes('already exists') || apiErr.response?.data?.message?.includes('already used')) {
-          const msg = apiErr.response?.data?.message || 'This username or email is already registered.';
-          const lowerMsg = msg.toLowerCase();
-          if (lowerMsg.includes('email')) {
-            setErrors({ email: msg });
-            setIsSubmitting(false);
-            setSubmitError(msg);
-            return;
-          } else if (lowerMsg.includes('username')) {
-            setErrors({ username: msg });
-            setIsSubmitting(false);
-            setSubmitError(msg);
-            return;
-          } else if (lowerMsg.includes('phone') && !lowerMsg.includes('email') && !lowerMsg.includes('username')) {
-            // Server checked phone globally, but multi-family patient registration on shared phone is allowed locally
-            console.warn('Backend server flagged phone, continuing with local multi-patient hospital record:', msg);
-          } else {
-            setErrors({ username: msg });
-            setIsSubmitting(false);
-            setSubmitError(msg);
-            return;
-          }
-        } else if (apiErr.response?.status === 401 || apiErr.response?.status === 403) {
-          setSubmitError(apiErr.response?.data?.message || 'Access denied by hospital server. Please try again.');
-          setIsSubmitting(false);
+          setSubmitError(respMsg || 'Validation error from hospital authentication server.');
           return;
         }
-
-        console.warn('Backend server offline or unreachable; proceeding with local hospital registration:', apiErr.message);
+        console.warn('Backend server registration error:', apiErr.message);
       }
 
       // 2. Build full patient clinical record dynamically
@@ -993,19 +1218,10 @@ export const PatientRegisterModal = () => {
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                   {/* Blood Group */}
-                  <div className={`p-3 rounded-xl border transition-colors ${
-                    errors.bloodGroup
-                      ? 'bg-rose-50/70 border-rose-300 ring-1 ring-rose-400'
-                      : 'bg-rose-50/30 border-rose-200'
-                  }`}>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="text-xs font-bold text-slate-800">
-                        Blood Group <span className="text-rose-500">*</span>
-                      </label>
-                      <span className="text-[10px] uppercase font-bold text-rose-700 bg-rose-100 px-1.5 py-0.5 rounded border border-rose-300">
-                        Mandatory
-                      </span>
-                    </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800 mb-1">
+                      Blood Group <span className="text-rose-500">*</span>
+                    </label>
                     <select
                       required
                       value={bloodGroup}
@@ -1013,10 +1229,10 @@ export const PatientRegisterModal = () => {
                         setBloodGroup(e.target.value);
                         if (errors.bloodGroup) setErrors((prev) => ({ ...prev, bloodGroup: '' }));
                       }}
-                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-semibold border rounded-lg focus:outline-none focus:ring-2 cursor-pointer ${
+                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 cursor-pointer ${
                         errors.bloodGroup
-                          ? 'border-rose-400 focus:ring-rose-500/20'
-                          : 'border-slate-300 focus:ring-teal-500/20 focus:border-teal-600'
+                          ? 'border-rose-400 bg-rose-50/20'
+                          : 'border-slate-300 focus:border-teal-600'
                       }`}
                     >
                       <option value="" className="text-slate-500 bg-white">-- Select Blood Group * --</option>
@@ -1029,188 +1245,44 @@ export const PatientRegisterModal = () => {
                       <option value="O+" className="text-slate-900 bg-white">O+ (O Positive)</option>
                       <option value="O-" className="text-slate-900 bg-white">O- (O Negative)</option>
                     </select>
-                    {errors.bloodGroup && (
-                      <p className="text-[11px] text-rose-500 font-medium mt-1">{errors.bloodGroup}</p>
-                    )}
-                    <p className="text-[10px] text-slate-600 mt-1">
-                      Mandatory clinical intake requirement for emergency & cross-matching.
-                    </p>
+                    {errors.bloodGroup && <p className="text-[11px] text-rose-500 mt-1">{errors.bloodGroup}</p>}
                   </div>
 
                   {/* Department */}
                   <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="block text-xs font-bold text-slate-800">
-                        Department / Speciality <span className="text-rose-500">*</span>
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const nextState = !showDeptSearch;
-                          setShowDeptSearch(nextState);
-                          if (nextState) {
-                            setTimeout(() => deptInputRef.current?.focus(), 80);
-                          } else {
-                            setDeptSearchQuery('');
-                          }
-                        }}
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-md border transition-all cursor-pointer ${
-                          showDeptSearch || deptSearchQuery
-                            ? 'bg-teal-700 text-white border-teal-800 shadow-sm'
-                            : 'bg-white text-teal-700 border-teal-300 hover:bg-teal-50'
-                        }`}
-                        title="Search departments"
-                      >
-                        <Search className="w-3 h-3" />
-                        <span>Search</span>
-                        {deptSearchQuery && (
-                          <span className="text-[9px] bg-teal-800 text-teal-200 px-1 rounded-full">
-                            {filteredDepartments.length}
-                          </span>
-                        )}
-                      </button>
-                    </div>
-
-                    {/* Department Search Input Field */}
-                    {showDeptSearch && (
-                      <div className="mb-1.5 relative flex items-center">
-                        <Search className="w-3.5 h-3.5 absolute left-2.5 text-teal-700 pointer-events-none" />
-                        <input
-                          ref={deptInputRef}
-                          type="text"
-                          placeholder="Search department..."
-                          value={deptSearchQuery}
-                          onChange={(e) => setDeptSearchQuery(e.target.value)}
-                          className="w-full pl-8 pr-7 py-1 text-xs bg-teal-50/50 text-slate-900 border border-teal-400 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-medium placeholder:text-slate-400"
-                        />
-                        {deptSearchQuery && (
-                          <button
-                            type="button"
-                            onClick={() => setDeptSearchQuery('')}
-                            className="absolute right-2 text-slate-400 hover:text-slate-700 p-0.5 cursor-pointer"
-                            title="Clear search"
-                          >
-                            <X className="w-3 h-3" />
-                          </button>
-                        )}
-                      </div>
-                    )}
-
-                    <select
+                    <label className="block text-xs font-bold text-slate-800 mb-1">
+                      Department / Speciality <span className="text-rose-500">*</span>
+                    </label>
+                    <Autocomplete
+                      name="department"
                       value={department}
-                      onChange={(e) => setDepartment(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 cursor-pointer"
-                    >
-                      {filteredDepartments.length > 0 ? (
-                        filteredDepartments.map((dept) => (
-                          <option key={dept} value={dept} className="text-slate-900 bg-white">
-                            {dept}
-                          </option>
-                        ))
-                      ) : (
-                        <>
-                          {department && (
-                            <option value={department} className="text-slate-900 bg-white">
-                              {department} (Current)
-                            </option>
-                          )}
-                          <option value="" disabled className="text-slate-500 bg-white">
-                            No department matches "{deptSearchQuery}"
-                          </option>
-                        </>
-                      )}
-                    </select>
-                    {deptSearchQuery && filteredDepartments.length > 0 && (
-                      <p className="text-[10px] text-teal-700 mt-1 font-medium">
-                        Showing {filteredDepartments.length} matching {filteredDepartments.length === 1 ? 'department' : 'departments'}
-                      </p>
-                    )}
+                      onChange={handleDepartmentChange}
+                      options={specialityOptions}
+                      placeholder="-- Select Department / Speciality --"
+                      emptyOptionLabel="-- Select Department / Speciality --"
+                      error={Boolean(errors.department)}
+                      required
+                    />
+                    {errors.department && <p className="text-[11px] text-rose-500 mt-1">{errors.department}</p>}
                   </div>
 
                   {/* Doctor */}
                   <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="block text-xs font-bold text-slate-800">
-                        Attending Specialist Doctor
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const nextState = !showDocSearch;
-                          setShowDocSearch(nextState);
-                          if (nextState) {
-                            setTimeout(() => docInputRef.current?.focus(), 80);
-                          } else {
-                            setDocSearchQuery('');
-                          }
-                        }}
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-md border transition-all cursor-pointer ${
-                          showDocSearch || docSearchQuery
-                            ? 'bg-teal-700 text-white border-teal-800 shadow-sm'
-                            : 'bg-white text-teal-700 border-teal-300 hover:bg-teal-50'
-                        }`}
-                        title="Search specialist doctors"
-                      >
-                        <Search className="w-3 h-3" />
-                        <span>Search</span>
-                        {docSearchQuery && (
-                          <span className="text-[9px] bg-teal-800 text-teal-200 px-1 rounded-full">
-                            {filteredDoctors.length}
-                          </span>
-                        )}
-                      </button>
-                    </div>
-
-                    {/* Doctor Search Input Field */}
-                    {showDocSearch && (
-                      <div className="mb-1.5 relative flex items-center">
-                        <Search className="w-3.5 h-3.5 absolute left-2.5 text-teal-700 pointer-events-none" />
-                        <input
-                          ref={docInputRef}
-                          type="text"
-                          placeholder="Search doctor or specialty..."
-                          value={docSearchQuery}
-                          onChange={(e) => setDocSearchQuery(e.target.value)}
-                          className="w-full pl-8 pr-7 py-1 text-xs bg-teal-50/50 text-slate-900 border border-teal-400 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-medium placeholder:text-slate-400"
-                        />
-                        {docSearchQuery && (
-                          <button
-                            type="button"
-                            onClick={() => setDocSearchQuery('')}
-                            className="absolute right-2 text-slate-400 hover:text-slate-700 p-0.5 cursor-pointer"
-                            title="Clear search"
-                          >
-                            <X className="w-3 h-3" />
-                          </button>
-                        )}
-                      </div>
-                    )}
-
-                    <select
+                    <label className="block text-xs font-bold text-slate-800 mb-1">
+                      Attending Specialist Doctor
+                    </label>
+                    <Autocomplete
+                      name="assignedDoctorId"
                       value={assignedDoctorId}
-                      onChange={(e) => setAssignedDoctorId(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 cursor-pointer"
-                    >
-                      <option value="" className="text-slate-900 bg-white">
-                        -- Assign Doctor (or leave for triage) --
-                      </option>
-                      {filteredDoctors.length > 0 ? (
-                        filteredDoctors.map((d) => (
-                          <option key={d.id} value={d.id} className="text-slate-900 bg-white">
-                            {d.name} ({d.specialty}) — ₹{d.consultationFee}
-                          </option>
-                        ))
-                      ) : (
-                        <option value="" disabled className="text-slate-500 bg-white">
-                          No doctors match "{docSearchQuery}"
-                        </option>
-                      )}
-                    </select>
-                    {docSearchQuery && filteredDoctors.length > 0 && (
-                      <p className="text-[10px] text-teal-700 mt-1 font-medium">
-                        Showing {filteredDoctors.length} matching {filteredDoctors.length === 1 ? 'doctor' : 'doctors'}
-                      </p>
-                    )}
+                      onChange={handleDoctorChange}
+                      options={doctorsList}
+                      getOptionLabel={(d) => d.name}
+                      getOptionValue={(d) => String(d.id)}
+                      getOptionSubtitle={(d) => d.specialization ? `${d.specialization}${d.consultationFee ? ` — ₹${d.consultationFee}` : ''}` : ''}
+                      placeholder={isLoadingDoctors ? 'Loading doctors...' : '-- Assign Doctor (or leave for triage) --'}
+                      emptyOptionLabel="-- Assign Doctor (or leave for triage) --"
+                      disabled={isLoadingDoctors}
+                    />
                   </div>
 
                   {/* Admission Type */}
@@ -1293,7 +1365,7 @@ export const PatientRegisterModal = () => {
                 <div className="flex items-center gap-2 pb-2 mb-3.5 border-b border-slate-200">
                   <ShieldAlert className="w-4 h-4 text-teal-700" />
                   <span className="text-xs font-bold text-teal-900 uppercase tracking-wider">
-                    4. Patient Portal Login Credentials
+                   4. Patient Registration
                   </span>
                   <span className="text-[10px] text-slate-600 font-mono ml-auto">
                     Self-Service Login
@@ -1305,21 +1377,39 @@ export const PatientRegisterModal = () => {
                     <label className="block text-xs font-bold text-slate-800 mb-1">
                       Username <span className="text-rose-500">*</span>
                     </label>
-                    <input
-                      type="text"
-                      required
-                      minLength={3}
-                      maxLength={50}
-                      placeholder="e.g. ramesh.sharma"
-                      value={username}
-                      onChange={(e) => {
-                        setUsername(e.target.value);
-                        if (errors.username) setErrors((prev) => ({ ...prev, username: '' }));
-                      }}
-                      className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.username ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
+                    <div className="relative">
+                      <input
+                        type="text"
+                        required
+                        minLength={3}
+                        maxLength={50}
+                        placeholder="e.g. ramesh.sharma"
+                        value={username}
+                        onChange={(e) => {
+                          setUsername(e.target.value);
+                          if (errors.username) setErrors((prev) => ({ ...prev, username: '' }));
+                        }}
+                        className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
+                          errors.username || usernameTaken
+                            ? 'border-rose-400 bg-rose-50/20'
+                            : usernameMsg && !usernameTaken
+                            ? 'border-emerald-500 bg-emerald-50/20 focus:border-emerald-600'
+                            : 'border-slate-300 focus:border-teal-600'
                         }`}
-                    />
-                    {errors.username && <p className="text-[11px] text-rose-500 mt-1">{errors.username}</p>}
+                      />
+                      {isCheckingUsername && (
+                        <span className="absolute right-3 top-2.5 text-[10px] text-slate-400 animate-pulse">
+                          Checking...
+                        </span>
+                      )}
+                    </div>
+                    {errors.username ? (
+                      <p className="text-[11px] text-rose-500 mt-1">{errors.username}</p>
+                    ) : usernameMsg ? (
+                      <p className={`text-[11px] mt-1 font-medium ${usernameTaken ? 'text-rose-600' : 'text-emerald-600'}`}>
+                        {usernameMsg}
+                      </p>
+                    ) : null}
                   </div>
 
                   <div>
@@ -1363,10 +1453,7 @@ export const PatientRegisterModal = () => {
                   </div>
                 </div>
 
-                <p className="text-[11px] text-slate-600 mt-2.5">
-                  These credentials allow the patient to access diagnostic reports, prescriptions, and follow-ups securely at{' '}
-                  <strong className="text-teal-800">/login</strong>.
-                </p>
+
               </div>
 
               {/* Action Buttons */}
@@ -1381,8 +1468,8 @@ export const PatientRegisterModal = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmitting}
-                  className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-6 py-2.5 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition-colors shadow-md disabled:opacity-50 cursor-pointer"
+                  disabled={isSubmitting || usernameTaken || isCheckingUsername || Boolean(duplicatePatientError) || isCheckingDuplicatePatient}
+                  className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-6 py-2.5 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition-colors shadow-md disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>{isSubmitting ? 'Registering Patient...' : 'Register Patient at Lunar Hospitals'}</span>

@@ -14,6 +14,7 @@ import { PatientRegistrationModal } from '../../superadmin/components/PatientReg
 // ponytail: only the fields this modal reads from useHMS() are provided.
 export const AdminRegistrationModals = () => {
   const {
+    patients = [],
     doctors,
     isPatientModalOpen,
     setIsPatientModalOpen,
@@ -21,6 +22,15 @@ export const AdminRegistrationModals = () => {
     showToast,
     logAudit,
   } = useAdmin();
+
+  const fail = (title, parsed) => {
+    const toastMsg = parsed.status === 401 ? 'Token missing or expired. Please log in again.' : (parsed.message || 'Registration failed.');
+    showToast(title, toastMsg, 'warning');
+    const err = new Error(toastMsg);
+    err.fieldErrors = parsed.fieldErrors;
+    err.status = parsed.status;
+    throw err;
+  };
 
   const registerPatient = async (patientData) => {
     const payload = buildPatientRegistrationPayload(patientData);
@@ -56,6 +66,7 @@ export const AdminRegistrationModals = () => {
     setIsPatientModalOpen,
     registerPatient,
     doctors: doctorOptions,
+    patients,
     wardBeds: [], // ponytail: no ward/bed API for admin yet
   };
 

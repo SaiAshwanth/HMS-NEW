@@ -1,5 +1,5 @@
-import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { useNavigate, Navigate } from 'react-router-dom';
 import LoginForm from '../components/LoginForm';
 import { useAuth } from '../hooks/useAuth';
 import { useDoctorStore } from '../../../portals/doctor/stores/useDoctorStore';
@@ -8,16 +8,45 @@ const LoginPage = () => {
   const { login, isLoading, error } = useAuth();
   const navigate = useNavigate();
 
+  const token = typeof window !== 'undefined' ? sessionStorage.getItem('authToken') : null;
+  const user = typeof window !== 'undefined' ? (() => {
+    try {
+      const u = sessionStorage.getItem('authUser');
+      return u ? JSON.parse(u) : null;
+    } catch {
+      return null;
+    }
+  })() : null;
+
+  const getRolePortalPath = (role) => {
+    if (role === 'superadmin' || role === 'super_admin') return '/portal/super_admin';
+    if (role) return `/portal/${role}`;
+    return '/portal/doctor';
+  };
+
+  useEffect(() => {
+    if (token) {
+      const targetPortal = getRolePortalPath(user?.role);
+      navigate(targetPortal, { replace: true });
+    }
+  }, [token, user, navigate]);
+
+  if (token) {
+    const targetPortal = getRolePortalPath(user?.role);
+    return <Navigate to={targetPortal} replace />;
+  }
+
   const handleLoginSubmit = async (credentials) => {
-    console.log(credentials,"credentials")
     try {
       await login(credentials.email, credentials.password, credentials.role);
 
       if (credentials.role === 'doctor') {
         useDoctorStore.getState().login(credentials.email, credentials.password);
       }
-      // Dynamically navigate to the respective role portal path
-      navigate(`/portal/${credentials?.role || credentials?.roleName?.toLowerCase() || 'doctor'}`, { replace: true });
+      // Dynamically navigate to the respective role portal path with replace: true
+      const role = credentials?.role || credentials?.roleName?.toLowerCase() || 'doctor';
+      const targetPortal = getRolePortalPath(role);
+      navigate(targetPortal, { replace: true });
     } catch (err) {
       console.error(err);
     }
