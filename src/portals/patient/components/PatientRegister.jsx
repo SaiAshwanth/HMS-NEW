@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import axiosInstance from '../../../axios/axios';
 import { Link } from 'react-router-dom';
 import { usePatient } from '../context/PatientContext';
 import {
@@ -29,7 +30,7 @@ const PatientRegister = ({ onClose }) => {
 
     // Section 3: Clinical Intake
     bloodGroup: '',
-    department: 'General Internal Medicine',
+    department: '',
     attendingDoctor: '',
     admissionType: 'Outpatient (OPD)',
     chiefComplaint: '',
@@ -47,6 +48,267 @@ const PatientRegister = ({ onClose }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [usernameMsg, setUsernameMsg] = useState('');
+  const [usernameTaken, setUsernameTaken] = useState(false);
+  const [isCheckingUsername, setIsCheckingUsername] = useState(false);
+  const [duplicatePatientError, setDuplicatePatientError] = useState('');
+  const [isCheckingDuplicatePatient, setIsCheckingDuplicatePatient] = useState(false);
+
+  useEffect(() => {
+    const trimmed = (formData.username || '').trim();
+    if (trimmed.length < 3) {
+      setUsernameMsg('');
+      setUsernameTaken(false);
+      setIsCheckingUsername(false);
+      return;
+    }
+
+    setIsCheckingUsername(true);
+    const t = setTimeout(async () => {
+      try {
+        const r = await axiosInstance.get('/patient-auth/username-available', {
+          params: { username: trimmed },
+          skipAuth: true,
+        });
+        const isAvail = Boolean(r.data?.data?.available);
+        setUsernameMsg(isAvail ? 'Username is available.' : (r.data?.message || 'Username already exists.'));
+        setUsernameTaken(!isAvail);
+      } catch (err) {
+        if (err.response?.status === 422) {
+          setUsernameMsg('');
+          setUsernameTaken(false);
+        } else {
+          const msg = err.response?.data?.message || 'Username already exists.';
+          setUsernameMsg(msg);
+          setUsernameTaken(true);
+        }
+      } finally {
+        setIsCheckingUsername(false);
+      }
+    }, 500);
+
+    return () => clearTimeout(t);
+  }, [formData.username]);
+
+  // Debounce check for duplicate patient (Same phone + same name)
+  useEffect(() => {
+    const trimmedName = (formData.fullName || '').trim().toLowerCase();
+    const cleanDigits = (formData.phone || '').replace(/\D/g, '').slice(-10);
+
+    if (trimmedName.length < 2 || cleanDigits.length !== 10) {
+      setDuplicatePatientError('');
+      setIsCheckingDuplicatePatient(false);
+      return;
+    }
+
+    setIsCheckingDuplicatePatient(true);
+    const timer = setTimeout(() => {
+      try {
+        let knownPatients = [];
+        try {
+          const stored = localStorage.getItem('lunar_patients_v2');
+          if (stored) {
+            const parsed = JSON.parse(stored);
+            if (Array.isArray(parsed)) knownPatients = parsed;
+          }
+        } catch {}
+
+        const isDuplicate = knownPatients.some((p) => {
+          if (!p) return false;
+          const pPhone = String(p.phone || p.Phone || p.mobile || p.contactNumber || '').replace(/\D/g, '').slice(-10);
+          if (pPhone !== cleanDigits) return false;
+
+          const pFullName = String(p.fullName || p.FullName || p.name || `${p.firstName || ''} ${p.lastName || ''}`).trim().toLowerCase();
+          const pFirst = String(p.firstName || p.FirstName || pFullName.split(' ')[0] || '').trim().toLowerCase();
+
+          if (pFullName === trimmedName || pFirst === trimmedName.split(' ')[0]) {
+            return true;
+          }
+          return false;
+        });
+
+        if (isDuplicate) {
+          const duplicateMsg = 'A patient with this name and phone number already exists.';
+          setDuplicatePatientError(duplicateMsg);
+          setFieldErrors((prev) => ({
+            ...prev,
+            fullName: duplicateMsg,
+            phone: duplicateMsg,
+          }));
+        } else {
+          setDuplicatePatientError('');
+          setFieldErrors((prev) => {
+            const next = { ...prev };
+            if (next.fullName === 'A patient with this name and phone number already exists.') delete next.fullName;
+            if (next.phone === 'A patient with this name and phone number already exists.') delete next.phone;
+            return next;
+          });
+        }
+      } finally {
+        setIsCheckingDuplicatePatient(false);
+      }
+    }, 500);
+
+    return () => clearTimeout(timer);
+  }, [formData.fullName, formData.phone]);
+
+  const [specialityOptions, setSpecialityOptions] = useState([
+    'General Internal Medicine',
+    'Cardiology',
+    'Neurology',
+    'Orthopedics',
+    'Dermatology',
+    'Pediatrics',
+    'Oncology',
+    'Emergency & Trauma Care',
+    'Gastroenterology',
+    'Pulmonology',
+    'Nephrology',
+  ]);
+  const [doctorsList, setDoctorsList] = useState([]);
+  const [isLoadingDoctors, setIsLoadingDoctors] = useState(false);
+
+  const dedupe = (list) => [...new Map((list || []).map((d) => [String(d.id), d])).values()];
+
+  const formatDoctorList = (rawList) => {
+    if (!Array.isArray(rawList)) return [];
+    return dedupe(rawList)
+      .map((d) => {
+        const id = String(d.id || d.doctorId || d.DoctorId || '');
+        const name = d.first_name || d.last_name
+          ? `Dr. ${[d.first_name, d.last_name].filter(Boolean).join(' ')}`
+          : (d.name || d.fullName || d.FullName || `Dr. ${id}`);
+        const specialization = d.specialization || d.specialty || d.department || '';
+        return {
+          id,
+          name,
+          specialization,
+          first_name: d.first_name || '',
+          last_name: d.last_name || '',
+          consultationFee: d.consultation_fee || d.consultationFee || null,
+        };
+      })
+      .filter((d) => d.id);
+  };
+
+  useEffect(() => {
+    let isMounted = true;
+    const loadSpecsAndDoctors = async () => {
+      try {
+        const specRes = await axiosInstance.get('/doctors/specializations', { skipAuth: true });
+        const rawSpecs = specRes.data?.data || specRes.data || [];
+        if (Array.isArray(rawSpecs) && rawSpecs.length > 0) {
+          const specs = rawSpecs
+            .map((s) => (typeof s === 'string' ? s : s?.specialization || s?.name || s?.specialty || ''))
+            .filter(Boolean);
+          if (specs.length > 0 && isMounted) {
+            setSpecialityOptions(specs);
+          }
+        }
+      } catch (err) {
+        console.warn('Could not load /doctors/specializations:', err.message);
+      }
+
+      try {
+        if (isMounted) setIsLoadingDoctors(true);
+        const docRes = await axiosInstance.get('/doctors', { skipAuth: true });
+        const rawDocs = docRes.data?.data || docRes.data || [];
+        const formatted = formatDoctorList(rawDocs);
+        if (isMounted && formatted.length > 0) {
+          setDoctorsList(formatted);
+        }
+      } catch (err) {
+        console.warn('Could not load /doctors:', err.message);
+      } finally {
+        if (isMounted) setIsLoadingDoctors(false);
+      }
+    };
+
+    loadSpecsAndDoctors();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const handleDepartmentChange = async (e) => {
+    const spec = e.target.value;
+    setFormData((prev) => ({ ...prev, department: spec, attendingDoctor: '' }));
+
+    if (!spec) {
+      try {
+        setIsLoadingDoctors(true);
+        const r = await axiosInstance.get('/doctors', { skipAuth: true });
+        setDoctorsList(formatDoctorList(r.data?.data || r.data || []));
+      } catch (err) {
+        console.warn('Could not reload all doctors:', err.message);
+      } finally {
+        setIsLoadingDoctors(false);
+      }
+      return;
+    }
+
+    try {
+      setIsLoadingDoctors(true);
+      const r = await axiosInstance.get('/doctors', {
+        params: { specialization: spec },
+        skipAuth: true,
+      });
+      setDoctorsList(formatDoctorList(r.data?.data || r.data || []));
+    } catch (err) {
+      console.warn('Could not reload doctors for speciality:', err.message);
+    } finally {
+      setIsLoadingDoctors(false);
+    }
+  };
+
+  const handleDoctorChange = (e) => {
+    const docId = e.target.value;
+    setFormData((prev) => {
+      const updated = { ...prev, attendingDoctor: docId };
+      if (!docId) return updated;
+      const d = doctorsList.find((x) => String(x.id) === String(docId));
+      if (d?.specialization) {
+        updated.department = d.specialization;
+      }
+      return updated;
+    });
+  };
+
+  useEffect(() => {
+    const trimmed = (formData.username || '').trim();
+    if (trimmed.length < 3) {
+      setUsernameMsg('');
+      setUsernameTaken(false);
+      setIsCheckingUsername(false);
+      return;
+    }
+
+    setIsCheckingUsername(true);
+    const t = setTimeout(async () => {
+      try {
+        const r = await axiosInstance.get('/patient-auth/username-available', {
+          params: { username: trimmed },
+          skipAuth: true,
+        });
+        const isAvail = Boolean(r.data?.data?.available);
+        setUsernameMsg(isAvail ? 'Username is available.' : (r.data?.message || 'Username already exists.'));
+        setUsernameTaken(!isAvail);
+      } catch (err) {
+        if (err.response?.status === 422) {
+          setUsernameMsg('');
+          setUsernameTaken(false);
+        } else {
+          const msg = err.response?.data?.message || 'Username already exists.';
+          setUsernameMsg(msg);
+          setUsernameTaken(true);
+        }
+      } finally {
+        setIsCheckingUsername(false);
+      }
+    }, 500);
+
+    return () => clearTimeout(t);
+  }, [formData.username]);
 
   // Dynamic Age Calculation from DOB
   const calculatedAge = useMemo(() => {
@@ -281,6 +543,20 @@ const PatientRegister = ({ onClose }) => {
     setTouched((prev) => ({ ...prev, ...newTouched }));
     setFieldErrors(newErrors);
 
+    if (duplicatePatientError) {
+      setErrorMsg(duplicatePatientError);
+      setFieldErrors((prev) => ({
+        ...prev,
+        fullName: duplicatePatientError,
+        phone: duplicatePatientError,
+      }));
+      return;
+    }
+    if (usernameTaken) {
+      setErrorMsg('Username already exists. Please choose a different one.');
+      return;
+    }
+
     if (Object.keys(newErrors).length > 0) {
       setErrorMsg('Please correct the highlighted fields before submitting.');
       const firstErrorField = Object.keys(newErrors)[0];
@@ -329,13 +605,39 @@ const PatientRegister = ({ onClose }) => {
         window.location.href = '/login';
       }, 2000);
     } catch (err) {
-      if (err.fieldErrors && Object.keys(err.fieldErrors).length > 0) {
-        setFieldErrors((prev) => ({ ...prev, ...err.fieldErrors }));
-        setErrorMsg(err.message || 'Validation failed. Please correct the highlighted errors.');
-      } else if (err.status === 409 || err.message?.includes('already exists')) {
-        setErrorMsg(err.message || 'An account with this username, email, or phone number already exists.');
+      const status = err.status || err.response?.status;
+      const respMsg = err.message || err.response?.data?.message;
+
+      if (status === 401) {
+        setErrorMsg('Token missing or expired. Please log in again.');
+      } else if (status === 403) {
+        setErrorMsg(respMsg || 'Role not allowed.');
+      } else if (status === 409 || respMsg?.includes('already exists')) {
+        const msg = respMsg || 'Username or email already exists.';
+        setErrorMsg(msg);
+        const map = { ...(err.fieldErrors || {}) };
+        if (msg.toLowerCase().includes('username')) map.username = msg;
+        if (msg.toLowerCase().includes('email')) map.email = msg;
+        if (
+          msg.toLowerCase().includes('name and phone') ||
+          msg.toLowerCase().includes('name and mobile') ||
+          msg.toLowerCase().includes('patient with this name') ||
+          msg.toLowerCase().includes('same name')
+        ) {
+          map.fullName = msg;
+          map.phone = msg;
+          setDuplicatePatientError(msg);
+        } else if (msg.toLowerCase().includes('phone') || msg.toLowerCase().includes('mobile')) {
+          map.phone = msg;
+        }
+        setFieldErrors((prev) => ({ ...prev, ...map }));
+      } else if (status === 422 || (err.fieldErrors && Object.keys(err.fieldErrors).length > 0)) {
+        if (err.fieldErrors && Object.keys(err.fieldErrors).length > 0) {
+          setFieldErrors((prev) => ({ ...prev, ...err.fieldErrors }));
+        }
+        setErrorMsg(respMsg || 'Validation error. Please correct the highlighted errors.');
       } else {
-        setErrorMsg(err.message || 'Registration failed. Please check your details and try again.');
+        setErrorMsg(respMsg || 'Registration failed. Please check your details and try again.');
       }
     } finally {
       setIsLoading(false);
@@ -815,9 +1117,17 @@ const PatientRegister = ({ onClose }) => {
                   onChange={handleChange}
                   onBlur={handleBlur}
                   placeholder="e.g. ramesh.sharma"
-                  className={`${inputCls} ${getFieldError('username') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500 focus:ring-rose-500/20' : ''}`}
+                  className={`${inputCls} ${getFieldError('username') || usernameTaken ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500 focus:ring-rose-500/20' : ''}`}
                 />
-                {getFieldError('username') && (
+                {isCheckingUsername && (
+                  <p className="text-xs text-slate-500 mt-1">Checking username availability...</p>
+                )}
+                {!isCheckingUsername && usernameMsg && (
+                  <p className={`text-xs mt-1 font-medium ${usernameTaken ? 'text-rose-600' : 'text-emerald-600'}`}>
+                    {usernameMsg}
+                  </p>
+                )}
+                {getFieldError('username') && !usernameMsg && (
                   <p className="text-xs text-rose-600 mt-1 font-medium">{getFieldError('username')}</p>
                 )}
               </div>
@@ -886,7 +1196,7 @@ const PatientRegister = ({ onClose }) => {
 
               <button
                 type="submit"
-                disabled={isLoading}
+                disabled={isLoading || usernameTaken || isCheckingUsername || Boolean(duplicatePatientError) || isCheckingDuplicatePatient}
                 className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold text-sm transition-all shadow-sm hover:shadow active:scale-[0.98] cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {isLoading ? (

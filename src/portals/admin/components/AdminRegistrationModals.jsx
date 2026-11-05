@@ -17,6 +17,7 @@ import { pharmacistService, extractPharmacistApiError } from '../../../services/
 // ponytail: only the fields these three modals read from useHMS() are provided.
 export const AdminRegistrationModals = () => {
   const {
+    patients = [],
     doctors,
     isPatientModalOpen,
     setIsPatientModalOpen,
@@ -32,8 +33,9 @@ export const AdminRegistrationModals = () => {
   } = useAdmin();
 
   const fail = (title, parsed) => {
-    showToast(title, parsed.message, 'warning');
-    const err = new Error(parsed.message);
+    const toastMsg = parsed.status === 401 ? 'Token missing or expired. Please log in again.' : (parsed.message || 'Registration failed.');
+    showToast(title, toastMsg, 'warning');
+    const err = new Error(toastMsg);
     err.fieldErrors = parsed.fieldErrors;
     err.status = parsed.status;
     throw err;
@@ -95,6 +97,7 @@ export const AdminRegistrationModals = () => {
     registerDoctor,
     registerPharmacist,
     doctors: doctorOptions,
+    patients,
     wardBeds: [], // ponytail: no ward/bed API for admin yet
     doctorToEdit: null,
     setDoctorToEdit: () => {},

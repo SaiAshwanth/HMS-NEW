@@ -925,11 +925,11 @@ export const HMSProvider = ({ children }) => {
     } catch (error) {
       const { message, fieldErrors, status } = extractApiError(error, 'Could not register patient.');
       if (status === 401) {
-        showToast('Session Expired', 'Super Admin session has expired. Please log in again.', 'error');
+        showToast('Session Expired', 'Token missing or expired. Please log in again.', 'error');
       } else if (status === 403) {
-        showToast('Unauthorized', 'Super Admin privileges required to register patient through this console.', 'error');
+        showToast('Unauthorized', message || 'Role not allowed.', 'error');
       } else if (status === 409) {
-        showToast('Duplicate Patient', message || 'A patient with this username, email, or phone already exists.', 'error');
+        showToast('Registration Conflict', message || 'Username/email exists, or the same name + phone already exists.', 'error');
       } else {
         showToast('Patient Registration Failed', message, 'error');
       }

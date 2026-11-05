@@ -103,6 +103,7 @@ export function App() {
             }
           /> */}
 
+        <Route path="/portal/pharmacist" element={<PharmacistApp />} />
         <Route path="/portal/pharmacist/*" element={<PharmacistApp />} />
         <Route
           path="/portal/admin"
