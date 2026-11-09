@@ -107,8 +107,12 @@ export const PatientRegisterModal = () => {
   const [usernameMsg, setUsernameMsg] = useState('');
   const [usernameTaken, setUsernameTaken] = useState(false);
   const [isCheckingUsername, setIsCheckingUsername] = useState(false);
-  const [duplicatePatientError, setDuplicatePatientError] = useState('');
-  const [isCheckingDuplicatePatient, setIsCheckingDuplicatePatient] = useState(false);
+
+  // Live patient exists check (GET /patient-auth/patient-exists per PDF Section 2)
+  const [patientMsg, setPatientMsg] = useState('');
+  const [patientExists, setPatientExists] = useState(false);
+  const [isCheckingPatient, setIsCheckingPatient] = useState(false);
+
 
   // Validation & UI State
   const [errors, setErrors] = useState({});
@@ -215,62 +219,91 @@ export const PatientRegisterModal = () => {
     return () => clearTimeout(t);
   }, [username]);
 
-  // Debounce check for duplicate patient (Same phone + same name)
+  // 2. Patient already exists? (NEW per PDF Section 2: GET /patient-auth/patient-exists)
   useEffect(() => {
-    const trimmedName = name.trim().toLowerCase();
+    const parts = name.trim().split(/\s+/);
+    const firstName = parts[0] || '';
+    const lastName = parts.slice(1).join(' ') || '';
     const cleanDigits = phone.replace(/\D/g, '').slice(-10);
 
-    if (trimmedName.length < 2 || cleanDigits.length !== 10) {
-      setDuplicatePatientError('');
-      setIsCheckingDuplicatePatient(false);
+    if (!firstName || cleanDigits.length < 10) {
+      setPatientMsg('');
+      setPatientExists(false);
+      setIsCheckingPatient(false);
+      setErrors((prev) => {
+        const next = { ...prev };
+        if (next.phone?.includes('name and phone') || next.phone?.includes('already exists')) delete next.phone;
+        if (next.name?.includes('name and phone') || next.name?.includes('already exists')) delete next.name;
+        return next;
+      });
+      setSubmitError((prev) => (prev?.includes('name and phone') || prev?.includes('already exists') ? '' : prev));
       return;
     }
 
-    setIsCheckingDuplicatePatient(true);
-    const timer = setTimeout(() => {
+    setIsCheckingPatient(true);
+    const timer = setTimeout(async () => {
       try {
-        let knownPatients = [];
-        try {
-          const stored = localStorage.getItem('lunar_patients_v2');
-          if (stored) {
-            const parsed = JSON.parse(stored);
-            if (Array.isArray(parsed)) knownPatients = parsed;
-          }
-        } catch {}
+        const queryParams = {
+          firstName,
+          phone: cleanDigits,
+        };
+        if (lastName) {
+          queryParams.lastName = lastName;
+        }
 
-        const isDuplicate = knownPatients.some((p) => {
-          if (!p) return false;
-          const pPhone = String(p.phone || p.Phone || p.mobile || p.contactNumber || '').replace(/\D/g, '').slice(-10);
-          if (pPhone !== cleanDigits) return false;
-
-          const pFullName = String(p.fullName || p.FullName || p.name || `${p.firstName || ''} ${p.lastName || ''}`).trim().toLowerCase();
-          const pFirst = String(p.firstName || p.FirstName || pFullName.split(' ')[0] || '').trim().toLowerCase();
-
-          if (pFullName === trimmedName || pFirst === trimmedName.split(' ')[0]) {
-            return true;
-          }
-          return false;
+        let r = await axiosInstance.get('/patient-auth/patient-exists', {
+          params: queryParams,
+          skipAuth: true,
         });
 
-        if (isDuplicate) {
-          const duplicateMsg = 'A patient with this name and phone number already exists.';
-          setDuplicatePatientError(duplicateMsg);
-          setErrors((prev) => ({
-            ...prev,
-            name: duplicateMsg,
-            phone: duplicateMsg,
-          }));
+        let exists = Boolean(r.data?.data?.exists);
+        let msg = exists
+          ? (r.data?.message || 'A patient with this name and phone number already exists.')
+          : '';
+
+        if (!exists && cleanDigits.length === 10) {
+          try {
+            const r2 = await axiosInstance.get('/patient-auth/patient-exists', {
+              params: {
+                ...queryParams,
+                phone: `+91${cleanDigits}`,
+              },
+              skipAuth: true,
+            });
+            if (r2.data?.data?.exists) {
+              exists = true;
+              msg = r2.data?.message || 'A patient with this name and phone number already exists.';
+            }
+          } catch {}
+        }
+
+        setPatientExists(exists);
+        setPatientMsg(msg);
+
+        setErrors((prev) => {
+          const next = { ...prev };
+          if (exists) {
+            next.phone = msg;
+            next.name = msg;
+          } else {
+            if (next.phone?.includes('name and phone') || next.phone?.includes('already exists')) delete next.phone;
+            if (next.name?.includes('name and phone') || next.name?.includes('already exists')) delete next.name;
+          }
+          return next;
+        });
+
+        if (exists) {
+          setSubmitError(msg);
         } else {
-          setDuplicatePatientError('');
-          setErrors((prev) => {
-            const next = { ...prev };
-            if (next.name === 'A patient with this name and phone number already exists.') delete next.name;
-            if (next.phone === 'A patient with this name and phone number already exists.') delete next.phone;
-            return next;
-          });
+          setSubmitError((prev) => (prev?.includes('name and phone') || prev?.includes('already exists') ? '' : prev));
+        }
+      } catch (err) {
+        if (err.response?.status === 422) {
+          setPatientMsg('');
+          setPatientExists(false);
         }
       } finally {
-        setIsCheckingDuplicatePatient(false);
+        setIsCheckingPatient(false);
       }
     }, 500);
 
@@ -506,7 +539,6 @@ export const PatientRegisterModal = () => {
           ) {
             fieldMap.name = msg;
             fieldMap.phone = msg;
-            setDuplicatePatientError(msg);
           } else if (msg.toLowerCase().includes('phone') || msg.toLowerCase().includes('mobile')) {
             fieldMap.phone = msg;
           }
@@ -864,7 +896,7 @@ export const PatientRegisterModal = () => {
                       className={`w-full px-3 py-2 text-xs bg-white text-slate-900 font-medium placeholder:text-slate-400 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.name ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
                         }`}
                     />
-                    {errors.name && <p className="text-[11px] text-rose-500 mt-1">{errors.name}</p>}
+                    {(errors.name || (patientExists && patientMsg)) && <p className="text-[11px] text-rose-500 mt-1">{errors.name || patientMsg}</p>}
                   </div>
 
                   <div>
@@ -922,10 +954,10 @@ export const PatientRegisterModal = () => {
                           setErrors((prev) => ({ ...prev, phone: 'Phone number must be exactly 10 digits.' }));
                         }
                       }}
-                      error={errors.phone}
+                      error={errors.phone || (patientExists ? patientMsg : '')}
                       bgClassName="bg-white"
                     />
-                    {errors.phone && <p className="text-[11px] text-rose-500 mt-1">{errors.phone}</p>}
+                    {(errors.phone || patientMsg) && <p className="text-[11px] text-rose-500 mt-1">{errors.phone || patientMsg}</p>}
                   </div>
 
                   <div>
@@ -1313,7 +1345,7 @@ export const PatientRegisterModal = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmitting || usernameTaken || isCheckingUsername || Boolean(duplicatePatientError) || isCheckingDuplicatePatient}
+                  disabled={isSubmitting || usernameTaken || isCheckingUsername || patientExists || isCheckingPatient}
                   className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-6 py-2.5 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition-colors shadow-md disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" />

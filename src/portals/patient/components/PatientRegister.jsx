@@ -51,8 +51,7 @@ const PatientRegister = ({ onClose }) => {
   const [usernameMsg, setUsernameMsg] = useState('');
   const [usernameTaken, setUsernameTaken] = useState(false);
   const [isCheckingUsername, setIsCheckingUsername] = useState(false);
-  const [duplicatePatientError, setDuplicatePatientError] = useState('');
-  const [isCheckingDuplicatePatient, setIsCheckingDuplicatePatient] = useState(false);
+
 
   useEffect(() => {
     const trimmed = (formData.username || '').trim();
@@ -90,225 +89,96 @@ const PatientRegister = ({ onClose }) => {
     return () => clearTimeout(t);
   }, [formData.username]);
 
-  // Debounce check for duplicate patient (Same phone + same name)
+  // 2. Patient already exists? (NEW per PDF Section 2: GET /patient-auth/patient-exists)
   useEffect(() => {
-    const trimmedName = (formData.fullName || '').trim().toLowerCase();
+    const parts = (formData.fullName || '').trim().split(/\s+/);
+    const firstName = parts[0] || '';
+    const lastName = parts.slice(1).join(' ') || '';
     const cleanDigits = (formData.phone || '').replace(/\D/g, '').slice(-10);
 
-    if (trimmedName.length < 2 || cleanDigits.length !== 10) {
-      setDuplicatePatientError('');
-      setIsCheckingDuplicatePatient(false);
+    if (!firstName || cleanDigits.length < 10) {
+      setPatientMsg('');
+      setPatientExists(false);
+      setIsCheckingPatient(false);
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        if (next.phone?.includes('name and phone') || next.phone?.includes('already exists')) delete next.phone;
+        if (next.fullName?.includes('name and phone') || next.fullName?.includes('already exists')) delete next.fullName;
+        return next;
+      });
+      setErrorMsg((prev) => (prev?.includes('name and phone') || prev?.includes('already exists') ? '' : prev));
       return;
     }
 
-    setIsCheckingDuplicatePatient(true);
-    const timer = setTimeout(() => {
+    setIsCheckingPatient(true);
+    const timer = setTimeout(async () => {
       try {
-        let knownPatients = [];
-        try {
-          const stored = localStorage.getItem('lunar_patients_v2');
-          if (stored) {
-            const parsed = JSON.parse(stored);
-            if (Array.isArray(parsed)) knownPatients = parsed;
-          }
-        } catch {}
+        const queryParams = {
+          firstName,
+          phone: cleanDigits,
+        };
+        if (lastName) {
+          queryParams.lastName = lastName;
+        }
 
-        const isDuplicate = knownPatients.some((p) => {
-          if (!p) return false;
-          const pPhone = String(p.phone || p.Phone || p.mobile || p.contactNumber || '').replace(/\D/g, '').slice(-10);
-          if (pPhone !== cleanDigits) return false;
-
-          const pFullName = String(p.fullName || p.FullName || p.name || `${p.firstName || ''} ${p.lastName || ''}`).trim().toLowerCase();
-          const pFirst = String(p.firstName || p.FirstName || pFullName.split(' ')[0] || '').trim().toLowerCase();
-
-          if (pFullName === trimmedName || pFirst === trimmedName.split(' ')[0]) {
-            return true;
-          }
-          return false;
+        let r = await axiosInstance.get('/patient-auth/patient-exists', {
+          params: queryParams,
+          skipAuth: true,
         });
 
-        if (isDuplicate) {
-          const duplicateMsg = 'A patient with this name and phone number already exists.';
-          setDuplicatePatientError(duplicateMsg);
-          setFieldErrors((prev) => ({
-            ...prev,
-            fullName: duplicateMsg,
-            phone: duplicateMsg,
-          }));
+        let exists = Boolean(r.data?.data?.exists);
+        let msg = exists
+          ? (r.data?.message || 'A patient with this name and phone number already exists.')
+          : '';
+
+        if (!exists && cleanDigits.length === 10) {
+          try {
+            const r2 = await axiosInstance.get('/patient-auth/patient-exists', {
+              params: {
+                ...queryParams,
+                phone: `+91${cleanDigits}`,
+              },
+              skipAuth: true,
+            });
+            if (r2.data?.data?.exists) {
+              exists = true;
+              msg = r2.data?.message || 'A patient with this name and phone number already exists.';
+            }
+          } catch {}
+        }
+
+        setPatientExists(exists);
+        setPatientMsg(msg);
+
+        setFieldErrors((prev) => {
+          const next = { ...prev };
+          if (exists) {
+            next.phone = msg;
+            next.fullName = msg;
+          } else {
+            if (next.phone?.includes('name and phone') || next.phone?.includes('already exists')) delete next.phone;
+            if (next.fullName?.includes('name and phone') || next.fullName?.includes('already exists')) delete next.fullName;
+          }
+          return next;
+        });
+
+        if (exists) {
+          setErrorMsg(msg);
         } else {
-          setDuplicatePatientError('');
-          setFieldErrors((prev) => {
-            const next = { ...prev };
-            if (next.fullName === 'A patient with this name and phone number already exists.') delete next.fullName;
-            if (next.phone === 'A patient with this name and phone number already exists.') delete next.phone;
-            return next;
-          });
+          setErrorMsg((prev) => (prev?.includes('name and phone') || prev?.includes('already exists') ? '' : prev));
+        }
+      } catch (err) {
+        if (err.response?.status === 422) {
+          setPatientMsg('');
+          setPatientExists(false);
         }
       } finally {
-        setIsCheckingDuplicatePatient(false);
+        setIsCheckingPatient(false);
       }
     }, 500);
 
     return () => clearTimeout(timer);
   }, [formData.fullName, formData.phone]);
-
-  const [specialityOptions, setSpecialityOptions] = useState([
-    'General Internal Medicine',
-    'Cardiology',
-    'Neurology',
-    'Orthopedics',
-    'Dermatology',
-    'Pediatrics',
-    'Oncology',
-    'Emergency & Trauma Care',
-    'Gastroenterology',
-    'Pulmonology',
-    'Nephrology',
-  ]);
-  const [doctorsList, setDoctorsList] = useState([]);
-  const [isLoadingDoctors, setIsLoadingDoctors] = useState(false);
-
-  const dedupe = (list) => [...new Map((list || []).map((d) => [String(d.id), d])).values()];
-
-  const formatDoctorList = (rawList) => {
-    if (!Array.isArray(rawList)) return [];
-    return dedupe(rawList)
-      .map((d) => {
-        const id = String(d.id || d.doctorId || d.DoctorId || '');
-        const name = d.first_name || d.last_name
-          ? `Dr. ${[d.first_name, d.last_name].filter(Boolean).join(' ')}`
-          : (d.name || d.fullName || d.FullName || `Dr. ${id}`);
-        const specialization = d.specialization || d.specialty || d.department || '';
-        return {
-          id,
-          name,
-          specialization,
-          first_name: d.first_name || '',
-          last_name: d.last_name || '',
-          consultationFee: d.consultation_fee || d.consultationFee || null,
-        };
-      })
-      .filter((d) => d.id);
-  };
-
-  useEffect(() => {
-    let isMounted = true;
-    const loadSpecsAndDoctors = async () => {
-      try {
-        const specRes = await axiosInstance.get('/doctors/specializations', { skipAuth: true });
-        const rawSpecs = specRes.data?.data || specRes.data || [];
-        if (Array.isArray(rawSpecs) && rawSpecs.length > 0) {
-          const specs = rawSpecs
-            .map((s) => (typeof s === 'string' ? s : s?.specialization || s?.name || s?.specialty || ''))
-            .filter(Boolean);
-          if (specs.length > 0 && isMounted) {
-            setSpecialityOptions(specs);
-          }
-        }
-      } catch (err) {
-        console.warn('Could not load /doctors/specializations:', err.message);
-      }
-
-      try {
-        if (isMounted) setIsLoadingDoctors(true);
-        const docRes = await axiosInstance.get('/doctors', { skipAuth: true });
-        const rawDocs = docRes.data?.data || docRes.data || [];
-        const formatted = formatDoctorList(rawDocs);
-        if (isMounted && formatted.length > 0) {
-          setDoctorsList(formatted);
-        }
-      } catch (err) {
-        console.warn('Could not load /doctors:', err.message);
-      } finally {
-        if (isMounted) setIsLoadingDoctors(false);
-      }
-    };
-
-    loadSpecsAndDoctors();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  const handleDepartmentChange = async (e) => {
-    const spec = e.target.value;
-    setFormData((prev) => ({ ...prev, department: spec, attendingDoctor: '' }));
-
-    if (!spec) {
-      try {
-        setIsLoadingDoctors(true);
-        const r = await axiosInstance.get('/doctors', { skipAuth: true });
-        setDoctorsList(formatDoctorList(r.data?.data || r.data || []));
-      } catch (err) {
-        console.warn('Could not reload all doctors:', err.message);
-      } finally {
-        setIsLoadingDoctors(false);
-      }
-      return;
-    }
-
-    try {
-      setIsLoadingDoctors(true);
-      const r = await axiosInstance.get('/doctors', {
-        params: { specialization: spec },
-        skipAuth: true,
-      });
-      setDoctorsList(formatDoctorList(r.data?.data || r.data || []));
-    } catch (err) {
-      console.warn('Could not reload doctors for speciality:', err.message);
-    } finally {
-      setIsLoadingDoctors(false);
-    }
-  };
-
-  const handleDoctorChange = (e) => {
-    const docId = e.target.value;
-    setFormData((prev) => {
-      const updated = { ...prev, attendingDoctor: docId };
-      if (!docId) return updated;
-      const d = doctorsList.find((x) => String(x.id) === String(docId));
-      if (d?.specialization) {
-        updated.department = d.specialization;
-      }
-      return updated;
-    });
-  };
-
-  useEffect(() => {
-    const trimmed = (formData.username || '').trim();
-    if (trimmed.length < 3) {
-      setUsernameMsg('');
-      setUsernameTaken(false);
-      setIsCheckingUsername(false);
-      return;
-    }
-
-    setIsCheckingUsername(true);
-    const t = setTimeout(async () => {
-      try {
-        const r = await axiosInstance.get('/patient-auth/username-available', {
-          params: { username: trimmed },
-          skipAuth: true,
-        });
-        const isAvail = Boolean(r.data?.data?.available);
-        setUsernameMsg(isAvail ? 'Username is available.' : (r.data?.message || 'Username already exists.'));
-        setUsernameTaken(!isAvail);
-      } catch (err) {
-        if (err.response?.status === 422) {
-          setUsernameMsg('');
-          setUsernameTaken(false);
-        } else {
-          const msg = err.response?.data?.message || 'Username already exists.';
-          setUsernameMsg(msg);
-          setUsernameTaken(true);
-        }
-      } finally {
-        setIsCheckingUsername(false);
-      }
-    }, 500);
-
-    return () => clearTimeout(t);
-  }, [formData.username]);
 
   // Dynamic Age Calculation from DOB
   const calculatedAge = useMemo(() => {
@@ -543,15 +413,6 @@ const PatientRegister = ({ onClose }) => {
     setTouched((prev) => ({ ...prev, ...newTouched }));
     setFieldErrors(newErrors);
 
-    if (duplicatePatientError) {
-      setErrorMsg(duplicatePatientError);
-      setFieldErrors((prev) => ({
-        ...prev,
-        fullName: duplicatePatientError,
-        phone: duplicatePatientError,
-      }));
-      return;
-    }
     if (usernameTaken) {
       setErrorMsg('Username already exists. Please choose a different one.');
       return;
@@ -626,7 +487,6 @@ const PatientRegister = ({ onClose }) => {
         ) {
           map.fullName = msg;
           map.phone = msg;
-          setDuplicatePatientError(msg);
         } else if (msg.toLowerCase().includes('phone') || msg.toLowerCase().includes('mobile')) {
           map.phone = msg;
         }
@@ -1196,7 +1056,7 @@ const PatientRegister = ({ onClose }) => {
 
               <button
                 type="submit"
-                disabled={isLoading || usernameTaken || isCheckingUsername || Boolean(duplicatePatientError) || isCheckingDuplicatePatient}
+                disabled={isLoading || usernameTaken || isCheckingUsername || patientExists || isCheckingPatient}
                 className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold text-sm transition-all shadow-sm hover:shadow active:scale-[0.98] cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {isLoading ? (
