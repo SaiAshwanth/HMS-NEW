@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Stethoscope, Search, RefreshCw, AlertCircle, Phone, Mail, Clock, GraduationCap } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
-import { HOSPITAL_DEPARTMENTS } from '../../superadmin/data/mockData.js';
+import adminService from '../services/adminService';
+import { usePagedList } from '../hooks/usePagedList';
 import { Pagination } from '../../superadmin/components/Pagination.jsx';
 import { DoctorAvailabilityModal } from '../../../components/doctors/DoctorAvailabilityModal';
 
@@ -31,48 +32,54 @@ export const AdminDoctorsView = () => {
     setSearchQuery,
   } = useAdmin();
 
-  const [selectedSpecialty, setSelectedSpecialty] = useState('All');
-  const [selectedStatus, setSelectedStatus] = useState('All');
+  const [selectedSpecialty, setSelectedSpecialty] = useState('');
+  const [specializations, setSpecializations] = useState([]);
   const [viewMode, setViewMode] = useState('table');
 
   // Pagination state (10 records per page by default)
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  const filteredDoctors = useMemo(() => {
-    const q = searchQuery.toLowerCase();
-    return doctors.filter((doc) => {
-      const matchesSearch =
-        !q ||
-        doc.name?.toLowerCase().includes(q) ||
-        doc.specialty?.toLowerCase().includes(q) ||
-        doc.qualification?.toLowerCase().includes(q) ||
-        doc.phone?.toLowerCase().includes(q) ||
-        doc.email?.toLowerCase().includes(q) ||
-        doc.doctorCode?.toLowerCase().includes(q);
-      const matchesSpecialty = selectedSpecialty === 'All' || doc.specialty === selectedSpecialty;
-      const matchesStatus = selectedStatus === 'All' || doc.status === selectedStatus;
-      return matchesSearch && matchesSpecialty && matchesStatus;
-    });
-  }, [doctors, searchQuery, selectedSpecialty, selectedStatus]);
+  useEffect(() => {
+    adminService.getSpecializations().then(setSpecializations).catch(() => setSpecializations([]));
+  }, []);
+
+  // Search, filter and paging run on the server across every doctor
+  const {
+    items: paginatedDoctors,
+    total: totalMatches,
+    loading: loadingPage,
+    error: pageError,
+    reload,
+  } = usePagedList(adminService.getDoctorsPage, {
+    page: currentPage,
+    pageSize,
+    search: searchQuery.trim(),
+    filters: { Specialization: selectedSpecialty },
+  });
+
+  // Refetch the page whenever the full roster reloads (Refresh button)
+  useEffect(() => {
+    reload();
+  }, [doctors, reload]);
 
   // Pagination: reset to page 1 when filters change, clamp when the list shrinks
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, selectedSpecialty, selectedStatus]);
+  }, [searchQuery, selectedSpecialty]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredDoctors.length / pageSize));
+  const totalPages = Math.max(1, Math.ceil(totalMatches / pageSize));
   useEffect(() => {
-    if (currentPage > totalPages) setCurrentPage(totalPages);
-  }, [totalPages, currentPage]);
+    if (!loadingPage && currentPage > totalPages) setCurrentPage(totalPages);
+  }, [loadingPage, totalPages, currentPage]);
 
-  const pageStart = (currentPage - 1) * pageSize;
-  const paginatedDoctors = filteredDoctors.slice(pageStart, pageStart + pageSize);
+  const loading = loadingDoctors || loadingPage;
+  const listError = pageError || doctorsError;
 
   const pagination = (
     <Pagination
       currentPage={currentPage}
-      totalRecords={filteredDoctors.length}
+      totalRecords={totalMatches}
       pageSize={pageSize}
       onPageChange={setCurrentPage}
       onPageSizeChange={(newSize) => {
@@ -101,20 +108,20 @@ export const AdminDoctorsView = () => {
 
         <button
           onClick={fetchDoctors}
-          disabled={loadingDoctors}
+          disabled={loading}
           className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-teal-700 bg-white border border-teal-300 hover:bg-teal-50 rounded-lg transition-colors shadow-2xs self-start sm:self-auto cursor-pointer disabled:opacity-50"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${loadingDoctors ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           <span>Refresh API</span>
         </button>
       </div>
 
       {/* Backend API Error Notice */}
-      {doctorsError && (
+      {listError && (
         <div className="p-3.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-900 text-xs flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-            <span>{doctorsError}</span>
+            <span>{listError}</span>
           </div>
           <button
             onClick={fetchDoctors}
@@ -134,22 +141,15 @@ export const AdminDoctorsView = () => {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by name, doctor code, specialty, phone (+91)..."
+              placeholder="Search by name, specialty, qualification, phone (+91), email..."
               className="w-full pl-9 pr-4 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
             />
           </div>
 
           <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
             <select value={selectedSpecialty} onChange={(e) => setSelectedSpecialty(e.target.value)} className={selectCls}>
-              <option value="All">All Specialities</option>
-              {HOSPITAL_DEPARTMENTS.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-            <select value={selectedStatus} onChange={(e) => setSelectedStatus(e.target.value)} className={selectCls}>
-              <option value="All">All Duty Statuses</option>
-              <option value="On Duty">On Duty</option>
-              <option value="Available">Available</option>
-              <option value="In Surgery">In Surgery</option>
-              <option value="On Leave">On Leave</option>
+              <option value="">All Specialities</option>
+              {specializations.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
             <div className="flex items-center rounded-lg border border-slate-200 p-0.5 bg-slate-50">
               {['table', 'grid'].map((mode) => (
@@ -168,12 +168,12 @@ export const AdminDoctorsView = () => {
         </div>
       </div>
 
-      {loadingDoctors && doctors.length === 0 ? (
+      {loading && paginatedDoctors.length === 0 ? (
         <div className="bg-white rounded-xl border border-slate-200 p-12 text-center shadow-2xs">
           <RefreshCw className="w-8 h-8 text-teal-600 animate-spin mx-auto mb-3" />
           <h3 className="text-sm font-bold text-slate-800">Loading Doctor Roster</h3>
         </div>
-      ) : filteredDoctors.length === 0 ? (
+      ) : paginatedDoctors.length === 0 ? (
         <div className="bg-white rounded-xl border border-dashed border-slate-300 p-12 text-center shadow-2xs">
           <Stethoscope className="w-10 h-10 text-slate-400 mx-auto mb-3" />
           <h3 className="text-sm font-bold text-slate-800">No Doctors Found</h3>
@@ -193,7 +193,7 @@ export const AdminDoctorsView = () => {
                         Dr
                       </div>
                       <div>
-                        <h3 onClick={() => setSelectedDoctor(doc)} className="text-sm font-bold text-slate-900 hover:text-teal-700 cursor-pointer">
+                        <h3 onClick={() => setSelectedDoctor(doc)} className="text-sm font-bold text-slate-900 hover:text-teal-700 cursor-pointer capitalize">
                           {doc.name}
                         </h3>
                         <div className="text-[11px] font-medium text-teal-800">{doc.specialty}</div>
@@ -206,9 +206,11 @@ export const AdminDoctorsView = () => {
                     <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200">
                       {doc.doctorCode}
                     </span>
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
-                      {doc.gender}
-                    </span>
+                    {doc.gender && (
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                        {doc.gender}
+                      </span>
+                    )}
                   </div>
 
                   <div className="space-y-2 py-3 border-y border-slate-100 text-xs">
@@ -273,10 +275,12 @@ export const AdminDoctorsView = () => {
                     </td>
                     <td className="py-3.5 px-4">
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-slate-900 whitespace-nowrap">{doc.name}</span>
-                        <span className="text-[10px] font-semibold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
-                          {doc.gender}
-                        </span>
+                        <span className="font-bold text-slate-900 whitespace-nowrap capitalize">{doc.name}</span>
+                        {doc.gender && (
+                          <span className="text-[10px] font-semibold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
+                            {doc.gender}
+                          </span>
+                        )}
                       </div>
                       <div className="text-[11px] text-slate-500 truncate max-w-[200px]" title={doc.qualification}>
                         {doc.qualification}

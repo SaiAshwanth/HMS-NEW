@@ -31,6 +31,7 @@ import { getUserDisplayName, formatRoleLabel } from '../../../utils/format.jsx';
 export const AdminDashboardOverview = () => {
   const {
     patients,
+    patientsTotal,
     loadingPatients,
     patientsError,
     patientsStatus,
@@ -59,7 +60,7 @@ export const AdminDashboardOverview = () => {
   const displayRole = formatRoleLabel(user?.role || 'admin');
 
   // Stats calculation
-  const totalPatients = patients.length;
+  const totalPatients = patientsTotal;
   const totalDoctors = doctors.length;
   const totalPharmacists = pharmacists.length;
   const scheduledAppointments = appointments.filter(
@@ -148,7 +149,7 @@ export const AdminDashboardOverview = () => {
           </div>
           <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-1 text-xs text-slate-500 min-w-0">
             <span className="text-teal-700 font-medium truncate">● Verified Backend Data</span>
-            <span className="text-[11px] font-mono shrink-0">GET /patients</span>
+            <span className="text-[11px] font-mono shrink-0">GET /admin-profile/patients</span>
           </div>
         </div>
 
@@ -175,7 +176,7 @@ export const AdminDashboardOverview = () => {
           </div>
           <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-1 text-xs text-slate-500 min-w-0">
             <span className="text-emerald-700 font-medium truncate">● On Roster</span>
-            <span className="text-[11px] font-mono shrink-0">GET /doctors</span>
+            <span className="text-[11px] font-mono shrink-0">GET /doctor-profiles</span>
           </div>
         </div>
 
@@ -252,7 +253,7 @@ export const AdminDashboardOverview = () => {
                 onClick={() => setActiveModule('patients')}
                 className="text-xs font-semibold text-teal-700 hover:text-teal-800 flex items-center gap-1 shrink-0 cursor-pointer"
               >
-                <span>View All ({patients.length})</span>
+                <span>View All ({patientsTotal})</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -366,7 +367,7 @@ export const AdminDashboardOverview = () => {
                     Recent Doctor Activity & Specialists
                   </h3>
                   <p className="text-[11px] text-slate-500 truncate">
-                    Physician credentials from backend API (GET /admin-profile/doctors)
+                    Physician credentials from backend API (GET /doctor-profiles)
                   </p>
                 </div>
               </div>

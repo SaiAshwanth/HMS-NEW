@@ -16,6 +16,7 @@ import { useAdmin } from '../context/AdminContext';
 export const AdminReportsView = () => {
   const {
     patients,
+    patientsTotal,
     doctors,
     appointments,
     billingRecords,
@@ -44,7 +45,7 @@ export const AdminReportsView = () => {
       'data:text/csv;charset=utf-8,' +
       [
         ['Metric', 'Value'],
-        ['Total Registered Patients', patients.length],
+        ['Total Registered Patients', patientsTotal],
         ['Total Attending Physicians', doctors.length],
         ['Total OPD Appointments', appointments.length],
         ['Total Revenue Billed (INR)', totalBilled],
@@ -127,7 +128,7 @@ export const AdminReportsView = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs">
               <div className="text-xs font-semibold text-slate-500">Patient Census</div>
-              <div className="text-2xl font-bold font-mono text-slate-900 mt-1">{patients.length}</div>
+              <div className="text-2xl font-bold font-mono text-slate-900 mt-1">{patientsTotal}</div>
               <div className="text-[11px] text-teal-700 mt-1">Live active electronic files</div>
             </div>
             <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs">

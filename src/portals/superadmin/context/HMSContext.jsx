@@ -429,6 +429,7 @@ export const buildPatientRegistrationPayload = (patientData) => {
     password: patientData.password,
     email: String(patientData.email || '').trim(),
     fullName: String(patientData.name || patientData.fullName || '').trim(),
+    firstname: String(patientData.name || patientData.fullName || '').trim(),
     gender: patientData.gender,
     dateOfBirth: patientData.dob || patientData.dateOfBirth,
     phone: String(patientData.phone || '').trim(),
