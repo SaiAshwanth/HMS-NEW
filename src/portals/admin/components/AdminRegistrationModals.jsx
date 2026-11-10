@@ -36,23 +36,13 @@ export const AdminRegistrationModals = () => {
 
   const registerPatient = async (patientData) => {
     const payload = buildPatientRegistrationPayload(patientData);
-    // The register API now requires firstName (it no longer splits fullName). Empty lastName is left out, not sent as "".
-    const [firstName, ...rest] = payload.fullName.split(/\s+/);
-    payload.firstName = firstName;
-    if (rest.length) payload.lastName = rest.join(' ');
     try {
       await adminService.registerPatient(payload);
     } catch (error) {
       const parsed = extractApiError(error, 'Could not register patient.');
-      // List every field error: some API fields (relativeRelationship, doctorId, admissionType...) have no input to show them under
-      const details = Object.values(parsed.fieldErrors).join('; ');
-      const message = details ? `${parsed.message} ${details}` : parsed.message;
-      showToast('Patient Registration Failed', message, 'warning');
-      const err = new Error(message);
-      // API field names -> the form's input names
-      const { fullName, firstName, lastName, dateOfBirth, ...rest } = parsed.fieldErrors;
-      const nameError = fullName || firstName || lastName;
-      err.fieldErrors = { ...rest, ...(nameError && { name: nameError }), ...(dateOfBirth && { dob: dateOfBirth }) };
+      showToast('Patient Registration Failed', parsed.message, 'warning');
+      const err = new Error(parsed.message);
+      err.fieldErrors = parsed.fieldErrors;
       err.status = parsed.status;
       throw err;
     }

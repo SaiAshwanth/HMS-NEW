@@ -52,12 +52,8 @@ const EditPatientModal = ({ patient, onClose }) => {
     setError('');
     setFieldErrors({});
     const payload = Object.fromEntries(
-      Object.entries(form).map(([k, v]) => [k, v.trim() || null]) // empty optional fields go as null, not ""
+      Object.entries(form).map(([k, v]) => [k, v.trim() || (k === 'email' ? '' : null)])
     );
-    // The API now requires firstName (it no longer splits fullName); an empty lastName is left out
-    const [firstName, ...rest] = payload.fullName.split(/\s+/);
-    payload.firstName = firstName;
-    if (rest.length) payload.lastName = rest.join(' ');
     // The form doesn't edit these, but the PUT clears any optional field left out.
     ['height', 'weight', 'allergies'].forEach((k) => {
       if (patient[k] != null) payload[k] = patient[k];
@@ -66,11 +62,8 @@ const EditPatientModal = ({ patient, onClose }) => {
       await adminService.updatePatient(patient.PatientId, payload);
     } catch (err) {
       const parsed = extractApiError(err, 'Could not update patient.');
-      // List every field error in the banner: some API fields have no input to show them under
-      const details = Object.values(parsed.fieldErrors).join('; ');
-      setError(details ? `${parsed.message} ${details}` : parsed.message);
-      const { firstName: fnErr, lastName: lnErr, ...others } = parsed.fieldErrors;
-      setFieldErrors({ ...others, ...((fnErr || lnErr) && { fullName: fnErr || lnErr }) });
+      setError(parsed.message);
+      setFieldErrors(parsed.fieldErrors);
       setSaving(false);
       return;
     }
