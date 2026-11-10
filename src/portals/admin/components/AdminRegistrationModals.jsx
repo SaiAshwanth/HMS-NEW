@@ -183,7 +183,7 @@ export const AdminRegistrationModals = () => {
       // const payload = buildPatientRegistrationPayload(patientData);
       const payload = {
   ...buildPatientRegistrationPayload(patientData),
-  firstName: patientData.firstName || patientData.first_name || '',
+  // firstName: patientData.firstName || patientData.first_name || '',
 };
 
       const response = await adminService?.registerPatient(payload);
