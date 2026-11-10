@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatPersonName } from '../../../utils/format.jsx';
 import {
   Receipt,
   Search,
@@ -142,7 +143,7 @@ export const AdminBillingView = () => {
                     {inv.invoiceNumber}
                   </td>
                   <td className="py-3.5 px-4">
-                    <div className="font-bold text-slate-900">{inv.patientName}</div>
+                    <div className="font-bold text-slate-900">{formatPersonName(inv.patientName)}</div>
                     <div className="text-[11px] text-slate-400 font-mono mt-0.5">
                       ID: #{inv.patientId}
                     </div>

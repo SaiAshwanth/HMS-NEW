@@ -55,6 +55,24 @@ export const PharmacistRegistrationModal = () => {
   if (!confirmPassword) clientErrors.confirmPassword = 'Please confirm the password';
   else if (confirmPassword !== password) clientErrors.confirmPassword = 'Passwords do not match';
 
+  // Form validity check for button enable/disable and submit prevention
+  const isFormValid =
+    Object.keys(clientErrors).length === 0 &&
+    Boolean(firstName.trim()) &&
+    cleanPhone.length === 10 &&
+    Boolean(email.trim()) &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) &&
+    Boolean(shiftStartTime) &&
+    Boolean(shiftEndTime) &&
+    Boolean(username.trim()) &&
+    username.trim().length >= 3 &&
+    username.trim().length <= 50 &&
+    Boolean(password) &&
+    password.length >= 6 &&
+    password.length <= 128 &&
+    confirmPassword === password &&
+    !isSubmitting;
+
   const {
     formRef,
     errors,
@@ -89,8 +107,8 @@ export const PharmacistRegistrationModal = () => {
     setErrors({});
     setGeneralError(null);
 
-    // Reveals ALL missing/invalid fields at once and focuses the first one
-    if (!attemptSubmit()) return;
+    // Prevent submission if form is invalid
+    if (!isFormValid || !attemptSubmit()) return;
 
     setIsSubmitting(true);
     try {
@@ -395,8 +413,8 @@ export const PharmacistRegistrationModal = () => {
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-lg shadow-sm transition-colors cursor-pointer disabled:opacity-50"
+              disabled={!isFormValid || isSubmitting}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-lg shadow-sm transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isSubmitting ? (
                 <>

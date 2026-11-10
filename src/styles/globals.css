@@ -317,3 +317,37 @@
 }
 
 
+
+/* =========================================
+   Universal High-Contrast Text Selection
+   Sharp, clear, readable across all portals
+   ========================================= */
+::selection {
+  background-color: #0f766e !important; /* Deep clinical teal */
+  color: #ffffff !important;           /* High-contrast pure white */
+  text-shadow: none !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+
+::-moz-selection {
+  background-color: #0f766e !important;
+  color: #ffffff !important;
+  text-shadow: none !important;
+}
+
+input::selection,
+textarea::selection,
+select::selection {
+  background-color: #0f766e !important;
+  color: #ffffff !important;
+  text-shadow: none !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+
+.dark ::selection,
+[data-theme="dark"] ::selection {
+  background-color: #0d9488 !important;
+  color: #ffffff !important;
+  text-shadow: none !important;
+  -webkit-text-fill-color: #ffffff !important;
+}

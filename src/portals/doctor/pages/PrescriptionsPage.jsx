@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useDoctorStore } from '../stores/useDoctorStore';
+import { formatPersonName } from '../../../utils/format.jsx';
 import { PrescriptionPreviewModal } from '../components/prescriptions/PrescriptionPreviewModal';
 import { PrescriptionFormModal } from '../components/prescriptions/PrescriptionFormModal';
 import {

@@ -177,9 +177,11 @@ export const authService = {
         });
 
         const json = response.data;
+        const statusCode = json.data?.StatusCode ?? json.data?.statusCode ?? json.statusCode;
         const token = json.data?.token || json.data?.accessToken || json.token;
 
-        if (json.data && (json.data.StatusCode === 200 || json.statusCode === 200 || token) && token) {
+        // Check data.StatusCode (200 = success, 401 = wrong password, 403 = inactive / not a Super Admin, 404 = account not found, 423 = locked)
+        if (statusCode === 200 && token) {
           let userId = json.data.UserId || json.data.id;
 
           if (!userId && token) {
@@ -200,13 +202,24 @@ export const authService = {
             token,
             role: 'super_admin',
             roleName: json.data.RoleName || 'SuperAdmin',
-            message: json.data.Message || json.message,
+          message: json.data.Message || json.message || 'Login successful',
           };
         }
 
+        // Handle specific status codes when HTTP response is 200
+        let errorMessage = json.data?.Message || json.message;
+        if (statusCode === 401) {
+          errorMessage = errorMessage || 'Incorrect password';
+        } else if (statusCode === 403) {
+          errorMessage = errorMessage || 'Inactive account or not a Super Admin';
+        } else if (statusCode === 404) {
+          errorMessage = errorMessage || 'Account not found';
+        } else if (statusCode === 423) {
+          errorMessage = errorMessage || 'Locked account';
+        }
+
         throw new Error(
-          json.data?.Message ||
-          json.message ||
+          errorMessage ||
           'Superadmin login failed'
         );
       } catch (error) {
@@ -218,35 +231,33 @@ export const authService = {
     else if (role === 'admin') {
       try {
         let response;
+        const body = { usernameOrEmail: cleanUsernameOrEmail, password };
+
+        // New route (Admin GET APIs guide, 4 Nov 2026); older servers only have /auth/admin-login
         try {
-          response = await axiosInstance.post('/api/v1/auth/admin-login', {
-            usernameOrEmail: cleanUsernameOrEmail,
-            password,
-          });
+          response = await axiosInstance.post('/admin-auth/login', body, { skipAuth: true });
         } catch (postErr) {
           if (postErr.response?.status === 404) {
-            response = await axiosInstance.post(
-              '/auth/admin-login',
-              {
-                usernameOrEmail: cleanUsernameOrEmail,
-                password,
-              },
-              { skipAuth: true }
-            );
+            response = await axiosInstance.post('/auth/admin-login', body, { skipAuth: true });
           } else {
             throw postErr;
           }
         }
 
         const json = response.data;
+        // New route nests the account under data.user; the old one puts it on data
+        const account = json.data?.user || json.data || {};
+
         const statusCode =
           json.data?.StatusCode ??
           json.StatusCode ??
           (json.success ? 200 : 401);
         const token = json.data?.token || json.data?.accessToken || json.token;
 
-        if ((statusCode === 200 || token) && token) {
-          let adminUserId = json.data?.UserId || json.data?.id || json.UserId;
+        // const token = json.data?.token || json.token;
+
+        if (statusCode === 200 && token) {
+          let adminUserId = account.UserId || account.id;
 
           if (!adminUserId && token) {
             try {
@@ -258,12 +269,12 @@ export const authService = {
           return {
             user: {
               username:
-                json.data?.Username ||
+                account.Username ||
                 json.Username ||
                 cleanUsernameOrEmail,
-              email: json.data?.Email || json.Email,
+              email: account.Email || json.Email,
               roleName:
-                json.data?.RoleName ||
+                account.RoleName ||
                 json.RoleName ||
                 'Admin',
               role,
@@ -272,12 +283,12 @@ export const authService = {
             token,
             role: 'admin',
             roleName: json.data?.RoleName || json.RoleName || 'Admin',
-            message: json.data?.Message || json.message,
+            message: json.data?.Message || json.message || account.Message,
           };
         }
 
         throw new Error(
-          json.data?.Message ||
+          account.Message ||
           json.Message ||
           json.message ||
           'Invalid username/email or password'

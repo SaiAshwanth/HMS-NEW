@@ -1,8 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   X,
   User,
-  Users2,
   Phone,
   Mail,
   MapPin,
@@ -14,9 +13,12 @@ import {
   LogOut,
   Calendar,
   Edit2,
-  CheckCircle2
+  CheckCircle2,
+  AlertCircle,
+  RefreshCw
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
+import { formatPersonName, formatDoctorDisplayName } from '../../../utils/format.jsx';
 
 export const PatientDetailModal = ({ onOpenEdit }) => {
   const {
@@ -29,6 +31,9 @@ export const PatientDetailModal = ({ onOpenEdit }) => {
   if (!selectedPatientForDetail) return null;
 
   const p = selectedPatientForDetail;
+
+  const [showDischargeConfirm, setShowDischargeConfirm] = useState(false);
+  const [isDischarging, setIsDischarging] = useState(false);
 
   // Split name if first/last not explicitly present
   const firstName = p.firstName || (p.name ? p.name.split(' ')[0] : '—');
@@ -61,7 +66,7 @@ export const PatientDetailModal = ({ onOpenEdit }) => {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-sm sm:text-base font-bold text-white leading-tight truncate">
-                  {p.name} · Patient Record
+                  {formatPersonName(p.name || p.FullName)} · Patient Record
                 </h2>
                 <span className="font-mono text-[11px] text-teal-300 bg-teal-900/60 px-2 py-0.5 rounded border border-teal-700/60 shrink-0">
                   {p.mrn}
@@ -97,7 +102,7 @@ export const PatientDetailModal = ({ onOpenEdit }) => {
                   First Name
                 </label>
                 <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800">
-                  {firstName}
+                  {formatPersonName(firstName)}
                 </div>
               </div>
 
@@ -163,7 +168,7 @@ export const PatientDetailModal = ({ onOpenEdit }) => {
           {/* Section 2: Accompanying Relative / Attendant Details */}
           <div className="p-4 bg-teal-50/50 rounded-xl border border-teal-100">
             <div className="flex items-center gap-2 pb-2 mb-3 border-b border-teal-200/60">
-              <Users2 className="w-4 h-4 text-teal-700" />
+              <span className="w-2 h-2 rounded-full bg-teal-600"></span>
               <span className="text-xs font-bold text-teal-900 uppercase tracking-wider">
                 2. Accompanying Relative / Attendant Details
               </span>
@@ -212,19 +217,13 @@ export const PatientDetailModal = ({ onOpenEdit }) => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              <div className="p-3 bg-amber-50/50 rounded-lg border border-amber-200/60">
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-semibold text-slate-800">
-                    Blood Group
-                  </label>
-                  <span className="text-[10px] uppercase font-bold text-amber-700 bg-amber-100 px-1.5 py-0.2 rounded">
-                    {p.bloodGroup ? 'Recorded' : 'Optional / Not Tested'}
-                  </span>
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Blood Group
+                </label>
+                <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800">
+                  {p.bloodGroup || '—'}
                 </div>
-                <div className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg font-bold font-mono text-rose-700">
-                  {p.bloodGroup || 'Not Given / Pending Lab Confirmation'}
-                </div>
-                <p className="text-[10px] text-slate-500 mt-1">Screened at Lunar Hospitals Pathology Lab.</p>
               </div>
 
               <div>
@@ -295,10 +294,7 @@ export const PatientDetailModal = ({ onOpenEdit }) => {
               {p.status !== 'Discharged' && (
                 <button
                   type="button"
-                  onClick={() => {
-                    dischargePatient(p.id);
-                    setSelectedPatientForDetail(null);
-                  }}
+                  onClick={() => setShowDischargeConfirm(true)}
                   className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100 transition-colors cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5" />
@@ -378,6 +374,74 @@ export const PatientDetailModal = ({ onOpenEdit }) => {
           </div>
         </div>
       </div>
+
+      {/* Confirmation Alert Before Discharging (Matches Doctor Deactivation style) */}
+      {showDischargeConfirm && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 p-4 sm:p-6 w-full max-w-md space-y-4 max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center gap-3 shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                <LogOut className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-slate-900">
+                  Discharge Patient
+                </h3>
+                <p className="text-xs text-slate-500 truncate">
+                  {formatPersonName(p.name || p.FullName)} · MRN: {p.mrn || p.PatientMRN}
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed overflow-y-auto flex-1 min-h-0">
+              Are you sure you want to discharge <span className="font-semibold text-slate-900">{formatPersonName(p.name || p.FullName)}</span>? This action will update the patient's admission status.
+            </p>
+
+            <div className="p-3 rounded-lg bg-amber-50 border border-amber-200/80 text-[11px] text-amber-800 space-y-1">
+              <p className="font-semibold flex items-center gap-1.5">
+                <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                <span>Bed Allocation & Status Update Notice</span>
+              </p>
+              <p className="text-slate-600 leading-normal">
+                This will set the patient's admission status to Discharged and release any assigned ward bed for sanitization while retaining all medical records and historical intake details.
+              </p>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 text-xs shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowDischargeConfirm(false)}
+                disabled={isDischarging}
+                className="px-4 py-2 font-semibold text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (isDischarging) return;
+                  setIsDischarging(true);
+                  try {
+                    const patientId = p.id || p.PatientId || p.patientId;
+                    await dischargePatient(patientId);
+                    setShowDischargeConfirm(false);
+                    setSelectedPatientForDetail(null);
+                  } catch (err) {
+                    console.error('Failed to discharge patient:', err);
+                  } finally {
+                    setIsDischarging(false);
+                  }
+                }}
+                disabled={isDischarging}
+                className="px-4 py-2 font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {isDischarging && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
+                <span>{isDischarging ? 'Discharging...' : 'Confirm Discharge'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

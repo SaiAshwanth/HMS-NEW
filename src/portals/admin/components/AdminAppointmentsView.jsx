@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatPersonName, formatDoctorDisplayName } from '../../../utils/format.jsx';
 import {
   CalendarCheck,
   Search,
@@ -130,7 +131,7 @@ export const AdminAppointmentsView = () => {
                     <span className="text-slate-500 text-[11px]">{apt.appointmentNumber}</span>
                   </td>
                   <td className="py-3.5 px-4">
-                    <div className="font-bold text-slate-900">{apt.patientName}</div>
+                    <div className="font-bold text-slate-900">{formatPersonName(apt.patientName)}</div>
                     <div className="text-[11px] text-slate-400 font-mono mt-0.5">
                       ID: #{apt.patientId}
                     </div>
@@ -138,7 +139,7 @@ export const AdminAppointmentsView = () => {
                   <td className="py-3.5 px-4">
                     <div className="font-semibold text-slate-800 flex items-center gap-1.5">
                       <Stethoscope className="w-3.5 h-3.5 text-teal-600 shrink-0" />
-                      <span>{apt.doctorName}</span>
+                      <span>{formatDoctorDisplayName(apt.doctorName)}</span>
                     </div>
                     <div className="text-[11px] text-slate-500 mt-0.5">{apt.department}</div>
                   </td>

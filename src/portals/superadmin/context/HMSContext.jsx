@@ -12,7 +12,7 @@ import {
   initialAuditLogs,
   HOSPITAL_DEPARTMENTS
 } from '../data/mockData.js';
-import { getUserDisplayName, formatRoleLabel } from '../../../utils/format.jsx';
+import { getUserDisplayName, formatRoleLabel, formatPersonName, formatDoctorDisplayName } from '../../../utils/format.jsx';
 import {
   pharmacistService,
   extractPharmacistApiError
@@ -24,6 +24,7 @@ import {
   convertTo24Hour
 } from '../../../services/doctorProfileService.js';
 import { superAdminUserService } from '../../../services/superAdminUserService.js';
+import { superAdminPatientService } from '../../../services/superAdminPatientService.js';
 
 export const HMSContext = createContext(undefined);
 
@@ -34,19 +35,20 @@ export const normalizeDoctorRecord = (d) => {
   const userId = d.userId ?? d.UserId ?? null;
 
   // Name formatting supporting snake_case (first_name, last_name), camelCase, and PascalCase
-  const capitalize = (s) => (s ? String(s).charAt(0).toUpperCase() + String(s).slice(1) : '');
   const rawFirstName = (d.first_name || d.firstName || d.FirstName || '').trim();
   const rawLastName = (d.last_name || d.lastName || d.LastName || '').trim();
+  const cleanFirstName = formatPersonName(rawFirstName);
+  const cleanLastName = formatPersonName(rawLastName);
 
   let name = '';
-  if (rawFirstName || rawLastName) {
-    const f = capitalize(rawFirstName);
-    const l = capitalize(rawLastName);
-    name = `Dr. ${f}${l ? ' ' + l : ''}`.trim();
+  if (cleanFirstName || cleanLastName) {
+    name = `Dr. ${cleanFirstName}${cleanLastName ? ' ' + cleanLastName : ''}`.trim();
+  } else if (d.DoctorName || d.doctorName) {
+    name = formatDoctorDisplayName(d.DoctorName || d.doctorName);
   } else if (d.name && d.name !== 'Dr. Medical Specialist') {
-    name = d.name.startsWith('Dr.') ? d.name : `Dr. ${d.name}`;
+    name = formatDoctorDisplayName(d.name);
   } else {
-    name = d.name || 'Dr. Medical Specialist';
+    name = 'Dr. Medical Specialist';
   }
 
   // Parse qualification
@@ -119,8 +121,8 @@ export const normalizeDoctorRecord = (d) => {
     userId: userId ? String(userId) : null,
     UserId: userId ? String(userId) : null,
     name,
-    firstName: rawFirstName,
-    lastName: rawLastName,
+    firstName: cleanFirstName || rawFirstName,
+    lastName: cleanLastName || rawLastName,
     gender: d.gender || d.Gender || 'Male',
     specialty,
     specialization: specialty,
@@ -427,6 +429,7 @@ export const buildPatientRegistrationPayload = (patientData) => {
     password: patientData.password,
     email: String(patientData.email || '').trim(),
     fullName: String(patientData.name || patientData.fullName || '').trim(),
+    firstname: String(patientData.name || patientData.fullName || '').trim(),
     gender: patientData.gender,
     dateOfBirth: patientData.dob || patientData.dateOfBirth,
     phone: String(patientData.phone || '').trim(),
@@ -436,7 +439,7 @@ export const buildPatientRegistrationPayload = (patientData) => {
     relativePhone: String(patientData.relative?.phone || patientData.relativePhone || '').trim(),
   };
 
-  if (patientData.bloodGroup && patientData.bloodGroup !== '-- Leave Optional / Not Tested --' && patientData.bloodGroup !== 'Unknown / Not Tested') {
+  if (patientData.bloodGroup && patientData.bloodGroup !== '-- Leave Optional / Not Tested --' && patientData.bloodGroup !== '-- Select Blood Group --' && patientData.bloodGroup !== 'Unknown / Not Tested') {
     payload.bloodGroup = patientData.bloodGroup;
   }
   if (patientData.allergies && patientData.allergies.trim()) {
@@ -594,9 +597,9 @@ export const HMSProvider = ({ children }) => {
           }
         }
       }
-      return sortDoctorsLatestFirst(initialDoctors.map((d, idx) => normalizeDoctorRecord(d, idx)));
+      return [];
     } catch {
-      return sortDoctorsLatestFirst(initialDoctors.map((d, idx) => normalizeDoctorRecord(d, idx)));
+      return [];
     }
   });
 
@@ -613,10 +616,21 @@ export const HMSProvider = ({ children }) => {
   const [pharmacists, setPharmacists] = useState(() => {
     try {
       const saved = localStorage.getItem('lunar_pharmacists_v2');
-      return saved ? JSON.parse(saved) : initialPharmacists;
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+      return [];
     } catch {
-      return initialPharmacists;
+      return [];
     }
+  });
+
+  const [pharmacistPaginationMeta, setPharmacistPaginationMeta] = useState({
+    total: 0,
+    page: 1,
+    pageSize: 10,
+    totalPages: 1,
   });
 
   const [loadingPharmacists, setLoadingPharmacists] = useState(false);
@@ -1031,94 +1045,100 @@ export const HMSProvider = ({ children }) => {
   };
 
   const updatePatient = (id, updates) => {
+    const targetIdStr = String(id);
+    let updatedTarget = null;
     setPatients((prev) =>
       prev.map((p) => {
-        if (p.id === id) {
+        const isMatch =
+          String(p.id) === targetIdStr ||
+          String(p.PatientId) === targetIdStr ||
+          String(p.patientId) === targetIdStr ||
+          String(p.mrn) === targetIdStr ||
+          String(p.PatientMRN) === targetIdStr;
+        if (isMatch) {
           const updated = { ...p, ...updates };
-          logAudit('Patient', 'Patient Record Updated', `Updated clinical info for ${p.name} (${p.mrn}) at Lunar Hospitals`);
+          updatedTarget = updated;
+          logAudit('Patient', 'Patient Record Updated', `Updated clinical info for ${p.name || p.FullName} (${p.mrn || p.PatientMRN}) at Lunar Hospitals`);
           return updated;
         }
         return p;
       })
     );
+    setSelectedPatientForDetail((prev) => {
+      if (!prev) return prev;
+      const isMatch =
+        String(prev.id) === targetIdStr ||
+        String(prev.PatientId) === targetIdStr ||
+        String(prev.patientId) === targetIdStr ||
+        String(prev.mrn) === targetIdStr ||
+        String(prev.PatientMRN) === targetIdStr;
+      return isMatch ? { ...prev, ...updates } : prev;
+    });
     showToast('Record Updated', 'Patient details updated in Lunar Hospitals database.', 'info');
   };
 
-  const dischargePatient = (id) => {
-    const patient = patients.find((p) => p.id === id);
-    if (!patient) return;
+  const dischargePatient = async (id) => {
+    const targetIdStr = String(id);
+    const patient = patients.find(
+      (p) => String(p.id) === targetIdStr || String(p.PatientId) === targetIdStr || String(p.patientId) === targetIdStr || String(p.mrn) === targetIdStr
+    );
+    if (!patient) return false;
 
+    // As verified in CareSphere-SuperAdmin-GET-APIs PDF, only GET APIs are documented.
+    // We update local state, bed occupancy, audit log, and show toast.
     setPatients((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, status: 'Discharged', wardBed: undefined } : p))
+      prev.map((p) =>
+        String(p.id) === targetIdStr || String(p.PatientId) === targetIdStr || String(p.patientId) === targetIdStr || String(p.mrn) === targetIdStr
+          ? { ...p, status: 'Discharged', wardBed: undefined }
+          : p
+      )
     );
 
     setWardBeds((prev) =>
       prev.map((bed) =>
-        bed.patientId === id ? { ...bed, status: 'Cleaning', patientId: undefined, patientName: undefined } : bed
+        String(bed.patientId) === targetIdStr || (patient && String(bed.patientId) === String(patient.id)) || (patient && String(bed.patientId) === String(patient.PatientId))
+          ? { ...bed, status: 'Cleaning', patientId: undefined, patientName: undefined }
+          : bed
       )
     );
 
-    logAudit('Patient', 'Patient Discharged', `Discharged ${patient.name} (${patient.mrn}) from ${patient.department}`);
-    showToast('Patient Discharged', `${patient.name} successfully discharged. Assigned bed marked for cleaning.`, 'info');
+    const formattedName = formatPersonName(patient.name || patient.FullName || 'Patient');
+    logAudit('Patient', 'Patient Discharged', `Discharged ${formattedName} (${patient.mrn || patient.PatientMRN || id}) from ${patient.department || 'Inpatient'}`);
+    showToast('Patient Discharged', `${formattedName} successfully discharged. Assigned bed marked for cleaning.`, 'info');
+    return true;
   };
 
-  // Fetch Doctors roster from CareSphere HIMS with pagination (GET /api/v1/doctor-profiles?page=X&pageSize=Y)
+  // Fetch Doctors roster from CareSphere HIMS (GET /doctor-profiles)
   const fetchDoctors = useCallback(async (options = {}) => {
     setLoadingDoctors(true);
     setDoctorsError(null);
     try {
-      const page = options?.page != null ? Math.max(1, Number(options.page) || 1) : 1;
-      const pageSize = options?.pageSize != null ? Math.min(100, Math.max(1, Number(options.pageSize) || 10)) : 10;
-      const params = {
-        page,
-        pageSize,
-      };
+      const res = await doctorProfileService.getDoctorProfiles(options);
+      const rawList = res.doctors || [];
+      const normalized = rawList.map((d, idx) => normalizeDoctorRecord(d, idx));
+      const sorted = sortDoctorsLatestFirst(normalized);
+      setDoctors(sorted);
 
-      let response;
-      try {
-        response = await axiosInstance.get('/api/v1/doctor-profiles', { params });
-      } catch (err) {
-        if (err.response?.status === 404) {
-          try {
-            response = await axiosInstance.get('/api/v1/admin-profile/doctors', { params });
-          } catch {
-            throw err;
-          }
-        } else {
-          throw err;
-        }
+      if (res.meta) {
+        setDoctorPaginationMeta(res.meta);
       }
 
-      const resData = response?.data;
-      const rawList =
-        resData?.data?.doctors ||
-        resData?.doctors ||
-        (Array.isArray(resData?.data) ? resData.data : null) ||
-        (Array.isArray(resData) ? resData : []);
-
-      const total = Number(resData?.meta?.total ?? (Array.isArray(rawList) ? rawList.length : 0));
-      const totalPages = Math.max(1, Number(resData?.meta?.totalPages) || Math.ceil(total / pageSize));
-
-      const meta = {
-        total,
-        page,
-        pageSize,
-        totalPages,
-      };
-      setDoctorPaginationMeta(meta);
-
-      if (Array.isArray(rawList)) {
-        const normalized = rawList.map((d, idx) => normalizeDoctorRecord(d, idx));
-        const sorted = sortDoctorsLatestFirst(normalized);
-        setDoctors(sorted);
-        return { doctors: sorted, meta };
-      }
-      setDoctors([]);
-      return { doctors: [], meta };
+      return { doctors: sorted, meta: res.meta };
     } catch (err) {
       console.error('Failed to fetch doctors from API:', err);
+      const status = err.response?.status;
+      const is500 = status === 500;
       const parsed = extractDoctorApiError(err, 'Failed to fetch doctor roster from backend.');
-      setDoctorsError(parsed);
+      const errPayload = {
+        ...parsed,
+        status,
+        is500,
+        url: '/doctor-profiles',
+        details: err.response?.data?.message || err.message,
+        rawResponse: err.response?.data,
+      };
+      setDoctorsError(errPayload);
+      setDoctors([]);
       return { doctors: [], meta: null };
     } finally {
       setLoadingDoctors(false);
@@ -1137,83 +1157,48 @@ export const HMSProvider = ({ children }) => {
   }, []);
 
   // Fetch Pharmacists from CareSphere HIMS (GET /superadmin/pharmacists)
-  const fetchPharmacists = useCallback(async () => {
+  const fetchPharmacists = useCallback(async (options = {}) => {
     setLoadingPharmacists(true);
     setPharmacistsError(null);
     try {
-      const res = await pharmacistService.getPharmacists();
-      if (Array.isArray(res.pharmacists)) {
-        setPharmacists(res.pharmacists);
+      const res = await pharmacistService.getPharmacists(options);
+      const list = Array.isArray(res.pharmacists) ? res.pharmacists : [];
+      setPharmacists(list);
+
+      if (res.meta) {
+        setPharmacistPaginationMeta(res.meta);
       }
-      return res.pharmacists;
+
+      return res;
     } catch (err) {
       const parsed = extractPharmacistApiError(err, 'Failed to fetch pharmacists roster.');
       setPharmacistsError(parsed);
-      return [];
+      setPharmacists([]);
+      return { pharmacists: [], meta: null };
     } finally {
       setLoadingPharmacists(false);
     }
   }, []);
 
-  // Fetch Patients roster from backend with pagination (GET /api/v1/superadmin/patients?page=X&pageSize=Y)
-  // Backend provides records directly in descending order (e.g. 45, 44, 43...)
+  // Fetch Patients roster from backend with search, filters & pagination (GET /superadmin/patients)
   const fetchPatients = useCallback(async (options = {}) => {
     setLoadingPatients(true);
     setPatientsError(null);
     try {
-      const page = options?.page != null ? Math.max(1, Number(options.page) || 1) : 1;
-      const pageSize = options?.pageSize != null ? Math.min(100, Math.max(1, Number(options.pageSize) || 10)) : 10;
-      const params = {
-        page,
-        pageSize,
-      };
-
-      let response;
-      try {
-        response = await axiosInstance.get('/api/v1/superadmin/patients', { params });
-      } catch (err) {
-        if (err.response?.status === 404) {
-          // Graceful fallback attempt if superadmin endpoint is mapped under admin-profile
-          try {
-            response = await axiosInstance.get('/api/v1/admin-profile/patients', { params });
-          } catch {
-            throw err;
-          }
-        } else {
-          throw err;
-        }
-      }
-
-      const resData = response?.data;
-      const rawCurrentList =
-        resData?.data?.patients ||
-        resData?.patients ||
-        (Array.isArray(resData?.data) ? resData.data : null) ||
-        (Array.isArray(resData) ? resData : []);
-
-      const total = Number(resData?.meta?.total ?? (Array.isArray(rawCurrentList) ? rawCurrentList.length : 0));
-      const totalPages = Math.max(1, Number(resData?.meta?.totalPages) || Math.ceil(total / pageSize));
-
-      const meta = {
-        total,
-        page,
-        pageSize,
-        totalPages,
-      };
-      setPatientPaginationMeta(meta);
-
-      const normalized = (Array.isArray(rawCurrentList) ? rawCurrentList : []).map((p, idx) =>
-        normalizePatientRecord(p, idx)
-      );
-      const sorted = sortPatientsLatestFirst(normalized);
+      const res = await superAdminPatientService.getPatients(options);
+      const sorted = sortPatientsLatestFirst(res.patients || []);
       setPatients(sorted);
 
-      if (page === 1) {
+      if (res.meta) {
+        setPatientPaginationMeta(res.meta);
+      }
+
+      if (options?.page === 1 || !options?.page) {
         allPatientsCacheRef.current = sorted;
         setAllPatients(sorted);
       }
 
-      return { patients: sorted, meta };
+      return { patients: sorted, meta: res.meta };
     } catch (err) {
       console.error('Failed to fetch patients from API:', err);
       const status = err.response?.status;
@@ -1224,9 +1209,21 @@ export const HMSProvider = ({ children }) => {
         message = 'Access forbidden: Super Admin permissions required.';
       }
       setPatientsError(message);
+      setPatients([]);
       return { patients: [], meta: null };
     } finally {
       setLoadingPatients(false);
+    }
+  }, []);
+
+  // View one patient profile (Super Admin: GET /superadmin/patients/:key)
+  const getPatientDetailsByKey = useCallback(async (key) => {
+    try {
+      return await superAdminPatientService.getPatientByIdOrUsername(key);
+    } catch (err) {
+      const status = err.response?.status;
+      const message = err.response?.data?.message || err.message || 'Failed to fetch patient details.';
+      throw { status, message };
     }
   }, []);
 
@@ -1860,12 +1857,14 @@ export const HMSProvider = ({ children }) => {
       patientsError,
       patientPaginationMeta,
       fetchPatients,
+      getPatientDetailsByKey,
       loadingDoctors,
       doctorsError,
       doctorPaginationMeta,
       fetchDoctors,
       loadingPharmacists,
       pharmacistsError,
+      pharmacistPaginationMeta,
       fetchPharmacists,
       selectedPharmacistForDetail,
       setSelectedPharmacistForDetail,
@@ -1913,6 +1912,7 @@ export const HMSProvider = ({ children }) => {
       patientsError,
       patientPaginationMeta,
       fetchPatients,
+      getPatientDetailsByKey,
       doctors,
       loadingDoctors,
       doctorsError,
@@ -1921,6 +1921,7 @@ export const HMSProvider = ({ children }) => {
       pharmacists,
       loadingPharmacists,
       pharmacistsError,
+      pharmacistPaginationMeta,
       fetchPharmacists,
       selectedPharmacistForDetail,
       updatePharmacist,

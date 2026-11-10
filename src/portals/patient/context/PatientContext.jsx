@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { patientService, formatAppointmentDateTime } from '../services/patientService';
+import { formatPersonName, formatDoctorDisplayName } from '../../../utils/format.jsx';
 
 const PatientContext = createContext();
 
@@ -110,15 +111,16 @@ const fallbackPatientProfile = {
 
 export const normalizeProfile = (raw) => {
   if (!raw) return null;
-  const firstName = raw.FirstName || raw.firstName || '';
-  const lastName = raw.LastName || raw.lastName || '';
-  const fullName = raw.FullName || raw.fullName || (firstName ? `${firstName} ${lastName}`.trim() : (raw.Username || raw.username || ''));
+  const firstName = raw.FirstName || raw.firstName ? formatPersonName(raw.FirstName || raw.firstName) : '';
+  const lastName = raw.LastName || raw.lastName ? formatPersonName(raw.LastName || raw.lastName) : '';
+  const rawFullName = raw.FullName || raw.fullName || (firstName ? `${firstName} ${lastName}`.trim() : (raw.Username || raw.username || ''));
+  const fullName = rawFullName ? formatPersonName(rawFullName) : 'Patient';
   const allergiesRaw = raw.Allergies ?? raw.allergies;
   const allergiesList = Array.isArray(allergiesRaw)
     ? allergiesRaw
     : (allergiesRaw && allergiesRaw !== 'None' ? allergiesRaw.split(',').map(s => s.trim()).filter(Boolean) : []);
 
-  const relativeName = raw.RelativeName || raw.relativeName || '';
+  const relativeName = raw.RelativeName || raw.relativeName ? formatPersonName(raw.RelativeName || raw.relativeName) : '';
   const relativeRelationship = raw.RelativeRelationship || raw.relativeRelationship || '';
   const relativePhone = raw.RelativePhone || raw.relativePhone || '';
 
@@ -160,7 +162,8 @@ export const normalizeAppointment = (raw) => {
   const dt = formatAppointmentDateTime(raw.AppointmentDateTime || raw.appointmentDateTime);
   const id = raw.AppointmentId || raw.id || raw.appointmentId;
   const status = raw.Status || raw.status || 'Scheduled';
-  const doctorName = raw.DoctorName || raw.doctorName || 'Doctor';
+  const rawDoctorName = raw.DoctorName || raw.doctorName || 'Doctor';
+  const doctorName = formatDoctorDisplayName(rawDoctorName);
   const doctorSpecialty = raw.Specialization || raw.specialty || raw.doctorSpecialty || 'General Medicine';
 
   return {

@@ -32,6 +32,7 @@ import {
 } from '../../../services/superAdminUserService';
 import { useHMS } from '../context/HMSContext.jsx';
 import { Pagination } from './Pagination.jsx';
+import { formatPersonName } from '../../../utils/format.jsx';
 
 export const UserManagementView = () => {
   const { user: authUser } = useAuth();
@@ -101,17 +102,24 @@ export const UserManagementView = () => {
     [authUser]
   );
 
-  // Fetch users from API with server-side pagination (GET /superadmin/users?page=X&pageSize=Y)
+  // Fetch users from API with server-side search, filters & pagination (GET /superadmin/users)
   const fetchUsers = useCallback(
-    async (pageToFetch = currentPage, sizeToFetch = pageSize) => {
+    async (
+      pageToFetch = currentPage,
+      sizeToFetch = pageSize,
+      searchToFetch = searchQuery,
+      roleToFetch = roleFilter,
+      activeToFetch = activeFilter
+    ) => {
       setLoading(true);
       setError(null);
       try {
         const response = await superAdminUserService.getUsers({
           page: pageToFetch,
           pageSize: sizeToFetch,
-          roleName: roleFilter,
-          isActive: activeFilter,
+          search: searchToFetch,
+          roleName: roleToFetch,
+          isActive: activeToFetch,
         });
         setUsers(response.users);
         if (response.meta) {
@@ -120,6 +128,7 @@ export const UserManagementView = () => {
       } catch (err) {
         const { status, message } = extractApiError(err, 'Failed to fetch users list.');
         setError({ status, message });
+        setUsers([]);
         if (status !== 401) {
           showToast('User Management Error', message, 'error');
         }
@@ -127,34 +136,30 @@ export const UserManagementView = () => {
         setLoading(false);
       }
     },
-    [currentPage, pageSize, roleFilter, activeFilter, showToast]
+    [currentPage, pageSize, searchQuery, roleFilter, activeFilter, showToast]
   );
 
+  // Debounced server-side search and filter changes
   useEffect(() => {
-    fetchUsers(currentPage, pageSize);
-  }, [currentPage, pageSize, roleFilter, activeFilter]);
+    const handler = setTimeout(() => {
+      fetchUsers(currentPage, pageSize, searchQuery, roleFilter, activeFilter);
+    }, 250);
+    return () => clearTimeout(handler);
+  }, [currentPage, pageSize, searchQuery, roleFilter, activeFilter, fetchUsers]);
 
-  // Client-side search and lock filter on currently loaded page slice
-  const filteredUsers = useMemo(() => {
-    return users.filter((u) => {
-      const q = searchQuery.toLowerCase().trim();
-      const username = (u.Username || '').toLowerCase();
-      const email = (u.Email || '').toLowerCase();
-      const role = (u.RoleName || '').toLowerCase();
-      const id = String(u.UserId || '');
-
-      const matchesSearch = !q || username.includes(q) || email.includes(q) || role.includes(q) || id.includes(q);
-
-      let matchesLock = true;
-      if (lockFilter === 'Locked') matchesLock = Boolean(u.IsLocked);
-      if (lockFilter === 'Unlocked') matchesLock = !u.IsLocked;
-
-      return matchesSearch && matchesLock;
+  // Lock filter (applied on returned rows if specific filter selected)
+  const paginatedUsers = useMemo(() => {
+    const list = Array.isArray(users) ? users : [];
+    if (lockFilter === 'All') return list;
+    return list.filter((u) => {
+      if (lockFilter === 'Locked') return Boolean(u.IsLocked);
+      if (lockFilter === 'Unlocked') return !u.IsLocked;
+      return true;
     });
-  }, [users, searchQuery, lockFilter]);
+  }, [users, lockFilter]);
 
-  const totalRecords = paginationMeta.total || users.length;
-  const totalPages = Math.max(1, paginationMeta.totalPages || Math.ceil(totalRecords / pageSize));
+  const totalRecords = paginationMeta?.total ?? (Array.isArray(users) ? users.length : 0);
+  const totalPages = Math.max(1, paginationMeta?.totalPages || Math.ceil(totalRecords / pageSize));
 
   // Automatically adjust current page if total pages decreases (e.g. after deletion)
   useEffect(() => {
@@ -163,17 +168,15 @@ export const UserManagementView = () => {
     }
   }, [totalPages, currentPage]);
 
-  // Users displayed on table (already paginated by backend)
-  const paginatedUsers = filteredUsers;
-
   // Summary Metrics
   const metrics = useMemo(() => {
-    const total = paginationMeta.total || users.length;
-    const active = users.filter((u) => u.IsActive).length;
-    const inactive = users.length - active;
-    const locked = users.filter((u) => u.IsLocked).length;
+    const list = Array.isArray(users) ? users : [];
+    const total = paginationMeta?.total ?? list.length;
+    const active = list.filter((u) => u.IsActive).length;
+    const inactive = list.length - active;
+    const locked = list.filter((u) => u.IsLocked).length;
     return { total, active, inactive, locked };
-  }, [paginationMeta.total, users]);
+  }, [paginationMeta?.total, users]);
 
   // View User Detail
   const handleOpenDetail = async (user) => {
@@ -423,7 +426,7 @@ export const UserManagementView = () => {
 
   const exportUsersCSV = () => {
     const headers = 'UserId,Username,Email,Role,IsActive,IsLocked\n';
-    const rows = filteredUsers.map((u) =>
+    const rows = paginatedUsers.map((u) =>
       `"${u.UserId}","${u.Username}","${u.Email}","${u.RoleName}","${u.IsActive ? 'Active' : 'Inactive'}","${u.IsLocked ? 'Locked' : 'Unlocked'}"`
     ).join('\n');
     const blob = new Blob([headers + rows], { type: 'text/csv' });
@@ -516,13 +519,19 @@ export const UserManagementView = () => {
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filter by username, email, ID, or role..."
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setCurrentPage(1);
+              }}
+              placeholder="Global search across name, phone, email, username, role..."
               className="w-full pl-9 pr-8 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
             />
             {searchQuery && (
               <button
-                onClick={() => setSearchQuery('')}
+                onClick={() => {
+                  setSearchQuery('');
+                  setCurrentPage(1);
+                }}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
@@ -573,7 +582,10 @@ export const UserManagementView = () => {
               <span className="text-[11px] text-slate-500 font-medium hidden sm:inline">Lock:</span>
               <select
                 value={lockFilter}
-                onChange={(e) => setLockFilter(e.target.value)}
+                onChange={(e) => {
+                  setLockFilter(e.target.value);
+                  setCurrentPage(1);
+                }}
                 className="w-full sm:w-auto px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 cursor-pointer"
               >
                 <option value="All">All Lock States</option>
@@ -595,16 +607,18 @@ export const UserManagementView = () => {
       ) : error ? (
         <div className="bg-white rounded-xl border border-rose-200 p-8 text-center shadow-2xs">
           <AlertCircle className="w-8 h-8 text-rose-500 mx-auto mb-2" />
-          <h3 className="text-sm font-bold text-slate-900">Failed to Load User Accounts</h3>
+          <h3 className="text-sm font-bold text-slate-900">
+            {error.status ? `Failed to Load User Accounts (HTTP ${error.status})` : 'Failed to Load User Accounts'}
+          </h3>
           <p className="text-xs text-slate-600 mt-1 max-w-md mx-auto">{error.message}</p>
           <button
             onClick={() => fetchUsers(currentPage, pageSize)}
-            className="mt-4 px-4 py-2 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors"
+            className="mt-4 px-4 py-2 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors cursor-pointer"
           >
             Retry Request
           </button>
         </div>
-      ) : filteredUsers.length === 0 ? (
+      ) : paginatedUsers.length === 0 ? (
         <div className="bg-white rounded-xl border border-slate-200 p-12 text-center shadow-2xs">
           <Users className="w-10 h-10 text-slate-300 mx-auto mb-2" />
           <h3 className="text-sm font-bold text-slate-800">No User Accounts Found</h3>
@@ -631,11 +645,11 @@ export const UserManagementView = () => {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
-                  <th className="py-3 px-6 w-3/12">User / ID</th>
-                  <th className="py-3 px-6 w-3/12">Email</th>
-                  <th className="py-3 px-6 w-2/12">Role</th>
-                  <th className="py-3 px-6 w-2/12">Status</th>
-                  <th className="py-3 px-6 w-2/12">Security</th>
+                  <th className="py-3.5 px-6 w-[30%] sm:w-[32%]">User / ID</th>
+                  <th className="py-3.5 px-6 w-[30%] sm:w-[28%]">Email</th>
+                  <th className="py-3.5 px-6 w-[16%]">Role</th>
+                  <th className="py-3.5 px-6 w-[12%]">Status</th>
+                  <th className="py-3.5 px-6 w-[12%]">Security</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
@@ -645,16 +659,20 @@ export const UserManagementView = () => {
                     <tr key={u.UserId} className={`hover:bg-slate-50/80 transition-colors ${selfUser ? 'bg-teal-50/20' : ''}`}>
                       {/* Username & ID */}
                       <td className="py-3.5 px-6">
-                        <div className="flex items-center gap-2">
-                          <div className="w-7 h-7 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center shrink-0 border border-slate-200 overflow-hidden">
+                        <div
+                          className="flex items-center gap-2 cursor-pointer group"
+                          onClick={() => handleOpenDetail(u)}
+                          title="Click to view User Dossier"
+                        >
+                          <div className="w-7 h-7 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center shrink-0 border border-slate-200 overflow-hidden group-hover:border-teal-500 transition-colors">
                             {u.avatar || u.profileImage ? (
                               <img src={u.avatar || u.profileImage} alt={u.Username} className="w-full h-full object-cover" />
                             ) : (
-                              <User className="w-3.5 h-3.5 text-slate-500" />
+                              <User className="w-3.5 h-3.5 text-slate-500 group-hover:text-teal-600 transition-colors" />
                             )}
                           </div>
                           <div>
-                            <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                            <div className="font-bold text-slate-900 group-hover:text-teal-700 transition-colors flex items-center gap-1.5">
                               <span>{u.Username}</span>
                               {selfUser && (
                                 <span className="text-[10px] bg-teal-100 text-teal-800 font-semibold px-1.5 py-0.2 rounded border border-teal-200" title="Your authenticated Super Admin session">
@@ -671,7 +689,7 @@ export const UserManagementView = () => {
                       <td className="py-3.5 px-6">
                         <div className="flex items-center gap-1.5 text-slate-700">
                           <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span className="font-mono text-[11px] truncate max-w-[200px]">{u.Email}</span>
+                          <span className="font-mono text-[11px] truncate max-w-[220px]">{u.Email}</span>
                         </div>
                       </td>
 
@@ -771,10 +789,36 @@ export const UserManagementView = () => {
                     <span className="text-slate-500 text-[11px]">System User ID</span>
                     <span className="font-mono font-bold text-slate-900">#{selectedUserForDetail.UserId}</span>
                   </div>
+                  {selectedUserForDetail.FullName && (
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-500 text-[11px]">Full Name</span>
+                      <span className="font-bold text-slate-900">{formatPersonName(selectedUserForDetail.FullName)}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between items-center">
                     <span className="text-slate-500 text-[11px]">Username</span>
                     <span className="font-bold text-slate-900 font-mono">@{selectedUserForDetail.Username}</span>
                   </div>
+                  {selectedUserForDetail.Phone && (
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-500 text-[11px]">Phone Number</span>
+                      <span className="font-mono text-slate-800">{selectedUserForDetail.Phone}</span>
+                    </div>
+                  )}
+                  {selectedUserForDetail.CreatedAt && (
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-500 text-[11px]">Registered Date</span>
+                      <span className="font-mono text-slate-600 text-[11px]">
+                        {new Date(selectedUserForDetail.CreatedAt).toLocaleString('en-IN', {
+                          year: 'numeric',
+                          month: 'short',
+                          day: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </span>
+                    </div>
+                  )}
                   <div className="flex justify-between items-center">
                     <span className="text-slate-500 text-[11px]">Registered Email</span>
                     <span className="font-mono text-slate-700">{selectedUserForDetail.Email}</span>

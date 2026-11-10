@@ -1,30 +1,30 @@
 import React, { useState, useEffect } from 'react';
-import {
-  Stethoscope,
-  Search,
-  Filter,
-  RefreshCw,
-  LayoutGrid,
-  List,
-  Eye,
-  Calendar,
-  Clock,
-  Award,
-  DollarSign,
-  AlertCircle,
-  Building,
-} from 'lucide-react';
+import { Stethoscope, Search, RefreshCw, AlertCircle, Phone, Mail, Clock, GraduationCap } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
+import adminService from '../services/adminService';
+import { usePagedList } from '../hooks/usePagedList';
 import { Pagination } from '../../superadmin/components/Pagination.jsx';
 import { DoctorAvailabilityModal } from '../../../components/doctors/DoctorAvailabilityModal';
 
+const selectCls =
+  'px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600';
+
+const statusCls = (status) =>
+  status === 'On Duty'
+    ? 'bg-emerald-100 text-emerald-800'
+    : status === 'In Surgery'
+    ? 'bg-purple-100 text-purple-800'
+    : status === 'Available'
+    ? 'bg-sky-100 text-sky-800'
+    : 'bg-slate-100 text-slate-600';
+
+// Same roster as the Super Admin Doctor Management view, without registration (Super Admin only).
 export const AdminDoctorsView = () => {
   const [availabilityDoctor, setAvailabilityDoctor] = useState(null);
   const {
     doctors,
     loadingDoctors,
     doctorsError,
-    doctorsStatus,
     fetchDoctors,
     setSelectedDoctor,
     formatINR,
@@ -32,90 +32,108 @@ export const AdminDoctorsView = () => {
     setSearchQuery,
   } = useAdmin();
 
-  const [selectedSpecialty, setSelectedSpecialty] = useState('All');
-  const [viewMode, setViewMode] = useState('grid');
+  const [selectedSpecialty, setSelectedSpecialty] = useState('');
+  const [specializations, setSpecializations] = useState([]);
+  const [viewMode, setViewMode] = useState('table');
 
   // Pagination state (10 records per page by default)
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  const specialties = [
-    'All',
-    ...new Set(
-      doctors
-        .map((d) => d.Specialization || d.specialization || d.specialty || d.Specialty)
-        .filter(Boolean)
-    ),
-  ];
+  useEffect(() => {
+    adminService.getSpecializations().then(setSpecializations).catch(() => setSpecializations([]));
+  }, []);
 
-  const filteredDoctors = doctors.filter((doc) => {
-    const q = searchQuery.toLowerCase().trim();
-    const docName = (
-      doc.DoctorName ||
-      doc.doctorName ||
-      doc.name ||
-      (doc.FirstName ? `${doc.FirstName} ${doc.LastName || ''}`.trim() : '')
-    ).toLowerCase();
-    const specialty = (
-      doc.Specialization ||
-      doc.specialization ||
-      doc.specialty ||
-      doc.Specialty ||
-      ''
-    ).toLowerCase();
-    const days = (doc.WorkingDays || doc.workingDays || doc.availableDays || '').toString().toLowerCase();
-    const id = String(doc.DoctorId || doc.doctorId || doc.id || doc.Id || '').toLowerCase();
-
-    const matchesSearch =
-      !q || docName.includes(q) || specialty.includes(q) || days.includes(q) || id.includes(q);
-
-    const docSpecialty = doc.Specialization || doc.specialization || doc.specialty || doc.Specialty || '';
-    const matchesSpecialty = selectedSpecialty === 'All' || docSpecialty === selectedSpecialty;
-
-    return matchesSearch && matchesSpecialty;
+  // Search, filter and paging run on the server across every doctor
+  const {
+    items: paginatedDoctors,
+    total: totalMatches,
+    loading: loadingPage,
+    error: pageError,
+    reload,
+  } = usePagedList(adminService.getDoctorsPage, {
+    page: currentPage,
+    pageSize,
+    search: searchQuery.trim(),
+    filters: { Specialization: selectedSpecialty },
   });
+
+  // Refetch the page whenever the full roster reloads (Refresh button)
+  useEffect(() => {
+    reload();
+  }, [doctors, reload]);
 
   // Pagination: reset to page 1 when filters change, clamp when the list shrinks
   useEffect(() => {
     setCurrentPage(1);
   }, [searchQuery, selectedSpecialty]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredDoctors.length / pageSize));
+  const totalPages = Math.max(1, Math.ceil(totalMatches / pageSize));
   useEffect(() => {
-    if (currentPage > totalPages) setCurrentPage(totalPages);
-  }, [totalPages, currentPage]);
+    if (!loadingPage && currentPage > totalPages) setCurrentPage(totalPages);
+  }, [loadingPage, totalPages, currentPage]);
 
-  const pageStart = (currentPage - 1) * pageSize;
-  const paginatedDoctors = filteredDoctors.slice(pageStart, pageStart + pageSize);
+  const loading = loadingDoctors || loadingPage;
+  const listError = pageError || doctorsError;
+
+  const pagination = (
+    <Pagination
+      currentPage={currentPage}
+      totalRecords={totalMatches}
+      pageSize={pageSize}
+      onPageChange={setCurrentPage}
+      onPageSizeChange={(newSize) => {
+        setPageSize(newSize);
+        setCurrentPage(1);
+      }}
+      recordLabel="doctors"
+    />
+  );
 
   return (
     <div className="space-y-6">
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold text-slate-900">Medical Specialists & Physicians</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-xl font-bold text-slate-900">Doctor & Medical Specialist Roster</h1>
             <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200">
-              {doctors.length} Doctors · GET /admin-profile/doctors
+              {doctors.length} Physicians · Lunar Hospitals
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Attending clinical faculty, consultation tariffs (₹ INR), OPD shift schedules, and specializations.
+            Specialist assignments, council registrations (NMC/KMC), consultation fees (₹ INR), and on-duty availability.
           </p>
         </div>
 
         <button
           onClick={fetchDoctors}
-          disabled={loadingDoctors}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-700 bg-white border border-teal-300 hover:bg-teal-50 rounded-lg transition-colors shadow-2xs self-start sm:self-auto cursor-pointer"
+          disabled={loading}
+          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-teal-700 bg-white border border-teal-300 hover:bg-teal-50 rounded-lg transition-colors shadow-2xs self-start sm:self-auto cursor-pointer disabled:opacity-50"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${loadingDoctors ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           <span>Refresh API</span>
         </button>
       </div>
 
-      {/* Filter and Search Controls */}
-      <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-3">
+      {/* Backend API Error Notice */}
+      {listError && (
+        <div className="p-3.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-900 text-xs flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{listError}</span>
+          </div>
+          <button
+            onClick={fetchDoctors}
+            className="px-2.5 py-1 text-xs font-semibold text-rose-800 bg-rose-100 hover:bg-rose-200 rounded border border-rose-300 transition-colors cursor-pointer shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Filter & Search Bar */}
+      <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs">
         <div className="flex flex-col md:flex-row gap-3 items-center justify-between">
           <div className="relative w-full md:max-w-md">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -123,356 +141,195 @@ export const AdminDoctorsView = () => {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by doctor name, specialization, or working days..."
-              className="w-full pl-9 pr-4 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
+              placeholder="Search by name, specialty, qualification, phone (+91), email..."
+              className="w-full pl-9 pr-4 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
             />
           </div>
 
           <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
-            {/* Specialization Filter */}
-            <select
-              value={selectedSpecialty}
-              onChange={(e) => setSelectedSpecialty(e.target.value)}
-              className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
-            >
-              {specialties.map((s) => (
-                <option key={s} value={s}>
-                  {s === 'All' ? 'All Specializations' : s}
-                </option>
-              ))}
+            <select value={selectedSpecialty} onChange={(e) => setSelectedSpecialty(e.target.value)} className={selectCls}>
+              <option value="">All Specialities</option>
+              {specializations.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
-
-            {/* View Toggle */}
-            <div className="flex items-center border border-slate-200 rounded-lg bg-slate-50 p-0.5 ml-auto md:ml-0">
-              <button
-                onClick={() => setViewMode('grid')}
-                className={`p-1.5 rounded ${
-                  viewMode === 'grid' ? 'bg-white shadow-2xs text-teal-700' : 'text-slate-400 hover:text-slate-700'
-                }`}
-                title="Grid View"
-              >
-                <LayoutGrid className="w-3.5 h-3.5" />
-              </button>
-              <button
-                onClick={() => setViewMode('table')}
-                className={`p-1.5 rounded ${
-                  viewMode === 'table' ? 'bg-white shadow-2xs text-teal-700' : 'text-slate-400 hover:text-slate-700'
-                }`}
-                title="Table View"
-              >
-                <List className="w-3.5 h-3.5" />
-              </button>
+            <div className="flex items-center rounded-lg border border-slate-200 p-0.5 bg-slate-50">
+              {['table', 'grid'].map((mode) => (
+                <button
+                  key={mode}
+                  onClick={() => setViewMode(mode)}
+                  className={`px-2.5 py-1 text-xs font-semibold rounded cursor-pointer ${
+                    viewMode === mode ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  {mode === 'table' ? 'Table' : 'Cards'}
+                </button>
+              ))}
             </div>
           </div>
         </div>
       </div>
 
-      {/* Main Content Render */}
-      {loadingDoctors ? (
+      {loading && paginatedDoctors.length === 0 ? (
         <div className="bg-white rounded-xl border border-slate-200 p-12 text-center shadow-2xs">
-          <div className="inline-block animate-spin rounded-full h-8 w-8 border-3 border-teal-600 border-t-transparent mb-3"></div>
-          <h3 className="text-sm font-bold text-slate-800">Fetching Doctor Roster...</h3>
-          <p className="text-xs text-slate-500 mt-1">Connecting to GET /admin-profile/doctors</p>
+          <RefreshCw className="w-8 h-8 text-teal-600 animate-spin mx-auto mb-3" />
+          <h3 className="text-sm font-bold text-slate-800">Loading Doctor Roster</h3>
         </div>
-      ) : doctorsError ? (
-        <div className="bg-white rounded-xl border border-rose-200 p-8 text-center shadow-2xs">
-          <AlertCircle className="w-8 h-8 mx-auto text-rose-500 mb-2" />
-          <h3 className="text-sm font-bold text-slate-900">Failed to Load Doctor Roster</h3>
-          <p className="text-xs text-rose-600 mt-1 max-w-md mx-auto">{doctorsError}</p>
-          <div className="mt-4 flex items-center justify-center gap-2">
-            <button
-              onClick={fetchDoctors}
-              className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold rounded-lg transition-colors"
-            >
-              Retry API Request
-            </button>
-          </div>
-        </div>
-      ) : filteredDoctors.length === 0 ? (
-        <div className="bg-white rounded-xl border border-slate-200 p-12 text-center shadow-2xs">
-          <Stethoscope className="w-8 h-8 mx-auto text-slate-300 mb-2" />
+      ) : paginatedDoctors.length === 0 ? (
+        <div className="bg-white rounded-xl border border-dashed border-slate-300 p-12 text-center shadow-2xs">
+          <Stethoscope className="w-10 h-10 text-slate-400 mx-auto mb-3" />
           <h3 className="text-sm font-bold text-slate-800">No Doctors Found</h3>
           <p className="text-xs text-slate-500 mt-1">
-            {searchQuery
-              ? `No doctors match "${searchQuery}". Try a different search term.`
-              : 'There are currently no doctors on the roster.'}
+            {doctors.length === 0 ? 'No doctor records loaded. Click Refresh API.' : 'No doctors matched your current search filters.'}
           </p>
-          {searchQuery && (
-            <button
-              onClick={() => {
-                setSearchQuery('');
-                setSelectedSpecialty('All');
-              }}
-              className="mt-3 text-xs font-semibold text-teal-700 hover:text-teal-900"
-            >
-              Clear filters
-            </button>
-          )}
         </div>
       ) : viewMode === 'grid' ? (
-        /* Grid Card View */
         <div className="space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {paginatedDoctors.map((doc, i) => {
-            const idx = pageStart + i;
-            const docName =
-              doc.DoctorName ||
-              doc.doctorName ||
-              doc.name ||
-              (doc.FirstName ? `${doc.FirstName} ${doc.LastName || ''}`.trim() : null) ||
-              `Doctor #${doc.DoctorId || doc.doctorId || doc.id || idx + 1}`;
-            const specialty =
-              doc.Specialization || doc.specialization || doc.specialty || doc.Specialty || 'Not specified';
-            const fee = doc.Fee ?? doc.fee ?? doc.consultationFee ?? 0;
-            const exp =
-              doc.ExperienceYears ??
-              doc.experienceYears ??
-              doc.yearsOfExperience ??
-              doc.experience ??
-              0;
-            const hasDoctorId = Boolean(doc.DoctorId || doc.doctorId);
-            const activeDoctorId = doc.DoctorId || doc.doctorId;
-            const activeUserId = doc.userId || doc.UserId;
-
-            return (
-              <div
-                key={activeDoctorId || doc.id || idx}
-                onClick={() => setSelectedDoctor(doc)}
-                className={`bg-white rounded-xl border p-4 shadow-2xs hover:shadow-xs transition-all cursor-pointer flex flex-col justify-between ${
-                  hasDoctorId ? 'border-slate-200 hover:border-teal-300' : 'border-amber-200 bg-amber-50/10'
-                }`}
-              >
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {paginatedDoctors.map((doc) => (
+              <div key={doc.id} className="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs hover:shadow-xs transition-all flex flex-col justify-between">
                 <div>
-                  <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start justify-between gap-3 mb-3">
                     <div className="flex items-center gap-3">
-                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm shrink-0 border ${
-                        hasDoctorId ? 'bg-teal-50 text-teal-800 border-teal-200' : 'bg-amber-50 text-amber-800 border-amber-200'
-                      }`}>
+                      <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-teal-700 to-teal-500 flex items-center justify-center font-bold text-white text-xs shadow-xs">
                         Dr
                       </div>
-                      <div className="min-w-0">
-                        <h4 className="text-xs font-bold text-slate-900 truncate">{docName}</h4>
-                        <div className="flex items-center gap-1.5 mt-0.5">
-                          {hasDoctorId ? (
-                            <span className="text-[11px] font-mono font-bold text-emerald-800">
-                              Doc #{activeDoctorId}
-                            </span>
-                          ) : (
-                            <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 px-1 py-0.2 rounded border border-amber-200">
-                              No Profile
-                            </span>
-                          )}
-                          {activeUserId && (
-                            <span className="text-[10px] font-mono text-slate-400">
-                              (User #{activeUserId})
-                            </span>
-                          )}
-                        </div>
+                      <div>
+                        <h3 onClick={() => setSelectedDoctor(doc)} className="text-sm font-bold text-slate-900 hover:text-teal-700 cursor-pointer capitalize">
+                          {doc.name}
+                        </h3>
+                        <div className="text-[11px] font-medium text-teal-800">{doc.specialty}</div>
                       </div>
                     </div>
-                    <span className="text-[11px] font-mono font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded border border-teal-200 shrink-0">
-                      {formatINR(fee)}
+                    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${statusCls(doc.status)}`}>{doc.status}</span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 mb-3">
+                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200">
+                      {doc.doctorCode}
                     </span>
+                    {doc.gender && (
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                        {doc.gender}
+                      </span>
+                    )}
                   </div>
 
-                  <div className="mt-3 inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-700">
-                    {specialty}
-                  </div>
-
-                  <div className="space-y-1.5 text-xs text-slate-600 mt-3 pt-3 border-t border-slate-100">
-                    <div className="flex items-center gap-2">
-                      <Award className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span className="text-[11px]">{exp} Years Clinical Experience</span>
+                  <div className="space-y-2 py-3 border-y border-slate-100 text-xs">
+                    <div className="flex items-start gap-2">
+                      <GraduationCap className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                      <span className="font-medium text-slate-800">{doc.qualification || '—'}</span>
                     </div>
-                    {doc.WorkingDays && (
-                      <div className="flex items-center gap-2">
-                        <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        <span className="text-[11px] font-medium">{doc.WorkingDays}</span>
-                      </div>
-                    )}
-                    {doc.ShiftTiming && (
-                      <div className="flex items-center gap-2">
-                        <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        <span className="text-[11px] font-mono">{doc.ShiftTiming}</span>
-                      </div>
-                    )}
+                    <div className="flex justify-between"><span className="text-slate-500">Experience:</span><span className="font-bold text-slate-800 font-mono">{doc.experience} Years</span></div>
+                    <div className="flex justify-between"><span className="text-slate-500">Consultation Fee:</span><span className="font-bold text-teal-800 font-mono">{formatINR(doc.consultationFee)}</span></div>
+                    <div className="flex justify-between"><span className="text-slate-500">OPD Cabin:</span><span className="font-medium text-slate-700">{doc.roomNumber}</span></div>
+                  </div>
+
+                  <div className="pt-3 space-y-1.5 text-[11px] text-slate-800">
+                    <div className="flex items-center gap-2"><Phone className="w-3.5 h-3.5 text-slate-400" /><span className="font-mono">{doc.phone}</span></div>
+                    <div className="flex items-center gap-2"><Mail className="w-3.5 h-3.5 text-slate-400" /><span className="truncate">{doc.email}</span></div>
+                    <div className="flex items-center gap-2"><Clock className="w-3.5 h-3.5 text-slate-400" /><span className="font-mono text-slate-600">{doc.opdTimings}</span></div>
                   </div>
                 </div>
 
-                <div className="mt-4 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
+                <div className="mt-4 pt-3 border-t border-slate-100 flex items-center gap-1.5">
                   <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setAvailabilityDoctor(doc);
-                    }}
-                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 rounded-md border border-teal-200 transition-colors cursor-pointer"
-                    title="Manage Availability Schedule (API)"
+                    onClick={() => setSelectedDoctor(doc)}
+                    className="flex-1 py-1.5 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors cursor-pointer"
                   >
-                    <Calendar className="w-3 h-3 text-teal-600" />
-                    <span>Availability</span>
+                    View Details
                   </button>
-                  <span className="font-semibold text-teal-700 hover:text-teal-900 flex items-center gap-1">
-                    Profile Details →
-                  </span>
+                  <button
+                    onClick={() => setAvailabilityDoctor(doc)}
+                    className="px-2.5 py-1.5 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors cursor-pointer"
+                  >
+                    Availability
+                  </button>
                 </div>
               </div>
-            );
-          })}
-        </div>
-
-        {/* Pagination for Grid View */}
-        <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
-          <Pagination
-            currentPage={currentPage}
-            totalRecords={filteredDoctors.length}
-            pageSize={pageSize}
-            onPageChange={setCurrentPage}
-            onPageSizeChange={(newSize) => {
-              setPageSize(newSize);
-              setCurrentPage(1);
-            }}
-            recordLabel="doctors"
-            className="border-t-0"
-          />
-        </div>
+            ))}
+          </div>
+          <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">{pagination}</div>
         </div>
       ) : (
-        /* Table View */
         <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse min-w-[700px]">
+            <table className="w-full text-left border-collapse min-w-[900px]">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
-                  <th className="py-3 px-4">Doctor ID</th>
-                  <th className="py-3 px-4">Physician Name</th>
-                  <th className="py-3 px-3">Specialization</th>
+                  <th className="py-3 px-4">Code</th>
+                  <th className="py-3 px-4">Doctor</th>
+                  <th className="py-3 px-3">Specialty</th>
                   <th className="py-3 px-3">Experience</th>
-                  <th className="py-3 px-3">Duty Schedule</th>
-                  <th className="py-3 px-3">Consultation Tariff</th>
-                  <th className="py-3 px-4 text-right">Action</th>
+                  <th className="py-3 px-4">Phone & Email</th>
+                  <th className="py-3 px-3">Fee (₹) / Room</th>
+                  <th className="py-3 px-3">Status</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
-                {paginatedDoctors.map((doc, i) => {
-                  const idx = pageStart + i;
-                  const docName =
-                    doc.DoctorName ||
-                    doc.doctorName ||
-                    doc.name ||
-                    (doc.FirstName ? `${doc.FirstName} ${doc.LastName || ''}`.trim() : null) ||
-                    `Doctor #${doc.DoctorId || doc.doctorId || doc.id || idx + 1}`;
-                  const specialty =
-                    doc.Specialization || doc.specialization || doc.specialty || doc.Specialty || 'Not specified';
-                  const fee = doc.Fee ?? doc.fee ?? doc.consultationFee ?? 0;
-                  const exp =
-                    doc.ExperienceYears ??
-                    doc.experienceYears ??
-                    doc.yearsOfExperience ??
-                    doc.experience ??
-                    0;
-                  const hasDoctorId = Boolean(doc.DoctorId || doc.doctorId);
-                  const activeDoctorId = doc.DoctorId || doc.doctorId;
-                  const activeUserId = doc.userId || doc.UserId;
-
-                  return (
-                    <tr
-                      key={activeDoctorId || doc.id || idx}
-                      onClick={() => setSelectedDoctor(doc)}
-                      className="hover:bg-slate-50/80 cursor-pointer transition-colors"
-                    >
-                      <td className="py-3.5 px-4 font-mono font-semibold text-slate-800">
-                        {hasDoctorId ? (
-                          <div className="space-y-0.5">
-                            <span className="font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 inline-block text-[11px]">
-                              Doc #{activeDoctorId}
-                            </span>
-                            {activeUserId && (
-                              <div className="text-[10px] text-slate-400">
-                                User #{activeUserId}
-                              </div>
-                            )}
-                          </div>
-                        ) : (
-                          <div className="space-y-0.5">
-                            <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 inline-block">
-                              No Profile
-                            </span>
-                            {activeUserId && (
-                              <div className="text-[10px] text-slate-400">
-                                User #{activeUserId}
-                              </div>
-                            )}
-                          </div>
+                {paginatedDoctors.map((doc) => (
+                  <tr key={doc.id} className="hover:bg-slate-50/80 transition-colors">
+                    <td className="py-3.5 px-4">
+                      <span className="font-mono text-[11px] font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded border border-teal-200 whitespace-nowrap">
+                        {doc.doctorCode}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-slate-900 whitespace-nowrap capitalize">{doc.name}</span>
+                        {doc.gender && (
+                          <span className="text-[10px] font-semibold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
+                            {doc.gender}
+                          </span>
                         )}
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <div className="font-bold text-slate-900">{docName}</div>
-                      </td>
-                      <td className="py-3.5 px-3">
-                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium text-[11px]">
-                          {specialty}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-3 text-slate-700">
-                        {exp} years
-                      </td>
-                      <td className="py-3.5 px-3">
-                        <div className="font-medium text-slate-800">{doc.WorkingDays || 'Full Week'}</div>
-                        <div className="text-[10px] text-slate-500 font-mono mt-0.5">
-                          {doc.ShiftTiming || 'Not specified'}
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-3 font-mono font-bold text-teal-800">
-                        {formatINR(fee)}
-                      </td>
-                      <td className="py-3.5 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setAvailabilityDoctor(doc);
-                            }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md transition-colors cursor-pointer"
-                            title="Manage Availability Schedule"
-                          >
-                            <Calendar className="w-3 h-3 text-teal-600" />
-                            <span>Availability</span>
-                          </button>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSelectedDoctor(doc);
-                            }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors cursor-pointer"
-                          >
-                            <Eye className="w-3 h-3" />
-                            <span>View</span>
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
+                      </div>
+                      <div className="text-[11px] text-slate-500 truncate max-w-[200px]" title={doc.qualification}>
+                        {doc.qualification}
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-3">
+                      <span className="font-medium text-slate-800 max-w-[170px] truncate block" title={doc.specialty}>{doc.specialty}</span>
+                    </td>
+                    <td className="py-3.5 px-3">
+                      <span className="font-mono font-bold text-slate-800">{doc.experience} yrs</span>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="font-mono text-[11px] text-slate-800">{doc.phone}</div>
+                      <div className="text-[11px] text-slate-500 truncate max-w-[180px]">{doc.email}</div>
+                    </td>
+                    <td className="py-3.5 px-3">
+                      <div className="font-mono font-bold text-teal-800">{formatINR(doc.consultationFee)}</div>
+                      <div className="text-[10px] text-slate-500 truncate max-w-[120px]">{doc.roomNumber}</div>
+                    </td>
+                    <td className="py-3.5 px-3">
+                      <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full inline-block ${statusCls(doc.status)}`}>
+                        {doc.status}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4 text-right">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => setAvailabilityDoctor(doc)}
+                          className="px-2.5 py-1 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md transition-colors cursor-pointer"
+                        >
+                          Availability
+                        </button>
+                        <button
+                          onClick={() => setSelectedDoctor(doc)}
+                          className="px-2.5 py-1 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors cursor-pointer"
+                        >
+                          Details
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
-
-          {/* Pagination for Table View */}
-          <Pagination
-            currentPage={currentPage}
-            totalRecords={filteredDoctors.length}
-            pageSize={pageSize}
-            onPageChange={setCurrentPage}
-            onPageSizeChange={(newSize) => {
-              setPageSize(newSize);
-              setCurrentPage(1);
-            }}
-            recordLabel="doctors"
-          />
+          {pagination}
         </div>
       )}
 
-      {/* Doctor Availability Schedule Modal */}
       <DoctorAvailabilityModal
         isOpen={Boolean(availabilityDoctor)}
         onClose={() => setAvailabilityDoctor(null)}

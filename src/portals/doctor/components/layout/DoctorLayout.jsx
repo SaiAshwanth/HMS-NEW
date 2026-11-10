@@ -9,7 +9,7 @@ export const DoctorLayout = ({ children }) => {
   const [isMobileOpen, setIsMobileOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-[#F4F8F6] flex font-sans text-slate-900 antialiased overflow-x-hidden relative selection:bg-emerald-600 selection:text-white">
+    <div className="min-h-screen bg-[#F4F8F6] flex font-sans text-slate-900 antialiased overflow-x-hidden relative">
       {/* Desktop Sidebar */}
       <div className="hidden lg:block w-64 shrink-0 h-screen sticky top-0 z-40 border-r border-slate-200/80 bg-white">
         <DoctorSidebar />
