@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useDoctorStore } from '../stores/useDoctorStore';
+import { formatPersonName } from '../../../utils/format.jsx';
 import { WardRoundModal } from '../components/ipd/WardRoundModal';
 import {
   BedDouble,
@@ -417,7 +418,7 @@ export const AdmittedPatientsPage = () => {
                               {getInitials(p.patientName)}
                             </div>
                             <span className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
-                              {p.patientName}
+                              {formatPersonName(p.patientName)}
                             </span>
                           </div>
                         </td>

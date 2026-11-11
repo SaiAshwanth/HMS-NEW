@@ -1,4 +1,5 @@
 import axiosInstance from '../axios/axios.js';
+import { formatPersonName } from '../utils/format.jsx';
 
 /**
  * Super Admin User Management API Service
@@ -29,28 +30,57 @@ export const superAdminUserService = {
    * @returns {Promise<{ users: Array, meta: Object, message: string }>}
    */
   getUsers: async (filters = {}) => {
-    const params = {};
-    if (filters.roleName && filters.roleName !== 'All') {
-      params.roleName = filters.roleName;
-    }
-    if (filters.isActive !== undefined && filters.isActive !== 'All' && filters.isActive !== '') {
-      params.isActive = String(filters.isActive) === 'true';
-    }
-    if (filters.page != null) {
-      params.page = Math.max(1, Number(filters.page) || 1);
-    }
-    if (filters.pageSize != null) {
-      params.pageSize = Math.min(100, Math.max(1, Number(filters.pageSize) || 10));
+    const params = new URLSearchParams();
+
+    const page = filters.page != null ? Math.max(1, Number(filters.page) || 1) : 1;
+    const pageSize = filters.pageSize != null ? Math.min(100, Math.max(1, Number(filters.pageSize) || 10)) : 10;
+    params.set('page', String(page));
+    params.set('pageSize', String(pageSize));
+
+    if (filters.search && String(filters.search).trim()) {
+      params.set('search', String(filters.search).trim());
     }
 
-    const response = await axiosInstance.get('/superadmin/users', { params });
+    if (filters.roleName && filters.roleName !== 'All') {
+      params.set('roleName', String(filters.roleName).trim());
+    }
+
+    if (filters.isActive !== undefined && filters.isActive !== 'All' && filters.isActive !== '') {
+      params.set('isActive', String(String(filters.isActive) === 'true'));
+    }
+
+    const response = await axiosInstance.get(`/superadmin/users?${params.toString()}`);
     const data = response.data;
-    const users = Array.isArray(data?.data) ? data.data : [];
+    const rawUsers = Array.isArray(data?.data) ? data.data : [];
+    const users = rawUsers.map((u) => ({
+      ...u,
+      id: u.UserId ?? u.id,
+      UserId: u.UserId ?? u.id,
+      userId: u.UserId ?? u.id,
+      username: u.Username ?? u.username ?? '',
+      Username: u.Username ?? u.username ?? '',
+      email: u.Email ?? u.email ?? '',
+      Email: u.Email ?? u.email ?? '',
+      roleName: u.RoleName ?? u.roleName ?? '',
+      RoleName: u.RoleName ?? u.roleName ?? '',
+      isActive: Boolean(u.IsActive ?? u.isActive),
+      IsActive: Boolean(u.IsActive ?? u.isActive),
+      isLocked: Boolean(u.IsLocked ?? u.isLocked),
+      IsLocked: Boolean(u.IsLocked ?? u.isLocked),
+      createdAt: u.CreatedAt ?? u.createdAt ?? null,
+      CreatedAt: u.CreatedAt ?? u.createdAt ?? null,
+      fullName: (u.FullName || u.fullName) ? formatPersonName(u.FullName || u.fullName) : null,
+      FullName: (u.FullName || u.fullName) ? formatPersonName(u.FullName || u.fullName) : null,
+      phone: u.Phone ?? u.phone ?? null,
+      Phone: u.Phone ?? u.phone ?? null,
+    }));
+
     const meta = data?.meta || {
       total: users.length,
-      page: params.page || 1,
-      pageSize: params.pageSize || 10,
-      totalPages: Math.max(1, Math.ceil(users.length / (params.pageSize || 10))),
+      page,
+      pageSize,
+      totalPages: Math.max(1, Math.ceil(users.length / pageSize)),
+      overallTotal: users.length,
     };
 
     return {
@@ -69,7 +99,30 @@ export const superAdminUserService = {
    */
   getUserById: async (id) => {
     const response = await axiosInstance.get(`/superadmin/users/${encodeURIComponent(id)}`);
-    return response.data?.data || response.data;
+    const raw = response.data?.data || response.data;
+    if (!raw || typeof raw !== 'object') return raw;
+    return {
+      ...raw,
+      id: raw.UserId ?? raw.id,
+      UserId: raw.UserId ?? raw.id,
+      userId: raw.UserId ?? raw.id,
+      username: raw.Username ?? raw.username ?? '',
+      Username: raw.Username ?? raw.username ?? '',
+      email: raw.Email ?? raw.email ?? '',
+      Email: raw.Email ?? raw.email ?? '',
+      roleName: raw.RoleName ?? raw.roleName ?? '',
+      RoleName: raw.RoleName ?? raw.roleName ?? '',
+      isActive: Boolean(raw.IsActive ?? raw.isActive),
+      IsActive: Boolean(raw.IsActive ?? raw.isActive),
+      isLocked: Boolean(raw.IsLocked ?? raw.isLocked),
+      IsLocked: Boolean(raw.IsLocked ?? raw.isLocked),
+      createdAt: raw.CreatedAt ?? raw.createdAt ?? null,
+      CreatedAt: raw.CreatedAt ?? raw.createdAt ?? null,
+      fullName: (raw.FullName || raw.fullName) ? formatPersonName(raw.FullName || raw.fullName) : null,
+      FullName: (raw.FullName || raw.fullName) ? formatPersonName(raw.FullName || raw.fullName) : null,
+      phone: raw.Phone ?? raw.phone ?? null,
+      Phone: raw.Phone ?? raw.phone ?? null,
+    };
   },
 
   /**

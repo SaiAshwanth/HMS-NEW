@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatPersonName } from '../../../utils/format.jsx';
 import {
   Activity,
   Search,
@@ -71,6 +72,13 @@ export const AdminRadiologyView = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
+              {filteredOrders.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="py-10 text-center text-slate-400">
+                    No radiology orders found.
+                  </td>
+                </tr>
+              )}
               {filteredOrders.map((order) => (
                 <tr key={order.id} className="hover:bg-slate-50/80 transition-colors">
                   <td className="py-3.5 px-4 font-mono font-semibold text-slate-900">
@@ -81,7 +89,7 @@ export const AdminRadiologyView = () => {
                     <div className="text-[10px] text-slate-400 mt-0.5">Priority: {order.priority}</div>
                   </td>
                   <td className="py-3.5 px-3">
-                    <div className="font-semibold text-slate-800">{order.patientName}</div>
+                    <div className="font-semibold text-slate-800">{formatPersonName(order.patientName)}</div>
                     <div className="text-[10px] text-slate-400 font-mono">ID: #{order.patientId}</div>
                   </td>
                   <td className="py-3.5 px-3 text-slate-700">

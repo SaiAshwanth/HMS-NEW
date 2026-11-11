@@ -18,10 +18,10 @@ export const AdminPharmacistDetailModal = () => {
 
   const name = selectedPharmacist.name || selectedPharmacist.PharmacistName || 'Clinical Pharmacist';
   const id = selectedPharmacist.pharmacistId || selectedPharmacist.id || 'N/A';
-  const license = selectedPharmacist.licenseNumber || 'Verified Registration';
-  const qualification = selectedPharmacist.qualification || 'Pharmacy Degree';
-  const shift = selectedPharmacist.shift || 'General Shift';
-  const counter = selectedPharmacist.assignedCounter || 'Main Pharmacy Counter';
+  const license = selectedPharmacist.licenseNumber || 'Not specified';
+  const qualification = selectedPharmacist.qualification || 'Not specified';
+  const shift = selectedPharmacist.shift || 'Not specified';
+  const counter = selectedPharmacist.assignedCounter || 'Not specified';
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
@@ -106,7 +106,7 @@ export const AdminPharmacistDetailModal = () => {
                   Phone Contact
                 </span>
                 <div className="font-semibold text-slate-800 font-mono">
-                  {selectedPharmacist.phone || '+91 98200 99881'}
+                  {selectedPharmacist.phone || 'N/A'}
                 </div>
               </div>
             </div>

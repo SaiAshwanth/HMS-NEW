@@ -1,8 +1,9 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import axiosInstance from '../../../axios/axios';
 import { Link } from 'react-router-dom';
 import { usePatient } from '../context/PatientContext';
 import {
-  UserPlus, X, Users, HeartPulse, ShieldCheck,
+  User, UserPlus, X, Users, HeartPulse, ShieldCheck,
   CheckCircle2, AlertCircle, CheckCircle, ArrowLeft, Home
 } from 'lucide-react';
 
@@ -29,7 +30,7 @@ const PatientRegister = ({ onClose }) => {
 
     // Section 3: Clinical Intake
     bloodGroup: '',
-    department: 'General Internal Medicine',
+    department: '',
     attendingDoctor: '',
     admissionType: 'Outpatient (OPD)',
     chiefComplaint: '',
@@ -47,6 +48,137 @@ const PatientRegister = ({ onClose }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [usernameMsg, setUsernameMsg] = useState('');
+  const [usernameTaken, setUsernameTaken] = useState(false);
+  const [isCheckingUsername, setIsCheckingUsername] = useState(false);
+
+
+  useEffect(() => {
+    const trimmed = (formData.username || '').trim();
+    if (trimmed.length < 3) {
+      setUsernameMsg('');
+      setUsernameTaken(false);
+      setIsCheckingUsername(false);
+      return;
+    }
+
+    setIsCheckingUsername(true);
+    const t = setTimeout(async () => {
+      try {
+        const r = await axiosInstance.get('/patient-auth/username-available', {
+          params: { username: trimmed },
+          skipAuth: true,
+        });
+        const isAvail = Boolean(r.data?.data?.available);
+        setUsernameMsg(isAvail ? 'Username is available.' : (r.data?.message || 'Username already exists.'));
+        setUsernameTaken(!isAvail);
+      } catch (err) {
+        if (err.response?.status === 422) {
+          setUsernameMsg('');
+          setUsernameTaken(false);
+        } else {
+          const msg = err.response?.data?.message || 'Username already exists.';
+          setUsernameMsg(msg);
+          setUsernameTaken(true);
+        }
+      } finally {
+        setIsCheckingUsername(false);
+      }
+    }, 500);
+
+    return () => clearTimeout(t);
+  }, [formData.username]);
+
+  // 2. Patient already exists? (NEW per PDF Section 2: GET /patient-auth/patient-exists)
+  useEffect(() => {
+    const parts = (formData.fullName || '').trim().split(/\s+/);
+    const firstName = parts[0] || '';
+    const lastName = parts.slice(1).join(' ') || '';
+    const cleanDigits = (formData.phone || '').replace(/\D/g, '').slice(-10);
+
+    if (!firstName || cleanDigits.length < 10) {
+      setPatientMsg('');
+      setPatientExists(false);
+      setIsCheckingPatient(false);
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        if (next.phone?.includes('name and phone') || next.phone?.includes('already exists')) delete next.phone;
+        if (next.fullName?.includes('name and phone') || next.fullName?.includes('already exists')) delete next.fullName;
+        return next;
+      });
+      setErrorMsg((prev) => (prev?.includes('name and phone') || prev?.includes('already exists') ? '' : prev));
+      return;
+    }
+
+    setIsCheckingPatient(true);
+    const timer = setTimeout(async () => {
+      try {
+        const queryParams = {
+          firstName,
+          phone: cleanDigits,
+        };
+        if (lastName) {
+          queryParams.lastName = lastName;
+        }
+
+        let r = await axiosInstance.get('/patient-auth/patient-exists', {
+          params: queryParams,
+          skipAuth: true,
+        });
+
+        let exists = Boolean(r.data?.data?.exists);
+        let msg = exists
+          ? (r.data?.message || 'A patient with this name and phone number already exists.')
+          : '';
+
+        if (!exists && cleanDigits.length === 10) {
+          try {
+            const r2 = await axiosInstance.get('/patient-auth/patient-exists', {
+              params: {
+                ...queryParams,
+                phone: `+91${cleanDigits}`,
+              },
+              skipAuth: true,
+            });
+            if (r2.data?.data?.exists) {
+              exists = true;
+              msg = r2.data?.message || 'A patient with this name and phone number already exists.';
+            }
+          } catch {}
+        }
+
+        setPatientExists(exists);
+        setPatientMsg(msg);
+
+        setFieldErrors((prev) => {
+          const next = { ...prev };
+          if (exists) {
+            next.phone = msg;
+            next.fullName = msg;
+          } else {
+            if (next.phone?.includes('name and phone') || next.phone?.includes('already exists')) delete next.phone;
+            if (next.fullName?.includes('name and phone') || next.fullName?.includes('already exists')) delete next.fullName;
+          }
+          return next;
+        });
+
+        if (exists) {
+          setErrorMsg(msg);
+        } else {
+          setErrorMsg((prev) => (prev?.includes('name and phone') || prev?.includes('already exists') ? '' : prev));
+        }
+      } catch (err) {
+        if (err.response?.status === 422) {
+          setPatientMsg('');
+          setPatientExists(false);
+        }
+      } finally {
+        setIsCheckingPatient(false);
+      }
+    }, 500);
+
+    return () => clearTimeout(timer);
+  }, [formData.fullName, formData.phone]);
 
   // Dynamic Age Calculation from DOB
   const calculatedAge = useMemo(() => {
@@ -134,6 +266,11 @@ const PatientRegister = ({ onClose }) => {
       case 'relativePhone': {
         if (!val) return 'Relative phone number is required.';
         if (!/^\d{10}$/.test(val)) return 'Phone number must be exactly 10 digits.';
+        return '';
+      }
+
+      case 'bloodGroup': {
+        if (!val) return 'Blood group is required.';
         return '';
       }
 
@@ -258,14 +395,32 @@ const PatientRegister = ({ onClose }) => {
     }
   };
 
+  const isFormValid = useMemo(() => {
+    const requiredFields = [
+      'fullName', 'gender', 'dob', 'phone', 'email', 'address',
+      'relativeName', 'relationship', 'relativePhone', 'bloodGroup',
+      'username', 'password', 'confirmPassword'
+    ];
+    for (const field of requiredFields) {
+      if (validateSingleField(field, formData[field], formData)) {
+        return false;
+      }
+    }
+    return !isLoading;
+  }, [formData, isLoading]);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setHasSubmitted(true);
     setErrorMsg('');
 
+    if (!isFormValid) {
+      return;
+    }
+
     const requiredFields = [
       'fullName', 'gender', 'dob', 'phone', 'email', 'address',
-      'relativeName', 'relationship', 'relativePhone',
+      'relativeName', 'relationship', 'relativePhone', 'bloodGroup',
       'username', 'password', 'confirmPassword'
     ];
 
@@ -280,6 +435,11 @@ const PatientRegister = ({ onClose }) => {
 
     setTouched((prev) => ({ ...prev, ...newTouched }));
     setFieldErrors(newErrors);
+
+    if (usernameTaken) {
+      setErrorMsg('Username already exists. Please choose a different one.');
+      return;
+    }
 
     if (Object.keys(newErrors).length > 0) {
       setErrorMsg('Please correct the highlighted fields before submitting.');
@@ -304,7 +464,7 @@ const PatientRegister = ({ onClose }) => {
         dateOfBirth: formData.dob,
         phone: formData.phone.trim(),
         address: formData.address.trim(),
-        bloodGroup: formData.bloodGroup && formData.bloodGroup !== 'Not Tested' ? formData.bloodGroup : null,
+        bloodGroup: formData.bloodGroup,
         allergies: formData.allergies?.trim() || null,
         relativeName: formData.relativeName.trim(),
         relativeRelationship: formData.relationship.trim(),
@@ -329,13 +489,38 @@ const PatientRegister = ({ onClose }) => {
         window.location.href = '/login';
       }, 2000);
     } catch (err) {
-      if (err.fieldErrors && Object.keys(err.fieldErrors).length > 0) {
-        setFieldErrors((prev) => ({ ...prev, ...err.fieldErrors }));
-        setErrorMsg(err.message || 'Validation failed. Please correct the highlighted errors.');
-      } else if (err.status === 409 || err.message?.includes('already exists')) {
-        setErrorMsg(err.message || 'An account with this username, email, or phone number already exists.');
+      const status = err.status || err.response?.status;
+      const respMsg = err.message || err.response?.data?.message;
+
+      if (status === 401) {
+        setErrorMsg('Token missing or expired. Please log in again.');
+      } else if (status === 403) {
+        setErrorMsg(respMsg || 'Role not allowed.');
+      } else if (status === 409 || respMsg?.includes('already exists')) {
+        const msg = respMsg || 'Username or email already exists.';
+        setErrorMsg(msg);
+        const map = { ...(err.fieldErrors || {}) };
+        if (msg.toLowerCase().includes('username')) map.username = msg;
+        if (msg.toLowerCase().includes('email')) map.email = msg;
+        if (
+          msg.toLowerCase().includes('name and phone') ||
+          msg.toLowerCase().includes('name and mobile') ||
+          msg.toLowerCase().includes('patient with this name') ||
+          msg.toLowerCase().includes('same name')
+        ) {
+          map.fullName = msg;
+          map.phone = msg;
+        } else if (msg.toLowerCase().includes('phone') || msg.toLowerCase().includes('mobile')) {
+          map.phone = msg;
+        }
+        setFieldErrors((prev) => ({ ...prev, ...map }));
+      } else if (status === 422 || (err.fieldErrors && Object.keys(err.fieldErrors).length > 0)) {
+        if (err.fieldErrors && Object.keys(err.fieldErrors).length > 0) {
+          setFieldErrors((prev) => ({ ...prev, ...err.fieldErrors }));
+        }
+        setErrorMsg(respMsg || 'Validation error. Please correct the highlighted errors.');
       } else {
-        setErrorMsg(err.message || 'Registration failed. Please check your details and try again.');
+        setErrorMsg(respMsg || 'Registration failed. Please check your details and try again.');
       }
     } finally {
       setIsLoading(false);
@@ -411,7 +596,7 @@ const PatientRegister = ({ onClose }) => {
           ══════════════════════════════════════════════════════════════════ */}
           <div>
             <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-teal-700 uppercase tracking-wide mb-4">
-              <span className="w-2 h-2 rounded-full bg-teal-600"></span>
+              <User className="w-4 h-4 text-teal-600" />
               1. PATIENT PERSONAL DETAILS
             </div>
 
@@ -565,14 +750,11 @@ const PatientRegister = ({ onClose }) => {
               SECTION 2: ACCOMPANYING RELATIVE / ATTENDANT DETAILS
           ══════════════════════════════════════════════════════════════════ */}
           <div className="rounded-2xl border border-teal-100 bg-teal-50/25 p-4 sm:p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-teal-100/70 pb-3">
+            <div className="flex items-center gap-2 border-b border-teal-100/70 pb-3">
               <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-teal-800 uppercase tracking-wide">
                 <Users className="w-4 h-4 text-teal-600" />
                 2. ACCOMPANYING RELATIVE / ATTENDANT DETAILS
               </div>
-              <span className="text-[11px] font-semibold text-teal-700 bg-teal-100/70 px-2.5 py-0.5 rounded-full border border-teal-200/60">
-                Lunar Hospitals Mandatory Triage
-              </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -669,35 +851,35 @@ const PatientRegister = ({ onClose }) => {
               {/* Row 1: Blood Group (Card), Department, Attending Doctor */}
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
 
-                {/* Blood Group with Optional Card Style */}
-                <div className="sm:col-span-4 bg-amber-50/40 border border-amber-200/70 rounded-xl p-3 flex flex-col justify-between">
-                  <div>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="text-xs font-bold text-slate-800">Blood Group</span>
-                      <span className="text-[10px] font-bold text-amber-800 bg-amber-100/90 px-1.5 py-0.5 rounded">
-                        OPTIONAL
-                      </span>
-                    </div>
-                    <select
-                      name="bloodGroup"
-                      value={formData.bloodGroup}
-                      onChange={handleChange}
-                      className={selectCls}
-                    >
-                      <option value="">-- Leave Optional / Not Tested --</option>
-                      <option value="A+">A+</option>
-                      <option value="A-">A-</option>
-                      <option value="B+">B+</option>
-                      <option value="B-">B-</option>
-                      <option value="O+">O+</option>
-                      <option value="O-">O-</option>
-                      <option value="AB+">AB+</option>
-                      <option value="AB-">AB-</option>
-                    </select>
-                  </div>
-                  <p className="text-[10.5px] text-slate-500 mt-2 leading-tight">
-                    Can be screened at Lunar Hospitals Pathology Lab.
-                  </p>
+                {/* Blood Group */}
+                <div className="sm:col-span-4 flex flex-col justify-start">
+                  <label className={labelCls}>
+                    Blood Group <span className="text-rose-500">*</span>
+                  </label>
+                  <select
+                    name="bloodGroup"
+                    value={formData.bloodGroup}
+                    onChange={handleChange}
+                    onBlur={handleBlur}
+                    className={`w-full px-3.5 py-2.5 bg-slate-50 border rounded-xl text-sm text-slate-800 focus:bg-white focus:ring-2 outline-none transition-all cursor-pointer ${
+                      getFieldError('bloodGroup')
+                        ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500 focus:ring-rose-500/20'
+                        : 'border-slate-200 focus:border-teal-500 focus:ring-teal-500/20'
+                    }`}
+                  >
+                    <option value="">-- Select Blood Group --</option>
+                    <option value="A+">A+</option>
+                    <option value="A-">A-</option>
+                    <option value="B+">B+</option>
+                    <option value="B-">B-</option>
+                    <option value="O+">O+</option>
+                    <option value="O-">O-</option>
+                    <option value="AB+">AB+</option>
+                    <option value="AB-">AB-</option>
+                  </select>
+                  {getFieldError('bloodGroup') && (
+                    <p className="text-xs text-rose-600 mt-1 font-medium">{getFieldError('bloodGroup')}</p>
+                  )}
                 </div>
 
                 {/* Department / Speciality */}
@@ -803,7 +985,7 @@ const PatientRegister = ({ onClose }) => {
           <div className="rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 sm:p-5 space-y-3.5">
             <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-teal-800 uppercase tracking-wide border-b border-slate-200/60 pb-2.5">
               <ShieldCheck className="w-4 h-4 text-teal-600" />
-              4. PATIENT PORTAL LOGIN CREDENTIALS
+              4. Patient Registration
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -821,9 +1003,17 @@ const PatientRegister = ({ onClose }) => {
                   onChange={handleChange}
                   onBlur={handleBlur}
                   placeholder="e.g. ramesh.sharma"
-                  className={`${inputCls} ${getFieldError('username') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500 focus:ring-rose-500/20' : ''}`}
+                  className={`${inputCls} ${getFieldError('username') || usernameTaken ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500 focus:ring-rose-500/20' : ''}`}
                 />
-                {getFieldError('username') && (
+                {isCheckingUsername && (
+                  <p className="text-xs text-slate-500 mt-1">Checking username availability...</p>
+                )}
+                {!isCheckingUsername && usernameMsg && (
+                  <p className={`text-xs mt-1 font-medium ${usernameTaken ? 'text-rose-600' : 'text-emerald-600'}`}>
+                    {usernameMsg}
+                  </p>
+                )}
+                {getFieldError('username') && !usernameMsg && (
                   <p className="text-xs text-rose-600 mt-1 font-medium">{getFieldError('username')}</p>
                 )}
               </div>
@@ -868,10 +1058,6 @@ const PatientRegister = ({ onClose }) => {
                 )}
               </div>
             </div>
-
-            <p className="text-xs text-slate-500 mt-2">
-              These credentials create the patient's login for the patient portal (same username/password they'll use at /login).
-            </p>
           </div>
 
           {/* ── MODAL FOOTER BUTTONS ── */}
@@ -896,7 +1082,7 @@ const PatientRegister = ({ onClose }) => {
 
               <button
                 type="submit"
-                disabled={isLoading}
+                disabled={isLoading || usernameTaken || isCheckingUsername || patientExists || isCheckingPatient}
                 className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold text-sm transition-all shadow-sm hover:shadow active:scale-[0.98] cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {isLoading ? (
@@ -907,7 +1093,7 @@ const PatientRegister = ({ onClose }) => {
                 ) : (
                   <>
                     <CheckCircle2 className="w-4 h-4" />
-                    <span>Register Patient at Lunar Hospitals</span>
+                    <span>Register Patient</span>
                   </>
                 )}
               </button>

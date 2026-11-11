@@ -62,7 +62,7 @@ const StaffDashboard = () => {
 
   const handleLogout = () => {
     logout();
-    navigate('/login');
+    navigate('/login', { replace: true });
   };
 
   // Quick-action modals available from the dashboard (also duplicated locally per section as "Add" buttons)

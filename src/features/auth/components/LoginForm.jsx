@@ -3,11 +3,23 @@ import { Eye, EyeOff } from 'lucide-react';
 import RoleSelector from './RoleSelector';
 import { Link } from 'react-router-dom';
 
-const LoginForm = ({ onSubmit, isLoading }) => {
+const LoginForm = ({ onSubmit, isLoading, onRoleChange }) => {
   const [role, setRole] = useState('patient');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+
+  const handleRoleChange = (newRole) => {
+    if (newRole !== role) {
+      setRole(newRole);
+      setEmail('');
+      setPassword('');
+      setShowPassword(false);
+      if (onRoleChange) {
+        onRoleChange(newRole);
+      }
+    }
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -31,7 +43,7 @@ const LoginForm = ({ onSubmit, isLoading }) => {
 
       {/* Reduced bottom margin from mb-6 to mb-5 */}
       <div className="mb-5">
-        <RoleSelector selectedRole={role} onRoleChange={setRole} />
+        <RoleSelector selectedRole={role} onRoleChange={handleRoleChange} />
       </div>
 
       {/* Reduced gap from gap-5 to gap-4 and bottom margin to mb-6 */}

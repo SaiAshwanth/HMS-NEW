@@ -3,7 +3,7 @@ import axiosInstance from '../axios/axios.js';
 /**
  * Doctor Profile API Service
  * Integrates all documented endpoints from CareSphere HIMS: Doctor APIs:
- * Base URL: http://10.10.10.66:5000/api/v1
+ * Base URL: https://w827bccp-5000.inc1.devtunnels.ms/api/v1
  *
  * Documented Endpoints:
  * 1. POST   /doctor-auth/register  (Super Admin creates doctor account and profile in one request)
@@ -85,7 +85,7 @@ export const extractDoctorApiError = (error, defaultMsg = 'An unexpected error o
   if (!status) {
     if (error?.message === 'Network Error' || error?.code === 'ERR_NETWORK') {
       message =
-        'Network Error: Unable to reach backend server at http://10.10.10.66:5000. Verify the backend server is running and reachable.';
+        'Network Error: Unable to reach backend server at https://w827bccp-5000.inc1.devtunnels.ms. Verify the backend server is running and reachable.';
     } else {
       message = error?.message || defaultMsg;
     }
@@ -284,24 +284,49 @@ export const doctorProfileService = {
    * Auth: SuperAdmin token
    * Returns: Array of doctors
    */
-  getDoctorProfiles: async (params = {}) => {
-    let response;
-    try {
-      response = await axiosInstance.get('/api/v1/doctor-profiles', { params });
-    } catch (err) {
-      if (err.response?.status === 404) {
-        response = await axiosInstance.get('/api/v1/admin-profile/doctors', { params });
-      } else {
-        throw err;
+  getDoctorProfiles: async (options = {}) => {
+    const { search = '', page = 1, pageSize = 10, filters = {}, ...otherFilters } = options;
+    const combinedFilters = { ...filters, ...otherFilters };
+
+    const queryParams = new URLSearchParams();
+    const p = Math.max(1, Number(page) || 1);
+    const ps = Math.min(100, Math.max(1, Number(pageSize) || 10));
+    queryParams.set('page', String(p));
+    queryParams.set('pageSize', String(ps));
+
+    if (search && String(search).trim()) {
+      queryParams.set('search', String(search).trim());
+    }
+
+    for (const [key, value] of Object.entries(combinedFilters)) {
+      if (value !== undefined && value !== null && value !== '' && value !== 'All') {
+        const filterKey = key.startsWith('filter[') ? key : `filter[${key}]`;
+        queryParams.set(filterKey, String(value).trim());
       }
     }
+
+    const response = await axiosInstance.get(`/doctor-profiles?${queryParams.toString()}`);
     const resData = response.data;
     const list =
       resData?.data?.doctors ||
       resData?.doctors ||
       (Array.isArray(resData?.data) ? resData.data : null) ||
       (Array.isArray(resData) ? resData : []);
-    return Array.isArray(list) ? list : [];
+
+    const meta = resData?.meta || {
+      total: list.length,
+      page: p,
+      pageSize: ps,
+      totalPages: Math.max(1, Math.ceil(list.length / ps)),
+      overallTotal: list.length,
+    };
+
+    return {
+      doctors: Array.isArray(list) ? list : [],
+      meta,
+      message: resData?.message || `${list.length} doctor(s) found.`,
+      raw: resData,
+    };
   },
 
   /**

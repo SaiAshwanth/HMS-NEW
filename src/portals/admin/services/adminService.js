@@ -1,8 +1,10 @@
 import axiosInstance from '../../../axios/axios';
 
 /**
- * Service for handling Admin portal API requests.
- * Uses documented backend endpoints under /api/v1/admin-profile/ and /admin-profile/
+ * Service for handling Admin portal API requests, per the backend's "CareSphere HIMS: Admin GET APIs" guide (4 Nov 2026).
+ *
+ * List responses: { success, message, data: [...], meta: { total, page, pageSize, totalPages, overallTotal } }
+ * /admin-profile/patients returns page 1 (10 rows) when no page is sent; /doctor-profiles without paging returns every doctor.
  */
 
 const getWithFallback = async (primaryPath, fallbackPath) => {
@@ -18,45 +20,219 @@ const getWithFallback = async (primaryPath, fallbackPath) => {
   }
 };
 
+// Whole list in one call (no page/pageSize). Only for endpoints that return every row without paging (/doctor-profiles).
+const getAll = async (path, normalize) => {
+  const res = await axiosInstance.get(path);
+  return (res.data?.data || []).map(camelKeys).map(normalize);
+};
+
+// One page of a [search] list: the server searches and filters every row, then pages the matches.
+// filters = { Column: value }, sent as filter[Column]=value; empty values mean "All".
+const getPage = async (path, { page, pageSize, search, filters = {} }, normalize) => {
+  const params = { page, pageSize };
+  if (search) params.search = search;
+  Object.entries(filters).forEach(([col, value]) => {
+    if (value) params[`filter[${col}]`] = value;
+  });
+  const res = await axiosInstance.get(path, { params });
+  const meta = res.data?.meta || {};
+  return {
+    items: (res.data?.data || []).map(camelKeys).map(normalize),
+    total: meta.total ?? 0, // rows matching search / filters
+    totalPages: meta.totalPages ?? 1,
+    overallTotal: meta.overallTotal ?? meta.total ?? 0, // rows before search, for "N total" badges
+  };
+};
+
+// Every row, page by page at the default size (the guide asks not to send pageSize=100). Used only by Export CSV.
+const getEveryPage = async (path, normalize) => {
+  const items = [];
+  for (let page = 1; ; page++) {
+    const res = await getPage(path, { page, pageSize: 10 }, normalize);
+    items.push(...res.items);
+    if (page >= res.totalPages || res.items.length === 0) return items;
+  }
+};
+
+// The server sends PascalCase (PatientId) and snake_case (first_name) keys; the normalizers read camelCase.
+const camelKeys = (o) =>
+  Object.fromEntries(
+    Object.entries(o).map(([k, v]) => [
+      k.replace(/_(\w)/g, (_, c) => c.toUpperCase()).replace(/^[A-Z]/, (c) => c.toLowerCase()),
+      v,
+    ])
+  );
+
+const ageFromDob = (dob) => {
+  const birth = new Date(dob);
+  if (!dob || isNaN(birth.getTime())) return 0;
+  const now = new Date();
+  let age = now.getFullYear() - birth.getFullYear();
+  if (now < new Date(now.getFullYear(), birth.getMonth(), birth.getDate())) age--;
+  return age;
+};
+
+// Maps an /admin-profile/patients record into the table shape, keeping the PascalCase keys the
+// admin detail modal and dashboard read.
+export const normalizePatientRecord = (p) => {
+  const patientId = String(p.patientId);
+  const name = p.fullName || `${p.firstName || ''} ${p.lastName || ''}`.trim() || p.username || 'Unnamed Patient';
+  const gender = p.gender || 'Unspecified';
+  const bloodGroup = p.bloodGroup || '';
+
+  return {
+    ...p,
+    id: patientId,
+    PatientId: patientId,
+    UserId: p.userId ? String(p.userId) : null,
+    isGuest: Boolean(p.isGuest) || !p.userId, // guest bookings have no login and can't be edited
+    mrn: p.patientMRN || `MRN-${patientId.padStart(4, '0')}`,
+    name,
+    FullName: name,
+    FirstName: p.firstName || '',
+    LastName: p.lastName || '',
+    gender,
+    Gender: gender,
+    age: Number(p.age) || ageFromDob(p.dateOfBirth),
+    DateOfBirth: p.dateOfBirth || '',
+    phone: p.phone || '',
+    Phone: p.phone || '',
+    email: p.email || '',
+    Email: p.email || '',
+    address: p.address || '',
+    Address: p.address || '',
+    username: p.username || '',
+    Username: p.username || '',
+    bloodGroup,
+    BloodGroup: bloodGroup,
+    relative: {
+      name: p.relativeName || '',
+      relationship: p.relativeRelationship || 'Attendant',
+      phone: p.relativePhone || '',
+    },
+    assignedDoctorName: p.doctorName || '',
+    department: p.department || 'General Internal Medicine',
+    status: p.status || (p.admissionType === 'Inpatient' ? 'Admitted' : 'Active OPD'),
+    wardBed: p.wardBed || '',
+  };
+};
+
+// /doctor-profiles sends times as "1970-01-01T09:00:00.000Z"; other endpoints send "09:00".
+const hhmm = (t) => (t && t.includes('T') ? t.slice(11, 16) : t);
+
+// Maps a /doctor-profiles record into the roster shape the admin views and detail modal read.
+export const normalizeDoctorRecord = (d) => {
+  const doctorId = String(d.doctorId ?? d.id);
+  const fullName = d.fullName || d.doctorName || `${d.firstName || ''} ${d.lastName || ''}`.trim();
+  const name = fullName.startsWith('Dr.') ? fullName : `Dr. ${fullName || 'Medical Specialist'}`;
+  // availableDays: array, or "Mon,Tue,Wed" text from the 4 Nov build; older builds send a single dayOfWeek
+  const availableDays = Array.isArray(d.availableDays)
+    ? d.availableDays
+    : typeof d.availableDays === 'string' && d.availableDays.trim()
+    ? d.availableDays.split(',').map((s) => s.trim())
+    : d.dayOfWeek
+    ? [d.dayOfWeek.slice(0, 3)]
+    : [];
+  const opdStart = hhmm(d.opdStartTime || d.startTime);
+  const opdEnd = hhmm(d.opdEndTime || d.endTime);
+  const opdTimings = d.shiftTime || (opdStart && opdEnd ? `${opdStart} - ${opdEnd}` : '');
+  const specialty = d.specialization || 'General Medicine';
+  const experience = Number(d.yearsOfExperience) || 0;
+
+  return {
+    ...d,
+    id: doctorId,
+    DoctorId: doctorId,
+    doctorId,
+    userId: d.userId ? String(d.userId) : null,
+    UserId: d.userId ? String(d.userId) : null,
+    name,
+    DoctorName: name,
+    firstName: d.firstName || '',
+    FirstName: d.firstName || '',
+    lastName: d.lastName || '',
+    LastName: d.lastName || '',
+    gender: d.gender || '',
+    specialty,
+    specialization: specialty,
+    experience,
+    yearsOfExperience: experience,
+    qualification: d.qualification || d.qualificationDegree || '',
+    phone: d.phone || '',
+    email: d.email || '',
+    consultationFee: Number(d.consultationFee) || 0,
+    availableDays,
+    opdTimings,
+    roomNumber: d.opdCabin || '',
+    opdCabin: d.opdCabin || '',
+    status: d.dutyStatus || (d.isActive === false ? 'Off Duty' : 'On Duty'),
+    registrationNumber: d.registrationNumber || '',
+    licenseNumber: d.registrationNumber || '',
+    doctorCode: d.doctorCode || `LH-DOC-${doctorId}`,
+    WorkingDays: availableDays.join(', '),
+    ShiftTiming: opdTimings,
+  };
+};
+
 export const adminService = {
   /**
-   * Fetch all registered patients
-   * GET /api/v1/admin-profile/patients
+   * Every registered patient, page by page (Export CSV)
+   * GET /api/v1/admin-profile/patients?page=1..N
    */
-  getPatients: async () => {
-    return getWithFallback('/api/v1/admin-profile/patients', '/admin-profile/patients');
+  getAllPatients: () => getEveryPage('/admin-profile/patients', normalizePatientRecord),
+
+  /**
+   * One page of patients, searched and filtered on the server
+   * GET /api/v1/admin-profile/patients?page=&pageSize=&search=&filter[BloodGroup]=
+   */
+  getPatientsPage: (opts) => getPage('/admin-profile/patients', opts, normalizePatientRecord),
+
+  /**
+   * Register a new patient (same endpoint as the Super Admin portal; the Admin token is attached)
+   * POST /api/v1/patient-auth/register
+   */
+  registerPatient: async (payload) => {
+    const res = await axiosInstance.post('/patient-auth/register', payload);
+    return res.data;
   },
 
   /**
-   * Fetch single patient by PatientId, UserId, or Username
-   * GET /api/v1/admin-profile/patients/:key
+   * Update a patient's demographics and attendant details
+   * PUT /api/v1/admin-profile/patients/:patientId
    */
-  getPatientByKey: async (key) => {
-    const encoded = encodeURIComponent(key);
-    return getWithFallback(
-      `/api/v1/admin-profile/patients/${encoded}`,
-      `/admin-profile/patients/${encoded}`
-    );
+  updatePatient: async (patientId, payload) => {
+    const res = await axiosInstance.put(`/admin-profile/patients/${encodeURIComponent(patientId)}`, payload);
+    return res.data;
   },
 
   /**
    * Fetch all registered doctors
-   * GET /api/v1/admin-profile/doctors
+   * GET /api/v1/doctor-profiles
    */
-  getDoctors: async () => {
-    return getWithFallback('/api/v1/admin-profile/doctors', '/admin-profile/doctors');
+  getDoctors: () => getAll('/doctor-profiles', normalizeDoctorRecord),
+
+  /**
+   * One page of doctors, searched and filtered on the server
+   * GET /api/v1/doctor-profiles?page=&pageSize=&search=&filter[Specialization]=
+   */
+  getDoctorsPage: (opts) => getPage('/doctor-profiles', opts, normalizeDoctorRecord),
+
+  /**
+   * Unique doctor specializations, A to Z
+   * GET /api/v1/doctors/specializations
+   */
+  getSpecializations: async () => {
+    const res = await axiosInstance.get('/doctors/specializations');
+    return res.data?.data || [];
   },
 
   /**
-   * Fetch single doctor by DoctorId or DoctorName
-   * GET /api/v1/admin-profile/doctors/:key
+   * Active doctors of one speciality (no paging, so the full list comes back)
+   * GET /api/v1/doctor-profiles?filter[Specialization]=
    */
-  getDoctorByKey: async (key) => {
-    const encoded = encodeURIComponent(key);
-    return getWithFallback(
-      `/api/v1/admin-profile/doctors/${encoded}`,
-      `/admin-profile/doctors/${encoded}`
-    );
+  getDoctorsBySpecialization: async (specialization) => {
+    const res = await axiosInstance.get('/doctor-profiles', { params: { 'filter[Specialization]': specialization } });
+    return (res.data?.data || []).map(camelKeys).map(normalizeDoctorRecord);
   },
 
   /**
@@ -65,18 +241,6 @@ export const adminService = {
    */
   getPharmacists: async () => {
     return getWithFallback('/api/v1/admin-profile/pharmacists', '/admin-profile/pharmacists');
-  },
-
-  /**
-   * Fetch single pharmacist by key
-   * GET /api/v1/admin-profile/pharmacists/:key
-   */
-  getPharmacistByKey: async (key) => {
-    const encoded = encodeURIComponent(key);
-    return getWithFallback(
-      `/api/v1/admin-profile/pharmacists/${encoded}`,
-      `/admin-profile/pharmacists/${encoded}`
-    );
   },
 };
 

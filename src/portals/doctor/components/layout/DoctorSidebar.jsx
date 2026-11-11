@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatDoctorDisplayName } from '../../../../utils/format.jsx';
 import { useDoctorStore } from '../../stores/useDoctorStore';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -131,7 +132,7 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
             </div>
             <div className="min-w-0 flex-1">
               <h4 className="font-extrabold text-xs text-slate-900 truncate">
-                {activeDoctor.name}
+                {formatDoctorDisplayName(activeDoctor.name)}
               </h4>
               <p className="text-[11px] text-teal-700 font-semibold truncate">
                 {activeDoctor.specialization || activeDoctor.department || 'Cardiology'}
@@ -203,7 +204,7 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
         <button
           onClick={() => {
             logout();
-            navigate('/login');
+            navigate('/login', { replace: true });
           }}
           className="flex items-center gap-2.5 w-full px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer"
         >

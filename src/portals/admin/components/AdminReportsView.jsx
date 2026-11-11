@@ -16,6 +16,7 @@ import { useAdmin } from '../context/AdminContext';
 export const AdminReportsView = () => {
   const {
     patients,
+    patientsTotal,
     doctors,
     appointments,
     billingRecords,
@@ -30,12 +31,21 @@ export const AdminReportsView = () => {
     .filter((b) => b.status === 'Paid')
     .reduce((sum, item) => sum + item.paidAmount, 0);
 
+  // Doctors per specialization, from the backend roster
+  const specialtyCounts = Object.entries(
+    doctors.reduce((acc, d) => {
+      const s = d.Specialization || d.specialization || d.specialty || d.Specialty || 'Not specified';
+      acc[s] = (acc[s] || 0) + 1;
+      return acc;
+    }, {})
+  ).sort((a, b) => b[1] - a[1]);
+
   const handleExportCSV = () => {
     const csvContent =
       'data:text/csv;charset=utf-8,' +
       [
         ['Metric', 'Value'],
-        ['Total Registered Patients', patients.length],
+        ['Total Registered Patients', patientsTotal],
         ['Total Attending Physicians', doctors.length],
         ['Total OPD Appointments', appointments.length],
         ['Total Revenue Billed (INR)', totalBilled],
@@ -118,7 +128,7 @@ export const AdminReportsView = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs">
               <div className="text-xs font-semibold text-slate-500">Patient Census</div>
-              <div className="text-2xl font-bold font-mono text-slate-900 mt-1">{patients.length}</div>
+              <div className="text-2xl font-bold font-mono text-slate-900 mt-1">{patientsTotal}</div>
               <div className="text-[11px] text-teal-700 mt-1">Live active electronic files</div>
             </div>
             <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs">
@@ -144,22 +154,17 @@ export const AdminReportsView = () => {
               Department Operations Census
             </h3>
             <div className="space-y-3">
-              {[
-                { name: 'Cardiology', patients: 3, doctors: 1, color: 'bg-teal-500' },
-                { name: 'Orthopedics & Joint Replacement', patients: 1, doctors: 1, color: 'bg-sky-500' },
-                { name: 'Pediatrics & Neonatology', patients: 1, doctors: 1, color: 'bg-indigo-500' },
-                { name: 'General Internal Medicine', patients: 1, doctors: 1, color: 'bg-amber-500' },
-                { name: 'Trauma & Emergency Medicine', patients: 1, doctors: 1, color: 'bg-rose-500' },
-              ].map((dept) => (
-                <div key={dept.name} className="p-3 bg-slate-50 rounded-lg border border-slate-100 text-xs">
+              {specialtyCounts.length === 0 && (
+                <div className="text-xs text-slate-400">No doctors registered yet.</div>
+              )}
+              {specialtyCounts.map(([name, count]) => (
+                <div key={name} className="p-3 bg-slate-50 rounded-lg border border-slate-100 text-xs">
                   <div className="flex justify-between items-center mb-1.5">
-                    <span className="font-semibold text-slate-800">{dept.name}</span>
-                    <span className="font-mono text-slate-500">
-                      {dept.patients} Patients · {dept.doctors} Doctors
-                    </span>
+                    <span className="font-semibold text-slate-800">{name}</span>
+                    <span className="font-mono text-slate-500">{count} Doctors</span>
                   </div>
                   <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
-                    <div className={`${dept.color} h-full rounded-full`} style={{ width: `${dept.patients * 30}%` }}></div>
+                    <div className="bg-teal-500 h-full rounded-full" style={{ width: `${(count / doctors.length) * 100}%` }}></div>
                   </div>
                 </div>
               ))}
@@ -182,6 +187,9 @@ export const AdminReportsView = () => {
           </div>
 
           <div className="divide-y divide-slate-100">
+            {auditLogs.length === 0 && (
+              <div className="p-6 text-center text-xs text-slate-400">No admin activity in this session yet.</div>
+            )}
             {auditLogs.map((log) => (
               <div key={log.id} className="p-4 text-xs hover:bg-slate-50/60 transition-colors">
                 <div className="flex items-center justify-between">

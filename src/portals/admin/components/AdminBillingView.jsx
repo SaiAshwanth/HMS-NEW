@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatPersonName } from '../../../utils/format.jsx';
 import {
   Receipt,
   Search,
@@ -129,13 +130,20 @@ export const AdminBillingView = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
+              {filteredInvoices.length === 0 && (
+                <tr>
+                  <td colSpan={8} className="py-10 text-center text-slate-400">
+                    No invoices found.
+                  </td>
+                </tr>
+              )}
               {filteredInvoices.map((inv) => (
                 <tr key={inv.id} className="hover:bg-slate-50/80 transition-colors">
                   <td className="py-3.5 px-4 font-mono font-semibold text-slate-900">
                     {inv.invoiceNumber}
                   </td>
                   <td className="py-3.5 px-4">
-                    <div className="font-bold text-slate-900">{inv.patientName}</div>
+                    <div className="font-bold text-slate-900">{formatPersonName(inv.patientName)}</div>
                     <div className="text-[11px] text-slate-400 font-mono mt-0.5">
                       ID: #{inv.patientId}
                     </div>

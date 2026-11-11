@@ -1,8 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   X,
   User,
-  Users2,
   Phone,
   Mail,
   MapPin,
@@ -12,237 +11,439 @@ import {
   ShieldAlert,
   Stethoscope,
   LogOut,
-  Calendar
+  Calendar,
+  Edit2,
+  CheckCircle2,
+  AlertCircle,
+  RefreshCw
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
+import { formatPersonName, formatDoctorDisplayName } from '../../../utils/format.jsx';
 
-export const PatientDetailModal = () => {
+export const PatientDetailModal = ({ onOpenEdit }) => {
   const {
     selectedPatientForDetail,
     setSelectedPatientForDetail,
-    dischargePatient
+    dischargePatient,
+    setPatientToEdit
   } = useHMS();
 
   if (!selectedPatientForDetail) return null;
 
   const p = selectedPatientForDetail;
 
+  const [showDischargeConfirm, setShowDischargeConfirm] = useState(false);
+  const [isDischarging, setIsDischarging] = useState(false);
+
+  // Split name if first/last not explicitly present
+  const firstName = p.firstName || (p.name ? p.name.split(' ')[0] : '—');
+  const lastName = p.lastName || (p.name ? p.name.split(' ').slice(1).join(' ') : '—');
+
+  // Handle edit transition
+  const handleEdit = () => {
+    const targetPatient = p;
+    setSelectedPatientForDetail(null);
+    if (onOpenEdit) {
+      onOpenEdit(targetPatient);
+    } else if (setPatientToEdit) {
+      setPatientToEdit(targetPatient);
+    }
+  };
+
+  const handleClose = () => {
+    setSelectedPatientForDetail(null);
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
-      <div className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-6">
-        {/* Header */}
-        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 bg-slate-900 text-white gap-2">
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-teal-600 flex items-center justify-center font-bold text-white text-sm shrink-0">
-              {p.gender === 'Female' ? '♀' : '♂'}
+      <div className="relative w-full max-w-4xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-auto max-h-[calc(100dvh-2rem)] flex flex-col">
+        {/* Header - Standardized with dark slate-900 & teal brand icon */}
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 bg-slate-900 text-white shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 pr-2">
+            <div className="w-8 sm:w-9 h-8 sm:h-9 rounded-xl bg-teal-600 flex items-center justify-center text-white shrink-0">
+              <User className="w-4 sm:w-5 h-4 sm:h-5" />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm sm:text-base font-bold text-white truncate">{p.name}</h3>
-                <span className="font-mono text-[10.5px] sm:text-xs text-teal-300 bg-teal-900/50 px-2 py-0.5 rounded border border-teal-700/50 shrink-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm sm:text-base font-bold text-white leading-tight truncate">
+                  {formatPersonName(p.name || p.FullName)} · Patient Record
+                </h2>
+                <span className="font-mono text-[11px] text-teal-300 bg-teal-900/60 px-2 py-0.5 rounded border border-teal-700/60 shrink-0">
                   {p.mrn}
                 </span>
               </div>
-              <div className="text-[11px] sm:text-xs text-slate-300 flex flex-wrap items-center gap-1.5 sm:gap-2 mt-0.5">
-                <span>{p.gender}</span>
-                <span>·</span>
-                <span>{p.age} yrs</span>
-                <span>·</span>
-                <span className="truncate">{p.department}</span>
-              </div>
+              <p className="text-[11px] sm:text-xs text-slate-300 truncate mt-0.5">
+                Super Admin Clinical Intake Record · Lunar Hospitals
+              </p>
             </div>
           </div>
           <button
-            onClick={() => setSelectedPatientForDetail(null)}
+            onClick={handleClose}
             className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Content */}
-        <div className="p-4 sm:p-6 space-y-4 sm:space-y-5 max-h-[82vh] overflow-y-auto">
-          {/* Status & Key Flags */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-            <div className="grid grid-cols-2 sm:flex sm:items-center gap-3 sm:gap-4 text-xs">
-              <div>
-                <span className="text-slate-500 block text-[10px]">Admission Status</span>
-                <span className="font-semibold text-slate-800">{p.status}</span>
-              </div>
-              <div className="hidden sm:block h-6 w-px bg-slate-200"></div>
-              <div>
-                <span className="text-slate-500 block text-[10px]">Admission Type</span>
-                <span className="font-semibold text-slate-800">{p.admissionType}</span>
-              </div>
-              <div className="hidden sm:block h-6 w-px bg-slate-200"></div>
-              <div className="col-span-2 sm:col-span-1">
-                <span className="text-slate-500 block text-[10px]">Assigned Bed</span>
-                <span className="font-semibold text-teal-700 font-mono">
-                  {p.wardBed ? p.wardBed : 'OPD / No Bed Assigned'}
-                </span>
-              </div>
+        {/* Modal Body - Standardized to Register Patient Sections & Layout */}
+        <div className="p-4 sm:p-6 space-y-6 overflow-y-auto flex-1 min-h-0">
+          {/* Section 1: Patient Personal Details */}
+          <div>
+            <div className="flex items-center gap-2 pb-2 mb-3 border-b border-slate-100">
+              <span className="text-xs font-bold text-teal-800 uppercase tracking-wider flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-teal-600"></span>
+                1. Patient Personal Details
+              </span>
             </div>
 
-            {p.status !== 'Discharged' && (
-              <button
-                onClick={() => {
-                  dischargePatient(p.id);
-                  setSelectedPatientForDetail(null);
-                }}
-                className="w-full sm:w-auto justify-center inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100 transition-colors cursor-pointer"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                Discharge Patient
-              </button>
-            )}
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  First Name
+                </label>
+                <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800">
+                  {formatPersonName(firstName)}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Last Name
+                </label>
+                <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800">
+                  {lastName || '—'}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Gender
+                </label>
+                <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800">
+                  {p.gender || '—'}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Date of Birth
+                </label>
+                <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono text-slate-800">
+                  {p.dob || p.dateOfBirth || '—'}
+                </div>
+                <div className="text-[10px] text-slate-500 mt-1">
+                  Calculated Age: <span className="font-semibold text-slate-700">{p.age || '—'} years</span>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Contact Phone Number (+91)
+                </label>
+                <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono text-slate-800">
+                  {p.phone || '—'}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Email Address
+                </label>
+                <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 truncate">
+                  {p.email || '—'}
+                </div>
+              </div>
+
+              <div className="sm:col-span-3">
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Residential Address (India)
+                </label>
+                <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800">
+                  {p.address || '—'}
+                </div>
+              </div>
+            </div>
           </div>
 
-          {/* Accompanying Relative */}
-          <div className="p-4 rounded-xl bg-teal-50/70 border border-teal-200/70 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-teal-900 flex items-center gap-1.5">
-                <Users2 className="w-4 h-4 text-teal-700" />
-                Accompanying Relative / Attendant Person
+          {/* Section 2: Accompanying Relative / Attendant Details */}
+          <div className="p-4 bg-teal-50/50 rounded-xl border border-teal-100">
+            <div className="flex items-center gap-2 pb-2 mb-3 border-b border-teal-200/60">
+              <span className="w-2 h-2 rounded-full bg-teal-600"></span>
+              <span className="text-xs font-bold text-teal-900 uppercase tracking-wider">
+                2. Accompanying Relative / Attendant Details
               </span>
-              <span className="text-[11px] font-semibold text-teal-700 bg-teal-100/80 px-2 py-0.5 rounded">
+              <span className="text-[10px] text-teal-700 bg-teal-100 px-2 py-0.5 rounded-full font-medium ml-auto">
                 Verified with Patient
               </span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
               <div>
-                <span className="text-slate-500 block text-[10px]">Attendant Name</span>
-                <span className="font-semibold text-slate-800">{p.relative?.name}</span>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Relative Person Name
+                </label>
+                <div className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg font-medium text-slate-800">
+                  {p.relative?.name || p.relativeName || '—'}
+                </div>
               </div>
+
               <div>
-                <span className="text-slate-500 block text-[10px]">Relationship</span>
-                <span className="font-semibold text-slate-800">{p.relative?.relationship}</span>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Relationship to Patient
+                </label>
+                <div className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg font-medium text-slate-800">
+                  {p.relative?.relationship || p.relativeRelation || '—'}
+                </div>
               </div>
+
               <div>
-                <span className="text-slate-500 block text-[10px]">Phone Number (+91)</span>
-                <span className="font-semibold font-mono text-slate-800">{p.relative?.phone}</span>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Relative Phone (+91)
+                </label>
+                <div className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg font-mono text-slate-800">
+                  {p.relative?.phone || p.relativePhone || '—'}
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Blood Group & Medical Vitals */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-600 flex items-center gap-1.5">
-                  <HeartPulse className="w-3.5 h-3.5 text-rose-600" />
+          {/* Section 3: Clinical Intake & Blood Group */}
+          <div>
+            <div className="flex items-center gap-2 pb-2 mb-3 border-b border-slate-100">
+              <HeartPulse className="w-4 h-4 text-teal-700" />
+              <span className="text-xs font-bold text-teal-800 uppercase tracking-wider">
+                3. Clinical Intake & Blood Group
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
                   Blood Group
-                </span>
-                {p.bloodGroup ? (
-                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-                    Recorded
-                  </span>
-                ) : (
-                  <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
-                    Optional / Pending Lab Screen
-                  </span>
-                )}
+                </label>
+                <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800">
+                  {p.bloodGroup || '—'}
+                </div>
               </div>
-              <div className="text-lg font-bold text-slate-900 pt-1">
-                {p.bloodGroup ? (
-                  <span className="text-rose-600 font-mono">{p.bloodGroup}</span>
-                ) : (
-                  <span className="text-xs text-slate-400 font-normal italic">
-                    Left optional at intake (Pending laboratory cross-match)
-                  </span>
-                )}
-              </div>
-            </div>
 
-            <div className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-1">
-              <span className="text-xs font-semibold text-slate-600 flex items-center gap-1.5">
-                <Stethoscope className="w-3.5 h-3.5 text-teal-600" />
-                Attending Physician
-              </span>
-              <div className="text-xs font-bold text-slate-900 pt-1">
-                {p.assignedDoctorName || 'Duty Resident Assigned'}
-              </div>
-              <div className="text-[11px] text-slate-500">{p.department}</div>
-            </div>
-          </div>
-
-          {/* Contact Details */}
-          <div className="space-y-2">
-            <span className="text-xs font-bold text-slate-800 uppercase tracking-wider block">
-              Contact & Residential Address (India)
-            </span>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-              <div className="flex items-center gap-2">
-                <Phone className="w-3.5 h-3.5 text-slate-400" />
-                <span className="text-slate-500">Phone:</span>
-                <span className="font-mono font-medium text-slate-800">{p.phone}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Mail className="w-3.5 h-3.5 text-slate-400" />
-                <span className="text-slate-500">Email:</span>
-                <span className="font-medium text-slate-800">{p.email || 'Not provided'}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                <span className="text-slate-500">DOB:</span>
-                <span className="font-mono text-slate-800">{p.dob}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Clock className="w-3.5 h-3.5 text-slate-400" />
-                <span className="text-slate-500">Registered:</span>
-                <span className="text-slate-800">{p.registeredAt}</span>
-              </div>
-              <div className="sm:col-span-2 flex items-start gap-2 pt-1 border-t border-slate-200/60">
-                <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-                <span className="text-slate-500">Address:</span>
-                <span className="text-slate-800">{p.address}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Clinical Complaints & Allergies */}
-          <div className="space-y-3">
-            <div>
-              <span className="text-xs font-semibold text-slate-700 block mb-1">
-                Chief Complaint / Presenting Clinical Illness
-              </span>
-              <p className="text-xs text-slate-800 bg-slate-50 p-3 rounded-lg border border-slate-200 leading-relaxed">
-                {p.chiefComplaint}
-              </p>
-            </div>
-
-            <div>
-              <span className="text-xs font-semibold text-slate-700 flex items-center gap-1.5 mb-1">
-                <ShieldAlert className="w-3.5 h-3.5 text-rose-500" />
-                Allergies & Sensitivities
-              </span>
-              <p className="text-xs text-rose-900 bg-rose-50/60 p-2.5 rounded-lg border border-rose-200">
-                {p.allergies || 'No known allergies documented'}
-              </p>
-            </div>
-
-            {p.medicalNotes && (
               <div>
-                <span className="text-xs font-semibold text-slate-700 block mb-1">
-                  Clinical Admission & Progress Notes
-                </span>
-                <p className="text-xs text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-200 leading-relaxed font-mono text-[11px]">
-                  {p.medicalNotes}
-                </p>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Department / Speciality
+                </label>
+                <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800">
+                  {p.department || '—'}
+                </div>
               </div>
-            )}
-          </div>
-        </div>
 
-        {/* Footer */}
-        <div className="flex justify-end px-6 py-3 bg-slate-50 border-t border-slate-200">
-          <button
-            onClick={() => setSelectedPatientForDetail(null)}
-            className="px-4 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg transition-colors"
-          >
-            Close Patient Record
-          </button>
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Attending Doctor
+                </label>
+                <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800">
+                  {p.assignedDoctorName || 'Duty Resident Assigned'}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Admission Type
+                </label>
+                <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800">
+                  {p.admissionType || 'OPD'}
+                </div>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Assigned Ward Bed
+                </label>
+                <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono text-teal-800">
+                  {p.wardBed || 'OPD / No Bed Assigned'}
+                </div>
+              </div>
+
+              <div className="sm:col-span-3">
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Reason for Visit
+                </label>
+                <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 min-h-[3rem]">
+                  {p.chiefComplaint || 'Routine medical consultation'}
+                </div>
+              </div>
+
+              <div className="sm:col-span-3">
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Known Drug Allergies / Sensitivities
+                </label>
+                <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800">
+                  {p.allergies || 'None recorded'}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Section 4: Patient Record & System Identification */}
+          <div className="p-4 bg-slate-900/[0.03] rounded-xl border border-slate-200">
+            <div className="flex items-center justify-between pb-2 mb-3 border-b border-slate-200">
+              <div className="flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 text-teal-700" />
+                <span className="text-xs font-bold text-teal-900 uppercase tracking-wider">
+                  4. Patient System Identification & Admission State
+                </span>
+              </div>
+              {p.status !== 'Discharged' && (
+                <button
+                  type="button"
+                  onClick={() => setShowDischargeConfirm(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100 transition-colors cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Discharge Patient</span>
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Medical Record Number (MRN)
+                </label>
+                <div className="px-3 py-2 text-xs font-mono font-bold text-teal-800 bg-teal-50 border border-teal-200 rounded-lg">
+                  {p.mrn}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Admission Status
+                </label>
+                <div className="px-3 py-2 text-xs font-semibold rounded-lg bg-white border border-slate-200">
+                  <span
+                    className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      p.status === 'Critical'
+                        ? 'bg-rose-100 text-rose-800'
+                        : p.status === 'Admitted'
+                        ? 'bg-amber-100 text-amber-800'
+                        : p.status === 'Discharged'
+                        ? 'bg-slate-100 text-slate-600'
+                        : 'bg-teal-100 text-teal-800'
+                    }`}
+                  >
+                    {p.status}
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Registered Date / Time
+                </label>
+                <div className="px-3 py-2 text-xs font-mono text-slate-700 bg-white border border-slate-200 rounded-lg">
+                  {p.registeredAt || p.registrationDate || '30/10/2026, 02:29 pm'}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Portal Login Username
+                </label>
+                <div className="px-3 py-2 text-xs font-mono text-slate-700 bg-white border border-slate-200 rounded-lg">
+                  {p.username ? `@${p.username}` : 'No login registered'}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Footer Actions */}
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 sm:gap-3 pt-4 border-t border-slate-100 shrink-0">
+            <button
+              type="button"
+              onClick={handleClose}
+              className="w-full sm:w-auto px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer text-center"
+            >
+              Close Patient Record
+            </button>
+            <button
+              type="button"
+              onClick={handleEdit}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm cursor-pointer"
+            >
+              <Edit2 className="w-4 h-4" />
+              <span>Edit Patient Record</span>
+            </button>
+          </div>
         </div>
       </div>
+
+      {/* Confirmation Alert Before Discharging (Matches Doctor Deactivation style) */}
+      {showDischargeConfirm && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 p-4 sm:p-6 w-full max-w-md space-y-4 max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center gap-3 shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                <LogOut className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-slate-900">
+                  Discharge Patient
+                </h3>
+                <p className="text-xs text-slate-500 truncate">
+                  {formatPersonName(p.name || p.FullName)} · MRN: {p.mrn || p.PatientMRN}
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed overflow-y-auto flex-1 min-h-0">
+              Are you sure you want to discharge <span className="font-semibold text-slate-900">{formatPersonName(p.name || p.FullName)}</span>? This action will update the patient's admission status.
+            </p>
+
+            <div className="p-3 rounded-lg bg-amber-50 border border-amber-200/80 text-[11px] text-amber-800 space-y-1">
+              <p className="font-semibold flex items-center gap-1.5">
+                <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                <span>Bed Allocation & Status Update Notice</span>
+              </p>
+              <p className="text-slate-600 leading-normal">
+                This will set the patient's admission status to Discharged and release any assigned ward bed for sanitization while retaining all medical records and historical intake details.
+              </p>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 text-xs shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowDischargeConfirm(false)}
+                disabled={isDischarging}
+                className="px-4 py-2 font-semibold text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (isDischarging) return;
+                  setIsDischarging(true);
+                  try {
+                    const patientId = p.id || p.PatientId || p.patientId;
+                    await dischargePatient(patientId);
+                    setShowDischargeConfirm(false);
+                    setSelectedPatientForDetail(null);
+                  } catch (err) {
+                    console.error('Failed to discharge patient:', err);
+                  } finally {
+                    setIsDischarging(false);
+                  }
+                }}
+                disabled={isDischarging}
+                className="px-4 py-2 font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {isDischarging && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
+                <span>{isDischarging ? 'Discharging...' : 'Confirm Discharge'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
+
+export default PatientDetailModal;

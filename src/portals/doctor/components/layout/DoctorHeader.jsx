@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 
 import { initialDoctors } from '../../../superadmin/data/mockData';
+import { formatDoctorDisplayName } from '../../../../utils/format.jsx';
 
 export const DoctorHeader = ({ onMobileMenuToggle }) => {
   const navigate = useNavigate();
@@ -273,7 +274,7 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
             <div className="absolute right-0 mt-1.5 w-56 bg-white rounded-xl shadow-xl border border-slate-200/80 py-2 z-40">
               <div className="px-4 py-2 border-b border-gray-100">
                 <p className="text-xs font-bold text-gray-900 truncate">
-                  {activeDoctor.name}
+                  {formatDoctorDisplayName(activeDoctor.name)}
                 </p>
                 <p className="text-[11px] text-gray-500 truncate">
                   {activeDoctor.registrationNumber
@@ -344,7 +345,7 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
                 onClick={() => {
                   setIsProfileMenuOpen(false);
                   logout();
-                  navigate('/login');
+                  navigate('/login', { replace: true });
                 }}
                 className="w-full flex items-center gap-2 px-4 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50 transition-colors text-left cursor-pointer"
               >
