@@ -308,12 +308,12 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
               <div className="my-1 border-t border-gray-100" />
 
               {/* Quick Doctor Workspace Switcher */}
-              <div className="px-4 py-1">
+              {/* <div className="px-4 py-1">
                 <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold block">
                   Switch Doctor View
                 </span>
-              </div>
-              <div className="max-h-36 overflow-y-auto divide-y divide-gray-50">
+              </div> */}
+              {/* <div className="max-h-36 overflow-y-auto divide-y divide-gray-50">
                 {allDoctors.map((doc) => {
                   const isCurrent = String(activeDoctor.id) === String(doc.id);
                   return (
@@ -337,7 +337,7 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
                     </button>
                   );
                 })}
-              </div>
+              </div> */}
 
               <div className="my-1 border-t border-gray-100" />
 
