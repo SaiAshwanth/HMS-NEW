@@ -3,11 +3,23 @@ import { Eye, EyeOff } from 'lucide-react';
 import RoleSelector from './RoleSelector';
 import { Link } from 'react-router-dom';
 
-const LoginForm = ({ onSubmit, isLoading }) => {
+const LoginForm = ({ onSubmit, isLoading, onRoleChange }) => {
   const [role, setRole] = useState('patient');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+
+  const handleRoleChange = (newRole) => {
+    if (newRole !== role) {
+      setRole(newRole);
+      setEmail('');
+      setPassword('');
+      setShowPassword(false);
+      if (onRoleChange) {
+        onRoleChange(newRole);
+      }
+    }
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -31,7 +43,7 @@ const LoginForm = ({ onSubmit, isLoading }) => {
 
       {/* Reduced bottom margin from mb-6 to mb-5 */}
       <div className="mb-5">
-        <RoleSelector selectedRole={role} onRoleChange={setRole} />
+        <RoleSelector selectedRole={role} onRoleChange={handleRoleChange} />
       </div>
 
       {/* Reduced gap from gap-5 to gap-4 and bottom margin to mb-6 */}
@@ -93,18 +105,6 @@ const LoginForm = ({ onSubmit, isLoading }) => {
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
         )}
       </button>
-
-      {role === 'patient' && (
-        <div className="mt-4 text-center">
-          <span className="text-xs text-gray-500">New patient to Lunar Hospitals? </span>
-          <Link
-            to="/register"
-            className="text-xs font-bold text-teal-700 hover:text-teal-900 underline decoration-teal-400"
-          >
-            Create an Account / Register
-          </Link>
-        </div>
-      )}
     </form>
   );
 };

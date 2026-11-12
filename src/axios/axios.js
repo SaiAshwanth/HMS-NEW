@@ -1,12 +1,19 @@
-
 import axios from 'axios';
 
-// 1. Base API URL - 
-const BASE_URL =
+// 1. Base API URL
+// Configured to https://w827bccp-5000.inc1.devtunnels.ms
+const rawBaseUrl =
   import.meta.env.VITE_API_BASE_URL ||
-  'http://192.168.0.193:5000/api/v1';
-  // 'http://10.10.10.54:5000/api/v1';
-  
+  // 'https://4pcz775c-5000.inc1.devtunnels.ms/api/v1';
+  'https://w827bccp-5000.inc1.devtunnels.ms/api/v1' ;
+  // 'http://localhost:5000/api/v1' ;
+  // 'https://mwzfftvx-5000.inc1.devtunnels.ms/api/v1';
+  //  'http://192.168.0.193:5000/api/v1' ;
+
+const cleanBaseUrl = (rawBaseUrl || '').trim().replace(/\/+$/, '');
+const BASE_URL = cleanBaseUrl.endsWith('/api/v1')
+  ? cleanBaseUrl
+  : `${cleanBaseUrl}/api/v1`;
 
 // 2. Create Axios instance
 const axiosInstance = axios.create({
@@ -18,7 +25,6 @@ const axiosInstance = axios.create({
 });
 
 // 3. Request interceptor: normalize URL and attach token
-
 axiosInstance.interceptors.request.use(
   (config) => {
     // Prevent duplicate /api/v1 prefixes
@@ -56,7 +62,6 @@ axiosInstance.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-
 // 4. Response interceptor: handle authentication and network errors
 axiosInstance.interceptors.response.use(
   (response) => response,
@@ -89,4 +94,3 @@ axiosInstance.interceptors.response.use(
 );
 
 export default axiosInstance;
- 

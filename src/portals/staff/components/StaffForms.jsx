@@ -41,7 +41,7 @@ export function PatientFormModal({ open, onClose, onSubmit, initialValue }) {
     <Modal open={open} onClose={onClose} title={initialValue ? 'Edit Patient' : 'Register Patient'} size="md"
       footer={<>
         <Button variant="secondary" onClick={onClose}>Cancel</Button>
-        <Button form="patient-form" type="submit">{initialValue ? 'Save Changes' : 'Register Patient'}</Button>
+        <Button form="patient-form" type="submit" disabled={!form.name.trim() || !form.phone.trim()}>{initialValue ? 'Save Changes' : 'Register Patient'}</Button>
       </>}
     >
       <form id="patient-form" onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-4">

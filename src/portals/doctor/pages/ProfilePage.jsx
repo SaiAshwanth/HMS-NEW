@@ -359,6 +359,7 @@ export const ProfilePage = () => {
                     setProfileData({ ...profileData, firstName: e.target.value });
                     if (fieldErrors.firstName) setFieldErrors({ ...fieldErrors, firstName: null });
                   }}
+                  placeholder="e.g. Radhakrishnan"
                   className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
                     fieldErrors.firstName ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
                   }`}
@@ -423,6 +424,7 @@ export const ProfilePage = () => {
                     setProfileData({ ...profileData, specialization: e.target.value });
                     if (fieldErrors.specialization) setFieldErrors({ ...fieldErrors, specialization: null });
                   }}
+                  placeholder="e.g. Cardiology"
                   className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
                     fieldErrors.specialization ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
                   }`}
@@ -680,6 +682,28 @@ export const ProfilePage = () => {
                   }}
                   className="w-full h-full object-cover object-top group-hover:scale-103 transition-transform duration-500 ease-out"
                 />
+                <div className="absolute top-2.5 left-2.5">
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold shadow-xs ${
+                      profileData.dutyStatus === 'On Duty'
+                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-300'
+                        : profileData.dutyStatus === 'On Leave'
+                        ? 'bg-rose-50 text-rose-800 border border-rose-300'
+                        : 'bg-amber-50 text-amber-800 border border-amber-300'
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        profileData.dutyStatus === 'On Duty'
+                          ? 'bg-emerald-600 animate-pulse'
+                          : profileData.dutyStatus === 'On Leave'
+                          ? 'bg-rose-600'
+                          : 'bg-amber-600'
+                      }`}
+                    />
+                    <span>{profileData.dutyStatus || 'On Duty'}</span>
+                  </span>
+                </div>
               </div>
               <div className="p-3 bg-slate-50 border-t border-slate-100 text-center">
                 <div className="text-[10px] font-mono text-slate-400 uppercase tracking-wider">Doctor Identity</div>
@@ -689,6 +713,11 @@ export const ProfilePage = () => {
                 {activeDoctor?.UserId && (
                   <div className="text-[10px] font-mono text-slate-500">
                     User Account #{activeDoctor.UserId}
+                  </div>
+                )}
+                {activeDoctor?.username && (
+                  <div className="text-[10.5px] font-mono text-teal-700 font-bold mt-0.5">
+                    @{activeDoctor.username}
                   </div>
                 )}
               </div>

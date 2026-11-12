@@ -51,11 +51,11 @@ export const WardBedManagementView = () => {
   return (
     <div className="space-y-6">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold text-slate-900">Ward & Bed Occupancy Management</h1>
-            <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-lg sm:text-xl font-bold text-slate-900 break-words">Ward & Bed Occupancy Management</h1>
+            <span className="text-[11px] sm:text-xs font-mono font-semibold px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200 shrink-0">
               {occupiedBeds}/{totalBeds} Occupied
             </span>
           </div>
@@ -65,21 +65,21 @@ export const WardBedManagementView = () => {
         </div>
 
         {/* Legend */}
-        <div className="flex flex-wrap items-center gap-3 text-xs bg-white px-3 py-2 rounded-xl border border-slate-200 shadow-2xs">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-xs bg-white p-2 sm:px-3 sm:py-2 rounded-xl border border-slate-200 shadow-2xs">
           <span className="flex items-center gap-1.5 font-medium text-slate-700">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Available ({availableBeds})
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span> Available ({availableBeds})
           </span>
           <span className="flex items-center gap-1.5 font-medium text-slate-700">
-            <span className="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Occupied ({occupiedBeds})
+            <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0"></span> Occupied ({occupiedBeds})
           </span>
           <span className="flex items-center gap-1.5 font-medium text-slate-700">
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Cleaning ({cleaningBeds})
+            <span className="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0"></span> Cleaning ({cleaningBeds})
           </span>
         </div>
       </div>
 
       {/* Ward Filter Buttons */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
         {wards.map((w) => {
           const isSelected = selectedWard === w;
           const count = w === 'All' ? wardBeds.length : wardBeds.filter((b) => b.ward === w).length;
@@ -87,7 +87,7 @@ export const WardBedManagementView = () => {
             <button
               key={w}
               onClick={() => setSelectedWard(w)}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
+              className={`px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
                 isSelected
                   ? 'bg-teal-600 text-white border-teal-600 shadow-2xs'
                   : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
@@ -100,7 +100,7 @@ export const WardBedManagementView = () => {
       </div>
 
       {/* Bed Grid Layout */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
         {filteredBeds.map((bed) => {
           const isOccupied = bed.status === 'Occupied';
           const isAvailable = bed.status === 'Available';
@@ -211,8 +211,8 @@ export const WardBedManagementView = () => {
 
       {/* Bed Assignment Modal */}
       {assignModalBedId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-xl shadow-xl border border-slate-200 p-5 w-full max-w-md space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
+          <div className="bg-white rounded-xl shadow-xl border border-slate-200 p-4 sm:p-5 w-full max-w-md space-y-4 my-auto max-h-[calc(100dvh-2rem)] overflow-y-auto">
             <h3 className="text-sm font-bold text-slate-900">
               Assign Inpatient to Ward Bed
             </h3>
@@ -243,17 +243,17 @@ export const WardBedManagementView = () => {
               </div>
             )}
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2 border-t border-slate-100">
               <button
                 onClick={() => setAssignModalBedId(null)}
-                className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg"
+                className="px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 disabled={availablePatients.length === 0}
                 onClick={handleAllocate}
-                className="px-4 py-1.5 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 disabled:opacity-50 rounded-lg"
+                className="px-4 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 disabled:opacity-50 rounded-lg cursor-pointer"
               >
                 Confirm Bed Allocation
               </button>

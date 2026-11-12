@@ -1,9 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Pill,
-  AlertTriangle,
   Search,
-  CheckCircle,
   Package,
   Users,
   Plus,
@@ -11,13 +9,11 @@ import {
   Phone,
   Mail,
   Clock,
-  Shield,
   Eye,
-  Edit2,
-  AlertCircle,
-  CheckCircle2
+  AlertCircle
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
+import { Pagination } from './Pagination.jsx';
 
 export const PharmacyView = () => {
   const {
@@ -26,6 +22,7 @@ export const PharmacyView = () => {
     pharmacists,
     loadingPharmacists,
     pharmacistsError,
+    pharmacistPaginationMeta,
     fetchPharmacists,
     setIsPharmacistModalOpen,
     setSelectedPharmacistForDetail,
@@ -35,47 +32,64 @@ export const PharmacyView = () => {
   const [formularySearch, setFormularySearch] = useState('');
   const [pharmacistSearch, setPharmacistSearch] = useState('');
 
-  // Filter Formularies
-  const filteredFormularies = pharmacyItems.filter(
+  // Pagination for Pharmacists Roster (10 records per page by default)
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  // Server-side debounced search & pagination (GET /superadmin/pharmacists)
+  useEffect(() => {
+    if (activeTab === 'pharmacists') {
+      const timer = setTimeout(() => {
+        fetchPharmacists({
+          page: currentPage,
+          pageSize,
+          search: pharmacistSearch,
+        });
+      }, 250);
+      return () => clearTimeout(timer);
+    }
+  }, [activeTab, currentPage, pageSize, pharmacistSearch, fetchPharmacists]);
+
+  const handlePharmacistSearchChange = (value) => {
+    setPharmacistSearch(value);
+    setCurrentPage(1);
+  };
+
+  const totalRecords = pharmacistPaginationMeta?.total ?? pharmacists.length;
+  const totalPages = Math.max(1, pharmacistPaginationMeta?.totalPages || Math.ceil(totalRecords / pageSize));
+
+  // Automatically adjust current page if total pages decreases
+  useEffect(() => {
+    if (currentPage > totalPages && totalPages > 0) {
+      setCurrentPage(totalPages);
+    }
+  }, [totalPages, currentPage]);
+
+  const handleRefreshPharmacists = () => {
+    fetchPharmacists({
+      page: currentPage,
+      pageSize,
+      search: pharmacistSearch,
+    });
+  };
+
+  // Filter Formularies (client-side inventory)
+  const filteredFormularies = (pharmacyItems || []).filter(
     (i) =>
       i.name.toLowerCase().includes(formularySearch.toLowerCase()) ||
       i.category.toLowerCase().includes(formularySearch.toLowerCase()) ||
       i.code.toLowerCase().includes(formularySearch.toLowerCase())
   );
 
-  // Filter Pharmacists
-  const filteredPharmacists = (pharmacists || []).filter((p) => {
-    const q = pharmacistSearch.toLowerCase().trim();
-    if (!q) return true;
-
-    const fName = (p.FirstName || p.firstName || '').toLowerCase();
-    const lName = (p.LastName || p.lastName || '').toLowerCase();
-    const fullName = `${fName} ${lName}`.trim();
-    const username = (p.Username || p.username || '').toLowerCase();
-    const email = (p.Email || p.email || '').toLowerCase();
-    const phone = (p.Phone || p.phone || '').toLowerCase();
-    const phmId = String(p.PharmacistId || p.pharmacistId || p.id || '').toLowerCase();
-    const uId = String(p.UserId || p.userId || '').toLowerCase();
-
-    return (
-      fullName.includes(q) ||
-      username.includes(q) ||
-      email.includes(q) ||
-      phone.includes(q) ||
-      phmId.includes(q) ||
-      uId.includes(q)
-    );
-  });
-
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold text-slate-900">Hospital Pharmacy & Central Dispensary</h1>
-            <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200">
-              Lunar Hospitals HMS
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-lg sm:text-xl font-bold text-slate-900 break-words">Hospital Pharmacy & Central Dispensary</h1>
+            <span className="text-[11px] sm:text-xs font-mono font-semibold px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200 shrink-0">
+              {totalRecords} Registered Staff · Lunar Hospitals HMS
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
@@ -84,14 +98,14 @@ export const PharmacyView = () => {
         </div>
 
         {/* Tab Switcher & Quick Actions */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto w-full sm:w-auto">
           {activeTab === 'pharmacists' && (
             <>
               <button
                 type="button"
-                onClick={fetchPharmacists}
+                onClick={handleRefreshPharmacists}
                 disabled={loadingPharmacists}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer disabled:opacity-50 flex-1 sm:flex-none"
                 title="Reload Pharmacists from Backend API"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loadingPharmacists ? 'animate-spin text-teal-600' : ''}`} />
@@ -101,7 +115,7 @@ export const PharmacyView = () => {
               <button
                 type="button"
                 onClick={() => setIsPharmacistModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg bg-teal-700 hover:bg-teal-800 text-white shadow-sm transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg bg-teal-700 hover:bg-teal-800 text-white shadow-sm transition-colors cursor-pointer flex-1 sm:flex-none"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Register Pharmacist</span>
@@ -112,11 +126,11 @@ export const PharmacyView = () => {
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-2 border-b border-slate-200 pb-1">
+      <div className="flex items-center gap-2 border-b border-slate-200 pb-1 overflow-x-auto no-scrollbar">
         <button
           type="button"
           onClick={() => setActiveTab('pharmacists')}
-          className={`flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
+          className={`flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
             activeTab === 'pharmacists'
               ? 'bg-teal-700 text-white shadow-xs'
               : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
@@ -129,14 +143,14 @@ export const PharmacyView = () => {
               activeTab === 'pharmacists' ? 'bg-teal-900 text-teal-100' : 'bg-slate-200 text-slate-700'
             }`}
           >
-            {pharmacists?.length || 0}
+            {totalRecords}
           </span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('formularies')}
-          className={`flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
+          className={`flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
             activeTab === 'formularies'
               ? 'bg-teal-700 text-white shadow-xs'
               : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
@@ -164,7 +178,7 @@ export const PharmacyView = () => {
               <input
                 type="text"
                 value={pharmacistSearch}
-                onChange={(e) => setPharmacistSearch(e.target.value)}
+                onChange={(e) => handlePharmacistSearchChange(e.target.value)}
                 placeholder="Search by name, username, email, phone, or ID (#)..."
                 className="w-full pl-9 pr-4 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
               />
@@ -172,7 +186,7 @@ export const PharmacyView = () => {
 
             <div className="text-xs text-slate-500 flex items-center gap-2">
               <span className="font-mono text-[11px] font-medium bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200">
-                {filteredPharmacists.length} of {pharmacists.length} Staff Listed
+                {pharmacists.length} on Page · {totalRecords} Total Registered
               </span>
             </div>
           </div>
@@ -182,19 +196,24 @@ export const PharmacyView = () => {
             <div className="p-3.5 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 text-xs flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                <span>{pharmacistsError.message || 'Could not synchronize pharmacists with backend.'}</span>
+                <span>
+                  <strong>Live API Notice:</strong> {pharmacistsError.message || 'Could not synchronize pharmacists with backend.'}{' '}
+                  <span className="font-mono text-[11px] bg-amber-100 px-1 py-0.5 rounded border border-amber-200">
+                    GET /api/v1/superadmin/pharmacists
+                  </span>
+                </span>
               </div>
               <button
-                onClick={fetchPharmacists}
+                onClick={handleRefreshPharmacists}
                 className="text-xs font-semibold text-amber-800 underline hover:text-amber-950 cursor-pointer"
               >
-                Retry
+                Retry API
               </button>
             </div>
           )}
 
           {/* Loading State */}
-          {loadingPharmacists && (
+          {loadingPharmacists && pharmacists.length === 0 && (
             <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-slate-500 space-y-2">
               <RefreshCw className="w-7 h-7 text-teal-600 animate-spin mx-auto" />
               <p className="text-xs font-medium">Fetching registered pharmacists from CareSphere HIMS (GET /superadmin/pharmacists)...</p>
@@ -202,10 +221,10 @@ export const PharmacyView = () => {
           )}
 
           {/* Pharmacists Table / Roster */}
-          {!loadingPharmacists && (
+          {(!loadingPharmacists || pharmacists.length > 0) && (
             <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
+              <div className="overflow-x-auto min-w-0">
+                <table className="w-full min-w-[750px] text-left border-collapse">
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
                       <th className="py-3 px-4">Pharmacist Profile</th>
@@ -218,18 +237,22 @@ export const PharmacyView = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs">
-                    {filteredPharmacists.length === 0 ? (
+                    {pharmacists.length === 0 ? (
                       <tr>
                         <td colSpan={7} className="py-12 text-center text-slate-500">
                           <Pill className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                          <p className="font-semibold text-slate-700">No pharmacists found.</p>
+                          <p className="font-semibold text-slate-700">
+                            {pharmacistSearch ? 'No matching pharmacists found.' : 'No registered pharmacists found in database.'}
+                          </p>
                           <p className="text-[11px] text-slate-400 mt-1">
-                            Click "Register Pharmacist" to add a new pharmacist account and profile.
+                            {pharmacistSearch
+                              ? 'Try adjusting your search criteria.'
+                              : 'Click "Register Pharmacist" to add a new pharmacist account and profile.'}
                           </p>
                         </td>
                       </tr>
                     ) : (
-                      filteredPharmacists.map((phm, idx) => {
+                      pharmacists.map((phm, idx) => {
                         const rawPhmId = phm.PharmacistId ?? phm.pharmacistId ?? phm.id ?? idx + 1;
                         const rawUserId = phm.UserId ?? phm.userId ?? 'N/A';
                         const fName = phm.FirstName || phm.firstName || phm.name || 'Pharmacist';
@@ -287,7 +310,7 @@ export const PharmacyView = () => {
                             {/* Shift */}
                             <td className="py-3.5 px-3">
                               <span className="inline-flex items-center gap-1 font-mono text-[11px] text-slate-700 bg-slate-50 border border-slate-200 px-2 py-0.5 rounded">
-                                <Clock className="w-3 h-3 text-teal-600" />
+                                <Clock className="w-3.5 h-3.5 text-teal-600" />
                                 {shift}
                               </span>
                             </td>
@@ -323,6 +346,20 @@ export const PharmacyView = () => {
                   </tbody>
                 </table>
               </div>
+
+              {/* Server-side Pagination for Pharmacists */}
+              <Pagination
+                currentPage={currentPage}
+                totalRecords={totalRecords}
+                pageSize={pageSize}
+                onPageChange={(newPage) => setCurrentPage(newPage)}
+                onPageSizeChange={(newSize) => {
+                  setPageSize(newSize);
+                  setCurrentPage(1);
+                }}
+                recordLabel="pharmacists"
+                className="border-t border-slate-200"
+              />
             </div>
           )}
         </div>
@@ -345,8 +382,8 @@ export const PharmacyView = () => {
           </div>
 
           <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
+            <div className="overflow-x-auto min-w-0">
+              <table className="w-full min-w-[700px] text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
                     <th className="py-3 px-4">Drug Code</th>

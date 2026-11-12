@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   Users,
   Stethoscope,
@@ -11,18 +11,22 @@ import {
   ChevronRight,
   TrendingUp,
   AlertTriangle,
+  AlertCircle,
   Building2,
   Clock,
   Sparkles,
-  Users2,
   Pill
 } from 'lucide-react';
-import { useHMS } from '../context/HMSContext.jsx';
+import { useHMS, sortPatientsLatestFirst, sortDoctorsLatestFirst } from '../context/HMSContext.jsx';
+import { formatPersonName } from '../../../utils/format.jsx';
 
 export const DashboardOverview = () => {
   const {
     patients,
+    allPatients,
+    patientPaginationMeta,
     doctors,
+    doctorPaginationMeta,
     wardBeds,
     appointments,
     auditLogs,
@@ -36,11 +40,22 @@ export const DashboardOverview = () => {
   } = useHMS();
 
   // Metrics
-  const totalPatients = patients.length;
-  const admittedPatients = patients.filter((p) => p.status === 'Admitted' || p.status === 'Critical').length;
-  const activeOpdPatients = patients.filter((p) => p.status === 'Active OPD').length;
+  const totalPatients = patientPaginationMeta?.total || (allPatients && allPatients.length) || patients.length;
+  const admittedPatients = ((allPatients && allPatients.length > 0) ? allPatients : patients).filter((p) => p.status === 'Admitted' || p.status === 'Critical').length;
+  const activeOpdPatients = ((allPatients && allPatients.length > 0) ? allPatients : patients).filter((p) => p.status === 'Active OPD').length;
 
-  const totalDoctors = doctors.length;
+  // Latest 5 patient registrations (newest at the top based on PatientId)
+  const recentPatients = useMemo(() => {
+    const list = (allPatients && allPatients.length > 0) ? allPatients : patients;
+    return sortPatientsLatestFirst(list).slice(0, 5);
+  }, [allPatients, patients]);
+
+  // Latest 4 attending specialists (newest at the top)
+  const recentDoctors = useMemo(() => {
+    return sortDoctorsLatestFirst(doctors).slice(0, 4);
+  }, [doctors]);
+
+  const totalDoctors = doctorPaginationMeta?.total || doctors.length;
   const doctorsOnDuty = doctors.filter((d) => d.status === 'On Duty' || d.status === 'Available').length;
 
   const totalBeds = wardBeds.length;
@@ -56,8 +71,8 @@ export const DashboardOverview = () => {
   return (
     <div className="space-y-6">
       {/* Top Banner / Welcome with Quick Scenario Actions */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-slate-900 via-slate-800 to-teal-950 p-6 text-white shadow-md">
-        <div className="relative z-10 flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-6">
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-slate-900 via-slate-800 to-teal-950 p-4 sm:p-6 text-white shadow-md">
+        <div className="relative z-10 flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-4 sm:gap-6">
           <div className="space-y-2 min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-teal-500/20 text-teal-300 border border-teal-500/30 shrink-0">
@@ -66,7 +81,7 @@ export const DashboardOverview = () => {
               </span>
               <span className="text-xs text-slate-400">· Central Campus (India)</span>
             </div>
-            <h1 className="text-xl md:text-2xl font-bold tracking-tight text-white leading-snug break-words">
+            <h1 className="text-lg sm:text-xl md:text-2xl font-bold tracking-tight text-white leading-snug break-words">
               Lunar Hospitals Operations & Clinical Governance
             </h1>
             <p className="text-xs md:text-sm text-slate-300 max-w-2xl 2xl:max-w-xl leading-relaxed">
@@ -75,31 +90,31 @@ export const DashboardOverview = () => {
           </div>
 
           {/* Direct CTA shortcuts for the two core user scenarios */}
-          <div className="flex flex-wrap items-center gap-2.5 2xl:shrink-0">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 2xl:shrink-0">
             <button
               onClick={() => setIsPatientModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-slate-900 bg-teal-400 hover:bg-teal-300 rounded-xl transition-all shadow-sm active:scale-98 shrink-0"
+              className="inline-flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs font-bold text-slate-900 bg-teal-400 hover:bg-teal-300 rounded-xl transition-all shadow-sm active:scale-98 flex-1 sm:flex-none shrink-0 cursor-pointer"
             >
               <UserPlus className="w-4 h-4 text-slate-900" />
               <span>Register Patient</span>
             </button>
             <button
               onClick={() => setIsDoctorModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-slate-800/90 hover:bg-slate-700 border border-slate-700 rounded-xl transition-all shadow-sm active:scale-98 shrink-0"
+              className="inline-flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs font-bold text-white bg-slate-800/90 hover:bg-slate-700 border border-slate-700 rounded-xl transition-all shadow-sm active:scale-98 flex-1 sm:flex-none shrink-0 cursor-pointer"
             >
               <Stethoscope className="w-4 h-4 text-teal-400" />
               <span>Register Doctor</span>
             </button>
             <button
               onClick={() => setIsPharmacistModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-slate-800/90 hover:bg-slate-700 border border-slate-700 rounded-xl transition-all shadow-sm active:scale-98 shrink-0"
+              className="inline-flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs font-bold text-white bg-slate-800/90 hover:bg-slate-700 border border-slate-700 rounded-xl transition-all shadow-sm active:scale-98 flex-1 sm:flex-none shrink-0 cursor-pointer"
             >
               <Pill className="w-4 h-4 text-teal-400" />
               <span>Register Pharmacist</span>
             </button>
             <button
               onClick={() => setActiveModule('users')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-teal-300 bg-slate-800/90 hover:bg-slate-700 border border-teal-500/30 rounded-xl transition-all shadow-sm active:scale-98 shrink-0 cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs font-bold text-teal-300 bg-slate-800/90 hover:bg-slate-700 border border-teal-500/30 rounded-xl transition-all shadow-sm active:scale-98 flex-1 sm:flex-none shrink-0 cursor-pointer"
             >
               <Users className="w-4 h-4 text-teal-400" />
               <span>Manage Users</span>
@@ -111,7 +126,7 @@ export const DashboardOverview = () => {
       </div>
 
       {/* KPI Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {/* Card 1: Patients */}
         <div
           onClick={() => setActiveModule('patients')}
@@ -214,33 +229,34 @@ export const DashboardOverview = () => {
         <div className="lg:col-span-2 space-y-6">
           {/* Recent Patient Intake Panel */}
           <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
-            <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <Users className="w-4 h-4 text-teal-700" />
-                <div>
-                  <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+            <div className="p-3.5 sm:p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Users className="w-4 h-4 text-teal-700 shrink-0" />
+                <div className="min-w-0">
+                  <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider truncate">
                     Recent Patient Admissions & Registrations
                   </h3>
-                  <p className="text-[11px] text-slate-500">
-                    Includes accompanying relatives, optional blood group records, and assigned doctors
+                  <p className="text-[11px] text-slate-500 line-clamp-1 sm:line-clamp-none">
+                    Latest registrations shown first. Accompanying relatives, optional blood groups, and assigned physicians
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setActiveModule('patients')}
-                className="text-xs font-semibold text-teal-700 hover:text-teal-800 flex items-center gap-1"
+                className="text-xs font-semibold text-teal-700 hover:text-teal-800 flex items-center gap-1 shrink-0 self-start sm:self-auto cursor-pointer"
               >
-                <span>View All ({patients.length})</span>
+                <span>View All ({totalPatients})</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
+            <div className="overflow-x-auto min-w-0">
+              <table className="w-full min-w-[700px] text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
-                    <th className="py-2.5 px-4">Patient / MRN</th>
-                    <th className="py-2.5 px-3">Accompanying Relative</th>
+                    <th className="py-2.5 px-4">MRN</th>
+                    <th className="py-2.5 px-4">Patient</th>
+                    <th className="py-2.5 px-3">Attendant / Relative</th>
                     <th className="py-2.5 px-3">Blood Group</th>
                     <th className="py-2.5 px-3">Department / Doctor</th>
                     <th className="py-2.5 px-3">Admission</th>
@@ -248,29 +264,52 @@ export const DashboardOverview = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
-                  {patients.slice(0, 5).map((p) => (
+                  {patients.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-8 text-center text-slate-500">
+                        <AlertCircle className="w-6 h-6 text-slate-300 mx-auto mb-1.5" />
+                        <p className="text-xs font-semibold text-slate-700">No patient registrations found</p>
+                        <p className="text-[11px] text-slate-400 mt-0.5">Live records from GET /api/v1/superadmin/patients will appear here</p>
+                        <button
+                          onClick={() => setIsPatientModalOpen(true)}
+                          className="mt-2.5 inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 rounded-md transition-colors cursor-pointer"
+                        >
+                          <UserPlus className="w-3 h-3" />
+                          <span>Register Patient</span>
+                        </button>
+                      </td>
+                    </tr>
+                  ) : (
+                    recentPatients.map((p) => (
                     <tr
                       key={p.id}
                       onClick={() => setSelectedPatientForDetail(p)}
                       className="hover:bg-slate-50/80 cursor-pointer transition-colors"
                     >
+                      {/* MRN Column */}
+                      <td className="py-3 px-4">
+                        <span className="font-mono text-xs font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded border border-teal-200 whitespace-nowrap">
+                          {p.mrn}
+                        </span>
+                      </td>
+
+                      {/* Patient Details Column */}
                       <td className="py-3 px-4">
                         <div className="font-semibold text-slate-900">{p.name}</div>
                         <div className="text-[11px] text-slate-500 font-mono flex items-center gap-1.5 mt-0.5">
-                          <span>{p.mrn}</span>
-                          <span>·</span>
                           <span>{p.gender}</span>
                           <span>·</span>
                           <span>{p.age}y</span>
                         </div>
                       </td>
+
+                      {/* Attendant / Relative Column */}
                       <td className="py-3 px-3">
-                        <div className="flex items-center gap-1.5 font-medium text-slate-800">
-                          <Users2 className="w-3.5 h-3.5 text-teal-600 shrink-0" />
-                          <span>{p.relative?.name}</span>
+                        <div className="font-medium text-slate-800">
+                          {p.relative?.name ? formatPersonName(p.relative.name) : 'Attendant'}
                         </div>
                         <div className="text-[10px] text-slate-500 mt-0.5">
-                          {p.relative?.relationship} · <span className="font-mono">{p.relative?.phone}</span>
+                          {p.relative?.relationship || 'Attendant'} · <span className="font-mono">{p.relative?.phone}</span>
                         </div>
                       </td>
                       <td className="py-3 px-3">
@@ -316,7 +355,7 @@ export const DashboardOverview = () => {
                         </span>
                       </td>
                     </tr>
-                  ))}
+                  )))}
                 </tbody>
               </table>
             </div>
@@ -324,56 +363,73 @@ export const DashboardOverview = () => {
 
           {/* Doctors On Duty Roster Snippet */}
           <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
-            <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <Stethoscope className="w-4 h-4 text-sky-700" />
-                <div>
-                  <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+            <div className="p-3.5 sm:p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Stethoscope className="w-4 h-4 text-sky-700 shrink-0" />
+                <div className="min-w-0">
+                  <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider truncate">
                     Lunar Hospitals Attending Specialists
                   </h3>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-slate-500 line-clamp-1 sm:line-clamp-none">
                     Faculty qualifications, Indian medical council licenses, and OPD consultation fees (₹)
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setActiveModule('doctors')}
-                className="text-xs font-semibold text-teal-700 hover:text-teal-800 flex items-center gap-1"
+                className="text-xs font-semibold text-teal-700 hover:text-teal-800 flex items-center gap-1 shrink-0 self-start sm:self-auto cursor-pointer"
               >
                 <span>View Full Roster ({doctors.length})</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {doctors.slice(0, 4).map((doc) => (
-                <div
-                  key={doc.id}
-                  onClick={() => setSelectedDoctorForDetail(doc)}
-                  className="p-3 rounded-xl border border-slate-200 hover:border-teal-300 hover:bg-slate-50/60 transition-all cursor-pointer flex items-start gap-3"
-                >
-                  <div className="w-9 h-9 rounded-lg bg-teal-50 text-teal-800 flex items-center justify-center font-bold text-xs shrink-0 border border-teal-200">
-                    Dr
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between">
-                      <h4 className="text-xs font-bold text-slate-900 truncate">{doc.name}</h4>
-                      <span className="text-[10px] font-mono font-bold text-teal-800 bg-teal-50 px-1.5 py-0.2 rounded">
-                        {formatINR(doc.consultationFee)}
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-slate-600 truncate">{doc.specialty}</div>
-                    <div className="text-[10px] text-slate-500 mt-1 flex items-center gap-2">
-                      <span className="font-semibold">{doc.experience} yrs exp</span>
-                      <span>·</span>
-                      <span className="truncate">{doc.licenseNumber}</span>
-                    </div>
-                    <div className="text-[10px] text-slate-400 mt-0.5 font-mono truncate">
-                      {doc.phone} · {doc.roomNumber}
-                    </div>
-                  </div>
+            <div className="p-4">
+              {doctors.length === 0 ? (
+                <div className="py-8 text-center text-slate-500">
+                  <Stethoscope className="w-6 h-6 text-slate-300 mx-auto mb-1.5" />
+                  <p className="text-xs font-semibold text-slate-700">No doctor profiles found</p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">Live records from GET /api/v1/doctor-profiles will appear here</p>
+                  <button
+                    onClick={() => setIsDoctorModalOpen(true)}
+                    className="mt-2.5 inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 rounded-md transition-colors cursor-pointer"
+                  >
+                    <UserPlus className="w-3 h-3" />
+                    <span>Register Doctor</span>
+                  </button>
                 </div>
-              ))}
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {recentDoctors.map((doc) => (
+                    <div
+                      key={doc.id}
+                      onClick={() => setSelectedDoctorForDetail(doc)}
+                      className="p-3 rounded-xl border border-slate-200 hover:border-teal-300 hover:bg-slate-50/60 transition-all cursor-pointer flex items-start gap-3"
+                    >
+                      <div className="w-9 h-9 rounded-lg bg-teal-50 text-teal-800 flex items-center justify-center font-bold text-xs shrink-0 border border-teal-200">
+                        Dr
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-xs font-bold text-slate-900 truncate">{doc.name}</h4>
+                          <span className="text-[10px] font-mono font-bold text-teal-800 bg-teal-50 px-1.5 py-0.2 rounded">
+                            {formatINR(doc.consultationFee)}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-600 truncate">{doc.specialty}</div>
+                        <div className="text-[10px] text-slate-500 mt-1 flex items-center gap-2">
+                          <span className="font-semibold">{doc.experience} yrs exp</span>
+                          <span>·</span>
+                          <span className="truncate">{doc.licenseNumber}</span>
+                        </div>
+                        <div className="text-[10px] text-slate-400 mt-0.5 font-mono truncate">
+                          {doc.phone} · {doc.roomNumber}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -454,11 +510,11 @@ export const DashboardOverview = () => {
             </div>
 
             <div className="space-y-3">
-              {auditLogs.slice(0, 5).map((log) => (
-                <div key={log.id} className="relative pl-4 border-l-2 border-slate-200 text-xs">
-                  <div className="text-[10px] text-slate-600 font-mono">{log.timestamp}</div>
-                  <div className="font-semibold text-slate-800">{log.action}</div>
-                  <div className="text-[11px] text-slate-600 mt-0.5 line-clamp-2">{log.details}</div>
+              {auditLogs?.slice(0, 5)?.map((log) => (
+                <div key={log?.id} className="relative pl-4 border-l-2 border-slate-200 text-xs">
+                  <div className="text-[10px] text-slate-600 font-mono">{log?.timestamp}</div>
+                  <div className="font-semibold text-slate-800">{log?.action}</div>
+                  <div className="text-[11px] text-slate-600 mt-0.5 line-clamp-2">{log?.details}</div>
                 </div>
               ))}
             </div>

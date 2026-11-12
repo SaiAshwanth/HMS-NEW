@@ -56,12 +56,94 @@ export function getUserEmail(user) {
   return pickField(user, ['email', 'Email']);
 }
 
+const HONORIFIC_MAP = {
+  dr: 'Dr.',
+  'dr.': 'Dr.',
+  mr: 'Mr.',
+  'mr.': 'Mr.',
+  mrs: 'Mrs.',
+  'mrs.': 'Mrs.',
+  ms: 'Ms.',
+  'ms.': 'Ms.',
+  prof: 'Prof.',
+  'prof.': 'Prof.',
+  jr: 'Jr.',
+  'jr.': 'Jr.',
+  sr: 'Sr.',
+  'sr.': 'Sr.',
+};
+
+const ROMAN_NUMERALS = new Set(['ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x']);
+
+const capitalizeSubpart = (sub) => {
+  if (!sub) return '';
+  const lower = sub.toLowerCase();
+  if (ROMAN_NUMERALS.has(lower)) return lower.toUpperCase();
+  return sub.charAt(0).toUpperCase() + sub.slice(1).toLowerCase();
+};
+
+const capitalizeToken = (token) => {
+  if (!token) return '';
+  const lower = token.toLowerCase();
+  if (HONORIFIC_MAP[lower]) {
+    return HONORIFIC_MAP[lower];
+  }
+  if (token.includes('-')) {
+    return token
+      .split('-')
+      .map((part) => {
+        if (part.includes("'")) {
+          return part.split("'").map(capitalizeSubpart).join("'");
+        }
+        return capitalizeSubpart(part);
+      })
+      .join('-');
+  }
+  if (token.includes("'")) {
+    return token.split("'").map(capitalizeSubpart).join("'");
+  }
+  if (token.includes('.') && token.length > 2) {
+    return token.split('.').map(capitalizeSubpart).join('.');
+  }
+  return capitalizeSubpart(token);
+};
+
+/**
+ * Standardizes display of person names into proper Title Case.
+ * Handles single names, multi-part names, honorific prefixes, hyphens, and apostrophes.
+ * Examples:
+ *  'radha' -> 'Radha'
+ *  'jagadishwar chary' -> 'Jagadishwar Chary'
+ *  'DR. RAHUL KUMAR' -> 'Dr. Rahul Kumar'
+ *  'mary-jane' -> 'Mary-Jane'
+ *  'o\'connor' -> 'O\'Connor'
+ */
+export function formatPersonName(name) {
+  if (!name || typeof name !== 'string') return '';
+  const trimmed = name.trim();
+  if (!trimmed) return '';
+  return trimmed
+    .split(/\s+/)
+    .map(capitalizeToken)
+    .join(' ');
+}
+
+/**
+ * Formats a doctor's display name with proper Title Case and "Dr." honorific prefix.
+ */
+export function formatDoctorDisplayName(name) {
+  if (!name) return 'Dr. Medical Specialist';
+  const formatted = formatPersonName(name);
+  if (!formatted) return 'Dr. Medical Specialist';
+  return formatted.startsWith('Dr.') ? formatted : `Dr. ${formatted}`;
+}
+
 export function getUserDisplayName(user) {
   if (!user) return 'User';
   const name = pickField(user, ['name', 'Name', 'fullName', 'FullName', 'username', 'Username']);
-  if (name) return name;
+  if (name) return formatPersonName(name);
   const email = getUserEmail(user);
-  return email ? email.split('@')[0] : 'User';
+  return email ? formatPersonName(email.split('@')[0]) : 'User';
 }
 
 export function getUserInitials(name) {
