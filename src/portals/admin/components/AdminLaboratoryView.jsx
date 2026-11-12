@@ -14,7 +14,8 @@ import {
 import { useAdmin } from '../context/AdminContext';
 
 export const AdminLaboratoryView = () => {
-  const { labOrders, searchQuery, setSearchQuery } = useAdmin();
+  const { labOrders } = useAdmin();
+  const [searchQuery, setSearchQuery] = useState(''); // local: each page searches on its own
   const [priorityFilter, setPriorityFilter] = useState('All');
 
   const priorities = ['All', 'Routine', 'Urgent', 'STAT'];

@@ -41,6 +41,10 @@ export const GlobalSearch = () => {
     setSelectedPatientForDetail,
     setSelectedDoctorForDetail,
     setSelectedPharmacistForDetail,
+    // The admin portal passes its own search; the Super Admin portal uses the default.
+    searchService = superAdminSearchService,
+    searchLabel = 'GET /superadmin/search',
+    placeholder = 'Search users, patients, doctors, appointments...',
   } = useHMS();
 
   const [open, setOpen] = useState(false);
@@ -68,7 +72,7 @@ export const GlobalSearch = () => {
 
     const timer = setTimeout(async () => {
       try {
-        const res = await superAdminSearchService.search({
+        const res = await searchService.search({
           search: query,
           page: 1,
           pageSize: MAX_PER_GROUP,
@@ -83,7 +87,7 @@ export const GlobalSearch = () => {
     }, 250);
 
     return () => clearTimeout(timer);
-  }, [query]);
+  }, [query, searchService]);
 
   // Transform live server-side search results into categorized display groups
   const groups = useMemo(() => {
@@ -375,7 +379,7 @@ export const GlobalSearch = () => {
         }}
         onFocus={() => setOpen(true)}
         onKeyDown={handleKeyDown}
-        placeholder="Search users, patients, doctors, appointments..."
+        placeholder={placeholder}
         className="w-full pl-9 pr-12 sm:pr-16 py-1.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600 transition-all truncate"
       />
       {loadingLive ? (
@@ -405,7 +409,7 @@ export const GlobalSearch = () => {
           className="absolute left-0 w-[calc(100vw-2rem)] sm:w-[460px] max-w-sm sm:max-w-md mt-2 max-h-[70vh] overflow-y-auto bg-white rounded-xl shadow-xl border border-slate-200 z-50 py-1.5"
         >
           <div className="px-3 py-1 border-b border-slate-100 flex items-center justify-between text-[10px] text-slate-400 font-mono">
-            <span>GET /superadmin/search</span>
+            <span>{searchLabel}</span>
             {loadingLive && <span className="text-teal-600 font-semibold">Searching live registry...</span>}
             {searchError && <span className="text-amber-600 font-medium">Local Fallback</span>}
           </div>

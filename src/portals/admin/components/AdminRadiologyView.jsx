@@ -13,7 +13,8 @@ import {
 import { useAdmin } from '../context/AdminContext';
 
 export const AdminRadiologyView = () => {
-  const { radiologyOrders, searchQuery, setSearchQuery } = useAdmin();
+  const { radiologyOrders } = useAdmin();
+  const [searchQuery, setSearchQuery] = useState(''); // local: each page searches on its own
 
   const filteredOrders = radiologyOrders.filter((order) => {
     const q = searchQuery.toLowerCase().trim();

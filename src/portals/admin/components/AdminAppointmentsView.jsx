@@ -15,7 +15,8 @@ import {
 import { useAdmin } from '../context/AdminContext';
 
 export const AdminAppointmentsView = () => {
-  const { appointments, searchQuery, setSearchQuery } = useAdmin();
+  const { appointments } = useAdmin();
+  const [searchQuery, setSearchQuery] = useState(''); // local: each page searches on its own
   const [selectedStatus, setSelectedStatus] = useState('All');
   const [selectedDept, setSelectedDept] = useState('All');
 
