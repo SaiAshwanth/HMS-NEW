@@ -2,6 +2,7 @@ import React, { useState, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePatient } from '../context/PatientContext';
+import { patientService } from '../services/patientService';
 import {
   Heart, Plus, Search, Filter, Calendar, Clock,
   FileText, ShieldCheck, CheckCircle2, AlertCircle,
@@ -19,79 +20,199 @@ const ff = "'Plus Jakarta Sans', system-ui, -apple-system, sans-serif";
 const ffMono = "'JetBrains Mono', 'Fira Code', monospace";
 
 const PrescriptionsModule = () => {
-  const { prescriptions = [], addPrescription, deletePrescription, toggleMedicationActive, setActiveTab } = usePatient();
+  const {
+    documents = [],
+    uploadDocument,
+    hasProfile,
+    setActiveTab,
+    fetchDocuments,
+    isLoadingDocuments
+  } = usePatient();
 
-  const [activeFilter, setActiveFilter] = useState('all'); // 'all', 'hospital', 'patient', 'active'
+  const [activeFilter, setActiveFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [selectedRxForSlip, setSelectedRxForSlip] = useState(null);
   const [showRefillSuccess, setShowRefillSuccess] = useState(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+  const [uploadSuccessMsg, setUploadSuccessMsg] = useState('');
 
   // Hidden File Input Ref & Selected File State
   const fileInputRef = useRef(null);
   const [selectedPrescriptionFile, setSelectedPrescriptionFile] = useState(null);
 
-  // Handle System File Explorer Selection
-  const handleFileSelect = (e) => {
+  // Prescriptions state loaded from localStorage
+  const [localPrescriptions, setLocalPrescriptions] = useState(() => {
+    try {
+      const saved = localStorage.getItem('care_patient_rx_list');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  // Combine local prescriptions with prescription documents from backend
+  const prescriptions = useMemo(() => {
+    const rxDocs = (documents || [])
+      .filter((d) => d.documentType === 'Prescription')
+      .map((d) => ({
+        id: `RX-DOC-${d.documentId || d.id}`,
+        prescriptionNumber: `RX-DOC-${d.documentId || 'FILE'}`,
+        type: 'hospital',
+        doctorName: 'Hospital Clinical Team',
+        doctorSpecialty: 'Prescription Records',
+        doctorDepartment: 'CareSphere Pharmacy & Clinical EHR',
+        date: d.uploadedAt || 'Recent',
+        validUntil: 'Active',
+        status: 'Active',
+        diagnosis: d.documentName || 'Prescribed Medical Regimen',
+        patientNotes: `Uploaded digital prescription record (${d.documentSource || 'Present'}). Available for download.`,
+        documentId: d.documentId,
+        fileName: d.fileName,
+        medications: [
+          {
+            id: `doc-med-${d.documentId}`,
+            name: d.documentName || 'Prescribed Medication',
+            dosage: 'As Directed',
+            form: 'Document Record',
+            frequency: 'See Attached Rx',
+            timing: 'Follow Clinical Instructions',
+            duration: 'Active',
+            instructions: 'Refer to original medical file for dosage schedule.',
+            isActive: true,
+            refillsLeft: 1
+          }
+        ]
+      }));
+
+    return [...rxDocs, ...localPrescriptions];
+  }, [documents, localPrescriptions]);
+
+  const addPrescription = (newRx) => {
+    const rxItem = {
+      id: `RX-${Date.now()}`,
+      prescriptionNumber: `EXT-RX-${Math.floor(10000 + Math.random() * 90000)}`,
+      type: 'patient',
+      status: 'Active',
+      ...newRx
+    };
+    setLocalPrescriptions((prev) => {
+      const updated = [rxItem, ...prev];
+      try {
+        localStorage.setItem('care_patient_rx_list', JSON.stringify(updated));
+      } catch (e) {}
+      return updated;
+    });
+  };
+
+  const deletePrescription = (rxId) => {
+    setLocalPrescriptions((prev) => {
+      const updated = prev.filter((rx) => rx.id !== rxId);
+      try {
+        localStorage.setItem('care_patient_rx_list', JSON.stringify(updated));
+      } catch (e) {}
+      return updated;
+    });
+  };
+
+  const toggleMedicationActive = (rxId, medId) => {
+    setLocalPrescriptions((prev) => {
+      const updated = prev.map((rx) => {
+        if (rx.id !== rxId) return rx;
+        const updatedMeds = (rx.medications || []).map((m) =>
+          m.id === medId ? { ...m, isActive: !m.isActive } : m
+        );
+        return { ...rx, medications: updatedMeds };
+      });
+      try {
+        localStorage.setItem('care_patient_rx_list', JSON.stringify(updated));
+      } catch (e) {}
+      return updated;
+    });
+  };
+
+  // Handle Document Download / View with Bearer token
+  const handleDownloadFile = async (docId, fileName) => {
+    try {
+      const res = await patientService.downloadDocument(docId, fileName);
+      window.open(res.objectUrl, '_blank');
+    } catch (err) {
+      alert(err.message || 'Failed to open document file.');
+    }
+  };
+
+  // Handle System File Explorer Selection with Multipart Upload
+  const handleFileSelect = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    setUploadError('');
+    setUploadSuccessMsg('');
+
+    // Profile requirement validation
+    if (hasProfile === false) {
+      setUploadError('Patient profile must be created before you can upload documents.');
+      e.target.value = '';
+      return;
+    }
 
     // Validate allowed file formats: PDF, JPG, JPEG, PNG
     const allowedExtensions = ['pdf', 'jpg', 'jpeg', 'png'];
     const fileExt = file.name.split('.').pop().toLowerCase();
     if (!allowedExtensions.includes(fileExt)) {
-      alert('Please select a valid prescription file format (PDF, JPG, JPEG, or PNG).');
+      setUploadError('Invalid file format. Please upload a PDF, JPG, JPEG, or PNG file.');
+      e.target.value = '';
       return;
     }
 
-    const fileObj = {
-      name: file.name,
-      size: (file.size / (1024 * 1024) >= 1)
-        ? (file.size / (1024 * 1024)).toFixed(2) + ' MB'
-        : (file.size / 1024).toFixed(1) + ' KB',
-      type: file.type || fileExt.toUpperCase(),
-      ext: fileExt.toUpperCase(),
-      uploadedAt: new Date().toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
-      }),
-      url: URL.createObjectURL(file),
-      file: file
-    };
+    // Validate file size: up to 5 MB
+    const maxSizeBytes = 5 * 1024 * 1024;
+    if (file.size > maxSizeBytes) {
+      setUploadError(`File is too large (${(file.size / (1024 * 1024)).toFixed(1)} MB). Maximum allowed size is 5 MB.`);
+      e.target.value = '';
+      return;
+    }
 
-    setSelectedPrescriptionFile(fileObj);
+    const fileSizeStr = (file.size / (1024 * 1024) >= 1)
+      ? (file.size / (1024 * 1024)).toFixed(2) + ' MB'
+      : (file.size / 1024).toFixed(1) + ' KB';
 
-    // Save as external prescription in patient history
-    addPrescription({
-      doctorName: 'External Medical Practitioner',
-      clinicOrHospital: 'Previous Health Center / Patient Upload',
-      date: new Date().toISOString().split('T')[0],
-      diagnosis: 'Previous Prescription Document',
-      patientNotes: `Uploaded previous medical prescription file: ${file.name}`,
-      attachmentName: file.name,
-      attachmentSize: fileObj.size,
-      attachmentUrl: fileObj.url,
-      medications: [
-        {
-          id: `med-${Date.now()}`,
-          name: 'Prescription Medication Course',
-          dosage: 'Refer attached document',
-          form: fileExt === 'pdf' ? 'PDF Document' : 'Prescription Scan',
-          frequency: 'As prescribed',
-          timing: 'As per doctor guidance',
-          duration: 'Document Record',
-          instructions: `Document: ${file.name}`,
-          isActive: true,
-        }
-      ],
-      validUntil: 'Historical Record',
-    });
+    setIsUploading(true);
+    try {
+      const form = new FormData();
+      form.append('documentName', file.name.replace(/\.[^/.]+$/, ''));
+      form.append('documentType', 'Prescription');
+      form.append('documentSource', 'Past');
+      form.append('file', file); // Field name MUST be "file"
 
-    // Reset input so same file can be selected again if needed
-    e.target.value = '';
+      const res = await uploadDocument(form);
+
+      const fileObj = {
+        name: file.name,
+        size: fileSizeStr,
+        type: file.type || fileExt.toUpperCase(),
+        ext: fileExt.toUpperCase(),
+        documentId: res?.data?.DocumentId,
+        uploadedAt: new Date().toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit'
+        }),
+        url: URL.createObjectURL(file),
+        file: file
+      };
+
+      setSelectedPrescriptionFile(fileObj);
+      setUploadSuccessMsg(`Prescription document "${file.name}" uploaded successfully!`);
+    } catch (err) {
+      setUploadError(err.message || 'Failed to upload document. Please try again.');
+    } finally {
+      setIsUploading(false);
+      e.target.value = '';
+    }
   };
 
   // New Prescription Form State for Patient
@@ -151,6 +272,39 @@ const PrescriptionsModule = () => {
   const activeMedsCount = prescriptions.reduce((acc, p) => {
     return acc + (p.medications?.filter((m) => m.isActive)?.length || 0);
   }, 0);
+
+  // Dynamic daily schedule derived from active prescriptions
+  const scheduleSlots = useMemo(() => {
+    const morning = [];
+    const afternoon = [];
+    const evening = [];
+    const night = [];
+
+    (prescriptions || []).forEach((rx) => {
+      (rx.medications || []).forEach((med) => {
+        if (!med.isActive) return;
+        const timing = (med.timing || med.frequency || '').toLowerCase();
+        const item = {
+          name: `${med.name} ${med.dosage || ''}`.trim(),
+          instructions: med.instructions || `${med.form || 'Tablet'} · ${med.timing || med.frequency || 'As Prescribed'}`
+        };
+
+        if (timing.includes('morning') || timing.includes('breakfast') || timing.includes('am')) {
+          morning.push(item);
+        } else if (timing.includes('afternoon') || timing.includes('lunch') || timing.includes('midday') || timing.includes('noon')) {
+          afternoon.push(item);
+        } else if (timing.includes('evening') || timing.includes('dinner')) {
+          evening.push(item);
+        } else if (timing.includes('night') || timing.includes('bedtime') || timing.includes('pm')) {
+          night.push(item);
+        } else {
+          morning.push(item);
+        }
+      });
+    });
+
+    return { morning, afternoon, evening, night };
+  }, [prescriptions]);
 
   // Add Medication Row in Modal
   const handleAddMedicationRow = () => {
@@ -258,14 +412,14 @@ const PrescriptionsModule = () => {
     <div className="space-y-6" style={{ fontFamily: ff }}>
 
       {/* ── HEADER & TOP ACTIONS ── */}
-      <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-8 border border-slate-200/80 shadow-xs relative overflow-hidden">
+      <div className="bg-white rounded-3xl p-4 sm:p-8 border border-slate-200/80 shadow-xs relative overflow-hidden">
         {/* Background glow decoration */}
         <div className="absolute top-0 right-0 w-96 h-96 bg-teal-500/5 rounded-full blur-3xl pointer-events-none" />
         
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 sm:gap-6 relative z-10">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-6 relative z-10">
           <div>
             <div className="flex items-center gap-2 mb-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-50 text-teal-700 text-[10.5px] font-mono font-bold tracking-wider uppercase border border-teal-200/60 max-w-full truncate">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-50 text-teal-700 text-[10px] sm:text-[10.5px] font-mono font-bold tracking-wider uppercase border border-teal-200/60 truncate max-w-full">
                 <ShieldCheck className="w-3.5 h-3.5 text-teal-600 shrink-0" />
                 <span className="truncate">LUNAR HOSPITALS · DIGITAL RX & PHARMACY</span>
               </span>
@@ -273,13 +427,13 @@ const PrescriptionsModule = () => {
             <h1 className="text-xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
               Prescriptions & Medications
             </h1>
-            <p className="text-slate-500 text-xs sm:text-sm mt-1 max-w-2xl leading-relaxed">
+            <p className="text-slate-500 text-xs sm:text-sm mt-1 max-w-2xl">
               Access your official medical prescriptions issued by Lunar Hospitals doctors, track active daily dosages, or upload and store your previous medical prescriptions.
             </p>
           </div>
 
           {/* Quick Action Buttons */}
-          <div className="flex flex-col xs:flex-row sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 w-full lg:w-auto">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
             <button
               type="button"
               onClick={() => setActiveTab('dashboard')}
@@ -303,7 +457,7 @@ const PrescriptionsModule = () => {
               whileTap={{ scale: 0.98 }}
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="w-full sm:w-auto px-4 sm:px-5 py-2.5 sm:py-3 rounded-xl text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-md cursor-pointer transition-all"
+              className="w-full sm:w-auto px-5 py-2.5 sm:py-3 rounded-xl text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-md cursor-pointer transition-all"
               style={{ background: `linear-gradient(135deg, ${TEAL}, ${TEAL_DARK})` }}
             >
               <Plus className="w-4 h-4" />
@@ -311,6 +465,52 @@ const PrescriptionsModule = () => {
             </motion.button>
           </div>
         </div>
+
+        {/* ── PROFILE REQUIREMENT WARNING BANNER ── */}
+        {hasProfile === false && (
+          <div className="mt-4 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <strong className="block text-sm font-bold text-amber-950 mb-0.5">Profile Required to Upload Medical Records</strong>
+              Please complete your patient profile details before uploading previous prescriptions and documents.
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('profile')}
+              className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-xs uppercase tracking-wide shrink-0 transition-colors cursor-pointer"
+            >
+              Complete Profile →
+            </button>
+          </div>
+        )}
+
+        {/* ── ERROR & SUCCESS ALERTS ── */}
+        {uploadError && (
+          <div className="mt-4 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
+              <span>{uploadError}</span>
+            </div>
+            <button onClick={() => setUploadError('')} className="text-rose-500 hover:text-rose-700 text-xs font-bold cursor-pointer">Dismiss</button>
+          </div>
+        )}
+
+        {uploadSuccessMsg && (
+          <div className="mt-4 p-3.5 rounded-2xl bg-teal-50 border border-teal-200 text-teal-800 text-xs font-semibold flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-teal-600 shrink-0" />
+              <span>{uploadSuccessMsg}</span>
+            </div>
+            <button onClick={() => setUploadSuccessMsg('')} className="text-teal-600 hover:text-teal-800 text-xs font-bold cursor-pointer">Dismiss</button>
+          </div>
+        )}
+
+        {/* ── UPLOADING SPINNER STATE ── */}
+        {isUploading && (
+          <div className="mt-4 p-4 rounded-2xl bg-teal-50/50 border border-teal-100 flex items-center justify-center gap-3 text-xs font-bold text-teal-800 font-mono">
+            <span className="w-4 h-4 border-2 border-teal-600 border-t-transparent rounded-full animate-spin" />
+            UPLOADING PRESCRIPTION DOCUMENT TO EHR STORAGE...
+          </div>
+        )}
 
         {/* ── SELECTED / UPLOADED FILE DISPLAY BANNER ── */}
         <AnimatePresence>
@@ -444,10 +644,18 @@ const PrescriptionsModule = () => {
               </span>
               <span className="text-[10.5px] font-mono text-amber-700">08:00 AM</span>
             </div>
-            <div className="bg-white/80 p-2.5 rounded-xl border border-amber-100 text-xs">
-              <div className="font-bold text-slate-900">Telmisartan 40mg</div>
-              <div className="text-[11px] text-slate-500">1 Tab · Before Breakfast</div>
-            </div>
+            {scheduleSlots.morning.length > 0 ? (
+              scheduleSlots.morning.map((m, idx) => (
+                <div key={idx} className="bg-white/80 p-2.5 rounded-xl border border-amber-100 text-xs">
+                  <div className="font-bold text-slate-900">{m.name}</div>
+                  <div className="text-[11px] text-slate-500">{m.instructions}</div>
+                </div>
+              ))
+            ) : (
+              <div className="p-2.5 rounded-xl bg-white/60 border border-amber-100 text-xs text-slate-400 italic">
+                No scheduled morning dosage
+              </div>
+            )}
           </div>
 
           {/* Afternoon */}
@@ -458,9 +666,18 @@ const PrescriptionsModule = () => {
               </span>
               <span className="text-[10.5px] font-mono text-slate-500">01:30 PM</span>
             </div>
-            <div className="p-2.5 rounded-xl bg-white border border-slate-100 text-xs text-slate-400 italic">
-              No scheduled midday dosage
-            </div>
+            {scheduleSlots.afternoon.length > 0 ? (
+              scheduleSlots.afternoon.map((m, idx) => (
+                <div key={idx} className="bg-white/80 p-2.5 rounded-xl border border-slate-200 text-xs">
+                  <div className="font-bold text-slate-900">{m.name}</div>
+                  <div className="text-[11px] text-slate-500">{m.instructions}</div>
+                </div>
+              ))
+            ) : (
+              <div className="p-2.5 rounded-xl bg-white border border-slate-100 text-xs text-slate-400 italic">
+                No scheduled midday dosage
+              </div>
+            )}
           </div>
 
           {/* Evening */}
@@ -471,10 +688,18 @@ const PrescriptionsModule = () => {
               </span>
               <span className="text-[10.5px] font-mono text-cyan-700">06:00 PM</span>
             </div>
-            <div className="bg-white/80 p-2.5 rounded-xl border border-cyan-100 text-xs">
-              <div className="font-bold text-slate-900">Hydrocortisone 1%</div>
-              <div className="text-[11px] text-slate-500">Apply thin layer to affected skin</div>
-            </div>
+            {scheduleSlots.evening.length > 0 ? (
+              scheduleSlots.evening.map((m, idx) => (
+                <div key={idx} className="bg-white/80 p-2.5 rounded-xl border border-cyan-100 text-xs">
+                  <div className="font-bold text-slate-900">{m.name}</div>
+                  <div className="text-[11px] text-slate-500">{m.instructions}</div>
+                </div>
+              ))
+            ) : (
+              <div className="p-2.5 rounded-xl bg-white/60 border border-cyan-100 text-xs text-slate-400 italic">
+                No scheduled evening dosage
+              </div>
+            )}
           </div>
 
           {/* Night */}
@@ -485,10 +710,18 @@ const PrescriptionsModule = () => {
               </span>
               <span className="text-[10.5px] font-mono text-indigo-700">09:30 PM</span>
             </div>
-            <div className="bg-white/80 p-2.5 rounded-xl border border-indigo-100 text-xs">
-              <div className="font-bold text-slate-900">Atorvastatin 20mg</div>
-              <div className="text-[11px] text-slate-500">1 Tab · After Dinner with water</div>
-            </div>
+            {scheduleSlots.night.length > 0 ? (
+              scheduleSlots.night.map((m, idx) => (
+                <div key={idx} className="bg-white/80 p-2.5 rounded-xl border border-indigo-100 text-xs">
+                  <div className="font-bold text-slate-900">{m.name}</div>
+                  <div className="text-[11px] text-slate-500">{m.instructions}</div>
+                </div>
+              ))
+            ) : (
+              <div className="p-2.5 rounded-xl bg-white/60 border border-indigo-100 text-xs text-slate-400 italic">
+                No scheduled night dosage
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -496,7 +729,7 @@ const PrescriptionsModule = () => {
       {/* ── SEARCH & FILTER CONTROLS ── */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-4">
         {/* Filter Pills */}
-        <div className="flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto overflow-x-auto max-w-full pb-1 scrollbar-none flex-nowrap sm:flex-wrap">
+        <div className="flex overflow-x-auto max-w-full pb-1 scrollbar-none items-center gap-2 w-full sm:w-auto">
           {[
             { id: 'all', label: `All (${totalPrescriptions})` },
             { id: 'hospital', label: `Doctor Prescribed (${hospitalRxCount})` },
@@ -506,7 +739,7 @@ const PrescriptionsModule = () => {
             <button
               key={tab.id}
               onClick={() => setActiveFilter(tab.id)}
-              className={`whitespace-nowrap shrink-0 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full text-[11px] sm:text-xs font-semibold transition-all cursor-pointer ${
+              className={`px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
                 activeFilter === tab.id
                   ? 'bg-teal-700 text-white shadow-sm'
                   : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
@@ -1102,12 +1335,12 @@ const PrescriptionsModule = () => {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-2xl bg-white rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-auto max-h-[92vh] flex flex-col"
+              className="w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-auto max-h-[90vh] flex flex-col"
             >
               {/* Slip Header */}
               <div className="p-4 sm:p-6 bg-slate-900 text-white flex items-center justify-between shrink-0">
-                <div className="min-w-0 pr-2">
-                  <div className="text-[10px] sm:text-[10.5px] font-mono text-teal-400 font-bold tracking-widest uppercase truncate">
+                <div>
+                  <div className="text-[9.5px] sm:text-[10.5px] font-mono text-teal-400 font-bold tracking-widest uppercase">
                     LUNAR HOSPITALS · INSTITUTE OF ADVANCED MEDICINE
                   </div>
                   <h3 className="text-base sm:text-lg font-bold text-white mt-0.5">
@@ -1133,9 +1366,9 @@ const PrescriptionsModule = () => {
               </div>
 
               {/* Slip Body */}
-              <div className="p-4 sm:p-8 space-y-5 sm:space-y-6 text-sm text-slate-800 overflow-y-auto max-h-[calc(92vh-100px)]">
+              <div className="p-4 sm:p-8 space-y-6 text-sm text-slate-800 overflow-y-auto">
                 {/* Doctor & Hospital Details */}
-                <div className="flex flex-col sm:flex-row justify-between items-start gap-3 border-b border-slate-200 pb-4">
+                <div className="flex flex-col sm:flex-row justify-between items-start gap-3 sm:gap-4 border-b border-slate-200 pb-4">
                   <div>
                     <h4 className="font-bold text-base text-slate-900">{selectedRxForSlip.doctorName}</h4>
                     <p className="text-xs text-slate-600">{selectedRxForSlip.doctorSpecialty}</p>
@@ -1151,7 +1384,7 @@ const PrescriptionsModule = () => {
                 </div>
 
                 {/* Patient Summary & Diagnosis */}
-                <div className="bg-slate-50 p-3.5 sm:p-4 rounded-xl sm:rounded-2xl border border-slate-200/80 space-y-1 text-xs">
+                <div className="bg-slate-50 p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 space-y-1 text-xs">
                   <div className="font-bold text-slate-900">Diagnosis / Clinical Notes:</div>
                   <p className="text-slate-700 font-medium leading-relaxed">{selectedRxForSlip.diagnosis}</p>
                 </div>
@@ -1163,8 +1396,8 @@ const PrescriptionsModule = () => {
                     Prescribed Medication Regimen
                   </div>
 
-                  <div className="overflow-x-auto border border-slate-100 rounded-xl p-1 bg-white">
-                    <table className="w-full text-left text-xs min-w-[460px]">
+                  <div className="overflow-x-auto -mx-1 px-1">
+                    <table className="w-full min-w-[460px] text-left text-xs">
                       <thead>
                         <tr className="border-b border-slate-200 text-slate-400 uppercase font-mono text-[10px]">
                           <th className="pb-2 px-2">Medicine</th>
@@ -1191,7 +1424,7 @@ const PrescriptionsModule = () => {
 
                 {/* Doctor's Advice */}
                 {selectedRxForSlip.advice && (
-                  <div className="p-3.5 sm:p-4 rounded-xl sm:rounded-2xl bg-teal-50/50 border border-teal-100 text-xs text-slate-700">
+                  <div className="p-3.5 sm:p-4 rounded-2xl bg-teal-50/50 border border-teal-100 text-xs text-slate-700">
                     <span className="font-bold text-teal-900 block mb-1">Doctor's Advice & Care Plan:</span>
                     <p className="leading-relaxed">{selectedRxForSlip.advice}</p>
                   </div>

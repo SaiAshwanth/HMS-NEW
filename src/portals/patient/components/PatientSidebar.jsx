@@ -9,7 +9,7 @@ import { Link } from 'react-router-dom';
 import {
   LayoutDashboard, CalendarPlus, CalendarCheck,
   FileSpreadsheet, CreditCard, User, LogOut, Home,
-  Activity, Menu, X, Sparkles, ShieldCheck, Phone,
+  Activity, X, Sparkles, ShieldCheck, Phone,
   Pill,
 } from 'lucide-react';
 
@@ -167,8 +167,8 @@ const SidebarHealthTip = () => {
 
 // ── Sidebar Content ────────────────────────────────────────────────────────────
 const SidebarContent = ({ onClose }) => {
-  const { activeTab, setActiveTab, invoices, logoutUser } = usePatient();
-  const pendingCount = invoices.filter((i) => i.status === 'Pending').length;
+  const { activeTab, setActiveTab, invoices = [], logoutUser } = usePatient();
+  const pendingCount = (invoices || []).filter((i) => i.status === 'Pending').length;
 
   const handleNav = (id) => {
     setActiveTab(id);
@@ -207,8 +207,27 @@ const SidebarContent = ({ onClose }) => {
           </div>
         </div>
         {onClose && (
-          <button onClick={onClose} style={{ marginLeft: 'auto', background: 'none', border: 'none', cursor: 'pointer', color: '#64748B', padding: 4 }}>
-            <X size={16} />
+          <button
+            onClick={onClose}
+            aria-label="Close sidebar menu"
+            style={{
+              marginLeft: 'auto',
+              width: 32,
+              height: 32,
+              borderRadius: 8,
+              background: '#F1F5F9',
+              border: 'none',
+              cursor: 'pointer',
+              color: '#64748B',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              transition: 'all 0.15s ease',
+            }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = '#E2E8F0'; e.currentTarget.style.color = '#0F172A'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = '#F1F5F9'; e.currentTarget.style.color = '#64748B'; }}
+          >
+            <X size={18} />
           </button>
         )}
       </div>
@@ -291,6 +310,7 @@ const SidebarContent = ({ onClose }) => {
       <div style={{ padding: '14px 10px', borderTop: '1px solid #F1F5F9', display: 'flex', flexDirection: 'column', gap: 2 }}>
         <Link
           to="/"
+          onClick={() => { if (onClose) onClose(); }}
           style={{
             display: 'flex', alignItems: 'center', gap: 10, padding: '9px 14px',
             borderRadius: 10, fontSize: 12.5, fontWeight: 600, color: '#64748B',
@@ -309,7 +329,10 @@ const SidebarContent = ({ onClose }) => {
           <span>Hospital Website</span>
         </Link>
         <button
-          onClick={logoutUser}
+          onClick={() => {
+            if (onClose) onClose();
+            logoutUser();
+          }}
           style={{
             display: 'flex', alignItems: 'center', gap: 10, padding: '9px 14px',
             borderRadius: 10, fontSize: 12.5, fontWeight: 600, color: '#E11D48',
@@ -332,7 +355,29 @@ const SidebarContent = ({ onClose }) => {
 
 // ── PatientSidebar ─────────────────────────────────────────────────────────────
 const PatientSidebar = () => {
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const { isMobileSidebarOpen, setIsMobileSidebarOpen } = usePatient();
+
+  // Close on Escape key
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && isMobileSidebarOpen) {
+        setIsMobileSidebarOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isMobileSidebarOpen, setIsMobileSidebarOpen]);
+
+  // Lock body scroll when mobile sidebar drawer is open
+  useEffect(() => {
+    if (isMobileSidebarOpen) {
+      const originalOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = originalOverflow;
+      };
+    }
+  }, [isMobileSidebarOpen]);
 
   const sidebarStyle = {
     width: 240,
@@ -347,7 +392,7 @@ const PatientSidebar = () => {
 
   return (
     <>
-      {/* ── Desktop sidebar ── */}
+      {/* Desktop Sidebar: Visible on large screens (>=1024px) */}
       <aside
         className="portal-desktop-sidebar hidden lg:block"
         style={sidebarStyle}
@@ -356,67 +401,74 @@ const PatientSidebar = () => {
         <SidebarContent />
       </aside>
 
-      {/* ── Mobile: hamburger trigger ── */}
-      <button
-        className="mobile-hamburger-btn lg:hidden"
-        onClick={() => setMobileOpen(true)}
-        aria-label="Open navigation menu"
-        aria-expanded={mobileOpen}
-        style={{
-          position: 'fixed', top: 13, left: 12, zIndex: 60,
-          width: 38, height: 38, borderRadius: 10,
-          background: '#FFFFFF',
-          border: '1px solid #E2E8F0',
-          boxShadow: '0 2px 8px rgba(15,23,42,0.08)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          cursor: 'pointer', color: '#0F172A',
-        }}
-      >
-        <Menu size={18} />
-      </button>
-
-      {/* ── Mobile slide-over drawer ── */}
+      {/* Mobile Drawer: Slides over as an overlay on screens < 1024px */}
       <AnimatePresence>
-        {mobileOpen && (
-          <>
-            {/* Backdrop */}
+        {isMobileSidebarOpen && (
+          <div
+            className="portal-mobile-sidebar-container lg:hidden"
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 9999,
+              display: 'flex',
+            }}
+          >
+            {/* Backdrop Overlay */}
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              onClick={() => setMobileOpen(false)}
+              transition={{ duration: 0.22, ease: 'easeOut' }}
+              onClick={() => setIsMobileSidebarOpen(false)}
               style={{
-                position: 'fixed', inset: 0, zIndex: 50,
-                background: 'rgba(15,23,42,0.3)', backdropFilter: 'blur(3px)',
+                position: 'fixed',
+                inset: 0,
+                background: 'rgba(15, 23, 42, 0.55)',
+                backdropFilter: 'blur(5px)',
+                WebkitBackdropFilter: 'blur(5px)',
+                zIndex: 9999,
               }}
+              aria-hidden="true"
             />
-            {/* Drawer */}
+
+            {/* Slide-out Drawer Panel */}
             <motion.aside
-              initial={{ x: -280 }}
+              initial={{ x: '-100%' }}
               animate={{ x: 0 }}
-              exit={{ x: -280 }}
-              transition={{ type: 'spring', stiffness: 340, damping: 30 }}
+              exit={{ x: '-100%' }}
+              transition={{ type: 'spring', damping: 28, stiffness: 300 }}
               style={{
-                ...sidebarStyle,
-                position: 'fixed', top: 0, left: 0, bottom: 0,
-                zIndex: 55, width: 260, maxWidth: '85vw',
+                position: 'fixed',
+                top: 0,
+                bottom: 0,
+                left: 0,
+                width: 280,
+                maxWidth: '85vw',
                 height: '100%',
+                background: '#FFFFFF',
+                zIndex: 10000,
+                boxShadow: '4px 0 28px rgba(15, 23, 42, 0.22)',
+                display: 'flex',
+                flexDirection: 'column',
                 overflowY: 'auto',
-                WebkitOverflowScrolling: 'touch',
               }}
+              aria-label="Mobile portal navigation drawer"
             >
-              <SidebarContent onClose={() => setMobileOpen(false)} />
+              <SidebarContent onClose={() => setIsMobileSidebarOpen(false)} />
             </motion.aside>
-          </>
+          </div>
         )}
       </AnimatePresence>
+
       <style>{`
-        @media (max-width: 374px) {
-          .mobile-hamburger-btn {
-            top: 14px !important;
-            left: 8px !important;
-            width: 34px !important;
-            height: 34px !important;
+        @media (max-width: 1023px) {
+          .portal-desktop-sidebar {
+            display: none !important;
+          }
+        }
+        @media (min-width: 1024px) {
+          .portal-mobile-sidebar-container {
+            display: none !important;
           }
         }
       `}</style>

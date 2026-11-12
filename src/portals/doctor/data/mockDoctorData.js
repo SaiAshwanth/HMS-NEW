@@ -37,7 +37,6 @@ export const DEFAULT_DOCTOR = {
   totalConsultations: 2800,
   emergencyOnCall: true,
 };
-
 export const INITIAL_NOTIFICATIONS = [
   {
     id: 'notif-01',

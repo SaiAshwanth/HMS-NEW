@@ -36,20 +36,30 @@ export const useAuth = () => {
     setError(null);
     try {
       const response = await authService.login(email, password, role);
-      const userData = response.user ? { role, ...response.user } : { role };
+      const userRole = response.user?.role || response.role || role;
+      const userData = response.user ? { ...response.user, role: userRole } : { role: userRole };
       setUser(userData);
-      
+
       // Store the token so the axios interceptor can attach it to future requests
       sessionStorage.setItem('authToken', response.token);
+      localStorage.setItem('token', response.token);
+      localStorage.setItem('role', response.user?.roleName || response.roleName || userRole);
+
       if (response.refreshToken) {
         sessionStorage.setItem('refreshToken', response.refreshToken);
       }
       sessionStorage.setItem('authUser', JSON.stringify(userData));
 
+      if (userRole === 'doctor' || response.user?.roleName?.toLowerCase() === 'doctor') {
+        sessionStorage.setItem('doctorToken', response.token);
+        sessionStorage.setItem('doctorUser', JSON.stringify(userData));
+      }
+
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new Event('auth-change'));
+        window.dispatchEvent(new Event('storage'));
       }
-      
+
       return response;
     } catch (err) {
       setError(err.message || 'An error occurred during login');
@@ -74,5 +84,7 @@ export const useAuth = () => {
 
   const isAuthenticated = typeof window !== 'undefined' && Boolean(sessionStorage.getItem('authToken'));
 
-  return { login, logout, isLoading, error, user, isAuthenticated };
+  const clearError = () => setError(null);
+
+  return { login, logout, isLoading, error, clearError, user, isAuthenticated };
 };

@@ -130,10 +130,10 @@ export const AdminPharmacistsView = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredPharmacists.map((phr, idx) => {
             const name = phr.name || phr.PharmacistName || `Pharmacist #${idx + 1}`;
-            const license = phr.licenseNumber || 'License on file';
-            const qualification = phr.qualification || 'B.Pharm';
-            const shift = phr.shift || 'General Shift';
-            const counter = phr.assignedCounter || 'Main Counter';
+            const license = phr.licenseNumber || 'Not specified';
+            const qualification = phr.qualification || 'Not specified';
+            const shift = phr.shift || 'Not specified';
+            const counter = phr.assignedCounter || 'Not specified';
             const id = phr.pharmacistId || phr.id || `PHR-${idx + 1}`;
 
             return (

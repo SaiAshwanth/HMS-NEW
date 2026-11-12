@@ -5,7 +5,7 @@ const PRIMARY = '#0D9488';
 const PRIMARY_DARK = '#0F766E';
 const ff = "'Plus Jakarta Sans', system-ui, sans-serif";
 
-const ForgotPasswordModal = ({ isOpen, onClose }) => {
+const ForgotPasswordModal = ({ isOpen = true, onClose }) => {
   const [email, setEmail] = useState('');
   const [step, setStep] = useState('input'); // 'input' | 'sent'
   const [isLoading, setIsLoading] = useState(false);
@@ -31,9 +31,9 @@ const ForgotPasswordModal = ({ isOpen, onClose }) => {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 overflow-y-auto">
       <div
-        className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200/80 space-y-5"
+        className="bg-white rounded-2xl max-w-sm w-full p-4 sm:p-6 shadow-2xl border border-slate-200/80 space-y-4 sm:space-y-5 max-h-[90vh] overflow-y-auto"
         style={{ fontFamily: ff }}
       >
         {/* Header */}

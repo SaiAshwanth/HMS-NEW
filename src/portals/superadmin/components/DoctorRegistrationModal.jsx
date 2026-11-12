@@ -12,13 +12,15 @@ import {
   CheckCircle2,
   CalendarCheck,
   User,
+  Loader2,
+  AlertCircle
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
-import { HOSPITAL_DEPARTMENTS } from '../data/mockData.js';
 import { PhoneInput } from './PhoneInput.jsx';
 import { TimeRangePicker } from './TimeRangePicker.jsx';
 import { useFormValidation } from '../hooks/useFormValidation.js';
 import { PasswordInput } from './PasswordInput.jsx';
+import { fetchSpecializations } from '../../../services/specialityDoctorService.js';
 
 export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {}) => {
   const {
@@ -58,6 +60,41 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
   // Backend (server-side) field errors; client-side errors are derived live below
   const [serverErrors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Specialities API state
+  const [specialities, setSpecialities] = useState([]);
+  const [isLoadingSpecialities, setIsLoadingSpecialities] = useState(false);
+  const [specialitiesError, setSpecialitiesError] = useState(null);
+
+  // Fetch specialities when modal opens
+  useEffect(() => {
+    if (!isDoctorModalOpen) return;
+    let isMounted = true;
+    setIsLoadingSpecialities(true);
+    setSpecialitiesError(null);
+
+    fetchSpecializations()
+      .then((data) => {
+        if (isMounted) {
+          setSpecialities(data || []);
+          if (data && data.length > 0 && !editingDoctor && !specialty) {
+            setSpecialty(data[0]);
+          }
+        }
+      })
+      .catch((err) => {
+        if (isMounted) {
+          setSpecialitiesError(err.message || 'Failed to load specialities');
+        }
+      })
+      .finally(() => {
+        if (isMounted) setIsLoadingSpecialities(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isDoctorModalOpen]);
 
   // Populate form when editing an existing doctor; reset when registering
   useEffect(() => {
@@ -143,6 +180,25 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
     if (confirmPassword !== password) clientErrors.confirmPassword = 'Passwords do not match';
   }
 
+  // Form validity check for button enable/disable and submit prevention
+  const isFormValid =
+    Object.keys(clientErrors).length === 0 &&
+    Boolean(firstName.trim()) &&
+    Boolean(gender) &&
+    experience !== '' &&
+    Number(experience) >= 0 &&
+    Boolean(qualification.trim()) &&
+    phone.length === 10 &&
+    Boolean(email.trim()) &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) &&
+    consultationFee !== '' &&
+    Number(consultationFee) >= 0 &&
+    Boolean(specialty) &&
+    (editingDoctor
+      ? (!password || (password.length >= 6 && confirmPassword === password))
+      : (username.trim().length >= 3 && username.trim().length <= 50 && password.length >= 6 && confirmPassword === password)) &&
+    !isSubmitting;
+
   const {
     formRef,
     errors,
@@ -173,8 +229,8 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    // Reveals ALL missing/invalid fields at once and focuses the first one
-    if (!attemptSubmit()) return;
+    // Prevent submission if form is invalid
+    if (!isFormValid || !attemptSubmit()) return;
 
     setIsSubmitting(true);
     try {
@@ -240,18 +296,18 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
-      <div className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-6">
+      <div className="relative w-full max-w-4xl bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col max-h-[calc(100dvh-2rem)] overflow-hidden my-auto">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 bg-slate-900 text-white border-b border-slate-800">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-teal-600 flex items-center justify-center text-white">
-              <Stethoscope className="w-5 h-5" />
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 bg-slate-900 text-white border-b border-slate-800 shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 pr-2">
+            <div className="w-8 sm:w-9 h-8 sm:h-9 rounded-xl bg-teal-600 flex items-center justify-center text-white shrink-0">
+              <Stethoscope className="w-4 sm:w-5 h-4 sm:h-5" />
             </div>
-            <div>
-              <h2 className="text-base font-bold text-white leading-tight">
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-base font-bold text-white leading-tight truncate">
                 {editingDoctor ? 'Edit Doctor Profile · Lunar Hospitals' : 'Doctor Registration · Lunar Hospitals'}
               </h2>
-              <p className="text-xs text-slate-300">
+              <p className="text-[11px] sm:text-xs text-slate-300 truncate">
                 {editingDoctor
                   ? `Editing Specialist Physician (${editingDoctor.doctorCode || editingDoctor.name})`
                   : 'Register Specialist Physician & Faculty (NMC / State Council)'}
@@ -260,7 +316,7 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
           </div>
           <button
             onClick={handleClose}
-            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -273,7 +329,7 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
           onSubmit={handleSubmit}
           onBlur={markTouched}
           onChange={markDirty}
-          className="p-6 space-y-5 max-h-[82vh] overflow-y-auto"
+          className="p-4 sm:p-6 space-y-5 overflow-y-auto flex-1 min-h-0"
         >
           {/* Main Credentials */}
           <div className="space-y-4">
@@ -300,9 +356,8 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                     setFirstName(e.target.value);
                     if (errors.firstName) setErrors((prev) => ({ ...prev, firstName: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.firstName ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.firstName ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
                 {errors.firstName && <p className="text-[11px] text-rose-500 mt-1">{errors.firstName}</p>}
               </div>
@@ -333,9 +388,8 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                     setGender(e.target.value);
                     if (errors.gender) setErrors((prev) => ({ ...prev, gender: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-medium ${
-                    errors.gender ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-200 focus:border-teal-600 text-slate-800'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-medium ${errors.gender ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-200 focus:border-teal-600 text-slate-800'
+                    }`}
                 >
                   <option value="">Select Gender</option>
                   <option value="Male">Male</option>
@@ -346,20 +400,49 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Medical Department / Speciality <span className="text-rose-500">*</span>
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Medical Department / Speciality <span className="text-rose-500">*</span>
+                  </label>
+                  {isLoadingSpecialities && (
+                    <span className="text-[10px] text-teal-600 flex items-center gap-1 font-medium">
+                      <Loader2 className="w-3 h-3 animate-spin" /> Loading...
+                    </span>
+                  )}
+                </div>
                 <select
                   value={specialty}
+                  disabled={isLoadingSpecialities}
                   onChange={(e) => setSpecialty(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 font-medium"
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-medium ${
+                    specialitiesError ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  } ${isLoadingSpecialities ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
                 >
-                  {HOSPITAL_DEPARTMENTS.map((dept) => (
-                    <option key={dept} value={dept}>
-                      {dept}
-                    </option>
-                  ))}
+                  {isLoadingSpecialities ? (
+                    <option value="">Loading specialities from server...</option>
+                  ) : specialitiesError ? (
+                    <option value="">Error loading specialities</option>
+                  ) : specialities.length === 0 ? (
+                    <option value="">No specialities available</option>
+                  ) : (
+                    <>
+                      {specialty && !specialities.includes(specialty) && (
+                        <option value={specialty}>{specialty}</option>
+                      )}
+                      {specialities.map((dept) => (
+                        <option key={dept} value={dept}>
+                          {dept}
+                        </option>
+                      ))}
+                    </>
+                  )}
                 </select>
+                {specialitiesError && (
+                  <p className="text-[11px] text-rose-500 mt-1 flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{specialitiesError}</span>
+                  </p>
+                )}
               </div>
 
               <div>
@@ -378,9 +461,8 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                     setExperience(e.target.value);
                     if (errors.experience) setErrors((prev) => ({ ...prev, experience: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-mono ${
-                    errors.experience ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-mono ${errors.experience ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
                 {errors.experience && <p className="text-[11px] text-rose-500 mt-1">{errors.experience}</p>}
               </div>
@@ -399,9 +481,8 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                     setQualification(e.target.value);
                     if (errors.qualification) setErrors((prev) => ({ ...prev, qualification: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.qualification ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.qualification ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
                 {errors.qualification && <p className="text-[11px] text-rose-500 mt-1">{errors.qualification}</p>}
               </div>
@@ -437,9 +518,8 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                     setEmail(e.target.value);
                     if (errors.email) setErrors((prev) => ({ ...prev, email: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.email ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.email ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
                 {errors.email && <p className="text-[11px] text-rose-500 mt-1">{errors.email}</p>}
               </div>
@@ -472,9 +552,8 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                       setConsultationFee(e.target.value);
                       if (errors.consultationFee) setErrors((prev) => ({ ...prev, consultationFee: '' }));
                     }}
-                    className={`w-full pl-7 pr-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-mono font-bold ${
-                      errors.consultationFee ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                    }`}
+                    className={`w-full pl-7 pr-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-mono font-bold ${errors.consultationFee ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                      }`}
                   />
                 </div>
                 {errors.consultationFee && <p className="text-[11px] text-rose-500 mt-1">{errors.consultationFee}</p>}
@@ -521,11 +600,10 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                         type="button"
                         key={day}
                         onClick={() => toggleDay(day)}
-                        className={`px-2.5 py-1 text-xs font-semibold rounded-md border transition-colors ${
-                          isSelected
-                            ? 'bg-teal-600 text-white border-teal-600'
-                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                        }`}
+                        className={`px-2.5 py-1 text-xs font-semibold rounded-md border transition-colors ${isSelected
+                          ? 'bg-teal-600 text-white border-teal-600'
+                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                          }`}
                       >
                         {day}
                       </button>
@@ -562,7 +640,7 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
               <div className="flex items-center gap-2 pb-2 mb-3 border-b border-slate-200">
                 <span className="text-xs font-bold text-teal-800 uppercase tracking-wider flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-teal-600"></span>
-                  Doctor Portal Login Credentials
+                  Doctor Registration
                 </span>
               </div>
 
@@ -583,9 +661,8 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                       setUsername(e.target.value);
                       if (errors.username) setErrors((prev) => ({ ...prev, username: '' }));
                     }}
-                    className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                      errors.username ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                    }`}
+                    className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.username ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                      }`}
                   />
                   {errors.username && <p className="text-[11px] text-rose-500 mt-1">{errors.username}</p>}
                 </div>
@@ -603,9 +680,8 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                       setPassword(e.target.value);
                       if (errors.password) setErrors((prev) => ({ ...prev, password: '' }));
                     }}
-                    className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                      errors.password ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                    }`}
+                    className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.password ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                      }`}
                   />
                   {errors.password && <p className="text-[11px] text-rose-500 mt-1">{errors.password}</p>}
                 </div>
@@ -623,9 +699,8 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                       setConfirmPassword(e.target.value);
                       if (errors.confirmPassword) setErrors((prev) => ({ ...prev, confirmPassword: '' }));
                     }}
-                    className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                      errors.confirmPassword ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                    }`}
+                    className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.confirmPassword ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                      }`}
                   />
                   {errors.confirmPassword && <p className="text-[11px] text-rose-500 mt-1">{errors.confirmPassword}</p>}
                 </div>
@@ -644,26 +719,26 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
           )}
 
           {/* Action Buttons */}
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 sm:gap-3 pt-4 border-t border-slate-100 shrink-0">
             <button
               type="button"
               onClick={handleClose}
               disabled={isSubmitting}
-              className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
+              className="w-full sm:w-auto px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors disabled:opacity-50 cursor-pointer text-center"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
-              className="inline-flex items-center gap-2 px-5 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
+              disabled={!isFormValid || isSubmitting}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
               {isSubmitting
                 ? 'Saving...'
                 : editingDoctor
-                ? 'Save Doctor Changes'
-                : 'Register Doctor at Lunar Hospitals'}
+                  ? 'Save Doctor Changes'
+                  : 'Register Doctor'}
             </button>
           </div>
         </form>

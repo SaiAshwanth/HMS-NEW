@@ -1,23 +1,64 @@
-import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { useNavigate, Navigate } from 'react-router-dom';
 import LoginForm from '../components/LoginForm';
 import { useAuth } from '../hooks/useAuth';
 import { useDoctorStore } from '../../../portals/doctor/stores/useDoctorStore';
 
 const LoginPage = () => {
-  const { login, isLoading, error } = useAuth();
+  const { login, isLoading, error, clearError } = useAuth();
   const navigate = useNavigate();
 
-  const handleLoginSubmit = async (credentials) => {
-    console.log(credentials,"credentials")
+  const token = typeof window !== 'undefined' ? sessionStorage.getItem('authToken') : null;
+  const user = typeof window !== 'undefined' ? (() => {
     try {
-      await login(credentials.email, credentials.password, credentials.role);
+      const u = sessionStorage.getItem('authUser');
+      return u ? JSON.parse(u) : null;
+    } catch {
+      return null;
+    }
+  })() : null;
+  const storedRole = typeof window !== 'undefined' ? (user?.role || localStorage.getItem('role')) : null;
 
-      if (credentials.role === 'doctor') {
+  const getRolePortalPath = (role) => {
+    const r = String(role || '').toLowerCase();
+    if (r === 'superadmin' || r === 'super_admin') return '/portal/super_admin';
+    if (r === 'admin') return '/portal/admin';
+    if (r === 'doctor') return '/portal/doctor';
+    if (r === 'pharmacist') return '/portal/pharmacist';
+    if (r === 'patient') return '/portal/patient';
+    if (r === 'staff') return '/portal/staff';
+    if (r) return `/portal/${r}`;
+    return '/portal/doctor';
+  };
+
+  useEffect(() => {
+    if (token) {
+      const targetPortal = getRolePortalPath(storedRole);
+      navigate(targetPortal, { replace: true });
+    }
+  }, [token, storedRole, navigate]);
+
+  if (token) {
+    const targetPortal = getRolePortalPath(storedRole);
+    return <Navigate to={targetPortal} replace />;
+  }
+
+  const handleLoginSubmit = async (credentials) => {
+    try {
+      const response = await login(credentials.email, credentials.password, credentials.role);
+
+      const resolvedRole =
+        response?.user?.role ||
+        response?.role ||
+        response?.user?.roleName ||
+        credentials?.role;
+
+      if (resolvedRole?.toLowerCase() === 'doctor') {
         useDoctorStore.getState().login(credentials.email, credentials.password);
       }
-      // Dynamically navigate to the respective role portal path
-      navigate(`/portal/${credentials?.role || credentials?.roleName?.toLowerCase() || 'doctor'}`, { replace: true });
+      // Dynamically navigate to the respective role portal path with replace: true
+      const targetPortal = getRolePortalPath(resolvedRole);
+      navigate(targetPortal, { replace: true });
     } catch (err) {
       console.error(err);
     }
@@ -53,7 +94,11 @@ const LoginPage = () => {
           </div>
         )}
 
-        <LoginForm onSubmit={handleLoginSubmit} isLoading={isLoading} />
+        <LoginForm
+          onSubmit={handleLoginSubmit}
+          isLoading={isLoading}
+          onRoleChange={() => clearError?.()}
+        />
       </div>
     </div>
   );

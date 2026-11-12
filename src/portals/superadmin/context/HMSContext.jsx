@@ -12,7 +12,7 @@ import {
   initialAuditLogs,
   HOSPITAL_DEPARTMENTS
 } from '../data/mockData.js';
-import { getUserDisplayName, formatRoleLabel } from '../../../utils/format.jsx';
+import { getUserDisplayName, formatRoleLabel, formatPersonName, formatDoctorDisplayName } from '../../../utils/format.jsx';
 import {
   pharmacistService,
   extractPharmacistApiError
@@ -23,8 +23,10 @@ import {
   parseTimeRangeTo24H,
   convertTo24Hour
 } from '../../../services/doctorProfileService.js';
+import { superAdminUserService } from '../../../services/superAdminUserService.js';
+import { superAdminPatientService } from '../../../services/superAdminPatientService.js';
 
-const HMSContext = createContext(undefined);
+export const HMSContext = createContext(undefined);
 
 // Normalizes doctor record from backend or local data into standard UI format
 export const normalizeDoctorRecord = (d) => {
@@ -33,19 +35,20 @@ export const normalizeDoctorRecord = (d) => {
   const userId = d.userId ?? d.UserId ?? null;
 
   // Name formatting supporting snake_case (first_name, last_name), camelCase, and PascalCase
-  const capitalize = (s) => (s ? String(s).charAt(0).toUpperCase() + String(s).slice(1) : '');
   const rawFirstName = (d.first_name || d.firstName || d.FirstName || '').trim();
   const rawLastName = (d.last_name || d.lastName || d.LastName || '').trim();
+  const cleanFirstName = formatPersonName(rawFirstName);
+  const cleanLastName = formatPersonName(rawLastName);
 
   let name = '';
-  if (rawFirstName || rawLastName) {
-    const f = capitalize(rawFirstName);
-    const l = capitalize(rawLastName);
-    name = `Dr. ${f}${l ? ' ' + l : ''}`.trim();
+  if (cleanFirstName || cleanLastName) {
+    name = `Dr. ${cleanFirstName}${cleanLastName ? ' ' + cleanLastName : ''}`.trim();
+  } else if (d.DoctorName || d.doctorName) {
+    name = formatDoctorDisplayName(d.DoctorName || d.doctorName);
   } else if (d.name && d.name !== 'Dr. Medical Specialist') {
-    name = d.name.startsWith('Dr.') ? d.name : `Dr. ${d.name}`;
+    name = formatDoctorDisplayName(d.name);
   } else {
-    name = d.name || 'Dr. Medical Specialist';
+    name = 'Dr. Medical Specialist';
   }
 
   // Parse qualification
@@ -118,8 +121,8 @@ export const normalizeDoctorRecord = (d) => {
     userId: userId ? String(userId) : null,
     UserId: userId ? String(userId) : null,
     name,
-    firstName: rawFirstName,
-    lastName: rawLastName,
+    firstName: cleanFirstName || rawFirstName,
+    lastName: cleanLastName || rawLastName,
     gender: d.gender || d.Gender || 'Male',
     specialty,
     specialization: specialty,
@@ -332,7 +335,8 @@ export const normalizePatientRecord = (p, idx = 0) => {
     bloodGroup:
       bloodGroup &&
       bloodGroup !== 'Unknown / Not Tested' &&
-      bloodGroup !== '-- Leave Optional / Not Tested --'
+      bloodGroup !== '-- Leave Optional / Not Tested --' &&
+      bloodGroup !== '-- Select Blood Group --'
         ? bloodGroup
         : '',
     relative: {
@@ -408,7 +412,7 @@ export const sortPatientsLatestFirst = (list) => {
 
 // Maps the CareSphere API's { success, message, errors: [{field, message}] } envelope into
 // a display message plus a field->message map for inline form errors (422 validation).
-const extractApiError = (error, fallbackMessage) => {
+export const extractApiError = (error, fallbackMessage) => {
   const status = error.response?.status;
   const message = error.response?.data?.message || error.message || fallbackMessage;
   const fieldErrors = {};
@@ -416,6 +420,116 @@ const extractApiError = (error, fallbackMessage) => {
     if (e?.field) fieldErrors[e.field] = e.message;
   });
   return { message, fieldErrors, status };
+};
+
+// Maps the registration form fields to the POST /patient-auth/register body. Shared with the admin portal.
+export const buildPatientRegistrationPayload = (patientData) => {
+  const payload = {
+    username: String(patientData.username || '').trim(),
+    password: patientData.password,
+    email: String(patientData.email || '').trim(),
+    fullName: String(patientData.name || patientData.fullName || '').trim(),
+    firstname: String(patientData.name || patientData.fullName || '').trim(),
+    gender: patientData.gender,
+    dateOfBirth: patientData.dob || patientData.dateOfBirth,
+    phone: String(patientData.phone || '').trim(),
+    address: String(patientData.address || '').trim(),
+    relativeName: String(patientData.relative?.name || patientData.relativeName || '').trim(),
+    relativeRelationship: String(patientData.relative?.relationship || patientData.relativeRelation || patientData.relativeRelationship || '').trim(),
+    relativePhone: String(patientData.relative?.phone || patientData.relativePhone || '').trim(),
+  };
+
+  if (patientData.bloodGroup && patientData.bloodGroup !== '-- Leave Optional / Not Tested --' && patientData.bloodGroup !== '-- Select Blood Group --' && patientData.bloodGroup !== 'Unknown / Not Tested') {
+    payload.bloodGroup = patientData.bloodGroup;
+  }
+  if (patientData.allergies && patientData.allergies.trim()) {
+    payload.allergies = patientData.allergies.trim();
+  }
+  if (patientData.height) {
+    const h = Number(String(patientData.height).replace(/[^0-9.]/g, ''));
+    if (!isNaN(h) && h > 0) payload.height = h;
+  }
+  if (patientData.weight) {
+    const w = Number(String(patientData.weight).replace(/[^0-9.]/g, ''));
+    if (!isNaN(w) && w > 0) payload.weight = w;
+  }
+  if (patientData.department && patientData.department.trim()) {
+    payload.department = patientData.department.trim();
+  }
+  if (patientData.assignedDoctorId || patientData.doctorId) {
+    const dId = Number(patientData.assignedDoctorId || patientData.doctorId);
+    if (!isNaN(dId) && dId > 0) payload.doctorId = dId;
+  }
+  if (patientData.admissionType && patientData.admissionType.trim()) {
+    payload.admissionType = patientData.admissionType.trim();
+  }
+  if (patientData.chiefComplaint && patientData.chiefComplaint.trim()) {
+    payload.chiefComplaint = patientData.chiefComplaint.trim();
+  }
+  return payload;
+};
+
+// Maps the registration form fields to the POST /doctor-auth/register body. Shared with the admin portal.
+export const buildDoctorRegistrationPayload = (doctorData) => {
+  const {
+    username,
+    email,
+    password,
+    firstName,
+    lastName,
+    gender,
+    specialty,
+    specialization,
+    qualification,
+    qualificationDegree,
+    experience,
+    yearsOfExperience,
+    phone,
+    consultationFee,
+    roomNumber,
+    opdCabin,
+    status,
+    dutyStatus,
+    licenseNumber,
+    registrationNumber,
+    selectedDays,
+    availableDays,
+    opdTimings,
+    opdStartTime: rawOpdStartTime,
+    opdEndTime: rawOpdEndTime,
+  } = doctorData;
+
+  // Parse times to HH:mm
+  let opdStartTime = rawOpdStartTime ? convertTo24Hour(rawOpdStartTime) : '';
+  let opdEndTime = rawOpdEndTime ? convertTo24Hour(rawOpdEndTime) : '';
+  if (!opdStartTime || !opdEndTime) {
+    const parsed = parseTimeRangeTo24H(opdTimings);
+    opdStartTime = opdStartTime || parsed.opdStartTime;
+    opdEndTime = opdEndTime || parsed.opdEndTime;
+  }
+
+  const cleanPhone = (phone || '').replace(/^\+91\s*/, '').trim();
+
+  const payload = {
+    firstName: (firstName || '').trim(),
+    lastName: lastName ? lastName.trim() : null,
+    gender: gender || 'Male',
+    specialization: (specialty || specialization || 'Cardiology').trim(),
+    yearsOfExperience: Number(experience ?? yearsOfExperience ?? 10),
+    qualificationDegree: (qualification || qualificationDegree || 'MBBS').trim(),
+    phone: cleanPhone,
+    email: (email || '').trim(),
+    consultationFee: Number(consultationFee ?? 1000),
+    availableDays: Array.isArray(availableDays) ? availableDays : (Array.isArray(selectedDays) ? selectedDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']),
+    opdStartTime: opdStartTime || '09:00',
+    opdEndTime: opdEndTime || '14:00',
+    opdCabin: (roomNumber || opdCabin || 'OPD Suite 201').trim(),
+    dutyStatus: dutyStatus || status || 'On Duty',
+    registrationNumber: (registrationNumber || licenseNumber || '').trim() || null,
+    username: (username || '').trim(),
+    password,
+  };
+  return payload;
 };
 
 export const HMSProvider = ({ children }) => {
@@ -483,9 +597,9 @@ export const HMSProvider = ({ children }) => {
           }
         }
       }
-      return sortDoctorsLatestFirst(initialDoctors.map((d, idx) => normalizeDoctorRecord(d, idx)));
+      return [];
     } catch {
-      return sortDoctorsLatestFirst(initialDoctors.map((d, idx) => normalizeDoctorRecord(d, idx)));
+      return [];
     }
   });
 
@@ -502,10 +616,21 @@ export const HMSProvider = ({ children }) => {
   const [pharmacists, setPharmacists] = useState(() => {
     try {
       const saved = localStorage.getItem('lunar_pharmacists_v2');
-      return saved ? JSON.parse(saved) : initialPharmacists;
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+      return [];
     } catch {
-      return initialPharmacists;
+      return [];
     }
+  });
+
+  const [pharmacistPaginationMeta, setPharmacistPaginationMeta] = useState({
+    total: 0,
+    page: 1,
+    pageSize: 10,
+    totalPages: 1,
   });
 
   const [loadingPharmacists, setLoadingPharmacists] = useState(false);
@@ -567,7 +692,26 @@ export const HMSProvider = ({ children }) => {
   });
 
   const [activePortal, setActivePortal] = useState('superadmin');
-  const [activeModule, setActiveModule] = useState('dashboard');
+  const [activeModule, setActiveModuleRaw] = useState('dashboard');
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+
+  const setActiveModule = useCallback((mod) => {
+    setActiveModuleRaw(mod);
+    setIsMobileSidebarOpen(false);
+  }, []);
+
+  const toggleMobileSidebar = useCallback(() => {
+    setIsMobileSidebarOpen((prev) => !prev);
+  }, []);
+
+  const closeMobileSidebar = useCallback(() => {
+    setIsMobileSidebarOpen(false);
+  }, []);
+
+  const toggleSidebarCollapsed = useCallback(() => {
+    setIsSidebarCollapsed((prev) => !prev);
+  }, []);
   const [searchQuery, setSearchQuery] = useState('');
 
   const [isPatientModalOpen, setIsPatientModalOpen] = useState(false);
@@ -576,6 +720,7 @@ export const HMSProvider = ({ children }) => {
   const [selectedPatientForDetail, setSelectedPatientForDetail] = useState(null);
   const [selectedDoctorForDetail, setSelectedDoctorForDetail] = useState(null);
   const [doctorToEdit, setDoctorToEdit] = useState(null);
+  const [patientToEdit, setPatientToEdit] = useState(null);
 
   const [toast, setToast] = useState(null);
 
@@ -759,7 +904,7 @@ export const HMSProvider = ({ children }) => {
       relativePhone: String(patientData.relative?.phone || patientData.relativePhone || '').trim(),
     };
 
-    if (patientData.bloodGroup && patientData.bloodGroup !== '-- Leave Optional / Not Tested --' && patientData.bloodGroup !== 'Unknown / Not Tested') {
+    if (patientData.bloodGroup && patientData.bloodGroup !== '-- Leave Optional / Not Tested --' && patientData.bloodGroup !== '-- Select Blood Group --' && patientData.bloodGroup !== 'Unknown / Not Tested') {
       payload.bloodGroup = patientData.bloodGroup;
     }
     if (patientData.allergies && patientData.allergies.trim()) {
@@ -794,11 +939,11 @@ export const HMSProvider = ({ children }) => {
     } catch (error) {
       const { message, fieldErrors, status } = extractApiError(error, 'Could not register patient.');
       if (status === 401) {
-        showToast('Session Expired', 'Super Admin session has expired. Please log in again.', 'error');
+        showToast('Session Expired', 'Token missing or expired. Please log in again.', 'error');
       } else if (status === 403) {
-        showToast('Unauthorized', 'Super Admin privileges required to register patient through this console.', 'error');
+        showToast('Unauthorized', message || 'Role not allowed.', 'error');
       } else if (status === 409) {
-        showToast('Duplicate Patient', message || 'A patient with this username, email, or phone already exists.', 'error');
+        showToast('Registration Conflict', message || 'Username/email exists, or the same name + phone already exists.', 'error');
       } else {
         showToast('Patient Registration Failed', message, 'error');
       }
@@ -838,7 +983,7 @@ export const HMSProvider = ({ children }) => {
       address: payload.address,
       gender: payload.gender,
       dob: payload.dateOfBirth,
-      bloodGroup: payload.bloodGroup,
+      bloodGroup: payload.bloodGroup || patientData.bloodGroup || '',
       relative: {
         name: payload.relativeName,
         relationship: payload.relativeRelationship,
@@ -900,94 +1045,100 @@ export const HMSProvider = ({ children }) => {
   };
 
   const updatePatient = (id, updates) => {
+    const targetIdStr = String(id);
+    let updatedTarget = null;
     setPatients((prev) =>
       prev.map((p) => {
-        if (p.id === id) {
+        const isMatch =
+          String(p.id) === targetIdStr ||
+          String(p.PatientId) === targetIdStr ||
+          String(p.patientId) === targetIdStr ||
+          String(p.mrn) === targetIdStr ||
+          String(p.PatientMRN) === targetIdStr;
+        if (isMatch) {
           const updated = { ...p, ...updates };
-          logAudit('Patient', 'Patient Record Updated', `Updated clinical info for ${p.name} (${p.mrn}) at Lunar Hospitals`);
+          updatedTarget = updated;
+          logAudit('Patient', 'Patient Record Updated', `Updated clinical info for ${p.name || p.FullName} (${p.mrn || p.PatientMRN}) at Lunar Hospitals`);
           return updated;
         }
         return p;
       })
     );
+    setSelectedPatientForDetail((prev) => {
+      if (!prev) return prev;
+      const isMatch =
+        String(prev.id) === targetIdStr ||
+        String(prev.PatientId) === targetIdStr ||
+        String(prev.patientId) === targetIdStr ||
+        String(prev.mrn) === targetIdStr ||
+        String(prev.PatientMRN) === targetIdStr;
+      return isMatch ? { ...prev, ...updates } : prev;
+    });
     showToast('Record Updated', 'Patient details updated in Lunar Hospitals database.', 'info');
   };
 
-  const dischargePatient = (id) => {
-    const patient = patients.find((p) => p.id === id);
-    if (!patient) return;
+  const dischargePatient = async (id) => {
+    const targetIdStr = String(id);
+    const patient = patients.find(
+      (p) => String(p.id) === targetIdStr || String(p.PatientId) === targetIdStr || String(p.patientId) === targetIdStr || String(p.mrn) === targetIdStr
+    );
+    if (!patient) return false;
 
+    // As verified in CareSphere-SuperAdmin-GET-APIs PDF, only GET APIs are documented.
+    // We update local state, bed occupancy, audit log, and show toast.
     setPatients((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, status: 'Discharged', wardBed: undefined } : p))
+      prev.map((p) =>
+        String(p.id) === targetIdStr || String(p.PatientId) === targetIdStr || String(p.patientId) === targetIdStr || String(p.mrn) === targetIdStr
+          ? { ...p, status: 'Discharged', wardBed: undefined }
+          : p
+      )
     );
 
     setWardBeds((prev) =>
       prev.map((bed) =>
-        bed.patientId === id ? { ...bed, status: 'Cleaning', patientId: undefined, patientName: undefined } : bed
+        String(bed.patientId) === targetIdStr || (patient && String(bed.patientId) === String(patient.id)) || (patient && String(bed.patientId) === String(patient.PatientId))
+          ? { ...bed, status: 'Cleaning', patientId: undefined, patientName: undefined }
+          : bed
       )
     );
 
-    logAudit('Patient', 'Patient Discharged', `Discharged ${patient.name} (${patient.mrn}) from ${patient.department}`);
-    showToast('Patient Discharged', `${patient.name} successfully discharged. Assigned bed marked for cleaning.`, 'info');
+    const formattedName = formatPersonName(patient.name || patient.FullName || 'Patient');
+    logAudit('Patient', 'Patient Discharged', `Discharged ${formattedName} (${patient.mrn || patient.PatientMRN || id}) from ${patient.department || 'Inpatient'}`);
+    showToast('Patient Discharged', `${formattedName} successfully discharged. Assigned bed marked for cleaning.`, 'info');
+    return true;
   };
 
-  // Fetch Doctors roster from CareSphere HIMS with pagination (GET /api/v1/doctor-profiles?page=X&pageSize=Y)
+  // Fetch Doctors roster from CareSphere HIMS (GET /doctor-profiles)
   const fetchDoctors = useCallback(async (options = {}) => {
     setLoadingDoctors(true);
     setDoctorsError(null);
     try {
-      const page = options?.page != null ? Math.max(1, Number(options.page) || 1) : 1;
-      const pageSize = options?.pageSize != null ? Math.min(100, Math.max(1, Number(options.pageSize) || 10)) : 10;
-      const params = {
-        page,
-        pageSize,
-      };
+      const res = await doctorProfileService.getDoctorProfiles(options);
+      const rawList = res.doctors || [];
+      const normalized = rawList.map((d, idx) => normalizeDoctorRecord(d, idx));
+      const sorted = sortDoctorsLatestFirst(normalized);
+      setDoctors(sorted);
 
-      let response;
-      try {
-        response = await axiosInstance.get('/api/v1/doctor-profiles', { params });
-      } catch (err) {
-        if (err.response?.status === 404) {
-          try {
-            response = await axiosInstance.get('/api/v1/admin-profile/doctors', { params });
-          } catch {
-            throw err;
-          }
-        } else {
-          throw err;
-        }
+      if (res.meta) {
+        setDoctorPaginationMeta(res.meta);
       }
 
-      const resData = response?.data;
-      const rawList =
-        resData?.data?.doctors ||
-        resData?.doctors ||
-        (Array.isArray(resData?.data) ? resData.data : null) ||
-        (Array.isArray(resData) ? resData : []);
-
-      const total = Number(resData?.meta?.total ?? (Array.isArray(rawList) ? rawList.length : 0));
-      const totalPages = Math.max(1, Number(resData?.meta?.totalPages) || Math.ceil(total / pageSize));
-
-      const meta = {
-        total,
-        page,
-        pageSize,
-        totalPages,
-      };
-      setDoctorPaginationMeta(meta);
-
-      if (Array.isArray(rawList)) {
-        const normalized = rawList.map((d, idx) => normalizeDoctorRecord(d, idx));
-        const sorted = sortDoctorsLatestFirst(normalized);
-        setDoctors(sorted);
-        return { doctors: sorted, meta };
-      }
-      setDoctors([]);
-      return { doctors: [], meta };
+      return { doctors: sorted, meta: res.meta };
     } catch (err) {
       console.error('Failed to fetch doctors from API:', err);
+      const status = err.response?.status;
+      const is500 = status === 500;
       const parsed = extractDoctorApiError(err, 'Failed to fetch doctor roster from backend.');
-      setDoctorsError(parsed);
+      const errPayload = {
+        ...parsed,
+        status,
+        is500,
+        url: '/doctor-profiles',
+        details: err.response?.data?.message || err.message,
+        rawResponse: err.response?.data,
+      };
+      setDoctorsError(errPayload);
+      setDoctors([]);
       return { doctors: [], meta: null };
     } finally {
       setLoadingDoctors(false);
@@ -1006,83 +1157,48 @@ export const HMSProvider = ({ children }) => {
   }, []);
 
   // Fetch Pharmacists from CareSphere HIMS (GET /superadmin/pharmacists)
-  const fetchPharmacists = useCallback(async () => {
+  const fetchPharmacists = useCallback(async (options = {}) => {
     setLoadingPharmacists(true);
     setPharmacistsError(null);
     try {
-      const res = await pharmacistService.getPharmacists();
-      if (Array.isArray(res.pharmacists)) {
-        setPharmacists(res.pharmacists);
+      const res = await pharmacistService.getPharmacists(options);
+      const list = Array.isArray(res.pharmacists) ? res.pharmacists : [];
+      setPharmacists(list);
+
+      if (res.meta) {
+        setPharmacistPaginationMeta(res.meta);
       }
-      return res.pharmacists;
+
+      return res;
     } catch (err) {
       const parsed = extractPharmacistApiError(err, 'Failed to fetch pharmacists roster.');
       setPharmacistsError(parsed);
-      return [];
+      setPharmacists([]);
+      return { pharmacists: [], meta: null };
     } finally {
       setLoadingPharmacists(false);
     }
   }, []);
 
-  // Fetch Patients roster from backend with pagination (GET /api/v1/superadmin/patients?page=X&pageSize=Y)
-  // Backend provides records directly in descending order (e.g. 45, 44, 43...)
+  // Fetch Patients roster from backend with search, filters & pagination (GET /superadmin/patients)
   const fetchPatients = useCallback(async (options = {}) => {
     setLoadingPatients(true);
     setPatientsError(null);
     try {
-      const page = options?.page != null ? Math.max(1, Number(options.page) || 1) : 1;
-      const pageSize = options?.pageSize != null ? Math.min(100, Math.max(1, Number(options.pageSize) || 10)) : 10;
-      const params = {
-        page,
-        pageSize,
-      };
-
-      let response;
-      try {
-        response = await axiosInstance.get('/api/v1/superadmin/patients', { params });
-      } catch (err) {
-        if (err.response?.status === 404) {
-          // Graceful fallback attempt if superadmin endpoint is mapped under admin-profile
-          try {
-            response = await axiosInstance.get('/api/v1/admin-profile/patients', { params });
-          } catch {
-            throw err;
-          }
-        } else {
-          throw err;
-        }
-      }
-
-      const resData = response?.data;
-      const rawCurrentList =
-        resData?.data?.patients ||
-        resData?.patients ||
-        (Array.isArray(resData?.data) ? resData.data : null) ||
-        (Array.isArray(resData) ? resData : []);
-
-      const total = Number(resData?.meta?.total ?? (Array.isArray(rawCurrentList) ? rawCurrentList.length : 0));
-      const totalPages = Math.max(1, Number(resData?.meta?.totalPages) || Math.ceil(total / pageSize));
-
-      const meta = {
-        total,
-        page,
-        pageSize,
-        totalPages,
-      };
-      setPatientPaginationMeta(meta);
-
-      const normalized = (Array.isArray(rawCurrentList) ? rawCurrentList : []).map((p, idx) =>
-        normalizePatientRecord(p, idx)
-      );
-      const sorted = sortPatientsLatestFirst(normalized);
+      const res = await superAdminPatientService.getPatients(options);
+      const sorted = sortPatientsLatestFirst(res.patients || []);
       setPatients(sorted);
 
-      if (page === 1) {
+      if (res.meta) {
+        setPatientPaginationMeta(res.meta);
+      }
+
+      if (options?.page === 1 || !options?.page) {
         allPatientsCacheRef.current = sorted;
         setAllPatients(sorted);
       }
 
-      return { patients: sorted, meta };
+      return { patients: sorted, meta: res.meta };
     } catch (err) {
       console.error('Failed to fetch patients from API:', err);
       const status = err.response?.status;
@@ -1093,9 +1209,21 @@ export const HMSProvider = ({ children }) => {
         message = 'Access forbidden: Super Admin permissions required.';
       }
       setPatientsError(message);
+      setPatients([]);
       return { patients: [], meta: null };
     } finally {
       setLoadingPatients(false);
+    }
+  }, []);
+
+  // View one patient profile (Super Admin: GET /superadmin/patients/:key)
+  const getPatientDetailsByKey = useCallback(async (key) => {
+    try {
+      return await superAdminPatientService.getPatientByIdOrUsername(key);
+    } catch (err) {
+      const status = err.response?.status;
+      const message = err.response?.data?.message || err.message || 'Failed to fetch patient details.';
+      throw { status, message };
     }
   }, []);
 
@@ -1110,64 +1238,7 @@ export const HMSProvider = ({ children }) => {
   // Single call: POST /doctor-auth/register creates login account + profile in one request.
   // Backend returns DoctorId and UserId, which are captured and kept distinct.
   const registerDoctor = async (doctorData) => {
-    const {
-      username,
-      email,
-      password,
-      firstName,
-      lastName,
-      gender,
-      specialty,
-      specialization,
-      qualification,
-      qualificationDegree,
-      experience,
-      yearsOfExperience,
-      phone,
-      consultationFee,
-      roomNumber,
-      opdCabin,
-      status,
-      dutyStatus,
-      licenseNumber,
-      registrationNumber,
-      selectedDays,
-      availableDays,
-      opdTimings,
-      opdStartTime: rawOpdStartTime,
-      opdEndTime: rawOpdEndTime,
-    } = doctorData;
-
-    // Parse times to HH:mm
-    let opdStartTime = rawOpdStartTime ? convertTo24Hour(rawOpdStartTime) : '';
-    let opdEndTime = rawOpdEndTime ? convertTo24Hour(rawOpdEndTime) : '';
-    if (!opdStartTime || !opdEndTime) {
-      const parsed = parseTimeRangeTo24H(opdTimings);
-      opdStartTime = opdStartTime || parsed.opdStartTime;
-      opdEndTime = opdEndTime || parsed.opdEndTime;
-    }
-
-    const cleanPhone = (phone || '').replace(/^\+91\s*/, '').trim();
-
-    const payload = {
-      firstName: (firstName || '').trim(),
-      lastName: lastName ? lastName.trim() : null,
-      gender: gender || 'Male',
-      specialization: (specialty || specialization || 'Cardiology').trim(),
-      yearsOfExperience: Number(experience ?? yearsOfExperience ?? 10),
-      qualificationDegree: (qualification || qualificationDegree || 'MBBS').trim(),
-      phone: cleanPhone,
-      email: (email || '').trim(),
-      consultationFee: Number(consultationFee ?? 700),
-      availableDays: Array.isArray(availableDays) ? availableDays : (Array.isArray(selectedDays) ? selectedDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']),
-      opdStartTime: opdStartTime || '09:00',
-      opdEndTime: opdEndTime || '14:00',
-      opdCabin: (roomNumber || opdCabin || 'OPD Suite 201').trim(),
-      dutyStatus: dutyStatus || status || 'On Duty',
-      registrationNumber: (registrationNumber || licenseNumber || '').trim() || null,
-      username: (username || '').trim(),
-      password,
-    };
+    const payload = buildDoctorRegistrationPayload(doctorData);
 
     let result;
     try {
@@ -1202,7 +1273,7 @@ export const HMSProvider = ({ children }) => {
     logAudit(
       'Doctor',
       'Doctor Registered at Lunar Hospitals',
-      `Registered ${normalizedNewDoctor.name} (${normalizedNewDoctor.doctorCode}) in ${normalizedNewDoctor.specialty} with login '${normalizedNewDoctor.username}' (Doctor ID #${doctorId}, User ID #${userId}). Contact: ${cleanPhone}`
+      `Registered ${normalizedNewDoctor.name} (${normalizedNewDoctor.doctorCode}) in ${normalizedNewDoctor.specialty} with login '${normalizedNewDoctor.username}' (Doctor ID #${doctorId}, User ID #${userId}). Contact: ${payload.phone}`
     );
 
     showToast(
@@ -1318,6 +1389,98 @@ export const HMSProvider = ({ children }) => {
       )
     );
     logAudit('Doctor', 'Doctor Removed', `Deactivated ${existing?.name || keyOrId} from Lunar Hospitals roster`);
+  };
+
+  // Deactivate Doctor without deleting (Super Admin status update: PUT /doctor-profiles/:key)
+  // Strictly preserves doctor records and does NOT delete from database
+  const deactivateDoctor = async (keyOrId) => {
+    const existing = doctors.find(
+      (d) =>
+        String(d.id) === String(keyOrId) ||
+        String(d.DoctorId) === String(keyOrId) ||
+        String(d.doctorId) === String(keyOrId) ||
+        d.username === keyOrId
+    );
+    const key = existing?.DoctorId || existing?.doctorId || existing?.username || keyOrId;
+    const doctorName = existing?.name || `Dr. #${key}`;
+
+    const merged = { ...existing, dutyStatus: 'Inactive', status: 'Inactive' };
+
+    let opdStartTime = merged.opdStartTime ? convertTo24Hour(merged.opdStartTime) : '';
+    let opdEndTime = merged.opdEndTime ? convertTo24Hour(merged.opdEndTime) : '';
+    if (!opdStartTime || !opdEndTime) {
+      const parsed = parseTimeRangeTo24H(merged.opdTimings);
+      opdStartTime = opdStartTime || parsed.opdStartTime;
+      opdEndTime = opdEndTime || parsed.opdEndTime;
+    }
+
+    const cleanPhone = String(merged.phone || '').replace(/^\+91\s*/, '').trim();
+
+    let fName = merged.firstName;
+    let lName = merged.lastName;
+    if (!fName && merged.name) {
+      const cleanName = merged.name.replace(/^Dr\.?\s*/i, '').trim();
+      const parts = cleanName.split(' ');
+      fName = parts[0] || 'Doctor';
+      lName = parts.slice(1).join(' ') || null;
+    }
+
+    const payload = {
+      firstName: fName || 'Doctor',
+      lastName: lName !== undefined ? lName : null,
+      gender: merged.gender || 'Male',
+      specialization: merged.specialization || merged.specialty || 'General Medicine',
+      yearsOfExperience: Number(merged.yearsOfExperience ?? merged.experience ?? 0),
+      qualificationDegree: merged.qualificationDegree || merged.qualification || 'MBBS',
+      phone: cleanPhone,
+      email: merged.email || '',
+      consultationFee: Number(merged.consultationFee || 0),
+      availableDays: Array.isArray(merged.availableDays) ? merged.availableDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+      opdStartTime: opdStartTime || '09:00',
+      opdEndTime: opdEndTime || '14:00',
+      opdCabin: merged.opdCabin || merged.roomNumber || 'OPD Suite 201',
+      dutyStatus: 'Inactive',
+      registrationNumber: merged.registrationNumber || merged.licenseNumber || null,
+    };
+
+    try {
+      await doctorProfileService.updateDoctorProfileByKey(key, payload);
+
+      // If doctor has linked user account, also deactivate login
+      const linkedUserId = existing?.userId || existing?.UserId;
+      if (linkedUserId) {
+        try {
+          await superAdminUserService.setUserActive(linkedUserId, false);
+        } catch {
+          // Non-blocking user active sync
+        }
+      }
+
+      showToast('Doctor Deactivated', `${doctorName} has been deactivated successfully.`, 'success');
+      logAudit('Doctor', 'Doctor Deactivated', `Deactivated profile status for ${doctorName}`);
+
+      // Refresh doctor list immediately from backend
+      try {
+        await fetchDoctors();
+      } catch {
+        setDoctors((prev) =>
+          prev.map((d) => {
+            if (
+              String(d.id) === String(keyOrId) ||
+              String(d.DoctorId) === String(keyOrId) ||
+              String(d.doctorId) === String(keyOrId)
+            ) {
+              return normalizeDoctorRecord({ ...d, ...merged, dutyStatus: 'Inactive', status: 'Inactive' });
+            }
+            return d;
+          })
+        );
+      }
+    } catch (err) {
+      const parsed = extractDoctorApiError(err, 'Failed to deactivate doctor.');
+      showToast('Deactivation Failed', parsed.message, 'error');
+      throw parsed;
+    }
   };
 
   // Pharmacist Registration (CareSphere HIMS API):
@@ -1675,6 +1838,13 @@ export const HMSProvider = ({ children }) => {
       setActivePortal,
       activeModule,
       setActiveModule,
+      isMobileSidebarOpen,
+      setIsMobileSidebarOpen,
+      isSidebarCollapsed,
+      setIsSidebarCollapsed,
+      toggleMobileSidebar,
+      closeMobileSidebar,
+      toggleSidebarCollapsed,
       searchQuery,
       setSearchQuery,
       isPatientModalOpen,
@@ -1687,12 +1857,14 @@ export const HMSProvider = ({ children }) => {
       patientsError,
       patientPaginationMeta,
       fetchPatients,
+      getPatientDetailsByKey,
       loadingDoctors,
       doctorsError,
       doctorPaginationMeta,
       fetchDoctors,
       loadingPharmacists,
       pharmacistsError,
+      pharmacistPaginationMeta,
       fetchPharmacists,
       selectedPharmacistForDetail,
       setSelectedPharmacistForDetail,
@@ -1703,6 +1875,8 @@ export const HMSProvider = ({ children }) => {
       setSelectedDoctorForDetail,
       doctorToEdit,
       setDoctorToEdit,
+      patientToEdit,
+      setPatientToEdit,
       toast,
       showToast,
       dismissToast,
@@ -1712,6 +1886,7 @@ export const HMSProvider = ({ children }) => {
       registerDoctor,
       updateDoctor,
       deleteDoctor,
+      deactivateDoctor,
       getDoctorDetailsByKey,
       registerPharmacist,
       allocateBed,
@@ -1737,6 +1912,7 @@ export const HMSProvider = ({ children }) => {
       patientsError,
       patientPaginationMeta,
       fetchPatients,
+      getPatientDetailsByKey,
       doctors,
       loadingDoctors,
       doctorsError,
@@ -1745,6 +1921,7 @@ export const HMSProvider = ({ children }) => {
       pharmacists,
       loadingPharmacists,
       pharmacistsError,
+      pharmacistPaginationMeta,
       fetchPharmacists,
       selectedPharmacistForDetail,
       updatePharmacist,
@@ -1758,6 +1935,11 @@ export const HMSProvider = ({ children }) => {
       logAudit,
       activePortal,
       activeModule,
+      isMobileSidebarOpen,
+      isSidebarCollapsed,
+      toggleMobileSidebar,
+      closeMobileSidebar,
+      toggleSidebarCollapsed,
       searchQuery,
       isPatientModalOpen,
       isDoctorModalOpen,
@@ -1766,6 +1948,8 @@ export const HMSProvider = ({ children }) => {
       selectedDoctorForDetail,
       doctorToEdit,
       setDoctorToEdit,
+      patientToEdit,
+      setPatientToEdit,
       toast,
       showToast,
       dismissToast,
@@ -1775,6 +1959,7 @@ export const HMSProvider = ({ children }) => {
       registerDoctor,
       updateDoctor,
       deleteDoctor,
+      deactivateDoctor,
       getDoctorDetailsByKey,
       registerPharmacist,
       allocateBed,

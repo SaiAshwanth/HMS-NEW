@@ -4,9 +4,7 @@ const roles = [
   { id: 'patient', label: 'PATIENT' },
   { id: 'doctor', label: 'DOCTOR' },
   { id: 'staff', label: 'STAFF' },
-  { id: 'pharmacist', label: 'PHARMACIST' },
-  { id: 'admin', label: 'ADMIN' },
-  { id: 'super_admin', label: 'SUPER ADMIN' }
+  { id: 'pharmacist', label: 'PHARMACIST' }
 ];
 
 const RoleSelector = ({ selectedRole, onRoleChange }) => {

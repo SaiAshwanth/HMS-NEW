@@ -228,9 +228,9 @@ export const DoctorDashboard = () => {
                     {activeDoctor?.specialization || 'General Medicine'} Clinic • {activeDoctor?.opdCabin || activeDoctor?.roomNumber || 'OPD Suite 201'}
                   </span>
                 </span>
-                <span className="text-[11px] text-slate-500 font-medium hidden sm:inline">
+                {/* <span className="text-[11px] text-slate-500 font-medium hidden sm:inline">
                   • {waitingOrInRoom.length} patients in OPD queue • {admittedPatients.length} admitted inpatients under care
-                </span>
+                </span> */}
               </div>
             </div>
           </div>

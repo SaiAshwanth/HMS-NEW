@@ -345,11 +345,21 @@ const QuickAction = ({ icon: Icon, label, sublabel, color, onClick }) => {
 
 // ── DashboardOverview ──────────────────────────────────────────────────────────
 const DashboardOverview = () => {
-  const { patient, appointments, reports, invoices, setActiveTab, startBookingWithDoctor, doctors } = usePatient();
+  const {
+    patient = {},
+    appointments = [],
+    reports = [],
+    documents = [],
+    invoices = [],
+    setActiveTab,
+    startBookingWithDoctor,
+    doctors = []
+  } = usePatient();
 
-  const upcomingAppts = appointments.filter((a) => a.status === 'Upcoming');
+  const allReports = reports?.length > 0 ? reports : documents;
+  const upcomingAppts = (appointments || []).filter((a) => a.status === 'Upcoming' || a.status === 'Scheduled' || a.status === 'Rescheduled');
   const nextAppt = upcomingAppts[0];
-  const pendingInvoices = invoices.filter((i) => i.status === 'Pending');
+  const pendingInvoices = (invoices || []).filter((i) => i.status === 'Pending');
 
   // Dynamic greeting
   const greeting = (() => {
@@ -357,7 +367,21 @@ const DashboardOverview = () => {
     return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
   })();
 
-  const firstName = patient?.fullName?.split(' ')?.[0] || 'Patient';
+  const firstName = patient?.fullName?.split(' ')[0] || patient?.firstName || 'Patient';
+
+  // Dynamic health score calculation
+  const calculatedHealthScore = (() => {
+    let score = 70;
+    if (patient?.firstName || patient?.fullName) score += 5;
+    if (patient?.phone) score += 5;
+    if (patient?.dob || patient?.dateOfBirth) score += 5;
+    if (patient?.bloodGroup && patient.bloodGroup !== 'Not Tested') score += 5;
+    if (patient?.height && patient?.weight) score += 5;
+    if ((allReports || []).length > 0) score += 5;
+    return Math.min(score, 100);
+  })();
+
+  const healthScoreBadge = calculatedHealthScore >= 85 ? 'Optimal' : calculatedHealthScore >= 75 ? 'Good' : 'Needs Intake';
 
   return (
     <motion.div
@@ -428,8 +452,8 @@ const DashboardOverview = () => {
               </motion.div>
               <div>
                 <div style={{ fontSize: 9, fontFamily: ffMono, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.12em', fontWeight: 600 }}>Medical ID</div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: '#0F172A', fontFamily: ffMono }}>{patient?.id}</div>
-                <div style={{ fontSize: 10.5, fontWeight: 700, color: TEAL, marginTop: 2 }}>Blood: {patient?.bloodGroup}</div>
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#0F172A', fontFamily: ffMono }}>{patient.id || 'PAT-PENDING'}</div>
+                <div style={{ fontSize: 10.5, fontWeight: 700, color: TEAL, marginTop: 2 }}>Blood: {patient.bloodGroup || 'Not Tested'}</div>
               </div>
             </div>
           </div>
@@ -444,10 +468,10 @@ const DashboardOverview = () => {
             }}
           >
             {[
-              { label: 'Consultations', value: appointments.length, badge: `${upcomingAppts.length} upcoming`, color: TEAL, icon: Calendar, tab: 'appointments' },
-              { label: 'Lab Reports', value: reports.length, badge: 'All verified', color: CYAN, icon: FileText, tab: 'reports' },
-              { label: 'Pending Bills', value: `$${invoices.reduce((a, i) => a + (i.status === 'Pending' ? i.amount : 0), 0).toFixed(0)}`, badge: pendingInvoices.length > 0 ? `${pendingInvoices.length} due` : 'All paid', color: pendingInvoices.length > 0 ? ROSE : GREEN, icon: CreditCard, tab: 'payments' },
-              { label: 'Health Score', value: 87, badge: 'Optimal', color: GREEN, icon: TrendingUp, tab: 'profile' },
+              { label: 'Consultations', value: (appointments || []).length, badge: `${upcomingAppts.length} upcoming`, color: TEAL, icon: Calendar, tab: 'appointments' },
+              { label: 'Lab Reports', value: (allReports || []).length, badge: 'All verified', color: CYAN, icon: FileText, tab: 'reports' },
+              { label: 'Pending Bills', value: `$${(invoices || []).reduce((a, i) => a + (i.status === 'Pending' ? (Number(i.amount) || 0) : 0), 0).toFixed(0)}`, badge: pendingInvoices.length > 0 ? `${pendingInvoices.length} due` : 'All paid', color: pendingInvoices.length > 0 ? ROSE : GREEN, icon: CreditCard, tab: 'payments' },
+              { label: 'Health Score', value: calculatedHealthScore, badge: healthScoreBadge, color: GREEN, icon: TrendingUp, tab: 'profile' },
             ].map((m) => {
               const Icon = m.icon;
               return (
@@ -459,22 +483,24 @@ const DashboardOverview = () => {
                   onClick={() => setActiveTab(m.tab)}
                   style={{
                     background: '#F8FAFC', border: '1px solid #E2E8F0',
-                    borderRadius: 12, padding: '12px', cursor: 'pointer', textAlign: 'left',
+                    borderRadius: 12, padding: '10px', cursor: 'pointer', textAlign: 'left',
                     transition: 'all 0.18s ease',
+                    minWidth: 0,
+                    overflow: 'hidden',
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8, gap: 4 }}>
-                    <div style={{ width: 28, height: 28, borderRadius: 7, background: `${m.color}15`, border: `1px solid ${m.color}30`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                      <Icon size={14} color={m.color} />
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 4, marginBottom: 6 }}>
+                    <div style={{ width: 26, height: 26, borderRadius: 7, background: `${m.color}15`, border: `1px solid ${m.color}30`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      <Icon size={13} color={m.color} />
                     </div>
-                    <span className="metric-badge-pill" style={{ fontSize: 9.5, fontFamily: ffMono, fontWeight: 700, color: m.color, background: `${m.color}12`, padding: '2px 7px', borderRadius: 10, whiteSpace: 'nowrap' }}>
+                    <span style={{ fontSize: 'clamp(8px, 2vw, 9.5px)', fontFamily: ffMono, fontWeight: 700, color: m.color, background: `${m.color}12`, padding: '2px 6px', borderRadius: 8, whiteSpace: 'nowrap' }}>
                       {m.badge}
                     </span>
                   </div>
-                  <div className="metric-value-num" style={{ fontSize: 24, fontWeight: 800, color: '#0F172A', lineHeight: 1, fontFamily: ffMono }}>
+                  <div style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', lineHeight: 1, fontFamily: ffMono }}>
                     <AnimCounter target={m.value} />
                   </div>
-                  <div className="metric-label-text" style={{ fontSize: 11, color: '#64748B', marginTop: 4, fontWeight: 500 }}>{m.label}</div>
+                  <div style={{ fontSize: 10.5, color: '#64748B', marginTop: 4, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.label}</div>
                 </motion.button>
               );
             })}
@@ -499,10 +525,15 @@ const DashboardOverview = () => {
             grid-template-columns: repeat(2, 1fr) !important;
             gap: 10px !important;
           }
-          .specialists-overview-grid {
+          .specialists-grid {
             display: grid;
-            grid-template-columns: repeat(2, 1fr) !important;
+            grid-template-columns: 1fr !important;
             gap: 10px !important;
+          }
+          @media (min-width: 520px) {
+            .specialists-grid {
+              grid-template-columns: 1fr 1fr !important;
+            }
           }
           .appointment-meta-grid {
             display: grid;
@@ -531,6 +562,14 @@ const DashboardOverview = () => {
           }
           .anatomy-card-wrapper {
             padding: 14px !important;
+          }
+          @media (max-width: 360px) {
+            .appt-card-actions {
+              flex-direction: column !important;
+            }
+            .appt-action-main-btn, .appt-action-sub-btn {
+              width: 100% !important;
+            }
           }
 
           @media (max-width: 420px) {
@@ -687,11 +726,12 @@ const DashboardOverview = () => {
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', width: '100%', boxSizing: 'border-box' }}>
+                    <div className="appt-card-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', width: '100%', boxSizing: 'border-box' }}>
                       <motion.button whileHover={{ y: -1 }} whileTap={{ scale: 0.98 }}
                         onClick={() => setActiveTab('appointments')}
+                        className="appt-action-main-btn"
                         style={{
-                          flex: '1 1 170px', minWidth: 0, padding: '10px', borderRadius: 10,
+                          flex: '1 1 140px', minWidth: 0, padding: '10px', borderRadius: 10,
                           background: `linear-gradient(135deg, ${TEAL}, ${TEAL_DARK})`,
                           border: 'none', color: '#fff',
                           fontSize: 11, fontFamily: ffMono, fontWeight: 700,
@@ -703,13 +743,14 @@ const DashboardOverview = () => {
                       </motion.button>
                       <motion.button whileHover={{ y: -1 }} whileTap={{ scale: 0.98 }}
                         onClick={() => setActiveTab('book')}
+                        className="appt-action-sub-btn"
                         style={{
+                          flex: '0 1 auto',
                           padding: '10px 16px', borderRadius: 10,
                           background: '#FFFFFF', border: '1px solid #E2E8F0',
                           color: '#0F172A', fontSize: 11, fontFamily: ffMono, fontWeight: 700,
                           textTransform: 'uppercase', cursor: 'pointer',
                           display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-                          flexShrink: 0,
                         }}>
                         <Calendar size={13} color={TEAL} /> New
                       </motion.button>
@@ -776,40 +817,44 @@ const DashboardOverview = () => {
                 </motion.button>
               </div>
 
-              <div className="specialists-overview-grid" style={{ gap: 10 }}>
-                {[
-                  { name: 'Dr. Sarah Mills', spec: 'Cardiologist', exp: '14 yrs', color: ROSE, rating: '4.9' },
-                  { name: 'Dr. James Patel', spec: 'Neurologist', exp: '11 yrs', color: CYAN, rating: '4.8' },
-                  { name: 'Dr. Priya Nair', spec: 'Dermatologist', exp: '9 yrs', color: TEAL, rating: '4.7' },
-                  { name: 'Dr. Alan Torres', spec: 'Orthopedist', exp: '16 yrs', color: AMBER, rating: '4.9' },
-                ].map((doc) => (
-                  <motion.button
-                    key={doc.name}
-                    whileHover={{ y: -2, boxShadow: `0 4px 14px ${doc.color}18` }}
-                    whileTap={{ scale: 0.97 }}
-                    onClick={() => setActiveTab('book')}
-                    style={{
-                      background: '#FAFAFA', border: `1px solid #E2E8F0`,
-                      borderRadius: 12, padding: '12px 12px',
-                      cursor: 'pointer', textAlign: 'left',
-                      display: 'flex', flexDirection: 'column', gap: 6,
-                      transition: 'border-color 0.15s',
-                    }}
-                  >
-                    {/* Avatar placeholder */}
-                    <div style={{ width: 36, height: 36, borderRadius: 10, background: `${doc.color}18`, border: `1px solid ${doc.color}30`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <Stethoscope size={16} color={doc.color} />
-                    </div>
-                    <div>
-                      <div style={{ fontSize: 11.5, fontWeight: 700, color: '#0F172A', lineHeight: 1.2 }}>{doc.name}</div>
-                      <div style={{ fontSize: 10, color: '#64748B', fontFamily: ffMono, marginTop: 2 }}>{doc.spec}</div>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <span style={{ fontSize: 9.5, fontFamily: ffMono, color: '#94A3B8' }}>{doc.exp}</span>
-                      <span style={{ fontSize: 9.5, fontFamily: ffMono, color: AMBER, fontWeight: 700 }}>★ {doc.rating}</span>
-                    </div>
-                  </motion.button>
-                ))}
+              <div className="specialists-grid">
+                {(doctors || []).slice(0, 4).map((doc, idx) => {
+                  const colors = [ROSE, CYAN, TEAL, AMBER];
+                  const docColor = colors[idx % colors.length];
+                  return (
+                    <motion.button
+                      key={doc.id || doc.name}
+                      whileHover={{ y: -2, boxShadow: `0 4px 14px ${docColor}18` }}
+                      whileTap={{ scale: 0.97 }}
+                      onClick={() => startBookingWithDoctor(doc)}
+                      style={{
+                        background: '#FAFAFA', border: `1px solid #E2E8F0`,
+                        borderRadius: 12, padding: '12px 12px',
+                        cursor: 'pointer', textAlign: 'left',
+                        display: 'flex', flexDirection: 'column', gap: 6,
+                        transition: 'border-color 0.15s',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        {doc.avatar ? (
+                          <img src={doc.avatar} alt={doc.name} style={{ width: 36, height: 36, borderRadius: 10, objectFit: 'cover' }} />
+                        ) : (
+                          <div style={{ width: 36, height: 36, borderRadius: 10, background: `${docColor}18`, border: `1px solid ${docColor}30`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <Stethoscope size={16} color={docColor} />
+                          </div>
+                        )}
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: 11.5, fontWeight: 700, color: '#0F172A', lineHeight: 1.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{doc.name}</div>
+                          <div style={{ fontSize: 10, color: '#64748B', fontFamily: ffMono, marginTop: 2 }}>{doc.specialty || doc.specialization}</div>
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 2 }}>
+                        <span style={{ fontSize: 9.5, fontFamily: ffMono, color: '#94A3B8' }}>{doc.experience || 'Experienced'}</span>
+                        <span style={{ fontSize: 9.5, fontFamily: ffMono, color: AMBER, fontWeight: 700 }}>★ {doc.rating || 4.9}</span>
+                      </div>
+                    </motion.button>
+                  );
+                })}
               </div>
             </GCard>
           </motion.div>
@@ -900,23 +945,23 @@ const DashboardOverview = () => {
               }}>
                 <HealthRing
                   value={72} max={120} color={ROSE} label="Heart Rate" icon={Heart} unit="bpm"
-                  doctorName="Dr. Marcus Vance" doctorSpec="Cardiology"
-                  onBook={() => startBookingWithDoctor(doctors.find(d => d.id === 'doc-1') || doctors[0])}
+                  doctorName={doctors[0]?.name || 'Dr. Marcus Vance'} doctorSpec={doctors[0]?.specialty || 'Cardiology'}
+                  onBook={() => startBookingWithDoctor(doctors[0])}
                 />
                 <HealthRing
                   value={98} max={100} color={GREEN} label="SpO₂ %" icon={Activity} unit="%"
-                  doctorName="Dr. James Sterling" doctorSpec="General Medicine"
-                  onBook={() => startBookingWithDoctor(doctors.find(d => d.id === 'doc-5') || doctors[4])}
+                  doctorName={doctors[4]?.name || doctors[1]?.name || 'Lead Physician'} doctorSpec={doctors[4]?.specialty || doctors[1]?.specialty || 'General Medicine'}
+                  onBook={() => startBookingWithDoctor(doctors[4] || doctors[1] || doctors[0])}
                 />
                 <HealthRing
                   value={120} max={180} color={TEAL} label="BP Systolic" icon={TrendingUp} unit="mmHg"
-                  doctorName="Dr. Marcus Vance" doctorSpec="Cardiology"
-                  onBook={() => startBookingWithDoctor(doctors.find(d => d.id === 'doc-1') || doctors[0])}
+                  doctorName={doctors[0]?.name || 'Dr. Marcus Vance'} doctorSpec={doctors[0]?.specialty || 'Cardiology'}
+                  onBook={() => startBookingWithDoctor(doctors[0])}
                 />
                 <HealthRing
-                  value={parseInt(patient?.weight) || 62} max={100} color={AMBER} label="Weight kg" icon={Sparkles} unit="kg"
-                  doctorName="Dr. James Sterling" doctorSpec="General Medicine"
-                  onBook={() => startBookingWithDoctor(doctors.find(d => d.id === 'doc-5') || doctors[4])}
+                  value={parseInt(patient.weight) || 65} max={120} color={AMBER} label="Weight kg" icon={Sparkles} unit="kg"
+                  doctorName={doctors[4]?.name || doctors[2]?.name || 'Lead Physician'} doctorSpec={doctors[4]?.specialty || doctors[2]?.specialty || 'Internal Medicine'}
+                  onBook={() => startBookingWithDoctor(doctors[4] || doctors[2] || doctors[0])}
                 />
               </div>
 
@@ -933,7 +978,7 @@ const DashboardOverview = () => {
                   transition={{ duration: 2, repeat: Infinity }}
                   style={{ fontSize: 10, fontWeight: 700, color: GREEN, fontFamily: ffMono }}
                 >
-                  ● OPTIMAL
+                  ● {healthScoreBadge.toUpperCase()}
                 </motion.span>
               </div>
             </GCard>
@@ -949,12 +994,12 @@ const DashboardOverview = () => {
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
                 {[
-                  ...appointments.slice(0, 2).map((a) => ({ type: 'appointment', title: `${a.doctorSpecialty} Visit`, sub: a.date, color: TEAL, icon: Calendar })),
-                  ...reports.slice(0, 1).map((r) => ({ type: 'report', title: r.title.split(' ').slice(0, 3).join(' '), sub: r.date, color: CYAN, icon: FileText })),
-                  ...invoices.slice(0, 1).map((i) => ({ type: 'invoice', title: i.service.split(' ').slice(0, 3).join(' '), sub: i.date, color: i.status === 'Paid' ? GREEN : ROSE, icon: CreditCard })),
-                ].map((item, idx) => {
+                  ...(appointments || []).slice(0, 2).map((a) => ({ type: 'appointment', title: `${a.doctorSpecialty || a.specialization || 'Doctor'} Visit`, sub: a.date || a.displayDateTime || 'Scheduled', color: TEAL, icon: Calendar })),
+                  ...(allReports || []).slice(0, 2).map((r) => ({ type: 'report', title: (r.title || r.documentName || r.fileName || 'Lab Document').split(' ').slice(0, 3).join(' '), sub: r.date || r.uploadedAt || 'Recent', color: CYAN, icon: FileText })),
+                  ...(invoices || []).slice(0, 1).map((i) => ({ type: 'invoice', title: (i.service || 'Medical Service').split(' ').slice(0, 3).join(' '), sub: i.date || 'Recent', color: i.status === 'Paid' ? GREEN : ROSE, icon: CreditCard })),
+                ].map((item, idx, arr) => {
                   const Icon = item.icon;
-                  const isLast = idx === 3;
+                  const isLast = idx === arr.length - 1;
                   return (
                     <motion.div key={idx} variants={fadeUp} style={{ display: 'flex', gap: 7, alignItems: 'flex-start', paddingBottom: isLast ? 0 : 5 }}>
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0 }}>
@@ -989,7 +1034,7 @@ const DashboardOverview = () => {
                     <circle cx={45} cy={45} r={36} fill="none" stroke="#F1F5F9" strokeWidth={8} />
                     <circle cx={45} cy={45} r={36} fill="none" stroke={`url(#ws-grad)`}
                       strokeWidth={8} strokeLinecap="round"
-                      strokeDasharray={`${2 * Math.PI * 36 * 0.82} ${2 * Math.PI * 36}`}
+                      strokeDasharray={`${2 * Math.PI * 36 * (calculatedHealthScore / 100)} ${2 * Math.PI * 36}`}
                       strokeDashoffset={0} transform="rotate(-90 45 45)" />
                     <defs>
                       <linearGradient id="ws-grad" x1="0" y1="0" x2="1" y2="0">
@@ -999,19 +1044,19 @@ const DashboardOverview = () => {
                     </defs>
                   </svg>
                   <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-                    <span style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', fontFamily: ffMono, lineHeight: 1 }}>82</span>
+                    <span style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', fontFamily: ffMono, lineHeight: 1 }}>{calculatedHealthScore}</span>
                     <span style={{ fontSize: 9, color: '#64748B', fontFamily: ffMono, fontWeight: 600 }}>/100</span>
                   </div>
                 </div>
-                <span style={{ fontSize: 11, fontWeight: 700, color: GREEN, fontFamily: ffMono, marginTop: 6 }}>EXCELLENT</span>
+                <span style={{ fontSize: 11, fontWeight: 700, color: GREEN, fontFamily: ffMono, marginTop: 6 }}>{healthScoreBadge.toUpperCase()}</span>
               </div>
 
               {/* Breakdown bars */}
               {[
-                { label: 'Physical', value: 88, color: TEAL },
-                { label: 'Mental', value: 76, color: CYAN },
-                { label: 'Nutrition', value: 80, color: GREEN },
-                { label: 'Sleep', value: 84, color: AMBER },
+                { label: 'Demographics & Vitals', value: Math.min(calculatedHealthScore + 4, 100), color: TEAL },
+                { label: 'Consultations Active', value: (appointments || []).length > 0 ? 95 : 60, color: CYAN },
+                { label: 'Clinical Records', value: (allReports || []).length > 0 ? 100 : 50, color: GREEN },
+                { label: 'Treatment Adherence', value: Math.min(calculatedHealthScore + 2, 98), color: AMBER },
               ].map((b) => (
                 <div key={b.label} style={{ marginBottom: 6 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>

@@ -21,131 +21,10 @@ import Payments from '../components/Payments';
 import ProfileHistory from '../components/ProfileHistory';
 import PrescriptionsModule from '../components/PrescriptionsModule';
 import AtmosphericBackground from '../components/AtmosphericBackground';
-import {
-  LayoutDashboard, CalendarPlus, CalendarCheck,
-  FileSpreadsheet, CreditCard, User, Pill,
-} from 'lucide-react';
-
-const TEAL = '#0D9488';
-
 const pageVariants = {
   initial: { opacity: 0, y: 10 },
   animate: { opacity: 1, y: 0, transition: { duration: 0.28, ease: [0.4, 0, 0.2, 1] } },
-  exit:    { opacity: 0, y: -8, transition: { duration: 0.16 } },
-};
-
-const mobileNavItems = [
-  { id: 'dashboard',     label: 'Overview',  icon: LayoutDashboard },
-  { id: 'book',          label: 'Book',      icon: CalendarPlus },
-  { id: 'appointments',  label: 'Visits',    icon: CalendarCheck },
-  { id: 'prescriptions', label: 'Rx Meds',   icon: Pill },
-  { id: 'reports',       label: 'Records',   icon: FileSpreadsheet },
-  { id: 'payments',      label: 'Billing',   icon: CreditCard },
-  { id: 'profile',       label: 'Profile',   icon: User },
-];
-
-// ── Mobile Bottom Navigation Bar ─────────────────────────────────────────────
-const MobileBottomBar = () => {
-  const { activeTab, setActiveTab, invoices } = usePatient();
-  const pendingInvoicesCount = invoices.filter((i) => i.status === 'Pending').length;
-
-  return (
-    <nav
-      className="lg:hidden"
-      style={{
-        position: 'fixed',
-        bottom: 0,
-        left: 0,
-        right: 0,
-        minHeight: 58,
-        height: 'calc(58px + env(safe-area-inset-bottom, 0px))',
-        paddingBottom: 'env(safe-area-inset-bottom, 0px)',
-        background: 'rgba(255, 255, 255, 0.98)',
-        backdropFilter: 'blur(16px)',
-        WebkitBackdropFilter: 'blur(16px)',
-        borderTop: '1px solid #E2E8F0',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-around',
-        paddingLeft: 2,
-        paddingRight: 2,
-        zIndex: 45,
-        boxShadow: '0 -2px 10px rgba(15, 23, 42, 0.05)',
-      }}
-      aria-label="Mobile Bottom Navigation"
-    >
-      {mobileNavItems.map((item) => {
-        const Icon = item.icon;
-        const isActive = activeTab === item.id;
-        const hasBadge = item.id === 'payments' && pendingInvoicesCount > 0;
-
-        return (
-          <button
-            key={item.id}
-            onClick={() => setActiveTab(item.id)}
-            style={{
-              flex: 1,
-              minWidth: 0,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 2.5,
-              padding: '6px 1px',
-              border: 'none',
-              background: 'none',
-              color: isActive ? TEAL : '#64748B',
-              cursor: 'pointer',
-              position: 'relative',
-              outline: 'none',
-              WebkitTapHighlightColor: 'transparent',
-            }}
-          >
-            <div style={{ position: 'relative' }}>
-              <Icon size={17} strokeWidth={isActive ? 2.4 : 1.8} />
-              {hasBadge && (
-                <span style={{
-                  position: 'absolute',
-                  top: -3,
-                  right: -5,
-                  width: 7,
-                  height: 7,
-                  borderRadius: '50%',
-                  background: '#E11D48',
-                  border: '1.5px solid #FFFFFF',
-                }} />
-              )}
-            </div>
-            <span style={{
-              fontSize: 'clamp(8.5px, 2.4vw, 10px)',
-              fontWeight: isActive ? 700 : 500,
-              fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
-              lineHeight: 1,
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              maxWidth: '100%',
-            }}>
-              {item.label}
-            </span>
-            {isActive && (
-              <motion.div
-                layoutId="bottom-nav-active-indicator"
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  width: 18,
-                  height: 2.5,
-                  borderRadius: 2,
-                  background: TEAL,
-                }}
-              />
-            )}
-          </button>
-        );
-      })}
-    </nav>
-  );
+  exit: { opacity: 0, y: -8, transition: { duration: 0.16 } },
 };
 
 // ── Portal Content ───────────────────────────────────────────────────────────
@@ -156,13 +35,13 @@ const PatientPortalContent = () => {
   if (activeTab === 'login' || !isAuthenticated) return <PatientLogin />;
 
   const views = {
-    dashboard:     <DashboardOverview />,
-    book:          <BookAppointment />,
-    appointments:  <MyAppointments />,
+    dashboard: <DashboardOverview />,
+    book: <BookAppointment />,
+    appointments: <MyAppointments />,
     prescriptions: <PrescriptionsModule />,
-    reports:       <ViewReports />,
-    payments:      <Payments />,
-    profile:       <ProfileHistory />,
+    reports: <ViewReports />,
+    payments: <Payments />,
+    profile: <ProfileHistory />,
   };
 
   const view = views[activeTab] || views.dashboard;
@@ -237,15 +116,12 @@ const PatientPortalContent = () => {
         </div>
       </div>
 
-      {/* Mobile Bottom Navigation */}
-      <MobileBottomBar />
-
       <style>{`
         .patient-portal-layout {
-          flex-direction: column !important;
+          flex-direction: row !important;
         }
         .portal-main-container {
-          padding: 10px 10px calc(72px + env(safe-area-inset-bottom, 0px)) !important;
+          padding: 14px 12px 28px !important;
           width: 100% !important;
           max-width: 100% !important;
           overflow-x: hidden !important;
@@ -258,17 +134,10 @@ const PatientPortalContent = () => {
         }
         @media (min-width: 640px) {
           .portal-main-container {
-            padding: 16px 16px calc(76px + env(safe-area-inset-bottom, 0px)) !important;
+            padding: 18px 18px 32px !important;
           }
         }
         @media (min-width: 1024px) {
-          .patient-portal-layout {
-            flex-direction: row !important;
-            perspective: 1200px;
-          }
-          .patient-portal-main-area {
-            transform-style: preserve-3d;
-          }
           .portal-main-container {
             padding: 24px 24px 40px !important;
           }

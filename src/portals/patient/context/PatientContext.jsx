@@ -1,38 +1,12 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import axiosInstance from '../../../axios/axios';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import { patientService, formatAppointmentDateTime } from '../services/patientService';
+import { formatPersonName, formatDoctorDisplayName } from '../../../utils/format.jsx';
 
-export const PatientContext = createContext();
-
-const initialPatientProfile = {
-  id: 'PAT-2026-8842',
-  fullName: 'Eleanor Vance',
-  email: 'eleanor.vance@lunarhealth.org',
-  phone: '+1 (555) 234-5678',
-  dob: '1992-06-15',
-  gender: 'Female',
-  bloodGroup: 'O+',
-  height: '168 cm',
-  weight: '62 kg',
-  address: '742 Evergreen Terrace, Sector 4, Metro City',
-  emergencyContact: {
-    name: 'Robert Vance',
-    relation: 'Spouse',
-    phone: '+1 (555) 987-6543',
-  },
-  allergies: ['Penicillin', 'Peanuts', 'Latex'],
-  chronicConditions: ['Mild Asthma', 'Hypertension (Controlled)'],
-  pastSurgeries: ['Appendectomy (2018)'],
-  insurance: {
-    provider: 'Aethel Global Health',
-    policyNumber: 'AGH-992014-X',
-    validUntil: '2027-12-31',
-    coverage: '100% In-Patient, 80% OPD',
-  }
-};
+const PatientContext = createContext();
 
 const initialDoctors = [
   {
-    id: 'doc-1',
+    id: 1,
     name: 'Dr. Marcus Vance',
     specialty: 'Cardiology',
     title: 'Senior Interventional Cardiologist',
@@ -46,7 +20,7 @@ const initialDoctors = [
     location: 'Building A - Room 304'
   },
   {
-    id: 'doc-2',
+    id: 2,
     name: 'Dr. Sophia Chen',
     specialty: 'Neurology',
     title: 'Chief Neuro Physician',
@@ -60,7 +34,7 @@ const initialDoctors = [
     location: 'Building B - Room 108'
   },
   {
-    id: 'doc-3',
+    id: 3,
     name: 'Dr. Aris Thorne',
     specialty: 'Orthopedics',
     title: 'Joint Replacement Specialist',
@@ -74,7 +48,7 @@ const initialDoctors = [
     location: 'Building C - Room 201'
   },
   {
-    id: 'doc-4',
+    id: 4,
     name: 'Dr. Elena Rostova',
     specialty: 'Dermatology',
     title: 'Cosmetic & Clinical Dermatologist',
@@ -88,7 +62,7 @@ const initialDoctors = [
     location: 'Building A - Room 102'
   },
   {
-    id: 'doc-5',
+    id: 5,
     name: 'Dr. James Sterling',
     specialty: 'General Medicine',
     title: 'Internal Medicine Lead',
@@ -103,561 +77,542 @@ const initialDoctors = [
   }
 ];
 
-const initialAppointments = [
-  {
-    id: 'APT-9941',
-    doctorId: 'doc-1',
-    doctorName: 'Dr. Marcus Vance',
-    doctorSpecialty: 'Cardiology',
-    doctorAvatar: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&w=400&q=80',
-    date: '2026-09-28',
-    time: '11:30 AM',
-    mode: 'In-Person',
-    location: 'Building A - Room 304',
-    reason: 'Quarterly Cardiac Follow-up & ECG Review',
-    status: 'Upcoming',
-    fee: '$120',
-    paymentStatus: 'Paid'
+const fallbackPatientProfile = {
+  id: '',
+  patientId: '',
+  patientMRN: '',
+  userId: '',
+  fullName: '',
+  firstName: '',
+  lastName: '',
+  email: '',
+  phone: '',
+  dob: '',
+  dateOfBirth: '',
+  gender: 'Male',
+  bloodGroup: '',
+  height: '',
+  weight: '',
+  address: '',
+  relativeName: '',
+  relativeRelationship: '',
+  relativePhone: '',
+  emergencyContact: {
+    name: '',
+    relation: '',
+    phone: '',
   },
-  {
-    id: 'APT-9820',
-    doctorId: 'doc-4',
-    doctorName: 'Dr. Elena Rostova',
-    doctorSpecialty: 'Dermatology',
-    doctorAvatar: 'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=400&q=80',
-    date: '2026-10-05',
-    time: '03:00 PM',
-    mode: 'Video Call',
-    location: 'Telehealth Virtual Room 4',
-    reason: 'Routine Skin Allergy Evaluation',
-    status: 'Upcoming',
-    fee: '$95',
-    paymentStatus: 'Pending'
-  },
-  {
-    id: 'APT-8712',
-    doctorId: 'doc-5',
-    doctorName: 'Dr. James Sterling',
-    doctorSpecialty: 'General Medicine',
-    doctorAvatar: 'https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?auto=format&fit=crop&w=400&q=80',
-    date: '2026-08-14',
-    time: '10:30 AM',
-    mode: 'In-Person',
-    location: 'Building A - Room 205',
-    reason: 'Annual Preventive Health Checkup',
-    status: 'Completed',
-    fee: '$85',
-    paymentStatus: 'Paid',
-    summaryNotes: 'Vital signs within optimal range. Cholesterol slightly elevated (HDL: 52, LDL: 124). Recommended low-sodium dietary adjustments.'
-  }
-];
+  allergies: [],
+  allergiesRaw: '',
+  chronicConditions: [],
+  pastSurgeries: [],
+  insurance: null
+};
 
-const initialReports = [
-  {
-    id: 'REP-7731',
-    title: 'Comprehensive Lipid & Cardiac Biomarker Panel',
-    type: 'Lab Test',
-    date: '2026-09-12',
-    doctor: 'Dr. Marcus Vance',
-    department: 'Cardiology',
-    status: 'Ready',
-    fileSize: '2.4 MB',
-    summary: 'Total Cholesterol: 198 mg/dL, HDL: 52 mg/dL, Triglycerides: 140 mg/dL. Troponin I: Negative.',
-    results: [
-      { name: 'Total Cholesterol', value: '198 mg/dL', refRange: '< 200 mg/dL', status: 'Normal' },
-      { name: 'HDL Cholesterol', value: '52 mg/dL', refRange: '> 40 mg/dL', status: 'Optimal' },
-      { name: 'LDL Cholesterol', value: '124 mg/dL', refRange: '< 100 mg/dL', status: 'Slightly High' },
-      { name: 'Triglycerides', value: '140 mg/dL', refRange: '< 150 mg/dL', status: 'Normal' }
-    ]
-  },
-  {
-    id: 'REP-7629',
-    title: 'Holter ECG 24-Hour Continuous Monitoring',
-    type: 'Diagnostic Scan',
-    date: '2026-09-02',
-    doctor: 'Dr. Marcus Vance',
-    department: 'Cardiology',
-    status: 'Ready',
-    fileSize: '5.8 MB',
-    summary: 'Sinus rhythm throughout. Average HR: 72 bpm. Minimal sinus arrhythmia observed during night hours. No ischemic ST changes.',
-    results: [
-      { name: 'Avg Heart Rate', value: '72 bpm', refRange: '60 - 100 bpm', status: 'Normal' },
-      { name: 'Max Heart Rate', value: '128 bpm', refRange: '< 160 bpm', status: 'Normal' },
-      { name: 'Premature Ventricular Contractions (PVCs)', value: '14 total', refRange: '< 100/day', status: 'Normal' }
-    ]
-  },
-  {
-    id: 'REP-6510',
-    title: 'Complete Blood Count (CBC) with Differential',
-    type: 'Lab Test',
-    date: '2026-08-14',
-    doctor: 'Dr. James Sterling',
-    department: 'General Medicine',
-    status: 'Ready',
-    fileSize: '1.2 MB',
-    summary: 'Hemoglobin: 13.8 g/dL, WBC: 6.8 x10^3/uL, Platelets: 245 x10^3/uL. All cell indices unremarkable.',
-    results: [
-      { name: 'Hemoglobin', value: '13.8 g/dL', refRange: '12.0 - 15.5 g/dL', status: 'Normal' },
-      { name: 'WBC Count', value: '6.8 k/uL', refRange: '4.5 - 11.0 k/uL', status: 'Normal' },
-      { name: 'Platelets', value: '245 k/uL', refRange: '150 - 450 k/uL', status: 'Normal' }
-    ]
-  }
-];
+export const normalizeProfile = (raw) => {
+  if (!raw) return null;
+  const firstName = raw.FirstName || raw.firstName ? formatPersonName(raw.FirstName || raw.firstName) : '';
+  const lastName = raw.LastName || raw.lastName ? formatPersonName(raw.LastName || raw.lastName) : '';
+  const rawFullName = raw.FullName || raw.fullName || (firstName ? `${firstName} ${lastName}`.trim() : (raw.Username || raw.username || ''));
+  const fullName = rawFullName ? formatPersonName(rawFullName) : 'Patient';
+  const allergiesRaw = raw.Allergies ?? raw.allergies;
+  const allergiesList = Array.isArray(allergiesRaw)
+    ? allergiesRaw
+    : (allergiesRaw && allergiesRaw !== 'None' ? allergiesRaw.split(',').map(s => s.trim()).filter(Boolean) : []);
 
-const initialInvoices = [
-  {
-    id: 'INV-2026-091',
-    service: 'Dermatology Virtual Consultation',
-    doctor: 'Dr. Elena Rostova',
-    date: '2026-09-22',
-    dueDate: '2026-10-06',
-    amount: 95.00,
-    status: 'Pending',
-    items: [
-      { description: 'Teleconsultation Fee', cost: 75.00 },
-      { description: 'Digital Prescription Processing', cost: 20.00 }
-    ]
-  },
-  {
-    id: 'INV-2026-088',
-    service: 'Lipid & Cardiac Lab Panel',
-    doctor: 'Dr. Marcus Vance',
-    date: '2026-09-12',
-    dueDate: '2026-09-26',
-    amount: 145.00,
-    status: 'Paid',
-    paidDate: '2026-09-14',
-    method: 'Credit Card (**** 4821)',
-    items: [
-      { description: 'Blood Draw & Processing', cost: 25.00 },
-      { description: 'Lipid Profile Assay', cost: 120.00 }
-    ]
-  },
-  {
-    id: 'INV-2026-074',
-    service: 'OPD Consultation & ECG Recording',
-    doctor: 'Dr. James Sterling',
-    date: '2026-08-14',
-    dueDate: '2026-08-28',
-    amount: 185.00,
-    status: 'Paid',
-    paidDate: '2026-08-14',
-    method: 'Aethel Insurance Direct Claim',
-    items: [
-      { description: 'Senior Physician Consultation', cost: 85.00 },
-      { description: '12-Lead Diagnostic ECG', cost: 100.00 }
-    ]
-  }
-];
+  const relativeName = raw.RelativeName || raw.relativeName ? formatPersonName(raw.RelativeName || raw.relativeName) : '';
+  const relativeRelationship = raw.RelativeRelationship || raw.relativeRelationship || '';
+  const relativePhone = raw.RelativePhone || raw.relativePhone || '';
 
-const initialNotifications = [
-  {
-    id: 'notif-1',
-    title: 'Upcoming Appointment Reminder',
-    message: 'Your Cardiology consultation with Dr. Marcus Vance is scheduled for Sep 28 at 11:30 AM.',
-    time: '2 hours ago',
-    read: false,
-    type: 'appointment'
-  },
-  {
-    id: 'notif-2',
-    title: 'Lab Test Result Ready',
-    message: 'Your Comprehensive Lipid & Cardiac Biomarker Panel results are now available to view.',
-    time: 'Yesterday',
-    read: false,
-    type: 'report'
-  },
-  {
-    id: 'notif-3',
-    title: 'Invoice Payment Received',
-    message: 'Thank you! Payment of $145.00 for INV-2026-088 has been confirmed.',
-    time: 'Sep 14',
-    read: true,
-    type: 'payment'
-  }
-];
+  return {
+    ...raw,
+    id: raw.PatientMRN || raw.patientMRN || (raw.PatientId ? `PAT-${raw.PatientId}` : 'PAT-PENDING'),
+    patientId: raw.PatientId || raw.patientId || '',
+    patientMRN: raw.PatientMRN || raw.patientMRN || '',
+    userId: raw.UserId || raw.userId || '',
+    firstName: firstName || (fullName ? fullName.split(' ')[0] : 'Patient'),
+    lastName: lastName || (fullName ? fullName.split(' ').slice(1).join(' ') : ''),
+    fullName: fullName || 'Patient',
+    email: raw.Email || raw.email || '',
+    phone: raw.Phone || raw.phone || '',
+    dob: raw.DateOfBirth ? raw.DateOfBirth.split('T')[0] : (raw.dob || raw.dateOfBirth || ''),
+    dateOfBirth: raw.DateOfBirth ? raw.DateOfBirth.split('T')[0] : (raw.dateOfBirth || raw.dob || ''),
+    gender: raw.Gender || raw.gender || 'Male',
+    bloodGroup: raw.BloodGroup || raw.bloodGroup || '',
+    address: raw.Address || raw.address || '',
+    height: raw.Height !== undefined && raw.Height !== null ? `${raw.Height}` : (raw.height ? `${raw.height}` : ''),
+    weight: raw.Weight !== undefined && raw.Weight !== null ? `${raw.Weight}` : (raw.weight ? `${raw.weight}` : ''),
+    allergies: allergiesList,
+    allergiesRaw: typeof allergiesRaw === 'string' ? allergiesRaw : (allergiesList.length > 0 ? allergiesList.join(', ') : ''),
+    relativeName,
+    relativeRelationship,
+    relativePhone,
+    emergencyContact: {
+      name: relativeName,
+      relation: relativeRelationship,
+      phone: relativePhone
+    },
+    chronicConditions: raw.chronicConditions || [],
+    pastSurgeries: raw.pastSurgeries || [],
+    insurance: raw.insurance || null
+  };
+};
 
-const initialPrescriptions = [
-  {
-    id: 'RX-2026-0042',
-    source: 'Lunar Hospitals',
-    type: 'hospital',
-    doctorName: 'Dr. Marcus Vance',
-    doctorSpecialty: 'Senior Interventional Cardiologist',
-    doctorDepartment: 'Cardiology',
-    doctorAvatar: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&w=400&q=80',
-    date: '2026-09-12',
-    validUntil: '2026-12-12',
-    prescriptionNumber: 'LH-RX-98234',
-    diagnosis: 'Essential Hypertension & Mild Hyperlipidemia',
-    status: 'Active',
-    advice: 'Low sodium diet (< 2g/day), 30 minutes daily brisk walking. Schedule follow-up lipid test in 8 weeks.',
-    pharmacyStatus: 'Dispensed (Central Pharmacy)',
-    medications: [
-      {
-        id: 'med-1',
-        name: 'Atorvastatin (Lipitor)',
-        dosage: '20 mg',
-        form: 'Tablet',
-        frequency: 'Once Daily',
-        timing: 'Night (After Dinner)',
-        duration: '90 Days',
-        instructions: 'Take after evening meal with full glass of water. Avoid grapefruit juice.',
-        refillsLeft: 2,
-        isActive: true
-      },
-      {
-        id: 'med-2',
-        name: 'Telmisartan (Micardis)',
-        dosage: '40 mg',
-        form: 'Tablet',
-        frequency: 'Once Daily',
-        timing: 'Morning (Before Breakfast)',
-        duration: '90 Days',
-        instructions: 'Take at the same time each morning. Monitor BP bi-weekly.',
-        refillsLeft: 2,
-        isActive: true
-      }
-    ]
-  },
-  {
-    id: 'RX-2026-0038',
-    source: 'Lunar Hospitals',
-    type: 'hospital',
-    doctorName: 'Dr. James Sterling',
-    doctorSpecialty: 'Internal Medicine Lead',
-    doctorDepartment: 'General Medicine',
-    doctorAvatar: 'https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?auto=format&fit=crop&w=400&q=80',
-    date: '2026-08-14',
-    validUntil: '2026-08-28',
-    prescriptionNumber: 'LH-RX-84190',
-    diagnosis: 'Upper Respiratory Tract Infection (Post-Recovery)',
-    status: 'Completed',
-    advice: 'Warm saline gargle twice daily, adequate hydration, avoid chilled beverages.',
-    pharmacyStatus: 'Completed',
-    medications: [
-      {
-        id: 'med-3',
-        name: 'Amoxicillin & Clavulanate (Augmentin)',
-        dosage: '625 mg',
-        form: 'Tablet',
-        frequency: 'Twice Daily',
-        timing: 'Morning & Night (After Food)',
-        duration: '5 Days (Completed)',
-        instructions: 'Complete full 5-day antibiotic course.',
-        refillsLeft: 0,
-        isActive: false
-      },
-      {
-        id: 'med-4',
-        name: 'Levocetirizine',
-        dosage: '5 mg',
-        form: 'Tablet',
-        frequency: 'Once Daily',
-        timing: 'Night (Bedtime)',
-        duration: '5 Days',
-        instructions: 'Take if allergic rhinitis symptoms occur.',
-        refillsLeft: 0,
-        isActive: false
-      }
-    ]
-  },
-  {
-    id: 'RX-2026-0029',
-    source: 'Lunar Hospitals',
-    type: 'hospital',
-    doctorName: 'Dr. Elena Rostova',
-    doctorSpecialty: 'Cosmetic & Clinical Dermatologist',
-    doctorDepartment: 'Dermatology',
-    doctorAvatar: 'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=400&q=80',
-    date: '2026-07-10',
-    validUntil: '2026-10-10',
-    prescriptionNumber: 'LH-RX-72018',
-    diagnosis: 'Mild Contact Dermatitis & Xerosis',
-    status: 'Active',
-    advice: 'Use fragrance-free cleanser, apply moisturizer within 3 minutes of bathing.',
-    pharmacyStatus: 'Dispensed',
-    medications: [
-      {
-        id: 'med-5',
-        name: 'Hydrocortisone 1% Topical Cream',
-        dosage: 'Thin layer',
-        form: 'Topical Cream',
-        frequency: 'Twice Daily',
-        timing: 'Morning & Evening',
-        duration: '14 Days',
-        instructions: 'Apply gently to affected skin after cleansing.',
-        refillsLeft: 1,
-        isActive: true
-      }
-    ]
-  },
-  {
-    id: 'RX-PREV-0012',
-    source: 'Patient Added (External)',
-    type: 'patient',
-    doctorName: 'Dr. V. K. Nambiar',
-    clinicOrHospital: 'Apollo Specialty Clinic, Bengaluru',
-    date: '2025-11-20',
-    validUntil: 'Historical Reference',
-    prescriptionNumber: 'PREV-AP-5412',
-    diagnosis: 'Seasonal Bronchial Allergy / Cold Flare-up',
-    status: 'Historical Record',
-    advice: 'Avoid abrupt exposure to cold weather or dust.',
-    patientNotes: 'Previous prescription from 2025 winter for managing respiratory sensitivity.',
-    attachmentName: 'Prescription_Apollo_Nov2025.pdf',
-    attachmentSize: '1.8 MB',
-    medications: [
-      {
-        id: 'med-6',
-        name: 'Montelukast Sodium (Montair LC)',
-        dosage: '10 mg',
-        form: 'Tablet',
-        frequency: 'Once Daily',
-        timing: 'Night',
-        duration: '30 Days',
-        instructions: 'Take at night during seasonal changes.',
-        refillsLeft: 0,
-        isActive: false
-      },
-      {
-        id: 'med-7',
-        name: 'Budesonide Inhaler (Budecort 200)',
-        dosage: '200 mcg',
-        form: 'Inhaler / MDI',
-        frequency: 'Twice Daily (SOS)',
-        timing: 'Morning & Night',
-        duration: 'As needed',
-        instructions: 'Rinse mouth thoroughly with water after inhalation.',
-        refillsLeft: 0,
-        isActive: true
-      }
-    ]
-  }
-];
+export const normalizeAppointment = (raw) => {
+  const dt = formatAppointmentDateTime(raw.AppointmentDateTime || raw.appointmentDateTime);
+  const id = raw.AppointmentId || raw.id || raw.appointmentId;
+  const status = raw.Status || raw.status || 'Scheduled';
+  const rawDoctorName = raw.DoctorName || raw.doctorName || 'Doctor';
+  const doctorName = formatDoctorDisplayName(rawDoctorName);
+  const doctorSpecialty = raw.Specialization || raw.specialty || raw.doctorSpecialty || 'General Medicine';
+
+  return {
+    ...raw,
+    id: typeof id === 'number' ? `APT-${id}` : id,
+    rawId: raw.AppointmentId || raw.appointmentId || id,
+    appointmentId: raw.AppointmentId || raw.appointmentId || id,
+    doctorId: raw.DoctorId || raw.doctorId,
+    doctorName,
+    doctorSpecialty,
+    specialization: doctorSpecialty,
+    doctorAvatar: raw.doctorAvatar || 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&w=400&q=80',
+    date: dt.date,
+    time: dt.time,
+    time24: dt.time24,
+    appointmentDateTime: raw.AppointmentDateTime || raw.appointmentDateTime,
+    displayDateTime: dt.display,
+    status,
+    reason: raw.Reason || raw.reason || 'Consultation',
+    patientPhone: raw.PatientPhone || raw.patientPhone || '',
+    mode: raw.mode || 'In-Person',
+    location: raw.location || 'Building A - Consultation Room',
+    fee: raw.fee || '$100',
+    paymentStatus: raw.paymentStatus || 'Pending'
+  };
+};
+
+export const normalizeDocument = (raw) => {
+  const id = raw.DocumentId || raw.documentId || raw.id;
+  const uploadedAtRaw = raw.UploadedAt || raw.uploadedAt;
+  const uploadedAtFormatted = uploadedAtRaw ? formatAppointmentDateTime(uploadedAtRaw).display : 'Recent';
+
+  return {
+    ...raw,
+    id: typeof id === 'number' ? `DOC-${id}` : (id || `DOC-${Date.now()}`),
+    documentId: raw.DocumentId || raw.documentId || id,
+    documentName: raw.DocumentName || raw.documentName || raw.FileName || 'Document',
+    fileName: raw.FileName || raw.fileName || 'file',
+    fileType: raw.FileType || raw.fileType || 'application/pdf',
+    documentType: raw.DocumentType || raw.documentType || 'Report',
+    documentSource: raw.DocumentSource || raw.documentSource || 'Present',
+    uploadedAt: uploadedAtFormatted,
+    uploadedAtRaw: uploadedAtRaw
+  };
+};
 
 export const PatientProvider = ({ children }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(() => {
     return typeof window !== 'undefined' && Boolean(sessionStorage.getItem('authToken'));
   });
-  const [activeTab, setActiveTab] = useState('dashboard'); // 'dashboard', 'book', 'appointments', 'reports', 'prescriptions', 'payments', 'profile', 'login', 'register'
-  const [patient, setPatient] = useState(null); // Loaded from live backend GET /patient-profile
-  const [isProfileLoading, setIsProfileLoading] = useState(false);
-  const [profileError, setProfileError] = useState(null);
+
+  const [hasProfile, setHasProfile] = useState(null); // null = unknown, true = exists, false = missing
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [patient, setPatient] = useState(() => {
+    try {
+      const stored = sessionStorage.getItem('patient_profile');
+      if (stored) return JSON.parse(stored);
+      const authUser = sessionStorage.getItem('authUser');
+      if (authUser) {
+        const parsed = JSON.parse(authUser);
+        const name = parsed.FullName || parsed.fullName || parsed.name || parsed.Username || parsed.username || '';
+        if (name) {
+          return {
+            ...fallbackPatientProfile,
+            fullName: name,
+            firstName: name.split(' ')[0],
+            email: parsed.Email || parsed.email || '',
+            userId: parsed.UserId || parsed.id || '',
+          };
+        }
+      }
+    } catch {}
+    return fallbackPatientProfile;
+  });
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [doctors] = useState(initialDoctors);
-  const [appointments, setAppointments] = useState(initialAppointments);
-  const [reports] = useState(initialReports);
-  const [invoices, setInvoices] = useState(initialInvoices);
-  const [prescriptions, setPrescriptions] = useState(initialPrescriptions);
-  const [notifications, setNotifications] = useState(initialNotifications);
+  const [appointments, setAppointments] = useState([]);
+  const [documents, setDocuments] = useState([]);
   const [selectedDoctorForBooking, setSelectedDoctorForBooking] = useState(null);
 
-  const fetchProfile = useCallback(async () => {
-    const token = typeof window !== 'undefined' ? sessionStorage.getItem('authToken') : null;
-    if (!token) {
-      setPatient(null);
-      return;
-    }
-
-    setIsProfileLoading(true);
-    setProfileError(null);
+  const [paidInvoiceIds, setPaidInvoiceIds] = useState(() => {
     try {
-      const response = await axiosInstance.get('/patient-profile');
-      const data = response.data?.data || response.data;
-      if (data) {
-        const normalized = {
-          ...data,
-          id: data.PatientId || data.id,
-          PatientId: data.PatientId,
-          UserId: data.UserId,
-          PatientMRN: data.PatientMRN,
-          fullName: data.FullName || [data.FirstName, data.LastName].filter(Boolean).join(' ') || data.fullName || '',
-          firstName: data.FirstName || '',
-          lastName: data.LastName || '',
-          gender: data.Gender || data.gender || 'Male',
-          dob: data.DateOfBirth || data.dob || '',
-          dateOfBirth: data.DateOfBirth || data.dob || '',
-          phone: data.Phone || data.phone || '',
-          email: data.Email || data.email || '',
-          address: data.Address || data.address || '',
-          bloodGroup: data.BloodGroup || data.bloodGroup || '',
-          height: data.Height !== null && data.Height !== undefined ? String(data.Height) : '',
-          weight: data.Weight !== null && data.Weight !== undefined ? String(data.Weight) : '',
-          allergies: data.Allergies
-            ? (typeof data.Allergies === 'string'
-                ? (data.Allergies.toLowerCase() === 'none' ? [] : data.Allergies.split(',').map((a) => a.trim()).filter(Boolean))
-                : data.Allergies)
-            : [],
-          emergencyContact: {
-            name: data.RelativeName || '',
-            relation: data.RelativeRelationship || '',
-            phone: data.RelativePhone || '',
-          },
-          relativeName: data.RelativeName || '',
-          relativeRelationship: data.RelativeRelationship || '',
-          relativePhone: data.RelativePhone || '',
-        };
+      const stored = localStorage.getItem('care_paid_invoices');
+      return stored ? JSON.parse(stored) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const [notifications, setNotifications] = useState(() => {
+    try {
+      const stored = localStorage.getItem('care_patient_notifications');
+      return stored ? JSON.parse(stored) : [
+        {
+          id: 'notif-welcome',
+          title: 'Welcome to Lunar Health',
+          message: 'Your dynamic patient portal is active. You can manage your profile, schedule appointments, and upload clinical records.',
+          time: 'Just now',
+          read: false,
+          type: 'appointment'
+        }
+      ];
+    } catch {
+      return [];
+    }
+  });
+
+  const addNotification = useCallback((notif) => {
+    setNotifications((prev) => {
+      const updated = [{ id: `notif-${Date.now()}`, time: 'Just now', read: false, ...notif }, ...prev];
+      try {
+        localStorage.setItem('care_patient_notifications', JSON.stringify(updated.slice(0, 30)));
+      } catch (e) { }
+      return updated;
+    });
+  }, []);
+
+  // Dynamically compute invoices from appointments
+  const invoices = useMemo(() => {
+    return (appointments || []).map((apt) => {
+      const aptId = apt.rawId || apt.appointmentId || apt.id;
+      const invId = `INV-APT-${aptId}`;
+      const feeNum = parseFloat(String(apt.fee || '100').replace(/[^0-9.]/g, '')) || 100;
+      const isPaid = Boolean(paidInvoiceIds[invId]);
+      const paidInfo = paidInvoiceIds[invId] || {};
+
+      return {
+        id: invId,
+        service: `${apt.doctorSpecialty || apt.specialization || 'Clinical'} Consultation`,
+        doctor: apt.doctorName || 'Specialist Doctor',
+        date: apt.date || 'Scheduled',
+        dueDate: apt.date || 'Immediate',
+        amount: feeNum,
+        status: isPaid ? 'Paid' : (apt.paymentStatus === 'Paid' ? 'Paid' : 'Pending'),
+        paidDate: paidInfo.paidDate || null,
+        method: paidInfo.method || 'Credit Card',
+        items: [
+          { description: `Consultation & Exam (${apt.mode || 'In-Person'})`, cost: feeNum }
+        ]
+      };
+    });
+  }, [appointments, paidInvoiceIds]);
+
+  const [isLoadingProfile, setIsLoadingProfile] = useState(false);
+  const [isLoadingAppointments, setIsLoadingAppointments] = useState(false);
+  const [isLoadingDocuments, setIsLoadingDocuments] = useState(false);
+  const [apiError, setApiError] = useState(null);
+
+  // Fetch Patient Profile from API
+  const fetchProfile = useCallback(async () => {
+    const token = sessionStorage.getItem('authToken');
+    if (!token) return;
+
+    setIsLoadingProfile(true);
+    setApiError(null);
+    try {
+      const res = await patientService.getProfile();
+      const profileData = res?.data || (res?.PatientId || res?.patientId || res?.FullName || res?.fullName ? res : null);
+      if (profileData) {
+        const normalized = normalizeProfile(profileData);
         setPatient(normalized);
+        setHasProfile(true);
+        try {
+          sessionStorage.setItem('patient_profile', JSON.stringify(normalized));
+        } catch {}
       }
     } catch (err) {
-      const msg = err.response?.data?.message || err.networkDiagnostic || err.message || 'Failed to load profile from backend.';
-      setProfileError(msg);
-      // DO NOT silently overwrite with fake mock data!
+      if (err.status === 404) {
+        setHasProfile(false);
+        try {
+          const authUser = sessionStorage.getItem('authUser');
+          if (authUser) {
+            const parsed = JSON.parse(authUser);
+            const rawName = parsed.FullName || parsed.fullName || parsed.name || parsed.Username || parsed.username || '';
+            if (rawName) {
+              setPatient((prev) => ({
+                ...prev,
+                fullName: rawName,
+                firstName: rawName.split(' ')[0],
+                email: parsed.Email || parsed.email || prev.email,
+                userId: parsed.UserId || parsed.id || prev.userId,
+              }));
+            }
+          }
+        } catch {}
+      } else {
+        console.error('Failed to load profile:', err);
+      }
     } finally {
-      setIsProfileLoading(false);
+      setIsLoadingProfile(false);
     }
   }, []);
 
+  // Fetch Appointments from API
+  const fetchAppointments = useCallback(async () => {
+    const token = sessionStorage.getItem('authToken');
+    if (!token) return;
+
+    setIsLoadingAppointments(true);
+    try {
+      const res = await patientService.getAppointments();
+      if (Array.isArray(res?.data)) {
+        const normalizedList = res.data.map(normalizeAppointment);
+        setAppointments(normalizedList);
+      }
+    } catch (err) {
+      console.error('Failed to load appointments:', err);
+    } finally {
+      setIsLoadingAppointments(false);
+    }
+  }, []);
+
+  // Fetch Documents from API
+  const fetchDocuments = useCallback(async () => {
+    const token = sessionStorage.getItem('authToken');
+    if (!token) return;
+
+    setIsLoadingDocuments(true);
+    try {
+      const res = await patientService.getDocuments();
+      if (Array.isArray(res?.data)) {
+        const normalizedList = res.data.map(normalizeDocument);
+        setDocuments(normalizedList);
+      }
+    } catch (err) {
+      console.error('Failed to load documents:', err);
+    } finally {
+      setIsLoadingDocuments(false);
+    }
+  }, []);
+
+  // Sync initial state on mount or auth change
   useEffect(() => {
-    const handleAuth = () => {
-      const token = typeof window !== 'undefined' ? sessionStorage.getItem('authToken') : null;
-      setIsAuthenticated(Boolean(token));
-      if (token) {
+    const syncAuth = () => {
+      const token = sessionStorage.getItem('authToken');
+      const isAuth = Boolean(token);
+      setIsAuthenticated(isAuth);
+      if (isAuth) {
         fetchProfile();
+        fetchAppointments();
+        fetchDocuments();
       } else {
-        setPatient(null);
+        setHasProfile(false);
+        setAppointments([]);
+        setDocuments([]);
       }
     };
 
-    handleAuth();
+    syncAuth();
 
-    window.addEventListener('storage', handleAuth);
-    window.addEventListener('auth-change', handleAuth);
+    window.addEventListener('storage', syncAuth);
+    window.addEventListener('auth-change', syncAuth);
     return () => {
-      window.removeEventListener('storage', handleAuth);
-      window.removeEventListener('auth-change', handleAuth);
+      window.removeEventListener('storage', syncAuth);
+      window.removeEventListener('auth-change', syncAuth);
     };
-  }, [fetchProfile]);
+  }, [fetchProfile, fetchAppointments, fetchDocuments]);
 
-  const loginUser = (_email, _password) => {
-    setIsAuthenticated(true);
-    setActiveTab('dashboard');
-    fetchProfile();
-    return true;
+  // Login
+  const loginUser = async (usernameOrEmail, password) => {
+    setApiError(null);
+    try {
+      const res = await patientService.login({ usernameOrEmail, password });
+      const token = res.data?.token || res.token;
+      const user = res.data?.user || res.user || { username: usernameOrEmail };
+
+      if (token) {
+        sessionStorage.setItem('authToken', token);
+        sessionStorage.setItem('authUser', JSON.stringify({ ...user, role: 'patient' }));
+        setIsAuthenticated(true);
+
+        // Pre-seed patient state from login user info immediately
+        const initialName = user.FullName || user.fullName || user.Username || user.username || usernameOrEmail;
+        setPatient((prev) => ({
+          ...prev,
+          fullName: initialName,
+          firstName: initialName.split(' ')[0],
+          email: user.Email || user.email || '',
+          userId: user.UserId || user.id || '',
+        }));
+
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('auth-change'));
+        }
+
+        // Load profile and related data
+        await fetchProfile();
+        await fetchAppointments();
+        await fetchDocuments();
+
+        setActiveTab('dashboard');
+        return true;
+      }
+      return false;
+    } catch (err) {
+      setApiError(err.message);
+      throw err;
+    }
   };
 
+  // Logout: cleanly clear patient authentication without affecting SuperAdmin or other sessions
   const logoutUser = () => {
     sessionStorage.removeItem('authToken');
     sessionStorage.removeItem('refreshToken');
     sessionStorage.removeItem('authUser');
-    window.dispatchEvent(new Event('auth-change'));
-    window.dispatchEvent(new Event('storage'));
+    sessionStorage.removeItem('patient_profile');
+    try { localStorage.removeItem('care_patient_token'); } catch {}
+
     setIsAuthenticated(false);
-    setActiveTab('login');
-    setPatient(null);
-  };
+    setHasProfile(false);
+    setAppointments([]);
+    setDocuments([]);
+    setPatient(fallbackPatientProfile);
+    setActiveTab('dashboard'); // Avoid landing on registration or login tab inside dashboard
 
-  const registerUser = (userData) => {
-    setPatient((prev) => ({
-      ...prev,
-      ...userData
-    }));
-    setIsAuthenticated(true);
-    setActiveTab('dashboard');
-  };
-
-  const addAppointment = (newAppt) => {
-    const created = {
-      id: `APT-${Math.floor(1000 + Math.random() * 9000)}`,
-      ...newAppt,
-      status: 'Upcoming',
-      paymentStatus: 'Pending'
-    };
-    setAppointments([created, ...appointments]);
-    // Add notification
-    const newNotif = {
-      id: `notif-${Date.now()}`,
-      title: 'Appointment Booked Successfully',
-      message: `Your appointment with ${newAppt.doctorName} on ${newAppt.date} at ${newAppt.time} has been confirmed.`,
-      time: 'Just now',
-      read: false,
-      type: 'appointment'
-    };
-    setNotifications([newNotif, ...notifications]);
-    return created;
-  };
-
-  const cancelAppointment = (appointmentId) => {
-    setAppointments(appointments.map(apt => apt.id === appointmentId ? { ...apt, status: 'Cancelled' } : apt));
-  };
-
-  const rescheduleAppointment = (appointmentId, newDate, newTime) => {
-    setAppointments(appointments.map(apt => apt.id === appointmentId ? { ...apt, date: newDate, time: newTime } : apt));
-  };
-
-  const payInvoice = (invoiceId, paymentMethod) => {
-    setInvoices(invoices.map(inv => {
-      if (inv.id === invoiceId) {
-        return {
-          ...inv,
-          status: 'Paid',
-          paidDate: new Date().toISOString().split('T')[0],
-          method: paymentMethod
-        };
-      }
-      return inv;
-    }));
-    // Also mark linked appointment payment status as paid if any match
-    const paidInv = invoices.find(i => i.id === invoiceId);
-    if (paidInv) {
-      const newNotif = {
-        id: `notif-${Date.now()}`,
-        title: 'Payment Successful',
-        message: `Payment of $${paidInv.amount.toFixed(2)} for ${paidInv.service} was completed successfully.`,
-        time: 'Just now',
-        read: false,
-        type: 'payment'
-      };
-      setNotifications([newNotif, ...notifications]);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('auth-change'));
+      window.dispatchEvent(new Event('storage'));
+      window.location.replace('/login');
     }
   };
 
-  const addPrescription = (newPrescription) => {
-    const created = {
-      id: `RX-PREV-${Math.floor(1000 + Math.random() * 9000)}`,
-      source: 'Patient Added (External)',
-      type: 'patient',
-      status: 'Patient Record',
-      prescriptionNumber: `EXT-RX-${Math.floor(10000 + Math.random() * 90000)}`,
-      ...newPrescription
-    };
-    setPrescriptions([created, ...prescriptions]);
-
-    // Add confirmation notification
-    const newNotif = {
-      id: `notif-${Date.now()}`,
-      title: 'Previous Prescription Added',
-      message: `Prescription from ${newPrescription.doctorName || newPrescription.clinicOrHospital || 'External Physician'} has been saved to your records.`,
-      time: 'Just now',
-      read: false,
-      type: 'report'
-    };
-    setNotifications([newNotif, ...notifications]);
-    return created;
+  // Register Patient: single registration endpoint creates user account and patient profile automatically
+  const registerUser = async (userData) => {
+    setApiError(null);
+    try {
+      const res = await patientService.register(userData);
+      return res;
+    } catch (err) {
+      setApiError(err.message);
+      throw err;
+    }
   };
 
-  const deletePrescription = (prescriptionId) => {
-    setPrescriptions(prescriptions.filter(p => p.id !== prescriptionId));
+  // Create Profile (delegates to updateProfile as registration creates profile)
+  const createProfile = async (profileData) => {
+    try {
+      const res = await patientService.updateProfile(profileData);
+      setHasProfile(true);
+      await fetchProfile();
+      return res;
+    } catch (err) {
+      throw err;
+    }
   };
 
-  const toggleMedicationActive = (prescriptionId, medId) => {
-    setPrescriptions(prescriptions.map(p => {
-      if (p.id === prescriptionId) {
-        return {
-          ...p,
-          medications: p.medications.map(m => m.id === medId ? { ...m, isActive: !m.isActive } : m)
-        };
-      }
-      return p;
-    }));
+  // Update Profile: calls PUT /patient-profile with complete profile payload
+  const updateProfile = async (profileData) => {
+    try {
+      const res = await patientService.updateProfile(profileData);
+      setHasProfile(true);
+      await fetchProfile();
+      return res;
+    } catch (err) {
+      throw err;
+    }
+  };
+
+  // Book Appointment
+  const addAppointment = async (bookingData) => {
+    try {
+      const res = await patientService.bookAppointment({
+        doctorId: bookingData.doctorId,
+        appointmentDateTime: bookingData.appointmentDateTime,
+        reason: bookingData.reason
+      });
+
+      // Refresh list from API
+      await fetchAppointments();
+
+      const created = res.data ? normalizeAppointment(res.data) : bookingData;
+
+      // Add confirmation notification
+      const newNotif = {
+        id: `notif-${Date.now()}`,
+        title: 'Appointment Booked Successfully',
+        message: `Your appointment with ${created.doctorName} on ${created.date} at ${created.time} has been confirmed.`,
+        time: 'Just now',
+        read: false,
+        type: 'appointment'
+      };
+      setNotifications((prev) => [newNotif, ...prev]);
+
+      return created;
+    } catch (err) {
+      throw err;
+    }
+  };
+
+  // Cancel Appointment
+  const cancelAppointment = async (appointmentId) => {
+    try {
+      // Extract numeric ID if formatted as "APT-7"
+      const rawId = typeof appointmentId === 'string' && appointmentId.startsWith('APT-')
+        ? appointmentId.replace('APT-', '')
+        : appointmentId;
+
+      await patientService.cancelAppointment(rawId);
+      await fetchAppointments();
+    } catch (err) {
+      throw err;
+    }
+  };
+
+  // Upload Document
+  const uploadDocument = async (formData) => {
+    try {
+      const res = await patientService.uploadDocument(formData);
+      await fetchDocuments();
+      addNotification({
+        title: 'Document Uploaded',
+        message: `Your medical file has been uploaded successfully.`,
+        type: 'report'
+      });
+      return res;
+    } catch (err) {
+      throw err;
+    }
+  };
+
+  // Pay invoice handler
+  const payInvoice = (invoiceId, method) => {
+    const today = new Date().toISOString().split('T')[0];
+    setPaidInvoiceIds((prev) => {
+      const update = {
+        ...prev,
+        [invoiceId]: { paidDate: today, method: method || 'Credit Card' }
+      };
+      try {
+        localStorage.setItem('care_paid_invoices', JSON.stringify(update));
+      } catch (e) { }
+      return update;
+    });
+
+    addNotification({
+      title: 'Payment Successful',
+      message: `Invoice ${invoiceId} was successfully settled via ${method || 'Credit Card'}.`,
+      type: 'invoice'
+    });
   };
 
   const markAllNotificationsRead = () => {
-    setNotifications(notifications.map(n => ({ ...n, read: true })));
-  };
-
-  const updateProfile = (updatedFields) => {
-    setPatient(prev => ({ ...prev, ...updatedFields }));
+    setNotifications((prev) => {
+      const updated = prev.map((n) => ({ ...n, read: true }));
+      try {
+        localStorage.setItem('care_patient_notifications', JSON.stringify(updated));
+      } catch (e) { }
+      return updated;
+    });
   };
 
   const startBookingWithDoctor = (doc) => {
@@ -669,33 +624,48 @@ export const PatientProvider = ({ children }) => {
     <PatientContext.Provider value={{
       isAuthenticated,
       setIsAuthenticated,
+      hasProfile,
+      setHasProfile,
+      isMobileSidebarOpen,
+      setIsMobileSidebarOpen,
+      toggleMobileSidebar: () => setIsMobileSidebarOpen((prev) => !prev),
       activeTab,
       setActiveTab,
-      patient,
-      doctors,
-      appointments,
-      reports,
-      invoices,
-      prescriptions,
-      notifications,
+      patient: patient || fallbackPatientProfile,
+      setPatient,
+      doctors: doctors || initialDoctors,
+      appointments: appointments || [],
+      setAppointments,
+      documents: documents || [],
+      setDocuments,
+      reports: documents || [],
+      setReports: setDocuments,
+      invoices: invoices || [],
+      payInvoice,
+      notifications: notifications || [],
+      setNotifications,
+      addNotification,
       selectedDoctorForBooking,
       setSelectedDoctorForBooking,
+      isLoadingProfile,
+      isLoadingAppointments,
+      isLoadingDocuments,
+      apiError,
+      setApiError,
       loginUser,
       logoutUser,
       registerUser,
+      fetchProfile,
+      fetchAppointments,
+      fetchDocuments,
+      createProfile,
+      updateProfile,
       addAppointment,
       cancelAppointment,
-      rescheduleAppointment,
-      payInvoice,
-      addPrescription,
-      deletePrescription,
-      toggleMedicationActive,
+      uploadDocument,
+      downloadDocument: patientService.downloadDocument,
       markAllNotificationsRead,
-      updateProfile,
-      startBookingWithDoctor,
-      fetchProfile,
-      isProfileLoading,
-      profileError
+      startBookingWithDoctor
     }}>
       {children}
     </PatientContext.Provider>
@@ -710,3 +680,4 @@ export const usePatient = () => {
   return context;
 };
 
+export default PatientContext;

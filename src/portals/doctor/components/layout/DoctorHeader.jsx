@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 
 import { initialDoctors } from '../../../superadmin/data/mockData';
+import { formatDoctorDisplayName } from '../../../../utils/format.jsx';
 
 export const DoctorHeader = ({ onMobileMenuToggle }) => {
   const navigate = useNavigate();
@@ -187,7 +188,7 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
             <div className="absolute right-0 mt-1.5 w-56 bg-white rounded-xl shadow-xl border border-slate-200/80 py-2 z-40">
               <div className="px-4 py-2 border-b border-gray-100">
                 <p className="text-xs font-bold text-gray-900 truncate">
-                  {activeDoctor.name}
+                  {formatDoctorDisplayName(activeDoctor.name)}
                 </p>
                 <p className="text-[11px] text-gray-500 truncate">
                   {activeDoctor.registrationNumber
@@ -221,12 +222,12 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
               <div className="my-1 border-t border-gray-100" />
 
               {/* Quick Doctor Workspace Switcher */}
-              <div className="px-4 py-1">
+              {/* <div className="px-4 py-1">
                 <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold block">
                   Switch Doctor View
                 </span>
-              </div>
-              <div className="max-h-36 overflow-y-auto divide-y divide-gray-50">
+              </div> */}
+              {/* <div className="max-h-36 overflow-y-auto divide-y divide-gray-50">
                 {allDoctors.map((doc) => {
                   const isCurrent = String(activeDoctor.id) === String(doc.id);
                   return (
@@ -247,7 +248,7 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
                     </button>
                   );
                 })}
-              </div>
+              </div> */}
 
               <div className="my-1 border-t border-gray-100" />
 
@@ -255,7 +256,7 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
                 onClick={() => {
                   setIsProfileMenuOpen(false);
                   logout();
-                  navigate('/login');
+                  navigate('/login', { replace: true });
                 }}
                 className="w-full flex items-center gap-2 px-4 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50 transition-colors text-left cursor-pointer"
               >

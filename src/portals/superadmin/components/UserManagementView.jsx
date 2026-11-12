@@ -22,7 +22,8 @@ import {
   User,
   X,
   ChevronRight,
-  ShieldAlert
+  ShieldAlert,
+  Download
 } from 'lucide-react';
 import { useAuth } from '../../../features/auth/hooks/useAuth';
 import {
@@ -31,6 +32,7 @@ import {
 } from '../../../services/superAdminUserService';
 import { useHMS } from '../context/HMSContext.jsx';
 import { Pagination } from './Pagination.jsx';
+import { formatPersonName } from '../../../utils/format.jsx';
 
 export const UserManagementView = () => {
   const { user: authUser } = useAuth();
@@ -100,17 +102,24 @@ export const UserManagementView = () => {
     [authUser]
   );
 
-  // Fetch users from API with server-side pagination (GET /superadmin/users?page=X&pageSize=Y)
+  // Fetch users from API with server-side search, filters & pagination (GET /superadmin/users)
   const fetchUsers = useCallback(
-    async (pageToFetch = currentPage, sizeToFetch = pageSize) => {
+    async (
+      pageToFetch = currentPage,
+      sizeToFetch = pageSize,
+      searchToFetch = searchQuery,
+      roleToFetch = roleFilter,
+      activeToFetch = activeFilter
+    ) => {
       setLoading(true);
       setError(null);
       try {
         const response = await superAdminUserService.getUsers({
           page: pageToFetch,
           pageSize: sizeToFetch,
-          roleName: roleFilter,
-          isActive: activeFilter,
+          search: searchToFetch,
+          roleName: roleToFetch,
+          isActive: activeToFetch,
         });
         setUsers(response.users);
         if (response.meta) {
@@ -119,6 +128,7 @@ export const UserManagementView = () => {
       } catch (err) {
         const { status, message } = extractApiError(err, 'Failed to fetch users list.');
         setError({ status, message });
+        setUsers([]);
         if (status !== 401) {
           showToast('User Management Error', message, 'error');
         }
@@ -126,34 +136,30 @@ export const UserManagementView = () => {
         setLoading(false);
       }
     },
-    [currentPage, pageSize, roleFilter, activeFilter, showToast]
+    [currentPage, pageSize, searchQuery, roleFilter, activeFilter, showToast]
   );
 
+  // Debounced server-side search and filter changes
   useEffect(() => {
-    fetchUsers(currentPage, pageSize);
-  }, [currentPage, pageSize, roleFilter, activeFilter]);
+    const handler = setTimeout(() => {
+      fetchUsers(currentPage, pageSize, searchQuery, roleFilter, activeFilter);
+    }, 250);
+    return () => clearTimeout(handler);
+  }, [currentPage, pageSize, searchQuery, roleFilter, activeFilter, fetchUsers]);
 
-  // Client-side search and lock filter on currently loaded page slice
-  const filteredUsers = useMemo(() => {
-    return users.filter((u) => {
-      const q = searchQuery.toLowerCase().trim();
-      const username = (u.Username || '').toLowerCase();
-      const email = (u.Email || '').toLowerCase();
-      const role = (u.RoleName || '').toLowerCase();
-      const id = String(u.UserId || '');
-
-      const matchesSearch = !q || username.includes(q) || email.includes(q) || role.includes(q) || id.includes(q);
-
-      let matchesLock = true;
-      if (lockFilter === 'Locked') matchesLock = Boolean(u.IsLocked);
-      if (lockFilter === 'Unlocked') matchesLock = !u.IsLocked;
-
-      return matchesSearch && matchesLock;
+  // Lock filter (applied on returned rows if specific filter selected)
+  const paginatedUsers = useMemo(() => {
+    const list = Array.isArray(users) ? users : [];
+    if (lockFilter === 'All') return list;
+    return list.filter((u) => {
+      if (lockFilter === 'Locked') return Boolean(u.IsLocked);
+      if (lockFilter === 'Unlocked') return !u.IsLocked;
+      return true;
     });
-  }, [users, searchQuery, lockFilter]);
+  }, [users, lockFilter]);
 
-  const totalRecords = paginationMeta.total || users.length;
-  const totalPages = Math.max(1, paginationMeta.totalPages || Math.ceil(totalRecords / pageSize));
+  const totalRecords = paginationMeta?.total ?? (Array.isArray(users) ? users.length : 0);
+  const totalPages = Math.max(1, paginationMeta?.totalPages || Math.ceil(totalRecords / pageSize));
 
   // Automatically adjust current page if total pages decreases (e.g. after deletion)
   useEffect(() => {
@@ -162,17 +168,15 @@ export const UserManagementView = () => {
     }
   }, [totalPages, currentPage]);
 
-  // Users displayed on table (already paginated by backend)
-  const paginatedUsers = filteredUsers;
-
   // Summary Metrics
   const metrics = useMemo(() => {
-    const total = paginationMeta.total || users.length;
-    const active = users.filter((u) => u.IsActive).length;
-    const inactive = users.length - active;
-    const locked = users.filter((u) => u.IsLocked).length;
+    const list = Array.isArray(users) ? users : [];
+    const total = paginationMeta?.total ?? list.length;
+    const active = list.filter((u) => u.IsActive).length;
+    const inactive = list.length - active;
+    const locked = list.filter((u) => u.IsLocked).length;
     return { total, active, inactive, locked };
-  }, [paginationMeta.total, users]);
+  }, [paginationMeta?.total, users]);
 
   // View User Detail
   const handleOpenDetail = async (user) => {
@@ -420,6 +424,19 @@ export const UserManagementView = () => {
     }
   };
 
+  const exportUsersCSV = () => {
+    const headers = 'UserId,Username,Email,Role,IsActive,IsLocked\n';
+    const rows = paginatedUsers.map((u) =>
+      `"${u.UserId}","${u.Username}","${u.Email}","${u.RoleName}","${u.IsActive ? 'Active' : 'Inactive'}","${u.IsLocked ? 'Locked' : 'Unlocked'}"`
+    ).join('\n');
+    const blob = new Blob([headers + rows], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `lunar-hospitals-users-${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+  };
+
   return (
     <div className="space-y-6">
       {/* Top Banner Header */}
@@ -432,75 +449,90 @@ export const UserManagementView = () => {
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Manage system identities, govern roles, activate/deactivate access, reset credentials, and audit user security status across Lunar Hospitals.
+            System identities, role governance, account activation, credential reset, and security status across Lunar Hospitals.
           </p>
         </div>
 
-        <button
-          onClick={() => fetchUsers(currentPage, pageSize)}
-          disabled={loading}
-          className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors shadow-2xs self-start sm:self-auto cursor-pointer disabled:opacity-50"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-teal-600' : 'text-slate-500'}`} />
-          <span>Refresh Users</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            onClick={exportUsersCSV}
+            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors shadow-2xs cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5 text-slate-500" />
+            <span>Export CSV</span>
+          </button>
+          <button
+            onClick={() => fetchUsers(currentPage, pageSize)}
+            disabled={loading}
+            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-teal-600' : 'text-slate-500'}`} />
+            <span>Refresh Users</span>
+          </button>
+        </div>
       </div>
 
       {/* Metrics Row */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-        <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4">
+        <div className="p-3.5 sm:p-4 bg-white rounded-xl border border-slate-200 shadow-2xs">
           <div className="flex items-center justify-between text-slate-500 text-xs">
             <span>Total Accounts</span>
             <Users className="w-4 h-4 text-teal-600" />
           </div>
-          <div className="text-2xl font-bold text-slate-900 mt-1 font-mono">{metrics.total}</div>
-          <div className="text-[11px] text-slate-400 mt-0.5">Across all system roles</div>
+          <div className="text-xl sm:text-2xl font-bold text-slate-900 mt-1 font-mono">{metrics.total}</div>
+          <div className="text-[10px] sm:text-[11px] text-slate-400 mt-0.5 truncate">Across all system roles</div>
         </div>
 
-        <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs">
+        <div className="p-3.5 sm:p-4 bg-white rounded-xl border border-slate-200 shadow-2xs">
           <div className="flex items-center justify-between text-slate-500 text-xs">
             <span>Active Users</span>
             <UserCheck className="w-4 h-4 text-emerald-600" />
           </div>
-          <div className="text-2xl font-bold text-emerald-700 mt-1 font-mono">{metrics.active}</div>
-          <div className="text-[11px] text-slate-400 mt-0.5">Authorized for portal login</div>
+          <div className="text-xl sm:text-2xl font-bold text-emerald-700 mt-1 font-mono">{metrics.active}</div>
+          <div className="text-[10px] sm:text-[11px] text-slate-400 mt-0.5 truncate">Authorized for portal login</div>
         </div>
 
-        <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs">
+        <div className="p-3.5 sm:p-4 bg-white rounded-xl border border-slate-200 shadow-2xs">
           <div className="flex items-center justify-between text-slate-500 text-xs">
             <span>Deactivated</span>
             <UserX className="w-4 h-4 text-rose-600" />
           </div>
-          <div className="text-2xl font-bold text-rose-700 mt-1 font-mono">{metrics.inactive}</div>
-          <div className="text-[11px] text-slate-400 mt-0.5">Blocked with 403 inactive</div>
+          <div className="text-xl sm:text-2xl font-bold text-rose-700 mt-1 font-mono">{metrics.inactive}</div>
+          <div className="text-[10px] sm:text-[11px] text-slate-400 mt-0.5 truncate">Blocked with 403 inactive</div>
         </div>
 
-        <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs">
+        <div className="p-3.5 sm:p-4 bg-white rounded-xl border border-slate-200 shadow-2xs">
           <div className="flex items-center justify-between text-slate-500 text-xs">
             <span>Locked Accounts</span>
             <Lock className="w-4 h-4 text-amber-600" />
           </div>
-          <div className="text-2xl font-bold text-amber-700 mt-1 font-mono">{metrics.locked}</div>
-          <div className="text-[11px] text-slate-400 mt-0.5">Security lockout (423)</div>
+          <div className="text-xl sm:text-2xl font-bold text-amber-700 mt-1 font-mono">{metrics.locked}</div>
+          <div className="text-[10px] sm:text-[11px] text-slate-400 mt-0.5 truncate">Security lockout (423)</div>
         </div>
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-3">
-        <div className="flex flex-col md:flex-row gap-3 items-center justify-between">
-          <div className="relative w-full md:max-w-md">
+      <div className="p-3.5 sm:p-4 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-3">
+        <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+          <div className="relative w-full md:max-w-md min-w-0">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filter by username, email, ID, or role..."
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setCurrentPage(1);
+              }}
+              placeholder="Global search across name, phone, email, username, role..."
               className="w-full pl-9 pr-8 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
             />
             {searchQuery && (
               <button
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                onClick={() => {
+                  setSearchQuery('');
+                  setCurrentPage(1);
+                }}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -509,7 +541,7 @@ export const UserManagementView = () => {
 
           <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
             {/* Role Filter (Backend Query) */}
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 flex-1 sm:flex-none">
               <span className="text-[11px] text-slate-500 font-medium hidden sm:inline">Role:</span>
               <select
                 value={roleFilter}
@@ -517,7 +549,7 @@ export const UserManagementView = () => {
                   setRoleFilter(e.target.value);
                   setCurrentPage(1);
                 }}
-                className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                className="w-full sm:w-auto px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 cursor-pointer"
               >
                 <option value="All">All Roles</option>
                 <option value="SuperAdmin">SuperAdmin</option>
@@ -529,7 +561,7 @@ export const UserManagementView = () => {
             </div>
 
             {/* Status Filter (Backend Query) */}
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 flex-1 sm:flex-none">
               <span className="text-[11px] text-slate-500 font-medium hidden sm:inline">Status:</span>
               <select
                 value={activeFilter}
@@ -537,7 +569,7 @@ export const UserManagementView = () => {
                   setActiveFilter(e.target.value);
                   setCurrentPage(1);
                 }}
-                className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                className="w-full sm:w-auto px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 cursor-pointer"
               >
                 <option value="All">All Statuses</option>
                 <option value="true">Active Only</option>
@@ -546,12 +578,15 @@ export const UserManagementView = () => {
             </div>
 
             {/* Lock Filter */}
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 flex-1 sm:flex-none">
               <span className="text-[11px] text-slate-500 font-medium hidden sm:inline">Lock:</span>
               <select
                 value={lockFilter}
-                onChange={(e) => setLockFilter(e.target.value)}
-                className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                onChange={(e) => {
+                  setLockFilter(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="w-full sm:w-auto px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 cursor-pointer"
               >
                 <option value="All">All Lock States</option>
                 <option value="Unlocked">Unlocked</option>
@@ -572,16 +607,18 @@ export const UserManagementView = () => {
       ) : error ? (
         <div className="bg-white rounded-xl border border-rose-200 p-8 text-center shadow-2xs">
           <AlertCircle className="w-8 h-8 text-rose-500 mx-auto mb-2" />
-          <h3 className="text-sm font-bold text-slate-900">Failed to Load User Accounts</h3>
+          <h3 className="text-sm font-bold text-slate-900">
+            {error.status ? `Failed to Load User Accounts (HTTP ${error.status})` : 'Failed to Load User Accounts'}
+          </h3>
           <p className="text-xs text-slate-600 mt-1 max-w-md mx-auto">{error.message}</p>
           <button
             onClick={() => fetchUsers(currentPage, pageSize)}
-            className="mt-4 px-4 py-2 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors"
+            className="mt-4 px-4 py-2 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors cursor-pointer"
           >
             Retry Request
           </button>
         </div>
-      ) : filteredUsers.length === 0 ? (
+      ) : paginatedUsers.length === 0 ? (
         <div className="bg-white rounded-xl border border-slate-200 p-12 text-center shadow-2xs">
           <Users className="w-10 h-10 text-slate-300 mx-auto mb-2" />
           <h3 className="text-sm font-bold text-slate-800">No User Accounts Found</h3>
@@ -604,16 +641,15 @@ export const UserManagementView = () => {
         </div>
       ) : (
         <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto min-w-0">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
-                  <th className="py-3 px-4">User / ID</th>
-                  <th className="py-3 px-4">Email</th>
-                  <th className="py-3 px-3">Role</th>
-                  <th className="py-3 px-3">Status</th>
-                  <th className="py-3 px-3">Security</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-3.5 px-6 w-[30%] sm:w-[32%]">User / ID</th>
+                  <th className="py-3.5 px-6 w-[30%] sm:w-[28%]">Email</th>
+                  <th className="py-3.5 px-6 w-[16%]">Role</th>
+                  <th className="py-3.5 px-6 w-[12%]">Status</th>
+                  <th className="py-3.5 px-6 w-[12%]">Security</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
@@ -622,17 +658,21 @@ export const UserManagementView = () => {
                   return (
                     <tr key={u.UserId} className={`hover:bg-slate-50/80 transition-colors ${selfUser ? 'bg-teal-50/20' : ''}`}>
                       {/* Username & ID */}
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-2">
-                          <div className="w-7 h-7 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center shrink-0 border border-slate-200 overflow-hidden">
+                      <td className="py-3.5 px-6">
+                        <div
+                          className="flex items-center gap-2 cursor-pointer group"
+                          onClick={() => handleOpenDetail(u)}
+                          title="Click to view User Dossier"
+                        >
+                          <div className="w-7 h-7 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center shrink-0 border border-slate-200 overflow-hidden group-hover:border-teal-500 transition-colors">
                             {u.avatar || u.profileImage ? (
                               <img src={u.avatar || u.profileImage} alt={u.Username} className="w-full h-full object-cover" />
                             ) : (
-                              <User className="w-3.5 h-3.5 text-slate-500" />
+                              <User className="w-3.5 h-3.5 text-slate-500 group-hover:text-teal-600 transition-colors" />
                             )}
                           </div>
                           <div>
-                            <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                            <div className="font-bold text-slate-900 group-hover:text-teal-700 transition-colors flex items-center gap-1.5">
                               <span>{u.Username}</span>
                               {selfUser && (
                                 <span className="text-[10px] bg-teal-100 text-teal-800 font-semibold px-1.5 py-0.2 rounded border border-teal-200" title="Your authenticated Super Admin session">
@@ -646,22 +686,22 @@ export const UserManagementView = () => {
                       </td>
 
                       {/* Email */}
-                      <td className="py-3.5 px-4">
+                      <td className="py-3.5 px-6">
                         <div className="flex items-center gap-1.5 text-slate-700">
                           <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span className="font-mono text-[11px] truncate max-w-[180px]">{u.Email}</span>
+                          <span className="font-mono text-[11px] truncate max-w-[220px]">{u.Email}</span>
                         </div>
                       </td>
 
                       {/* Role */}
-                      <td className="py-3.5 px-3">
+                      <td className="py-3.5 px-6">
                         <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-md border ${getRoleBadge(u.RoleName)}`}>
                           {u.RoleName}
                         </span>
                       </td>
 
                       {/* Active Status */}
-                      <td className="py-3.5 px-3">
+                      <td className="py-3.5 px-6">
                         {u.IsActive ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
                             <CheckCircle2 className="w-3 h-3 text-emerald-600" />
@@ -676,7 +716,7 @@ export const UserManagementView = () => {
                       </td>
 
                       {/* Lock Status */}
-                      <td className="py-3.5 px-3">
+                      <td className="py-3.5 px-6">
                         {u.IsLocked ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
                             <Lock className="w-3 h-3 text-amber-600" />
@@ -688,84 +728,6 @@ export const UserManagementView = () => {
                             Unlocked
                           </span>
                         )}
-                      </td>
-
-                      {/* Actions */}
-                      <td className="py-3.5 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          {/* View Detail */}
-                          <button
-                            onClick={() => handleOpenDetail(u)}
-                            title="View User Details"
-                            className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                          </button>
-
-                          {/* Edit Username/Email */}
-                          <button
-                            onClick={() => handleOpenEdit(u)}
-                            title="Edit User Profile"
-                            className="p-1.5 text-teal-600 hover:text-teal-800 hover:bg-teal-50 rounded-md transition-colors cursor-pointer"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
-                          </button>
-
-                          {/* Activate / Deactivate Toggle */}
-                          <button
-                            onClick={() => setStatusConfirmUser(u)}
-                            disabled={selfUser}
-                            title={selfUser ? 'Cannot deactivate your own account' : u.IsActive ? 'Deactivate User' : 'Activate User'}
-                            className={`p-1.5 rounded-md transition-colors cursor-pointer ${
-                              selfUser
-                                ? 'text-slate-300 cursor-not-allowed'
-                                : u.IsActive
-                                ? 'text-amber-600 hover:text-amber-800 hover:bg-amber-50'
-                                : 'text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50'
-                            }`}
-                          >
-                            {u.IsActive ? <UserX className="w-3.5 h-3.5" /> : <UserCheck className="w-3.5 h-3.5" />}
-                          </button>
-
-                          {/* Lock / Unlock Toggle */}
-                          <button
-                            onClick={() => setLockConfirmUser(u)}
-                            disabled={selfUser}
-                            title={selfUser ? 'Cannot lock your own account' : u.IsLocked ? 'Unlock User' : 'Lock User'}
-                            className={`p-1.5 rounded-md transition-colors cursor-pointer ${
-                              selfUser
-                                ? 'text-slate-300 cursor-not-allowed'
-                                : u.IsLocked
-                                ? 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                                : 'text-amber-600 hover:text-amber-800 hover:bg-amber-50'
-                            }`}
-                          >
-                            {u.IsLocked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-                          </button>
-
-                          {/* Reset Password */}
-                          <button
-                            onClick={() => handleOpenPassword(u)}
-                            title="Reset User Password"
-                            className="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-md transition-colors cursor-pointer"
-                          >
-                            <KeyRound className="w-3.5 h-3.5" />
-                          </button>
-
-                          {/* Delete */}
-                          <button
-                            onClick={() => setDeleteConfirmUser(u)}
-                            disabled={selfUser}
-                            title={selfUser ? 'Cannot delete your own account' : 'Delete User'}
-                            className={`p-1.5 rounded-md transition-colors cursor-pointer ${
-                              selfUser
-                                ? 'text-slate-300 cursor-not-allowed'
-                                : 'text-rose-500 hover:text-rose-700 hover:bg-rose-50'
-                            }`}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
                       </td>
                     </tr>
                   );
@@ -795,9 +757,9 @@ export const UserManagementView = () => {
       {/* MODAL 1: VIEW USER DETAILS (GET /superadmin/users/:id) */}
       {/* ========================================================================= */}
       {selectedUserForDetail && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 p-6 w-full max-w-md space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 p-4 sm:p-6 w-full max-w-md space-y-4 max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden my-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center font-bold text-xs border border-teal-200">
                   <User className="w-4 h-4" />
@@ -809,28 +771,54 @@ export const UserManagementView = () => {
               </div>
               <button
                 onClick={() => setSelectedUserForDetail(null)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded"
+                className="p-1 text-slate-400 hover:text-slate-600 rounded cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {loadingDetail ? (
-              <div className="py-8 text-center text-xs text-slate-500">
+              <div className="py-8 text-center text-xs text-slate-500 flex-1 min-h-0">
                 <RefreshCw className="w-6 h-6 animate-spin text-teal-600 mx-auto mb-2" />
                 Retrieving latest user record...
               </div>
             ) : (
-              <div className="space-y-3 text-xs">
+              <div className="space-y-3 text-xs overflow-y-auto flex-1 min-h-0">
                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
                   <div className="flex justify-between items-center">
                     <span className="text-slate-500 text-[11px]">System User ID</span>
                     <span className="font-mono font-bold text-slate-900">#{selectedUserForDetail.UserId}</span>
                   </div>
+                  {selectedUserForDetail.FullName && (
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-500 text-[11px]">Full Name</span>
+                      <span className="font-bold text-slate-900">{formatPersonName(selectedUserForDetail.FullName)}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between items-center">
                     <span className="text-slate-500 text-[11px]">Username</span>
                     <span className="font-bold text-slate-900 font-mono">@{selectedUserForDetail.Username}</span>
                   </div>
+                  {selectedUserForDetail.Phone && (
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-500 text-[11px]">Phone Number</span>
+                      <span className="font-mono text-slate-800">{selectedUserForDetail.Phone}</span>
+                    </div>
+                  )}
+                  {selectedUserForDetail.CreatedAt && (
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-500 text-[11px]">Registered Date</span>
+                      <span className="font-mono text-slate-600 text-[11px]">
+                        {new Date(selectedUserForDetail.CreatedAt).toLocaleString('en-IN', {
+                          year: 'numeric',
+                          month: 'short',
+                          day: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </span>
+                    </div>
+                  )}
                   <div className="flex justify-between items-center">
                     <span className="text-slate-500 text-[11px]">Registered Email</span>
                     <span className="font-mono text-slate-700">{selectedUserForDetail.Email}</span>
@@ -883,9 +871,9 @@ export const UserManagementView = () => {
       {/* MODAL 2: EDIT USER (PUT /superadmin/users/:id) */}
       {/* ========================================================================= */}
       {editModalUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 p-6 w-full max-w-md space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 p-4 sm:p-6 w-full max-w-md space-y-4 max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden my-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
               <div className="flex items-center gap-2">
                 <Edit2 className="w-4 h-4 text-teal-600" />
                 <h3 className="text-sm font-bold text-slate-900">
@@ -894,7 +882,7 @@ export const UserManagementView = () => {
               </div>
               <button
                 onClick={() => setEditModalUser(null)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded"
+                className="p-1 text-slate-400 hover:text-slate-600 rounded cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -907,7 +895,7 @@ export const UserManagementView = () => {
               </div>
             )}
 
-            <form onSubmit={handleSaveEdit} className="space-y-4 text-xs">
+            <form onSubmit={handleSaveEdit} className="space-y-4 text-xs overflow-y-auto flex-1 min-h-0">
               <div>
                 <label className="font-semibold text-slate-700 block mb-1">
                   Username <span className="text-rose-500">*</span>
@@ -975,9 +963,9 @@ export const UserManagementView = () => {
       {/* MODAL 3: RESET PASSWORD (PATCH /superadmin/users/:id/password) */}
       {/* ========================================================================= */}
       {passwordModalUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 p-6 w-full max-w-md space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 p-4 sm:p-6 w-full max-w-md space-y-4 max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden my-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
               <div className="flex items-center gap-2">
                 <KeyRound className="w-4 h-4 text-blue-600" />
                 <h3 className="text-sm font-bold text-slate-900">
@@ -986,7 +974,7 @@ export const UserManagementView = () => {
               </div>
               <button
                 onClick={() => setPasswordModalUser(null)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded"
+                className="p-1 text-slate-400 hover:text-slate-600 rounded cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -999,7 +987,7 @@ export const UserManagementView = () => {
               </div>
             )}
 
-            <form onSubmit={handleSavePassword} className="space-y-4 text-xs">
+            <form onSubmit={handleSavePassword} className="space-y-4 text-xs overflow-y-auto flex-1 min-h-0">
               <div>
                 <label className="font-semibold text-slate-700 block mb-1">
                   New Password <span className="text-rose-500">*</span>
@@ -1079,23 +1067,23 @@ export const UserManagementView = () => {
       {/* MODAL 4: CONFIRM ACTIVATE/DEACTIVATE (PATCH /superadmin/users/:id/status) */}
       {/* ========================================================================= */}
       {statusConfirmUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 p-6 w-full max-w-md space-y-4">
-            <div className="flex items-center gap-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 p-4 sm:p-6 w-full max-w-md space-y-4 max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden my-auto">
+            <div className="flex items-center gap-3 shrink-0">
               <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${statusConfirmUser.IsActive ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}`}>
                 {statusConfirmUser.IsActive ? <UserX className="w-5 h-5" /> : <UserCheck className="w-5 h-5" />}
               </div>
-              <div>
+              <div className="min-w-0">
                 <h3 className="text-sm font-bold text-slate-900">
                   {statusConfirmUser.IsActive ? 'Deactivate User Account?' : 'Activate User Account?'}
                 </h3>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 truncate">
                   User: @{statusConfirmUser.Username} (#{statusConfirmUser.UserId})
                 </p>
               </div>
             </div>
 
-            <p className="text-xs text-slate-600 leading-relaxed">
+            <p className="text-xs text-slate-600 leading-relaxed overflow-y-auto flex-1 min-h-0">
               {statusConfirmUser.IsActive ? (
                 <>
                   Deactivating this account will prevent the user from logging in (they will receive a <strong className="text-rose-700">403 &quot;This account is inactive&quot;</strong> response). Their data will remain preserved.
@@ -1107,12 +1095,12 @@ export const UserManagementView = () => {
               )}
             </p>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 text-xs">
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 text-xs shrink-0">
               <button
                 type="button"
                 onClick={() => setStatusConfirmUser(null)}
                 disabled={submittingStatus}
-                className="px-4 py-2 font-semibold text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200"
+                className="px-4 py-2 font-semibold text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 cursor-pointer"
               >
                 Cancel
               </button>
@@ -1120,7 +1108,7 @@ export const UserManagementView = () => {
                 type="button"
                 onClick={handleConfirmStatusToggle}
                 disabled={submittingStatus}
-                className={`px-4 py-2 font-bold text-white rounded-lg transition-colors flex items-center gap-1.5 ${
+                className={`px-4 py-2 font-bold text-white rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer ${
                   statusConfirmUser.IsActive
                     ? 'bg-amber-600 hover:bg-amber-700'
                     : 'bg-emerald-600 hover:bg-emerald-700'
@@ -1138,23 +1126,23 @@ export const UserManagementView = () => {
       {/* MODAL 5: CONFIRM LOCK/UNLOCK (PATCH /superadmin/users/:id/lock) */}
       {/* ========================================================================= */}
       {lockConfirmUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 p-6 w-full max-w-md space-y-4">
-            <div className="flex items-center gap-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 p-4 sm:p-6 w-full max-w-md space-y-4 max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden my-auto">
+            <div className="flex items-center gap-3 shrink-0">
               <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${lockConfirmUser.IsLocked ? 'bg-slate-100 text-slate-700' : 'bg-amber-100 text-amber-700'}`}>
                 {lockConfirmUser.IsLocked ? <Unlock className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
               </div>
-              <div>
+              <div className="min-w-0">
                 <h3 className="text-sm font-bold text-slate-900">
                   {lockConfirmUser.IsLocked ? 'Unlock User Account?' : 'Lock User Account?'}
                 </h3>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 truncate">
                   User: @{lockConfirmUser.Username} (#{lockConfirmUser.UserId})
                 </p>
               </div>
             </div>
 
-            <p className="text-xs text-slate-600 leading-relaxed">
+            <p className="text-xs text-slate-600 leading-relaxed overflow-y-auto flex-1 min-h-0">
               {lockConfirmUser.IsLocked ? (
                 <>
                   Unlocking this account will clear the security lockout and allow normal password authentication to proceed.
@@ -1166,12 +1154,12 @@ export const UserManagementView = () => {
               )}
             </p>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 text-xs">
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 text-xs shrink-0">
               <button
                 type="button"
                 onClick={() => setLockConfirmUser(null)}
                 disabled={submittingLock}
-                className="px-4 py-2 font-semibold text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200"
+                className="px-4 py-2 font-semibold text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 cursor-pointer"
               >
                 Cancel
               </button>
@@ -1179,7 +1167,7 @@ export const UserManagementView = () => {
                 type="button"
                 onClick={handleConfirmLockToggle}
                 disabled={submittingLock}
-                className={`px-4 py-2 font-bold text-white rounded-lg transition-colors flex items-center gap-1.5 ${
+                className={`px-4 py-2 font-bold text-white rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer ${
                   lockConfirmUser.IsLocked
                     ? 'bg-slate-800 hover:bg-slate-900'
                     : 'bg-amber-600 hover:bg-amber-700'
@@ -1197,35 +1185,35 @@ export const UserManagementView = () => {
       {/* MODAL 6: CONFIRM DELETE (DELETE /superadmin/users/:id) */}
       {/* ========================================================================= */}
       {deleteConfirmUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl shadow-xl border border-rose-200 p-6 w-full max-w-md space-y-4">
-            <div className="flex items-center gap-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl border border-rose-200 p-4 sm:p-6 w-full max-w-md space-y-4 max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden my-auto">
+            <div className="flex items-center gap-3 shrink-0">
               <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
                 <Trash2 className="w-5 h-5" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h3 className="text-sm font-bold text-slate-900">Permanently Delete User?</h3>
-                <p className="text-xs text-rose-600 font-semibold">
+                <p className="text-xs text-rose-600 font-semibold truncate">
                   @{deleteConfirmUser.Username} · ID #{deleteConfirmUser.UserId}
                 </p>
               </div>
             </div>
 
-            <p className="text-xs text-slate-600 leading-relaxed">
+            <p className="text-xs text-slate-600 leading-relaxed overflow-y-auto flex-1 min-h-0">
               Are you sure you want to permanently delete this account? This action cannot be undone. User records and authentication access will be permanently purged from the system.
             </p>
 
-            <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[11px] flex items-center gap-2">
+            <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[11px] flex items-center gap-2 shrink-0">
               <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
               <span>Super Admin self-protection: If you attempt to delete your own account, the backend will reject with HTTP 400.</span>
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 text-xs">
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 text-xs shrink-0">
               <button
                 type="button"
                 onClick={() => setDeleteConfirmUser(null)}
                 disabled={submittingDelete}
-                className="px-4 py-2 font-semibold text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200"
+                className="px-4 py-2 font-semibold text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 cursor-pointer"
               >
                 Cancel
               </button>
@@ -1233,7 +1221,7 @@ export const UserManagementView = () => {
                 type="button"
                 onClick={handleConfirmDelete}
                 disabled={submittingDelete}
-                className="px-4 py-2 font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg transition-colors flex items-center gap-1.5"
+                className="px-4 py-2 font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
               >
                 {submittingDelete && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
                 <span>Confirm Permanent Delete</span>
