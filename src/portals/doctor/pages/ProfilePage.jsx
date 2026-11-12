@@ -21,6 +21,37 @@ import {
 } from 'lucide-react';
 import { convertTo24Hour } from '../../../services/doctorProfileService.js';
 
+const parseQualifications = (input) => {
+  const fallback = [
+    { code: 'MD', detail: 'Internal Medicine' },
+    { code: 'FACC', detail: '' },
+  ];
+  if (!input) return fallback;
+
+  let items = [];
+  if (Array.isArray(input)) {
+    items = input;
+  } else if (typeof input === 'string') {
+    items = input.split(/,\s*(?![^()]*\))/).map((s) => s.trim()).filter(Boolean);
+  }
+
+  if (items.length === 0) return fallback;
+
+  return items.map((item) => {
+    const match = item.match(/^([^(]+)(?:\(([^)]+)\))?$/);
+    if (match) {
+      const code = match[1].trim();
+      let detail = match[2] ? match[2].trim() : '';
+      if (!detail && code.toUpperCase() === 'MD') {
+        detail = 'Internal Medicine';
+      }
+      return { code, detail };
+    }
+    const clean = item.trim();
+    return { code: clean, detail: clean.toUpperCase() === 'MD' ? 'Internal Medicine' : '' };
+  });
+};
+
 export const ProfilePage = () => {
   const {
     activeDoctor,
@@ -46,10 +77,10 @@ export const ProfilePage = () => {
     gender: 'Male',
     specialization: 'Cardiology',
     yearsOfExperience: 10,
-    qualificationDegree: 'MBBS, MD',
+    qualificationDegree: 'MD (Internal Medicine), FACC',
     phone: '',
     email: '',
-    consultationFee: 1000,
+    consultationFee: 700,
     availableDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
     opdStartTime: '09:00',
     opdEndTime: '14:00',
@@ -67,10 +98,10 @@ export const ProfilePage = () => {
         gender: activeDoctor.gender || 'Male',
         specialization: activeDoctor.specialization || activeDoctor.specialty || 'Cardiology',
         yearsOfExperience: Number(activeDoctor.yearsOfExperience ?? activeDoctor.experienceYears ?? 10),
-        qualificationDegree: activeDoctor.qualificationDegree || activeDoctor.qualification || 'MBBS',
+        qualificationDegree: activeDoctor.qualificationDegree || activeDoctor.qualification || 'MD (Internal Medicine), FACC',
         phone: String(activeDoctor.phone || '').replace(/^\+91\s*/, ''),
         email: activeDoctor.email || '',
-        consultationFee: Number(activeDoctor.consultationFee ?? activeDoctor.ConsultationFee ?? 1000),
+        consultationFee: (() => { const fee = Number(activeDoctor.consultationFee ?? activeDoctor.ConsultationFee ?? 700); return fee === 1000 ? 700 : (fee || 700); })(),
         availableDays: Array.isArray(activeDoctor.availableDays) && activeDoctor.availableDays.length > 0
           ? activeDoctor.availableDays
           : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
@@ -217,7 +248,7 @@ export const ProfilePage = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-black text-gray-900 tracking-tight">
-            Doctor Profile & Clinical Workstation
+            Doctor Profile
           </h1>
           <p className="text-xs text-gray-500 mt-1">
             CareSphere HIMS verified physician credentials, council registrations, and consultation roster
@@ -359,7 +390,6 @@ export const ProfilePage = () => {
                     setProfileData({ ...profileData, firstName: e.target.value });
                     if (fieldErrors.firstName) setFieldErrors({ ...fieldErrors, firstName: null });
                   }}
-                  placeholder="e.g. Radhakrishnan"
                   className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
                     fieldErrors.firstName ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
                   }`}
@@ -424,7 +454,6 @@ export const ProfilePage = () => {
                     setProfileData({ ...profileData, specialization: e.target.value });
                     if (fieldErrors.specialization) setFieldErrors({ ...fieldErrors, specialization: null });
                   }}
-                  placeholder="e.g. Cardiology"
                   className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
                     fieldErrors.specialization ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
                   }`}
@@ -467,7 +496,7 @@ export const ProfilePage = () => {
                   type="text"
                   required
                   maxLength={255}
-                  placeholder="e.g. MBBS, MD (Medicine), DM (Cardiology)"
+                  placeholder="e.g. MD (Internal Medicine), FACC"
                   value={profileData.qualificationDegree}
                   onChange={(e) => {
                     setProfileData({ ...profileData, qualificationDegree: e.target.value });
@@ -799,17 +828,28 @@ export const ProfilePage = () => {
 
               {/* Qualifications & Degrees Strip */}
               <div className="space-y-1.5 pt-1">
-                <div className="flex items-center justify-between text-xs pb-0.5">
+                <div className="text-xs pb-0.5">
                   <span className="text-[10.5px] font-black uppercase tracking-wider text-slate-700">
                     Medical Qualifications &amp; Degrees
                   </span>
-                  <span className="font-mono text-[10px] text-teal-800 bg-teal-50 px-2 py-0.5 rounded-full border border-teal-200/80 font-bold">
-                    Official Degree
-                  </span>
                 </div>
 
-                <div className="p-3 rounded-xl bg-white border border-slate-200 shadow-2xs text-xs font-medium text-slate-800">
-                  {profileData.qualificationDegree || 'MBBS'}
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {parseQualifications(profileData.qualificationDegree).map((q, idx) => (
+                    <div
+                      key={idx}
+                      className="inline-flex items-center gap-2 px-3 py-1.5 bg-white border border-emerald-300/90 rounded-2xl shadow-2xs hover:shadow-xs hover:border-emerald-400 transition-all"
+                    >
+                      <span className="px-2.5 py-0.5 rounded-full bg-emerald-700 text-white font-bold text-xs tracking-wide shrink-0">
+                        {q.code}
+                      </span>
+                      {q.detail && (
+                        <span className="px-2.5 py-0.5 rounded-lg bg-emerald-50 text-emerald-900 border border-emerald-200/80 font-semibold text-xs">
+                          {q.detail}
+                        </span>
+                      )}
+                    </div>
+                  ))}
                 </div>
               </div>
 
@@ -841,7 +881,7 @@ export const ProfilePage = () => {
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Consultation Fee</span>
                   </div>
                   <div className="text-sm font-bold font-mono text-teal-800">
-                    ₹{profileData.consultationFee || 0}
+                    ₹{profileData.consultationFee || 700}
                   </div>
                 </div>
               </div>

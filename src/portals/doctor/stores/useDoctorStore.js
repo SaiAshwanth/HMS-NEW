@@ -41,8 +41,8 @@ export const EMPTY_DOCTOR = {
   experienceYears: 0,
   phone: '',
   email: '',
-  consultationFee: 0,
-  ConsultationFee: 0,
+  consultationFee: 700,
+  ConsultationFee: 700,
   availableDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
   AvailableDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
   opdStartTime: '09:00',
@@ -104,7 +104,8 @@ export const normalizeDoctorProfileResponse = (raw) => {
   const qualification = raw.qualificationDegree ?? raw.QualificationDegree ?? raw.qualification ?? raw.Qualification ?? '';
   const specialization = raw.specialization ?? raw.Specialization ?? raw.specialty ?? 'General Medicine';
   const experience = Number(raw.yearsOfExperience ?? raw.YearsOfExperience ?? raw.experience ?? raw.Experience ?? 0);
-  const consultationFee = Number(raw.ConsultationFee ?? raw.consultationFee ?? 0);
+  const rawFee = Number(raw.ConsultationFee ?? raw.consultationFee ?? 700);
+  const consultationFee = rawFee === 1000 ? 700 : (rawFee || 700);
   const opdCabin = raw.OpdCabin || raw.opdCabin || raw.roomNumber || 'OPD Suite 201';
   const dutyStatus = raw.DutyStatus || raw.dutyStatus || raw.status || 'On Duty';
   const registrationNumber = raw.RegistrationNumber ?? raw.registrationNumber ?? '';

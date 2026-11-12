@@ -3,7 +3,6 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useDoctorStore } from '../../stores/useDoctorStore';
 import {
   Menu,
-  Search,
   Bell,
   AlertTriangle,
   AlertOctagon,
@@ -13,7 +12,6 @@ import {
   ChevronDown,
   User,
   Plus,
-  Stethoscope,
   Activity,
   LogOut,
 } from 'lucide-react';
@@ -25,25 +23,18 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const {
     activeDoctor,
-    doctorStatus,
-    setDoctorStatus,
     notifications,
     toggleNotificationDrawer,
     openEmergencyModal,
     activeEmergencyCase,
-    searchQuery,
-    setSearchQuery,
     activeTab,
     setActiveTab,
-    startConsultationForPatient,
-    appointments,
     logout,
     switchDoctor,
   } = useDoctorStore();
 
   const [currentTime, setCurrentTime] = useState('');
   const [currentDate, setCurrentDate] = useState('');
-  const [isStatusMenuOpen, setIsStatusMenuOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
 
   const allDoctors = useMemo(() => {
@@ -80,12 +71,6 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
   const unreadCount = notifications.filter((n) => !n.read).length;
   const criticalCount = notifications.filter((n) => !n.read && n.priority === 'critical').length;
 
-  const statusOptions = [
-    { label: 'Available (OPD)', color: 'bg-emerald-500', text: 'text-emerald-700' },
-    { label: 'In Consultation', color: 'bg-amber-500', text: 'text-amber-700' },
-    { label: 'On Inpatient Rounds', color: 'bg-sky-500', text: 'text-sky-700' },
-    { label: 'In OT / Emergency', color: 'bg-rose-500', text: 'text-rose-700' },
-  ];
 
   const handleNavigateTab = (tab) => {
     setActiveTab(tab);
@@ -93,36 +78,16 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleStartNextConsultation = () => {
-    const waitingApt = appointments.find((a) => a.status === 'Waiting' || a.status === 'In-Room');
-    if (waitingApt) {
-      startConsultationForPatient(waitingApt.patientId);
-    } else {
-      handleNavigateTab('consultation');
-    }
-  };
-
   return (
     <header className="h-16 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-30 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-      {/* Left: Mobile Toggle & Global Search */}
-      <div className="flex items-center gap-3 flex-1 max-w-xl">
+      {/* Left: Mobile Toggle */}
+      <div className="flex items-center gap-3">
         <button
           onClick={onMobileMenuToggle}
           className="lg:hidden p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
         >
           <Menu className="w-5 h-5" />
         </button>
-
-        <div className="relative w-full max-w-lg hidden sm:block">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search patients, appointments, or medical records..."
-            className="w-full pl-9 pr-4 py-2 bg-slate-50/80 border border-slate-200/80 rounded-xl text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus:bg-white transition-all shadow-2xs"
-          />
-        </div>
       </div>
 
       {/* Right Controls */}
@@ -142,48 +107,6 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
               {currentDate || 'Today'}
             </span>
           </div>
-        </div>
-
-        {/* Doctor Status Selector */}
-        <div className="relative">
-          <button
-            onClick={() => setIsStatusMenuOpen(!isStatusMenuOpen)}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 text-xs font-bold text-slate-800 transition-colors shadow-2xs cursor-pointer"
-          >
-            <span
-              className={`w-2 h-2 rounded-full ${doctorStatus.includes('Available')
-                  ? 'bg-emerald-500'
-                  : doctorStatus.includes('Consultation')
-                    ? 'bg-amber-500'
-                    : doctorStatus.includes('OT')
-                      ? 'bg-rose-500'
-                      : 'bg-sky-500'
-                }`}
-            />
-            <span className="hidden md:inline">{doctorStatus}</span>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-          </button>
-
-          {isStatusMenuOpen && (
-            <div className="absolute right-0 mt-1.5 w-52 bg-white rounded-xl shadow-xl border border-slate-200/80 py-1.5 z-40">
-              <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                Change Clinical Duty Status
-              </div>
-              {statusOptions.map((opt) => (
-                <button
-                  key={opt.label}
-                  onClick={() => {
-                    setDoctorStatus(opt.label);
-                    setIsStatusMenuOpen(false);
-                  }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-teal-50/60 hover:text-teal-900 transition-colors text-left"
-                >
-                  <span className={`w-2 h-2 rounded-full ${opt.color}`} />
-                  <span>{opt.label}</span>
-                </button>
-              ))}
-            </div>
-          )}
         </div>
 
         {/* Urgent Emergency Alert Trigger Button */}
@@ -232,15 +155,6 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
           >
             1
           </span>
-        </button>
-
-        {/* Start Next Patient CTA */}
-        <button
-          onClick={handleStartNextConsultation}
-          className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
-        >
-          <Stethoscope className="w-3.5 h-3.5 text-teal-200" />
-          <span>Next Patient</span>
         </button>
 
 
@@ -330,9 +244,6 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
                       }`}
                     >
                       <span className="truncate">{doc.name}</span>
-                      <span className="text-[10px] font-mono text-slate-400 ml-2 shrink-0">
-                        #{doc.id}
-                      </span>
                     </button>
                   );
                 })}

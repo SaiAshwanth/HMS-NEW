@@ -25,8 +25,6 @@ import {
   Download,
   Check,
   X,
-  AlertOctagon,
-  Stethoscope,
 } from 'lucide-react';
 
 export const SchedulePage = ({
@@ -39,8 +37,6 @@ export const SchedulePage = ({
     startConsultationForPatient,
     activeDoctor,
     setActiveTab,
-    activeEmergencyCase,
-    attendEmergencyCase,
   } = useDoctorStore();
 
   // View mode: 'day' (default from model design), 'week', 'month'
@@ -63,11 +59,6 @@ export const SchedulePage = ({
   // Current selected anchor date (Default: Dynamic today's date)
   const [currentDate, setCurrentDate] = useState(() => new Date());
 
-  // Mini calendar month browsing state
-  const [miniCalMonth, setMiniCalMonth] = useState(() => {
-    const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), 1);
-  });
 
   // Events collection - initialized from localStorage (merged with INITIAL_SCHEDULE_EVENTS)
   const [events, setEvents] = useState(() => {
@@ -106,7 +97,6 @@ export const SchedulePage = ({
           const [y, m, d] = targetDate.split('-').map(Number);
           if (!isNaN(y) && !isNaN(m) && !isNaN(d)) {
             setCurrentDate(new Date(y, m - 1, d));
-            setMiniCalMonth(new Date(y, m - 1, 1));
           }
         }
       } catch {}
@@ -252,7 +242,6 @@ export const SchedulePage = ({
   const handleToday = () => {
     const now = new Date();
     setCurrentDate(now);
-    setMiniCalMonth(new Date(now.getFullYear(), now.getMonth(), 1));
   };
 
   // Label for the date selector pill
@@ -289,71 +278,6 @@ export const SchedulePage = ({
     const hrs = Math.floor(mins / 60);
     const remMins = mins % 60;
     return remMins > 0 ? `${hrs}h ${remMins}m` : `${hrs}h`;
-  };
-
-  // Mini Calendar Generation Matrix
-  const miniCalMatrix = useMemo(() => {
-    const year = miniCalMonth.getFullYear();
-    const month = miniCalMonth.getMonth();
-
-    const firstDay = new Date(year, month, 1);
-    const lastDay = new Date(year, month + 1, 0);
-
-    const startDayIndex = firstDay.getDay(); // 0 is Sun
-    const totalDays = lastDay.getDate();
-
-    const prevMonthLastDay = new Date(year, month, 0).getDate();
-    const cells = [];
-
-    // Prev month filler
-    for (let i = startDayIndex - 1; i >= 0; i--) {
-      const d = prevMonthLastDay - i;
-      const prevDate = new Date(year, month - 1, d);
-      const iso = formatIsoDate(prevDate);
-      cells.push({
-        dayNum: d,
-        iso,
-        dateObj: prevDate,
-        isCurrentMonth: false,
-      });
-    }
-
-    // Current month days
-    for (let d = 1; d <= totalDays; d++) {
-      const dateObj = new Date(year, month, d);
-      const iso = formatIsoDate(dateObj);
-      cells.push({
-        dayNum: d,
-        iso,
-        dateObj,
-        isCurrentMonth: true,
-      });
-    }
-
-    // Next month filler (pad to 35)
-    let nextDay = 1;
-    while (cells.length < 35) {
-      const nextDate = new Date(year, month + 1, nextDay);
-      const iso = formatIsoDate(nextDate);
-      cells.push({
-        dayNum: nextDay,
-        iso,
-        dateObj: nextDate,
-        isCurrentMonth: false,
-      });
-      nextDay++;
-    }
-
-    return cells;
-  }, [miniCalMonth]);
-
-  // Mini Calendar Navigation
-  const handleMiniCalPrevMonth = () => {
-    setMiniCalMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
-  };
-
-  const handleMiniCalNextMonth = () => {
-    setMiniCalMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1));
   };
 
   // Event Mutations
@@ -608,158 +532,6 @@ export const SchedulePage = ({
               <span>Send Message</span>
             </button>
           </div>
-
-          {/* Card 2: Mini Month Calendar Widget */}
-          <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-xs space-y-3.5">
-            {/* Month Header with < > Navigation */}
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold text-slate-900">
-                {miniCalMonth.toLocaleDateString('en-US', {
-                  month: 'long',
-                  year: 'numeric',
-                })}
-              </h3>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={handleMiniCalPrevMonth}
-                  aria-label="Previous Month"
-                  className="w-6 h-6 rounded-lg hover:bg-slate-100 text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
-                >
-                  <ChevronLeft className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleMiniCalNextMonth}
-                  aria-label="Next Month"
-                  className="w-6 h-6 rounded-lg hover:bg-slate-100 text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
-                >
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-
-            {/* Days of Week Header */}
-            <div className="grid grid-cols-7 text-center">
-              {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((day) => (
-                <span
-                  key={day}
-                  className="text-[11px] font-bold text-slate-400 py-1"
-                >
-                  {day}
-                </span>
-              ))}
-            </div>
-
-            {/* Days Grid */}
-            <div className="grid grid-cols-7 gap-y-1 text-center">
-              {miniCalMatrix.map((cell, idx) => {
-                const isSelected = cell.iso === currentDateIso;
-                const isToday = cell.iso === formatIsoDate(new Date());
-                const hasEvents = events.some(
-                  (e) => e.date === cell.iso && e.status !== 'Cancelled'
-                );
-
-                return (
-                  <button
-                    key={`${cell.iso}-${idx}`}
-                    type="button"
-                    onClick={() => {
-                      setCurrentDate(cell.dateObj);
-                    }}
-                    className={`h-7 w-7 mx-auto rounded-full text-xs font-medium flex items-center justify-center transition-all relative cursor-pointer ${
-                      isSelected
-                        ? 'bg-[#10B981] text-white font-black shadow-xs ring-2 ring-emerald-200'
-                        : isToday
-                        ? 'text-emerald-700 font-bold bg-emerald-50 ring-1 ring-emerald-400'
-                        : cell.isCurrentMonth
-                        ? 'text-slate-700 hover:bg-slate-100'
-                        : 'text-slate-300 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span>{cell.dayNum}</span>
-                    {hasEvents && !isSelected && (
-                      <span className="w-1 h-1 rounded-full bg-emerald-500 absolute bottom-0.5 left-1/2 -translate-x-1/2" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Card 3: Active Emergency Case Alert (Below Calendar & Schedule) */}
-          {activeEmergencyCase && (
-            <div className="bg-gradient-to-br from-rose-50/80 via-white to-red-50/40 rounded-3xl p-4.5 border-2 border-rose-200/90 shadow-xs space-y-3 relative overflow-hidden">
-              <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-rose-600 to-red-600" />
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-xl bg-rose-600 text-white flex items-center justify-center shadow-xs">
-                    <AlertOctagon className="w-4 h-4 animate-pulse" />
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-black uppercase text-rose-700 tracking-wider">
-                      Emergency Alert
-                    </span>
-                    <h4 className="text-xs font-black text-slate-900 leading-tight">
-                      Code STEMI Triage
-                    </h4>
-                  </div>
-                </div>
-                <span
-                  className={`text-[9px] font-extrabold px-2 py-0.5 rounded-full border ${
-                    activeEmergencyCase.status === 'Attended'
-                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                      : 'bg-rose-100 text-rose-800 border-rose-200 animate-pulse'
-                  }`}
-                >
-                  {activeEmergencyCase.status === 'Attended' ? 'Attended' : 'Casualty Bay 03'}
-                </span>
-              </div>
-
-              <div className="bg-white p-3 rounded-2xl border border-rose-100 space-y-1 text-xs">
-                <div className="flex items-center justify-between">
-                  <strong className="text-slate-900 font-bold">
-                    {activeEmergencyCase.patientName}
-                  </strong>
-                  <span className="text-[10px] text-slate-400 font-mono">
-                    {activeEmergencyCase.age}y/{activeEmergencyCase.gender}
-                  </span>
-                </div>
-                <p className="text-[11px] text-rose-700 font-semibold truncate">
-                  {activeEmergencyCase.condition}
-                </p>
-                <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1 border-t border-slate-50 font-mono">
-                  <span>BP: {activeEmergencyCase.vitals.bp}</span>
-                  <span className="text-rose-600 font-bold">SpO2: {activeEmergencyCase.vitals.spo2}</span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                {activeEmergencyCase.status !== 'Attended' ? (
-                  <button
-                    type="button"
-                    onClick={attendEmergencyCase}
-                    className="w-full py-2 px-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold flex items-center justify-center gap-1 shadow-2xs transition-all cursor-pointer"
-                  >
-                    <Stethoscope className="w-3.5 h-3.5" />
-                    <span>Attend Now</span>
-                  </button>
-                ) : (
-                  <div className="w-full py-2 px-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold text-center">
-                    ✓ In OT/CCU
-                  </div>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('emergency')}
-                  className="w-full py-2 px-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer shadow-2xs"
-                >
-                  <span>View Case</span>
-                  <ArrowRight className="w-3 h-3 text-slate-400" />
-                </button>
-              </div>
-            </div>
-          )}
         </div>
 
         {/* ======================================================================= */}
@@ -851,7 +623,6 @@ export const SchedulePage = ({
                       const [y, m, d] = ev.date.split('-').map(Number);
                       if (!isNaN(y) && !isNaN(m) && !isNaN(d)) {
                         setCurrentDate(new Date(y, m - 1, d));
-                        setMiniCalMonth(new Date(y, m - 1, 1));
                       }
                     }
                     setActiveEventDrawer(ev);

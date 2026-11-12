@@ -67,7 +67,7 @@ export const normalizeDoctorRecord = (d) => {
   } else if ((fee === 0 || !fee) && d.availability_consultation_fee != null && d.availability_consultation_fee !== '') {
     fee = Number(d.availability_consultation_fee);
   }
-  if (!fee && fee !== 0) fee = 1000;
+  if ((!fee && fee !== 0) || fee === 1000) fee = 700;
 
   // Parse availableDays
   let availableDays = d.AvailableDays ?? d.availableDays;
@@ -1158,7 +1158,7 @@ export const HMSProvider = ({ children }) => {
       qualificationDegree: (qualification || qualificationDegree || 'MBBS').trim(),
       phone: cleanPhone,
       email: (email || '').trim(),
-      consultationFee: Number(consultationFee ?? 1000),
+      consultationFee: Number(consultationFee ?? 700),
       availableDays: Array.isArray(availableDays) ? availableDays : (Array.isArray(selectedDays) ? selectedDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']),
       opdStartTime: opdStartTime || '09:00',
       opdEndTime: opdEndTime || '14:00',
