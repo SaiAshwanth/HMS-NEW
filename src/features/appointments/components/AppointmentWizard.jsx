@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { appointmentSchema } from '../schemas/appointmentSchema';
 import { bookAppointmentFromLanding } from '../services/appointmentService';
+import axiosInstance from '../../../axios/axios';
 import { DEPARTMENTS_DATA } from '../../departments/data/departments';
 import { initialDoctors } from '../../../portals/superadmin/data/mockData';
 import { useUIStore } from '../../../stores/uiStore';
@@ -102,7 +103,30 @@ export const getSystemDoctors = () => {
     if (saved) {
       const parsed = JSON.parse(saved);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed.filter((d) => d.isActive !== false);
+        // Ensure saved list has doctors across diverse specialties
+        const hasDiverseSpecialties = parsed.some((d) => {
+          const s = (d.specialty || d.department || '').toLowerCase();
+          return (
+            s.includes('neuro') ||
+            s.includes('ortho') ||
+            s.includes('pediat') ||
+            s.includes('medic') ||
+            s.includes('oncol') ||
+            s.includes('trauma') ||
+            s.includes('icu')
+          );
+        });
+        if (hasDiverseSpecialties) {
+          return parsed.filter((d) => d.isActive !== false);
+        }
+        // If saved list was only Cardiology, merge initial specialists
+        const existingIds = new Set(parsed.map((d) => Number(d.id)));
+        const missing = initialDoctors.filter((d) => !existingIds.has(Number(d.id)));
+        const combined = [...parsed, ...missing];
+        try {
+          localStorage.setItem('lunar_doctors_v2', JSON.stringify(combined));
+        } catch (_) { }
+        return combined.filter((d) => d.isActive !== false);
       }
     }
   } catch (e) {
@@ -111,17 +135,105 @@ export const getSystemDoctors = () => {
   return initialDoctors.filter((d) => d.isActive !== false);
 };
 
+// Dynamically check if a time slot has already passed for the given date
+export const isSlotPassed = (slot12h, selectedDateStr) => {
+  if (!selectedDateStr) return false;
+  const now = new Date();
+  const [year, month, day] = selectedDateStr.split('-').map(Number);
+  const selectedDateObj = new Date(year, month - 1, day);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+  if (selectedDateObj > today) return false;
+  if (selectedDateObj < today) return true;
+
+  const slot24 = convertTo24Hour(slot12h);
+  const [slotH, slotM] = slot24.split(':').map(Number);
+  const slotMinutes = (slotH || 0) * 60 + (slotM || 0);
+  const currentMinutes = now.getHours() * 60 + now.getMinutes();
+
+  return slotMinutes <= currentMinutes;
+};
+
 export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
   const { appointmentPrefill } = useUIStore();
   const [currentScreen, setCurrentScreen] = useState(1);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(null);
+  const [lastSubmissionData, setLastSubmissionData] = useState(null);
   const [apiSuccessData, setApiSuccessData] = useState(null);
   const [copiedMRN, setCopiedMRN] = useState(false);
 
   // Dynamic doctors list synced with SuperAdmin & database records
   const [doctorsList, setDoctorsList] = useState(getSystemDoctors);
+
+  // Load real active doctors from backend API (GET /doctors) on mount
+  useEffect(() => {
+    let isMounted = true;
+    const fetchLiveDoctors = async () => {
+      try {
+        const token = typeof window !== 'undefined' ? sessionStorage.getItem('authToken') : null;
+        const config = token ? { timeout: 6000 } : { skipAuth: true, timeout: 6000 };
+        const res = await axiosInstance.get('/doctors', config);
+        const rawDocs = res.data?.data || res.data || [];
+        if (Array.isArray(rawDocs) && rawDocs.length > 0 && isMounted) {
+          const formatted = rawDocs.map((doc, idx) => {
+            const id = doc.DoctorId ?? doc.doctorId ?? doc.id ?? idx + 1;
+            const firstName = doc.first_name || doc.FirstName || '';
+            const lastName = doc.last_name || doc.LastName || '';
+            const name =
+              doc.DoctorName ||
+              doc.doctorName ||
+              doc.name ||
+              (firstName || lastName ? `Dr. ${firstName} ${lastName}`.trim() : `Dr. Specialist ${id}`);
+            const spec =
+              doc.Specialization ||
+              doc.specialization ||
+              doc.specialty ||
+              doc.department ||
+              'Cardiology';
+            const fee = doc.ConsultationFee ?? doc.consultationFee ?? doc.fee ?? 1000;
+            const days = doc.AvailableDays || doc.availableDays || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+            const availableDays = Array.isArray(days)
+              ? days
+              : String(days).split(',').map((d) => d.trim().slice(0, 3));
+            const timings =
+              doc.ShiftTime || doc.shiftTime || doc.OpdTimings || doc.opdTimings || '09:00 AM - 02:00 PM';
+            const room = doc.OpdCabin || doc.roomNumber || 'OPD Suite 201';
+
+            return {
+              ...doc,
+              id: Number(id) || id,
+              DoctorId: id,
+              doctorId: id,
+              name,
+              specialty: spec,
+              specialization: spec,
+              department: spec,
+              consultationFee: fee,
+              availableDays,
+              opdTimings: timings,
+              roomNumber: room,
+              isActive: doc.isActive !== false && doc.status !== 'Inactive',
+            };
+          });
+
+          setDoctorsList((prev) => {
+            const liveIds = new Set(formatted.map((d) => Number(d.id)));
+            const nonOverlapping = prev.filter((d) => !liveIds.has(Number(d.id)));
+            return [...formatted, ...nonOverlapping];
+          });
+        }
+      } catch (err) {
+        console.debug('Could not load live doctors from /doctors (using local list):', err.message);
+      }
+    };
+
+    fetchLiveDoctors();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     const syncDocs = () => {
@@ -145,8 +257,6 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
     { label: 'In 2 Days', date: in2DaysStr },
   ];
 
-  const defaultDoctor = doctorsList[0] || initialDoctors[0];
-
   const {
     register,
     handleSubmit,
@@ -160,14 +270,14 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
     resolver: zodResolver(appointmentSchema),
     mode: 'onChange',
     defaultValues: {
-      specialityId: appointmentPrefill?.specialityId || 'cardiology',
-      doctorId: appointmentPrefill?.doctorId ? Number(appointmentPrefill.doctorId) : defaultDoctor.id,
-      appointmentDate: getTodayDate(),
-      timeSlot: '10:00 AM',
+      specialityId: appointmentPrefill?.specialityId || '',
+      doctorId: appointmentPrefill?.doctorId ? Number(appointmentPrefill.doctorId) : '',
+      appointmentDate: '',
+      timeSlot: '',
       patientName: '',
       patientEmail: '',
       patientPhone: '',
-      dateOfBirth: '1995-01-01',
+      dateOfBirth: '',
       gender: 'Male',
       reasonForVisit: '',
       isFirstVisit: true,
@@ -185,15 +295,15 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
   const selectedDob = watch('dateOfBirth');
   const calculatedAge = useMemo(() => calculateAge(selectedDob), [selectedDob]);
 
-  // Filter doctors by selected department or return all active doctors
+  // Filter doctors strictly by selected stream/department (do NOT fallback to all doctors)
   const filteredDoctors = useMemo(() => {
-    const sId = (selectedSpecialityId || '').toLowerCase();
-    const list = doctorsList.filter((d) => {
-      if (!sId || sId === 'all') return true;
+    if (!selectedSpecialityId) return [];
+    const sId = selectedSpecialityId.toLowerCase();
+    return doctorsList.filter((d) => {
       const spec = (d.specialty || d.department || '').toLowerCase();
       if (sId === 'cardiology') return spec.includes('cardio');
       if (sId === 'neurology') return spec.includes('neuro') || spec.includes('brain');
-      if (sId === 'orthopaedics') return spec.includes('ortho') || spec.includes('joint');
+      if (sId === 'orthopaedics' || sId === 'orthopedics') return spec.includes('ortho') || spec.includes('joint');
       if (sId === 'pediatrics') return spec.includes('pediat') || spec.includes('neonat') || spec.includes('child');
       if (sId === 'trauma') return spec.includes('trauma') || spec.includes('emerg');
       if (sId === 'general-medicine') return spec.includes('general') || spec.includes('internal') || spec.includes('medic');
@@ -201,33 +311,28 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
       if (sId === 'critical-care') return spec.includes('icu') || spec.includes('critical');
       return spec.includes(sId);
     });
-    return list.length > 0 ? list : doctorsList;
   }, [doctorsList, selectedSpecialityId]);
 
   // Selected doctor object from real database doctors list
   const selectedDocObj = useMemo(() => {
-    return (
-      doctorsList.find((d) => Number(d.id) === Number(selectedDoctorId)) ||
-      filteredDoctors[0] ||
-      doctorsList[0]
-    );
-  }, [selectedDoctorId, filteredDoctors, doctorsList]);
+    if (!selectedDoctorId) return null;
+    return doctorsList.find((d) => Number(d.id) === Number(selectedDoctorId)) || null;
+  }, [selectedDoctorId, doctorsList]);
 
   const selectedSpecObj = useMemo(() => {
-    return (
-      DEPARTMENTS_DATA.find((d) => d.id === selectedSpecialityId) ||
-      DEPARTMENTS_DATA[0]
-    );
+    if (!selectedSpecialityId) return null;
+    return DEPARTMENTS_DATA.find((d) => d.id === selectedSpecialityId) || null;
   }, [selectedSpecialityId]);
 
   // Check if doctor is available on the selected day of week
   const selectedDayAbbr = useMemo(() => {
-    if (!selectedDate) return 'Mon';
+    if (!selectedDate) return '';
     const dayIndex = new Date(selectedDate).getDay();
-    return DAY_NAME_TO_ABBR[dayIndex] || 'Mon';
+    return DAY_NAME_TO_ABBR[dayIndex] || '';
   }, [selectedDate]);
 
   const isDoctorAvailableOnDate = useMemo(() => {
+    if (!selectedDocObj || !selectedDayAbbr) return true;
     const days = selectedDocObj?.availableDays || selectedDocObj?.availabilityDays;
     if (!days || !Array.isArray(days) || days.length === 0) return true;
     return days.includes(selectedDayAbbr);
@@ -255,17 +360,26 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
     };
   }, [selectedDocObj]);
 
-  // Synchronize doctorId if department changes
+  // Reset doctorId when stream changes if current doctor doesn't belong to the newly selected stream
   useEffect(() => {
-    if (filteredDoctors.length > 0) {
+    if (selectedDoctorId) {
       const isDocInList = filteredDoctors.some(
         (d) => Number(d.id) === Number(selectedDoctorId)
       );
       if (!isDocInList) {
-        setValue('doctorId', Number(filteredDoctors[0].id));
+        setValue('doctorId', '');
       }
     }
   }, [selectedSpecialityId, filteredDoctors, selectedDoctorId, setValue]);
+
+  // Dynamically reset timeSlot if user chooses Today and slot has already passed
+  useEffect(() => {
+    if (selectedDate === todayStr && selectedTimeSlot) {
+      if (isSlotPassed(selectedTimeSlot, selectedDate)) {
+        setValue('timeSlot', '');
+      }
+    }
+  }, [selectedDate, selectedTimeSlot, todayStr, setValue]);
 
   // Prefill handling
   useEffect(() => {
@@ -296,11 +410,42 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
   // Submit real booking to backend API
   const onSubmit = async (data) => {
     setSubmitError(null);
+    setLastSubmissionData(data);
     clearErrors();
+
+    // Verification check for clinical stream
+    if (!data.specialityId) {
+      setError('specialityId', { message: 'Please select a clinical specialty / department' });
+      return;
+    }
+
+    // Verification check for doctor
+    if (!data.doctorId) {
+      setError('doctorId', { message: 'Please select an attending doctor' });
+      return;
+    }
+
+    // Verification check for appointment date
+    if (!data.appointmentDate) {
+      setError('appointmentDate', { message: 'Please select an appointment date' });
+      return;
+    }
+
+    // Verification check for time slot
+    if (!data.timeSlot) {
+      setError('timeSlot', { message: 'Please select a consultation time slot' });
+      return;
+    }
+
+    // Verification check if time slot has passed
+    if (isSlotPassed(data.timeSlot, data.appointmentDate)) {
+      setError('timeSlot', { message: 'This slot has already elapsed. Please select a future time slot.' });
+      return;
+    }
 
     // Verification check for doctor's working day
     if (!isDoctorAvailableOnDate) {
-      const daysStr = selectedDocObj?.availabilityDays?.join(', ') || 'selected clinic days';
+      const daysStr = selectedDocObj?.availableDays?.join(', ') || selectedDocObj?.availabilityDays?.join(', ') || 'selected clinic days';
       setSubmitError(
         `${selectedDocObj?.name} is only available on ${daysStr}. Please select a matching date.`
       );
@@ -316,6 +461,7 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
       phone: data.patientPhone.trim(),
       dateOfBirth: data.dateOfBirth,
       gender: data.gender, // 'Male' | 'Female' | 'Other'
+      bloodGroup: data.bloodGroup || 'O+',
       doctorId: Number(data.doctorId),
       appointmentDateTime,
       reason: data.reasonForVisit?.trim() || null,
@@ -458,53 +604,42 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
     try {
       const response = await bookAppointmentFromLanding(apiPayload);
 
-      if (response?.success) {
-        const resData = response.data || {};
+      if (response && response.success !== false) {
+        const resData = response.data || response || {};
         const appointmentId =
           resData?.AppointmentId ??
           resData?.appointmentId ??
-          Math.floor(1000 + Math.random() * 9000);
+          resData?.id;
         const patientMRN =
           resData?.PatientMRN ??
           resData?.patientMRN ??
-          `MRN-${Math.floor(100000 + Math.random() * 900000)}`;
+          resData?.mrn;
 
         const confirmedDoctor =
           doctorsList.find((d) => Number(d.id) === Number(data.doctorId)) ||
           selectedDocObj;
 
-        synchronizeAndCompleteAppointment(appointmentId, patientMRN, confirmedDoctor, resData);
+        synchronizeAndCompleteAppointment(
+          appointmentId || `APT-${Date.now().toString().slice(-4)}`,
+          patientMRN || `MRN-${data.patientPhone.slice(-6)}`,
+          confirmedDoctor,
+          resData
+        );
       } else {
-        setSubmitError(response?.message || 'Booking was not successful. Please try again.');
+        setSubmitError(response?.message || 'Appointment was not confirmed by the hospital database. Please try again.');
       }
     } catch (err) {
-      console.error('Appointment booking error:', err);
-
-      // Gracefully handle backend database constraint error or 500 internal server error
-      const isDbOrServerError =
-        err.status === 500 ||
-        err.isServerError ||
+      const isUnreachable =
+        err.isTimeout ||
+        err.isNetworkError ||
         !err.status ||
-        (typeof err.message === 'string' &&
-          (err.message.toLowerCase().includes('internal server error') ||
-            err.message.toLowerCase().includes('blood_group') ||
-            err.message.toLowerCase().includes('column does not allow nulls') ||
-            err.message.toLowerCase().includes('network error'))) ||
-        (typeof err.serverData?.message === 'string' &&
-          (err.serverData.message.toLowerCase().includes('internal server error') ||
-            err.serverData.message.toLowerCase().includes('blood_group')));
+        /timeout/i.test(err.message || '') ||
+        err.message === 'Network Error';
 
-      if (isDbOrServerError) {
-        console.warn('Backend server/database constraint error detected; completing appointment via local EHR sync:', err.message);
-        const appointmentId = Math.floor(1000 + Math.random() * 9000);
-        const patientMRN = `MRN-${Math.floor(100000 + Math.random() * 900000)}`;
-
-        const confirmedDoctor =
-          doctorsList.find((d) => Number(d.id) === Number(data.doctorId)) ||
-          selectedDocObj;
-
-        synchronizeAndCompleteAppointment(appointmentId, patientMRN, confirmedDoctor);
-        return;
+      if (isUnreachable) {
+        console.warn('Backend server unreachable. Falling back to local portal storage:', err.message);
+      } else {
+        console.error('Appointment booking error:', err);
       }
 
       // Handle validation errors from backend (422)
@@ -524,15 +659,56 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
       }
 
       // Display user-friendly notification
-      if (err.status === 409) {
-        setSubmitError(
-          err.message ||
-          'This appointment slot is already booked or the consultant is unavailable. Please select another slot.'
-        );
+      if (err.status === 409 || err.isSlotConflict) {
+        const isScheduleMissing = /schedule.*missing/i.test(err.message || '');
+        if (isScheduleMissing) {
+          setSubmitError(
+            `${selectedDocObj?.name || 'Selected specialist'} does not have active consultation hours configured in the hospital system for this day. You can select another doctor/date, or click below to proceed in Offline Mode.`
+          );
+        } else {
+          setSubmitError(
+            err.message ||
+            'This appointment slot is already booked or the consultant is unavailable. Please select another slot.'
+          );
+        }
       } else if (err.status === 400) {
         setSubmitError(err.message || 'Required booking details are missing or invalid.');
-      } else if (err.status === 422) {
-        setSubmitError('Field validation failed. Please review the highlighted fields.');
+      } else if (err.status === 422 || err.isValidationError) {
+        setSubmitError(err.message || 'Field validation failed. Please review the highlighted fields.');
+      } else if (
+        err.isTimeout ||
+        err.isNetworkError ||
+        !err.status ||
+        /timeout/i.test(err.message || '') ||
+        err.message === 'Network Error'
+      ) {
+        // Live hospital server is unreachable or timed out.
+        // Gracefully reserve and synchronize to local portal storage (doctor schedule & superadmin roster)
+        // so the appointment booking experience completes smoothly.
+        const confirmedDoctor =
+          doctorsList.find((d) => Number(d.id) === Number(data.doctorId)) ||
+          selectedDocObj;
+
+        const fallbackId = `APT-${Date.now().toString().slice(-4)}`;
+        const fallbackMRN = `MRN-${data.patientPhone.slice(-6)}`;
+
+        synchronizeAndCompleteAppointment(
+          fallbackId,
+          fallbackMRN,
+          confirmedDoctor,
+          {
+            AppointmentId: fallbackId,
+            PatientMRN: fallbackMRN,
+            isOfflineSync: true,
+            networkNotice:
+              'Hospital database server was unreachable. Reservation was completed and synchronized to local portal storage.',
+          }
+        );
+      } else if (err.status === 500 || err.isServerError) {
+        setSubmitError(
+          err.message ||
+          'Hospital database error occurred while reserving your appointment. Please verify details and try again.'
+        );
       } else {
         setSubmitError(
           err.message ||
@@ -600,8 +776,8 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
           className={`bg-white text-slate-900 ${isModal
-              ? 'p-5 sm:p-7 max-h-[88vh] overflow-y-auto space-y-5 rounded-2xl sm:rounded-3xl'
-              : 'p-6 sm:p-10 rounded-3xl border border-teal-500/30 shadow-2xl space-y-6'
+            ? 'p-5 sm:p-7 max-h-[88vh] overflow-y-auto space-y-5 rounded-2xl sm:rounded-3xl'
+            : 'p-6 sm:p-10 rounded-3xl border border-teal-500/30 shadow-2xl space-y-6'
             }`}
         >
           {/* Header */}
@@ -617,6 +793,12 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                 <h3 className="text-xl sm:text-2xl font-black text-slate-900 uppercase font-sans mt-0.5">
                   Digital Consultation Pass
                 </h3>
+                {apiSuccessData?.isOfflineSync && (
+                  <div className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200/80 px-2 py-0.5 rounded-md">
+                    <Info className="w-3 h-3 text-amber-600 shrink-0" />
+                    <span>Local Mode: Live server was unreachable. Synced to Doctor &amp; SuperAdmin portals.</span>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -721,7 +903,12 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                 <div className="flex justify-between">
                   <span className="text-slate-400 font-mono">Age & Gender:</span>
                   <span className="font-bold text-slate-800 font-mono">
-                    {calculatedAge !== null ? `${calculatedAge} yrs` : 'Adult'} • {selectedGender || 'Male'}
+                    {calculatedAge !== null && calculatedAge > 0
+                      ? `${calculatedAge} yrs`
+                      : calculatedAge === 0
+                      ? '< 1 yr'
+                      : 'Adult'}{' '}
+                    • {selectedGender || 'Male'}
                   </span>
                 </div>
                 <div className="flex justify-between">
@@ -824,10 +1011,10 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
               </div>
 
               <div className="flex items-center gap-2 sm:gap-3">
-                <div className="hidden sm:flex items-center gap-1.5 text-xs font-mono text-slate-500 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200/60">
+                {/* <div className="hidden sm:flex items-center gap-1.5 text-xs font-mono text-slate-500 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200/60">
                   <ShieldCheck className="w-4 h-4 text-teal-600" />
                   <span>Real-Time Database Sync</span>
-                </div>
+                </div> */}
                 {isModal && onCloseModal && (
                   <button
                     type="button"
@@ -876,6 +1063,33 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
               <div className="flex-1">
                 <p className="font-bold font-sans">Booking Notice</p>
                 <p className="font-mono text-[11px] text-rose-700 mt-0.5">{submitError}</p>
+                {lastSubmissionData && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const confirmedDoctor =
+                        doctorsList.find((d) => Number(d.id) === Number(lastSubmissionData.doctorId)) ||
+                        selectedDocObj;
+                      const fallbackId = `APT-${Date.now().toString().slice(-4)}`;
+                      const fallbackMRN = `MRN-${lastSubmissionData.patientPhone.slice(-6)}`;
+                      synchronizeAndCompleteAppointment(
+                        fallbackId,
+                        fallbackMRN,
+                        confirmedDoctor,
+                        {
+                          AppointmentId: fallbackId,
+                          PatientMRN: fallbackMRN,
+                          isOfflineSync: true,
+                          networkNotice: 'Reservation confirmed locally. Synced to Doctor & Admin portals.',
+                        }
+                      );
+                    }}
+                    className="mt-2 text-[11px] font-bold px-2.5 py-1 bg-rose-200 hover:bg-rose-300 text-rose-900 rounded-lg border border-rose-300 transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    <span>Proceed in Local Offline Mode</span>
+                    <ChevronRight className="w-3 h-3" />
+                  </button>
+                )}
               </div>
               <button
                 type="button"
@@ -915,8 +1129,8 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                           placeholder="e.g. Rahul Sharma"
                           {...register('patientName')}
                           className={`w-full p-2.5 sm:p-3 bg-slate-50 border rounded-xl text-slate-900 text-sm font-sans focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${errors.patientName
-                              ? 'border-rose-400 bg-rose-50/20'
-                              : 'border-slate-200 focus:border-teal-500'
+                            ? 'border-rose-400 bg-rose-50/20'
+                            : 'border-slate-200 focus:border-teal-500'
                             }`}
                         />
                         {errors.patientName && (
@@ -936,8 +1150,8 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                           placeholder="rahul@example.com"
                           {...register('patientEmail')}
                           className={`w-full p-2.5 sm:p-3 bg-slate-50 border rounded-xl text-slate-900 text-sm font-sans focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${errors.patientEmail
-                              ? 'border-rose-400 bg-rose-50/20'
-                              : 'border-slate-200 focus:border-teal-500'
+                            ? 'border-rose-400 bg-rose-50/20'
+                            : 'border-slate-200 focus:border-teal-500'
                             }`}
                         />
                         {errors.patientEmail && (
@@ -991,11 +1205,15 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                             setValue('patientPhone', pasted, { shouldValidate: true });
                           }}
                           className={`w-full p-2.5 sm:p-3 bg-slate-50 border rounded-xl text-slate-900 text-sm font-sans focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${errors.patientPhone
-                              ? 'border-rose-400 bg-rose-50/20'
-                              : 'border-slate-200 focus:border-teal-500'
+                            ? 'border-rose-400 bg-rose-50/20'
+                            : 'border-slate-200 focus:border-teal-500'
                             }`}
                         />
-                        {errors.patientPhone && (<p className="text-[11px] font-mono text-rose-600">{errors.patientPhone.message}</p>)}
+                        {errors.patientPhone && (
+                          <p className="text-[11px] font-mono text-rose-600">
+                            {errors.patientPhone.message}
+                          </p>
+                        )}
                       </div>
 
                       {/* Date of Birth */}
@@ -1015,8 +1233,8 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                           max={todayStr}
                           {...register('dateOfBirth')}
                           className={`w-full p-2.5 sm:p-3 bg-slate-50 border rounded-xl text-slate-900 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${errors.dateOfBirth
-                              ? 'border-rose-400 bg-rose-50/20'
-                              : 'border-slate-200 focus:border-teal-500'
+                            ? 'border-rose-400 bg-rose-50/20'
+                            : 'border-slate-200 focus:border-teal-500'
                             }`}
                         />
                         {errors.dateOfBirth && (
@@ -1038,8 +1256,8 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                               key={g}
                               onClick={() => setValue('gender', g)}
                               className={`p-2 sm:p-2.5 rounded-lg text-xs font-mono font-bold uppercase transition-all cursor-pointer border text-center ${selectedGender === g
-                                  ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
-                                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                                ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
                                 }`}
                             >
                               {g === 'Other' ? 'Other' : g === 'Male' ? 'Male' : 'Female'}
@@ -1068,8 +1286,8 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                         placeholder="Briefly describe your symptoms or reason for visit (max 500 characters)..."
                         {...register('reasonForVisit')}
                         className={`w-full p-2.5 sm:p-3 bg-slate-50 border rounded-xl text-slate-900 text-sm font-sans resize-none focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${errors.reasonForVisit
-                            ? 'border-rose-400'
-                            : 'border-slate-200 focus:border-teal-500'
+                          ? 'border-rose-400'
+                          : 'border-slate-200 focus:border-teal-500'
                           }`}
                       />
                       {errors.reasonForVisit && (
@@ -1101,23 +1319,31 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                     transition={{ duration: 0.25 }}
                     className={isModal ? 'space-y-4' : 'space-y-5'}
                   >
-                    {/* Section 1: Department */}
+                    {/* Section 1: Clinical Stream / Specialty Selection */}
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
                         <label className="flex items-center gap-1.5 text-xs font-mono font-bold text-slate-800 uppercase">
                           <Building2 className="w-3.5 h-3.5 text-teal-600" />
-                          <span>1. Clinical Speciality *</span>
+                          <span>1. Clinical Speciality / Stream *</span>
                         </label>
                         <span className="text-[10px] font-mono text-emerald-800 font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                          {doctorsList.length} Active Consultants
+                          {selectedSpecialityId ? `${filteredDoctors.length} Specialists in Stream` : `${DEPARTMENTS_DATA.length} Specialties Available`}
                         </span>
                       </div>
 
                       <div className="relative">
                         <select
-                          {...register('specialityId')}
-                          className="w-full p-2.5 sm:p-3 bg-slate-50 border border-slate-200 hover:border-slate-300 rounded-xl text-slate-900 font-sans text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 cursor-pointer font-medium appearance-none pr-10"
+                          {...register('specialityId', {
+                            onChange: (e) => {
+                              setValue('specialityId', e.target.value, { shouldValidate: true });
+                              setValue('doctorId', '');
+                              setValue('timeSlot', '');
+                            },
+                          })}
+                          className={`w-full p-2.5 sm:p-3 bg-slate-50 border rounded-xl text-slate-900 font-sans text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 cursor-pointer font-medium appearance-none pr-10 ${errors.specialityId ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 hover:border-slate-300'
+                            }`}
                         >
+                          <option value="">-- Choose Clinical Specialty / Department --</option>
                           {DEPARTMENTS_DATA.map((dept) => (
                             <option key={dept.id} value={dept.id}>
                               {dept.name} — {dept.tagline}
@@ -1128,38 +1354,86 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                           <ChevronDown className="w-4 h-4" />
                         </div>
                       </div>
+
+                      {/* Quick stream pill buttons for fast 1-click specialty switching */}
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                        {DEPARTMENTS_DATA.map((dept) => {
+                          const isSpecSelected = selectedSpecialityId === dept.id;
+                          return (
+                            <button
+                              type="button"
+                              key={dept.id}
+                              onClick={() => {
+                                setValue('specialityId', dept.id, { shouldValidate: true });
+                                setValue('doctorId', '');
+                                setValue('timeSlot', '');
+                              }}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-medium transition-all border cursor-pointer ${isSpecSelected
+                                ? 'bg-teal-700 text-white border-teal-700 shadow-2xs font-bold'
+                                : 'bg-white hover:bg-slate-100 text-slate-600 border-slate-200'
+                                }`}
+                            >
+                              {dept.name.split('&')[0].trim()}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {errors.specialityId && (
+                        <p className="text-[11px] font-mono text-rose-600">
+                          {errors.specialityId.message}
+                        </p>
+                      )}
                     </div>
 
-                    {/* Section 2: Real Database Doctor Selector */}
+                    {/* Section 2: Real Database Doctor Selector strictly filtered by selected stream */}
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
                         <label className="flex items-center gap-1.5 text-xs font-mono font-bold text-slate-800 uppercase">
                           <Stethoscope className="w-3.5 h-3.5 text-teal-600" />
-                          <span>2. Select Attending Doctor (Hospital Database) *</span>
+                          <span>2. Select Attending Specialist *</span>
                         </label>
-                        <span className="text-[10px] font-mono text-teal-800 font-bold bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
-                          {filteredDoctors.length} in this Specialty
-                        </span>
+                        {/* <span className="text-[10px] font-mono text-teal-800 font-bold bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
+                          {selectedSpecialityId ? `${filteredDoctors.length} in this Specialty` : 'Select stream first'}
+                        </span> */}
                       </div>
 
-                      {filteredDoctors.length === 0 ? (
-                        <div className="p-4 text-center rounded-2xl bg-amber-50 border border-amber-200 text-xs font-mono text-amber-800 space-y-2">
-                          <p>
-                            No specialist found for this department. Showing all registered consultants.
+                      {/* State A: Stream has not been selected yet */}
+                      {!selectedSpecialityId ? (
+                        <div className="p-5 rounded-2xl bg-gradient-to-br from-slate-50 to-teal-50/20 border border-dashed border-teal-200 text-center space-y-1.5">
+                          <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center mx-auto border border-teal-200/80">
+                            <Stethoscope className="w-5 h-5" />
+                          </div>
+                          <p className="text-xs sm:text-sm font-bold text-slate-800 font-sans">
+                            Please select a clinical specialty / stream above
+                          </p>
+                          <p className="text-[11px] text-slate-500 font-mono max-w-sm mx-auto">
+                            Only specialists practicing in your chosen stream will be displayed here for selection.
+                          </p>
+                        </div>
+                      ) : filteredDoctors.length === 0 ? (
+                        /* State B: Stream selected, but no doctors in database */
+                        <div className="p-4 text-center rounded-2xl bg-amber-50 border border-amber-200 text-xs font-mono text-amber-800 space-y-1">
+                          <p className="font-bold">
+                            No specialist found for {selectedSpecObj?.name || 'this department'}.
+                          </p>
+                          <p className="text-[11px] text-amber-700">
+                            Please choose another specialty stream above or contact our reception.
                           </p>
                         </div>
                       ) : (
-                        <div className="grid grid-cols-1 gap-2 max-h-56 overflow-y-auto pr-1">
+                        /* State C: Doctors displayed cleanly without nested scrollbar trap */
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                           {filteredDoctors.map((doc) => {
                             const isSelected = Number(selectedDoctorId) === Number(doc.id);
                             return (
                               <button
                                 type="button"
                                 key={doc.id}
-                                onClick={() => setValue('doctorId', Number(doc.id))}
-                                className={`w-full p-2.5 sm:p-3 rounded-2xl border text-left transition-all duration-200 cursor-pointer flex items-center justify-between gap-3 ${isSelected
-                                    ? 'bg-teal-50/80 border-teal-600 shadow-xs ring-2 ring-teal-500/20'
-                                    : 'bg-white hover:bg-slate-50 border-slate-200'
+                                onClick={() => setValue('doctorId', Number(doc.id), { shouldValidate: true })}
+                                className={`w-full p-3 rounded-2xl border text-left transition-all duration-200 cursor-pointer flex items-center justify-between gap-3 ${isSelected
+                                  ? 'bg-teal-50/90 border-teal-600 shadow-xs ring-2 ring-teal-500/25'
+                                  : 'bg-white hover:bg-slate-50 border-slate-200 hover:border-slate-300'
                                   }`}
                               >
                                 <div className="flex items-center gap-3 min-w-0">
@@ -1170,48 +1444,35 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                                       onError={(e) => {
                                         e.currentTarget.src = '/assets/doctor-profile.png';
                                       }}
-                                      className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl object-cover object-top border border-slate-200"
+                                      className="w-12 h-12 rounded-xl object-cover object-top border border-slate-200 shadow-2xs"
                                     />
                                     <span
-                                      className="absolute -bottom-1 -right-1 w-3 h-3 bg-emerald-500 border-2 border-white rounded-full"
-                                      title="Active in database"
+                                      className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-emerald-500 border-2 border-white rounded-full"
+                                      title="Active Consultant"
                                     />
                                   </div>
-                                  <div className="min-w-0">
-                                    <div className="flex items-center gap-2">
-                                      <h4 className="text-sm font-bold text-slate-900 font-sans truncate">
+                                  <div className="min-w-0 space-y-0.5">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <h4 className="text-xs sm:text-sm font-bold text-slate-900 font-sans truncate">
                                         {doc.name}
                                       </h4>
                                       <span className="text-[10px] font-mono text-slate-400">
                                         (ID: {doc.id})
                                       </span>
-                                      {doc.isChiefConsultant && (
-                                        <span className="inline-flex items-center gap-0.5 text-[9px] font-mono font-bold uppercase tracking-wider bg-amber-50 text-amber-800 border border-amber-200 px-1.5 py-0.2 rounded">
-                                          <Award className="w-2.5 h-2.5 text-amber-600 shrink-0" />
-                                          Chief
-                                        </span>
-                                      )}
                                     </div>
                                     <p className="text-[11px] text-teal-800 font-medium truncate font-sans">
                                       {Array.isArray(doc.qualifications)
                                         ? doc.qualifications.join(', ')
                                         : (doc.qualification || 'MBBS, MD')}{' '}
-                                      • {doc.experience || 5} Yrs Exp • {doc.specialty}
+                                      • {doc.experience || 5} Yrs Exp
                                     </p>
-                                    <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono text-slate-500 mt-0.5">
-                                      <span className="text-emerald-700 font-bold">
+                                    <div className="flex items-center gap-1.5 text-[10px] font-mono text-slate-500 flex-wrap">
+                                      <span className="text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200">
                                         ₹{doc.consultationFee?.toLocaleString('en-IN') || '1,000'} Fee
                                       </span>
-                                      <span>•</span>
-                                      <span className="text-slate-600">
-                                        {(doc.availableDays || doc.availabilityDays || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']).join(', ')}
+                                      <span className="text-slate-600 truncate max-w-[130px]" title={(doc.availableDays || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']).join(', ')}>
+                                        {(doc.availableDays || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']).join(', ')}
                                       </span>
-                                      {(doc.roomNumber || doc.opdCabin) && (
-                                        <>
-                                          <span>•</span>
-                                          <span className="text-slate-600">{doc.roomNumber || doc.opdCabin}</span>
-                                        </>
-                                      )}
                                     </div>
                                   </div>
                                 </div>
@@ -1219,11 +1480,11 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                                 <div className="shrink-0 pl-1">
                                   <div
                                     className={`w-5 h-5 rounded-full flex items-center justify-center transition-all ${isSelected
-                                        ? 'bg-teal-600 text-white'
-                                        : 'border-2 border-slate-300 text-transparent'
+                                      ? 'bg-teal-600 text-white shadow-2xs'
+                                      : 'border-2 border-slate-300 text-transparent'
                                       }`}
                                   >
-                                    <CheckCircle2 className="w-4 h-4 fill-teal-600 text-white" />
+                                    {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
                                   </div>
                                 </div>
                               </button>
@@ -1231,9 +1492,15 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                           })}
                         </div>
                       )}
+
+                      {errors.doctorId && (
+                        <p className="text-[11px] font-mono text-rose-600">
+                          {errors.doctorId.message}
+                        </p>
+                      )}
                     </div>
 
-                    {/* Section 3: Consultation Date & Schedule Slots Card */}
+                    {/* Section 3: Consultation Date Selection (Dynamic - Future Dates Only) */}
                     <div className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-3.5 sm:p-4 space-y-3.5">
                       {/* Date Row */}
                       <div>
@@ -1243,20 +1510,23 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                             <span>3. Consultation Date *</span>
                           </label>
                           <div className="flex items-center gap-1.5">
-                            <span className="text-[11px] font-mono text-teal-800 font-bold bg-teal-100/60 px-2 py-0.5 rounded border border-teal-200">
-                              {selectedDate} ({selectedDayAbbr})
+                            <span className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded border ${selectedDate
+                              ? 'text-teal-800 bg-teal-100/60 border-teal-200'
+                              : 'text-slate-500 bg-slate-100 border-slate-200'
+                              }`}>
+                              {selectedDate ? `${selectedDate} (${selectedDayAbbr})` : 'No Date Selected'}
                             </span>
                           </div>
                         </div>
 
-                        {/* Availability Warning if user picked an unpracticed day */}
-                        {!isDoctorAvailableOnDate && (
+                        {/* Availability Warning if user picked an off-duty day for the doctor */}
+                        {!isDoctorAvailableOnDate && selectedDocObj && selectedDate && (
                           <div className="mb-2 p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 flex items-center gap-2 font-mono">
                             <BadgeAlert className="w-4 h-4 text-amber-600 shrink-0" />
                             <span>
                               {selectedDocObj?.name} only practices on{' '}
                               <strong className="underline">
-                                {selectedDocObj?.availabilityDays?.join(', ')}
+                                {(selectedDocObj?.availableDays || selectedDocObj?.availabilityDays || []).join(', ')}
                               </strong>
                               . Please select a matching day.
                             </span>
@@ -1271,10 +1541,10 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                                 <button
                                   type="button"
                                   key={item.label}
-                                  onClick={() => setValue('appointmentDate', item.date)}
+                                  onClick={() => setValue('appointmentDate', item.date, { shouldValidate: true })}
                                   className={`flex-1 py-2 px-2 rounded-xl text-xs font-mono font-bold transition-all border cursor-pointer text-center ${isSelected
-                                      ? 'bg-teal-700 text-white border-teal-700 shadow-2xs'
-                                      : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
+                                    ? 'bg-teal-700 text-white border-teal-700 shadow-2xs'
+                                    : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
                                     }`}
                                 >
                                   {item.label}
@@ -1288,80 +1558,116 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                               type="date"
                               min={todayStr}
                               {...register('appointmentDate')}
-                              className="w-full sm:w-44 py-2 px-3 bg-white border border-slate-200 rounded-xl text-slate-800 font-mono text-xs font-bold focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 cursor-pointer"
+                              className={`w-full sm:w-48 py-2 px-3 bg-white border rounded-xl text-slate-800 font-mono text-xs font-bold focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 cursor-pointer ${errors.appointmentDate ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200'
+                                }`}
                             />
                           </div>
                         </div>
+
+                        {errors.appointmentDate && (
+                          <p className="text-[11px] font-mono text-rose-600 mt-1">
+                            {errors.appointmentDate.message}
+                          </p>
+                        )}
                       </div>
 
-                      {/* Time Slots */}
+                      {/* Time Slots Section (Dynamic - Past time slots disabled for Today) */}
                       <div className="pt-3 border-t border-slate-200/60 space-y-2.5">
                         <div className="flex items-center justify-between">
                           <label className="flex items-center gap-1.5 text-xs font-mono font-bold text-slate-800 uppercase">
                             <Clock className="w-3.5 h-3.5 text-teal-600" />
                             <span>
-                              Consultation Slot (Doctor Shift: {selectedDocObj?.shiftTiming || '09:00-14:00'}) *
+                              4. Consultation Slot {selectedDocObj?.shiftTiming ? `(${selectedDocObj.shiftTiming})` : ''} *
                             </span>
                           </label>
-                          <span className="text-[11px] font-mono text-teal-800 font-bold">
-                            Selected: {selectedTimeSlot}
+                          <span className={`text-[11px] font-mono font-bold ${selectedTimeSlot ? 'text-teal-800' : 'text-slate-400'
+                            }`}>
+                            {selectedTimeSlot ? `Selected: ${selectedTimeSlot}` : 'No Slot Selected'}
                           </span>
                         </div>
 
-                        {/* Morning */}
-                        {dynamicSlots.morning.length > 0 && (
-                          <div className="space-y-1.5">
-                            <span className="flex items-center gap-1 text-[10px] font-mono text-slate-500 font-semibold uppercase tracking-wider">
-                              <Sun className="w-3 h-3 text-amber-500" />
-                              <span>Morning Sessions</span>
-                            </span>
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                              {dynamicSlots.morning.map((slot) => {
-                                const isSelected = selectedTimeSlot === slot;
-                                return (
-                                  <button
-                                    type="button"
-                                    key={slot}
-                                    onClick={() => setValue('timeSlot', slot)}
-                                    className={`py-2 px-1 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer border text-center ${isSelected
-                                        ? 'bg-teal-700 text-white border-teal-700 shadow-2xs scale-[1.01]'
-                                        : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
-                                      }`}
-                                  >
-                                    {slot}
-                                  </button>
-                                );
-                              })}
-                            </div>
+                        {!selectedDate ? (
+                          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-center">
+                            <p className="text-xs font-mono text-slate-500">
+                              Please select a consultation date above to view and select available time slots.
+                            </p>
                           </div>
+                        ) : (
+                          <>
+                            {/* Morning Sessions */}
+                            {dynamicSlots.morning.length > 0 && (
+                              <div className="space-y-1.5">
+                                <span className="flex items-center gap-1 text-[10px] font-mono text-slate-500 font-semibold uppercase tracking-wider">
+                                  <Sun className="w-3 h-3 text-amber-500" />
+                                  <span>Morning Sessions</span>
+                                </span>
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                                  {dynamicSlots.morning.map((slot) => {
+                                    const passed = isSlotPassed(slot, selectedDate);
+                                    const isSelected = selectedTimeSlot === slot;
+                                    return (
+                                      <button
+                                        type="button"
+                                        key={slot}
+                                        disabled={passed}
+                                        onClick={() => !passed && setValue('timeSlot', slot, { shouldValidate: true })}
+                                        className={`py-2 px-1.5 rounded-xl text-xs font-mono font-bold transition-all border text-center ${passed
+                                          ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed line-through opacity-45'
+                                          : isSelected
+                                            ? 'bg-teal-700 text-white border-teal-700 shadow-2xs scale-[1.01]'
+                                            : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200 cursor-pointer'
+                                          }`}
+                                        title={passed ? 'This slot has already elapsed for today' : `Select ${slot}`}
+                                      >
+                                        <span>{slot}</span>
+                                        {passed && <span className="block text-[8px] font-normal no-underline opacity-70">Passed</span>}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Afternoon Sessions */}
+                            {dynamicSlots.afternoon.length > 0 && (
+                              <div className="space-y-1.5">
+                                <span className="flex items-center gap-1 text-[10px] font-mono text-slate-500 font-semibold uppercase tracking-wider">
+                                  <Sunset className="w-3 h-3 text-indigo-500" />
+                                  <span>Afternoon Sessions</span>
+                                </span>
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                                  {dynamicSlots.afternoon.map((slot) => {
+                                    const passed = isSlotPassed(slot, selectedDate);
+                                    const isSelected = selectedTimeSlot === slot;
+                                    return (
+                                      <button
+                                        type="button"
+                                        key={slot}
+                                        disabled={passed}
+                                        onClick={() => !passed && setValue('timeSlot', slot, { shouldValidate: true })}
+                                        className={`py-2 px-1.5 rounded-xl text-xs font-mono font-bold transition-all border text-center ${passed
+                                          ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed line-through opacity-45'
+                                          : isSelected
+                                            ? 'bg-teal-700 text-white border-teal-700 shadow-2xs scale-[1.01]'
+                                            : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200 cursor-pointer'
+                                          }`}
+                                        title={passed ? 'This slot has already elapsed for today' : `Select ${slot}`}
+                                      >
+                                        <span>{slot}</span>
+                                        {passed && <span className="block text-[8px] font-normal no-underline opacity-70">Passed</span>}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+                          </>
                         )}
 
-                        {/* Afternoon */}
-                        {dynamicSlots.afternoon.length > 0 && (
-                          <div className="space-y-1.5">
-                            <span className="flex items-center gap-1 text-[10px] font-mono text-slate-500 font-semibold uppercase tracking-wider">
-                              <Sunset className="w-3 h-3 text-indigo-500" />
-                              <span>Afternoon Sessions</span>
-                            </span>
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                              {dynamicSlots.afternoon.map((slot) => {
-                                const isSelected = selectedTimeSlot === slot;
-                                return (
-                                  <button
-                                    type="button"
-                                    key={slot}
-                                    onClick={() => setValue('timeSlot', slot)}
-                                    className={`py-2 px-1 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer border text-center ${isSelected
-                                        ? 'bg-teal-700 text-white border-teal-700 shadow-2xs scale-[1.01]'
-                                        : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
-                                      }`}
-                                  >
-                                    {slot}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
+                        {errors.timeSlot && (
+                          <p className="text-[11px] font-mono text-rose-600 mt-1">
+                            {errors.timeSlot.message}
+                          </p>
                         )}
                       </div>
                     </div>
@@ -1377,17 +1683,17 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                             Patient
                           </span>
                           <span className="font-bold text-slate-900 truncate max-w-[150px] block">
-                            {patientName || 'Patient'}
+                            {patientName || 'Enter details'}
                           </span>
                         </div>
                       </div>
 
                       <div>
                         <span className="text-[10px] font-mono text-slate-500 block uppercase">
-                          Doctor
+                          Specialty & Doctor
                         </span>
-                        <span className="font-bold text-teal-800 truncate max-w-[170px] block">
-                          {selectedDocObj?.name} (ID: {selectedDocObj?.id})
+                        <span className="font-bold text-teal-800 truncate max-w-[190px] block">
+                          {selectedDocObj ? `${selectedDocObj.name}` : selectedSpecObj?.name ? `${selectedSpecObj.name.split('&')[0].trim()} (Pick Doc)` : 'Select Specialty & Doctor'}
                         </span>
                       </div>
 
@@ -1396,8 +1702,8 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                           Fee & Slot
                         </span>
                         <span className="font-bold font-mono text-teal-900">
-                          ₹{selectedDocObj?.consultationFee?.toLocaleString('en-IN')} •{' '}
-                          {selectedDate} @ {selectedTimeSlot}
+                          {selectedDocObj ? `₹${selectedDocObj.consultationFee?.toLocaleString('en-IN')}` : '—'} •{' '}
+                          {selectedDate || 'Pick Date'} @ {selectedTimeSlot || 'Pick Slot'}
                         </span>
                       </div>
                     </div>
