@@ -257,10 +257,11 @@ export const Campus3DMap = ({ selectedZoneId, onSelectZone }) => {
         window.addEventListener('mouseup', handleMouseUp);
         window.addEventListener('mousemove', handleDragMove);
         let animId;
-        let clock = new THREE.Clock();
-        const animate = () => {
+        const timer = new THREE.Timer();
+        const animate = (timestamp) => {
             animId = requestAnimationFrame(animate);
-            const elapsedTime = clock.getElapsedTime();
+            timer.update(timestamp);
+            const elapsedTime = timer.getElapsed();
             // Gentle auto-rotation unless dragging
             if (!isDragging) {
                 targetRotationY += 0.0012;

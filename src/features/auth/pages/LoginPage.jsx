@@ -78,11 +78,11 @@ const LoginPage = () => {
           <span className="mr-2">🔒</span> Secure Portal Access
         </div>
 
-        <h1 className="text-4xl sm:text-5xl font-black text-[#0f2130] tracking-tight mb-3 uppercase">
+        <h1 className="text-4xl sm:text-4xl font-black text-[#0f2130] tracking-tight mb-3 uppercase">
           ACCESS YOUR <span className="text-teal-700">DASHBOARD.</span>
         </h1>
 
-        <p className="text-gray-500 text-base sm:text-lg max-w-xl mx-auto">
+        <p className="text-gray-500 text-base sm:text-sm max-w-xl mx-auto">
           Please select your authorized role and enter your credentials to access the secure Lunar Hospitals network.
         </p>
       </div>

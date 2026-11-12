@@ -5,151 +5,34 @@ import axiosInstance from '../../../axios/axios';
  * Spec: POST {baseUrl}/patient-appointments/book-from-landing
  * Public endpoint: does not require authorization headers (skipAuth: true).
  */
-// export const bookAppointmentFromLanding = async (formData) => {
-//   const cleanPhone = String(formData.phone || '').replace(/\D/g, '').slice(0, 10);
-
-//   // 1. Ensure patient record exists in backend DB (HIMS.dbo.patients)
-//   // When a new patient books from the landing page, the backend's book-from-landing handler
-//   // attempts an inline insert into patients table without blood_group, triggering SQL Server error:
-//   // "Cannot insert the value NULL into column 'blood_group', table 'HIMS.dbo.patients'".
-//   // Calling /patient-auth/register ensures the patient record exists in the DB first.
-//   // If the patient is already registered, this returns 409, which is safely handled.
-//   try {
-//     const autoUsername = `pat_${cleanPhone}`;
-//     const autoPassword = `Patient@${cleanPhone}!`;
-//     await axiosInstance?.post(
-//       '/patient-auth/register',
-//       {
-//         username: autoUsername,
-//         password: autoPassword,
-//         email: String(formData.email || '').trim().toLowerCase(),
-//         fullName: String(formData.fullName || '').trim(),
-//         gender: ['Male', 'Female', 'Other'].includes(formData.gender) ? formData.gender : 'Male',
-//         dateOfBirth: String(formData.dateOfBirth || '').trim() || '1995-01-01',
-//         phone: cleanPhone,
-//         address: 'Hospital Outpatient Visitor',
-//         bloodGroup: 'O+',
-//         relativeName: String(formData.fullName || 'Attendant').trim(),
-//         relativeRelationship: 'Self',
-//         relativePhone: cleanPhone,
-//       },
-//       {
-//         skipAuth: true,
-//         headers: { 'Content-Type': 'application/json' },
-//         timeout: 8000,
-//       }
-//     );
-//   } catch (regErr) {
-//     // 409: patient already registered in DB (normal for returning patients).
-//     // Any other error is non-fatal: proceed to call booking endpoint.
-//   }
-
-//   // 2. Book appointment via POST /patient-appointments/book-from-landing
-//   // Note: bloodGroup is excluded from the appointment booking payload per backend specification.
-//   const payload = {
-//     fullName: String(formData.fullName || '').trim().slice(0, 150),
-//     email: String(formData.email || '').trim().toLowerCase().slice(0, 150),
-//     phone: cleanPhone,
-//     dateOfBirth: String(formData.dateOfBirth || '').trim(),
-//     gender: ['Male', 'Female', 'Other'].includes(formData.gender)
-//       ? formData.gender
-//       : 'Male',
-//     doctorId: Number(formData.doctorId),
-//     appointmentDateTime: String(formData.appointmentDateTime || '').trim(),
-//     reason: formData.reason ? String(formData.reason).trim().slice(0, 500) : null,
-//   };
-
-//   try {
-//     const response = await axiosInstance.post(
-//       '/patient-appointments/book-from-landing',
-//       payload,
-//       {
-//         skipAuth: true,
-//         headers: {
-//           'Content-Type': 'application/json',
-//         },
-//       }
-//     );
-
-//     return response.data;
-//   } catch (error) {
-//     const status = error.response?.status;
-//     const errorData = error.response?.data;
-
-//     let displayMessage =
-//       errorData?.message ||
-//       error.message ||
-//       'Unable to reserve appointment at this time. Please try again.';
-
-//     // Construct a rich error object
-//     const bookingError = new Error(displayMessage);
-//     bookingError.status = status;
-//     bookingError.errors = errorData?.errors || [];
-//     bookingError.serverData = errorData;
-//     bookingError.isSlotConflict = status === 409;
-//     bookingError.isValidationError = status === 422;
-//     bookingError.isServerError = status === 500 || !status;
-
-//     throw bookingError;
-//   }
-// };
-
 export const bookAppointmentFromLanding = async (formData) => {
-  const cleanPhone = String(formData.phone || '')
-    .replace(/\D/g, '')
-    .slice(0, 10);
+  const cleanPhone = String(formData.phone || '').replace(/\D/g, '').slice(0, 10);
 
-  // 1. Ensure patient record exists
-  try {
-    const autoUsername = `pat_${cleanPhone}`;
-    const autoPassword = `Patient@${cleanPhone}!`;
+  // Prepare full payload with date, slot, and blood group variants
+  const dateTimeStr = String(formData.appointmentDateTime || '').trim();
+  const dateStr = String(formData.appointmentDate || dateTimeStr.split('T')[0] || '').trim();
+  const timeSlotStr = formData.timeSlot || dateTimeStr.split('T')[1] || '';
 
-    await axiosInstance?.post(
-      '/patient-auth/register',
-      {
-        username: autoUsername,
-        password: autoPassword,
-        email: String(formData.email || '').trim().toLowerCase(),
-        fullName: String(formData.fullName || '').trim(),
-        gender: ['Male', 'Female', 'Other'].includes(formData.gender)
-          ? formData.gender
-          : 'Male',
-        dateOfBirth: String(formData.dateOfBirth || '').trim() || '1995-01-01',
-        phone: cleanPhone,
-        address: 'Hospital Outpatient Visitor',
-        bloodGroup: 'O+',
-        relativeName: String(formData.fullName || 'Attendant').trim(),
-        relativeRelationship: 'Self',
-        relativePhone: cleanPhone,
-      },
-      {
-        skipAuth: true,
-        headers: { 'Content-Type': 'application/json' },
-        timeout: 8000,
-      }
-    );
-  } catch (regErr) {
-    // Continue if patient already exists or registration fails.
-  }
-
-  // 2. Prepare appointment payload
   const payload = {
     fullName: String(formData.fullName || '').trim().slice(0, 150),
     email: String(formData.email || '').trim().toLowerCase().slice(0, 150),
     phone: cleanPhone,
-    dateOfBirth: String(formData.dateOfBirth || '').trim(),
+    dateOfBirth: String(formData.dateOfBirth || '').trim() || '1995-01-01',
     gender: ['Male', 'Female', 'Other'].includes(formData.gender)
       ? formData.gender
       : 'Male',
+    bloodGroup: formData.bloodGroup || 'O+',
+    blood_group: formData.bloodGroup || 'O+',
     doctorId: Number(formData.doctorId),
-    appointmentDateTime: String(formData.appointmentDateTime || '').trim(),
-    reason: formData.reason
-      ? String(formData.reason).trim().slice(0, 500)
-      : null,
+    appointmentDateTime: dateTimeStr,
+    appointmentDate: dateStr,
+    timeSlot: timeSlotStr,
+    specialization: formData.specialization || formData.specialty || '',
+    department: formData.department || formData.specialization || formData.specialty || '',
+    reason: formData.reason ? String(formData.reason).trim().slice(0, 500) : null,
   };
 
-  try {
-    // 3. First API call
+  const executeBooking = async () => {
     const response = await axiosInstance.post(
       '/patient-appointments/book-from-landing',
       payload,
@@ -158,47 +41,99 @@ export const bookAppointmentFromLanding = async (formData) => {
         headers: {
           'Content-Type': 'application/json',
         },
+        timeout: 10000,
       }
     );
 
-    // 4. Call second API only when first API returns status 200
-    if (response.status === 200) {
-      const secondResponse = await axiosInstance.post(
-        'https://w827bccp-5000.inc1.devtunnels.ms/api/v1/patient-appointments/book-from-landing',
-        payload,
-        {
-          skipAuth: true,
-          headers: {
-            'Content-Type': 'application/json',
-          },
-        }
-      );
-
-      return {
-        success: true,
-        firstResponse: response.data,
-        secondResponse: secondResponse.data,
-      };
+    if (response.data && response.data.success === false) {
+      const serverErr = new Error(response.data.message || 'Hospital system rejected appointment reservation.');
+      serverErr.serverData = response.data;
+      throw serverErr;
     }
 
     return response.data;
+  };
 
-  } catch (error) {
-    const status = error.response?.status;
-    const errorData = error.response?.data;
+  try {
+    return await executeBooking();
+  } catch (firstErr) {
+    const firstMsg = String(firstErr.response?.data?.message || firstErr.message || '').toLowerCase();
+    const isPatientDbConstraint =
+      firstMsg.includes('patients') ||
+      firstMsg.includes('blood_group') ||
+      firstMsg.includes('cannot insert the value null');
 
-    const displayMessage =
+    // Only attempt inline patient registration if the database specifically complained about missing patient record
+    if (isPatientDbConstraint) {
+      try {
+        const autoUsername = `pat_${cleanPhone}`;
+        const autoPassword = `Patient@${cleanPhone}!`;
+        await axiosInstance.post(
+          '/patient-auth/register',
+          {
+            username: autoUsername,
+            password: autoPassword,
+            email: String(formData.email || '').trim().toLowerCase(),
+            fullName: String(formData.fullName || '').trim(),
+            firstname: String(formData.fullName || '').trim(),
+            gender: ['Male', 'Female', 'Other'].includes(formData.gender) ? formData.gender : 'Male',
+            dateOfBirth: String(formData.dateOfBirth || '').trim() || '1995-01-01',
+            phone: cleanPhone,
+            address: 'Hospital Outpatient Visitor',
+            bloodGroup: formData.bloodGroup || 'O+',
+            relativeName: String(formData.fullName || 'Attendant').trim(),
+            relativeRelationship: 'Self',
+            relativePhone: cleanPhone,
+          },
+          {
+            skipAuth: true,
+            headers: { 'Content-Type': 'application/json' },
+            timeout: 6000,
+          }
+        );
+        return await executeBooking();
+      } catch {
+        // If registration also fails, proceed to surface original error
+      }
+    }
+
+    const status = firstErr.response?.status;
+    const errorData = firstErr.response?.data;
+    const isTimeout =
+      firstErr.isTimeout ||
+      firstErr.code === 'ECONNABORTED' ||
+      /timeout/i.test(firstErr.message || '');
+    const isNetworkError =
+      firstErr.isNetworkError ||
+      firstErr.message === 'Network Error' ||
+      firstErr.code === 'ERR_NETWORK' ||
+      (!firstErr.response && !status);
+
+    let displayMessage =
       errorData?.message ||
-      error.message ||
-      'Unable to reserve appointment at this time. Please try again.';
+      errorData?.error ||
+      (typeof errorData === 'string' ? errorData : null);
 
+    if (!displayMessage) {
+      if (isTimeout) {
+        displayMessage = `Server timeout: The hospital backend server took too long to respond.`;
+      } else if (isNetworkError) {
+        displayMessage = `Unable to connect to hospital server. Please verify backend service status.`;
+      } else {
+        displayMessage = firstErr.message || 'Unable to reserve appointment at this time. Please try again.';
+      }
+    }
+
+    // Construct a rich error object
     const bookingError = new Error(displayMessage);
     bookingError.status = status;
     bookingError.errors = errorData?.errors || [];
     bookingError.serverData = errorData;
     bookingError.isSlotConflict = status === 409;
     bookingError.isValidationError = status === 422;
-    bookingError.isServerError = status === 500 || !status;
+    bookingError.isServerError = typeof status === 'number' && status >= 500 && status < 600;
+    bookingError.isTimeout = isTimeout;
+    bookingError.isNetworkError = isNetworkError;
 
     throw bookingError;
   }
