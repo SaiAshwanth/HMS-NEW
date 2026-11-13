@@ -11,11 +11,14 @@ import {
   CheckCircle2,
   AlertCircle,
   Plus,
+  CalendarPlus,
 } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
+import { useUIStore } from '../../../stores/uiStore';
 
 export const AdminAppointmentsView = () => {
   const { appointments } = useAdmin();
+  const { openAppointmentModal } = useUIStore();
   const [searchQuery, setSearchQuery] = useState(''); // local: each page searches on its own
   const [selectedStatus, setSelectedStatus] = useState('All');
   const [selectedDept, setSelectedDept] = useState('All');
@@ -54,6 +57,14 @@ export const AdminAppointmentsView = () => {
             Active outpatient queues, assigned consulting physicians, time slots, and token numbers.
           </p>
         </div>
+        {/* Opens the same Book Appointment popup as the landing page */}
+        <button
+          onClick={() => openAppointmentModal()}
+          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm cursor-pointer self-start sm:self-auto shrink-0"
+        >
+          <CalendarPlus className="w-4 h-4" />
+          <span>Book Appointment</span>
+        </button>
       </div>
 
       {/* Filter and Search Bar */}

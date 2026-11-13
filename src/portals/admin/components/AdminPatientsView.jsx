@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { UserPlus, Search, Users2, BedDouble, Download, AlertCircle, RefreshCw, Edit2 } from 'lucide-react';
+import { UserPlus, Search, Users2, BedDouble, Download, AlertCircle, RefreshCw, Edit2, CalendarPlus } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
+import { useUIStore } from '../../../stores/uiStore';
 import adminService from '../services/adminService';
 import { usePagedList } from '../hooks/usePagedList';
 import { Pagination } from '../../superadmin/components/Pagination.jsx';
@@ -31,6 +32,7 @@ export const AdminPatientsView = () => {
     setPatientToEdit,
     showToast,
   } = useAdmin();
+  const { openAppointmentModal } = useUIStore();
   const [searchQuery, setSearchQuery] = useState(''); // local: each page searches on its own
 
   const [selectedBloodGroup, setSelectedBloodGroup] = useState('');
@@ -134,6 +136,13 @@ export const AdminPatientsView = () => {
           >
             <UserPlus className="w-4 h-4" />
             <span>Register New Patient</span>
+          </button>
+          <button
+            onClick={() => openAppointmentModal()}
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-teal-700 bg-white border border-teal-300 hover:bg-teal-50 rounded-lg transition-colors shadow-sm cursor-pointer"
+          >
+            <CalendarPlus className="w-4 h-4" />
+            <span>Book Appointment</span>
           </button>
         </div>
       </div>
