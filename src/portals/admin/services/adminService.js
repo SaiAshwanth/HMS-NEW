@@ -176,6 +176,40 @@ export const normalizeDoctorRecord = (d) => {
 
 export const adminService = {
   /**
+   * The logged-in Admin's own profile (user id comes from the token). Resolves null when no profile exists yet.
+   * GET /api/v1/admin-profile
+   */
+  getMyProfile: async () => {
+    try {
+      const res = await axiosInstance.get('/admin-profile');
+      return res.data?.data || null;
+    } catch (err) {
+      // 404 "Admin profile not found." = no profile yet. A "Route not found" 404 means the API isn't deployed, so surface it.
+      const message = err.response?.data?.message || '';
+      if (err.response?.status === 404 && !/route not found/i.test(message)) return null;
+      throw err;
+    }
+  },
+
+  /**
+   * Create my profile (first save only)
+   * POST /api/v1/admin-profile
+   */
+  createMyProfile: async (payload) => {
+    const res = await axiosInstance.post('/admin-profile', payload);
+    return res.data;
+  },
+
+  /**
+   * Update my profile (send the complete form; a field left out is saved as null)
+   * PUT /api/v1/admin-profile
+   */
+  updateMyProfile: async (payload) => {
+    const res = await axiosInstance.put('/admin-profile', payload);
+    return res.data;
+  },
+
+  /**
    * Every registered patient, page by page (Export CSV)
    * GET /api/v1/admin-profile/patients?page=1..N
    */

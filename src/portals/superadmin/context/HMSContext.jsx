@@ -422,14 +422,28 @@ export const extractApiError = (error, fallbackMessage) => {
   return { message, fieldErrors, status };
 };
 
-// Maps the registration form fields to the POST /patient-auth/register body. Shared with the admin portal.
+// Maps the PatientRegistrationModal form to the POST /patient-auth/register body.
+// Shared by the Super Admin and Admin portals so both send the same request.
 export const buildPatientRegistrationPayload = (patientData) => {
+  const fName = String(patientData.firstName || patientData.FirstName || '').trim();
+  const lName = String(patientData.lastName !== undefined ? (patientData.lastName || '') : (patientData.LastName || '')).trim();
+  const combinedFullName = String(
+    patientData.fullName ||
+    patientData.FullName ||
+    patientData.name ||
+    `${fName}${lName ? ' ' + lName : ''}`
+  ).trim();
+
   const payload = {
     username: String(patientData.username || '').trim(),
     password: patientData.password,
     email: String(patientData.email || '').trim(),
-    fullName: String(patientData.name || patientData.fullName || '').trim(),
-    firstname: String(patientData.name || patientData.fullName || '').trim(),
+    firstName: fName || undefined,
+    FirstName: fName || undefined,
+    lastName: lName || null,
+    LastName: lName || null,
+    fullName: combinedFullName,
+    FullName: combinedFullName,
     gender: patientData.gender,
     dateOfBirth: patientData.dob || patientData.dateOfBirth,
     phone: String(patientData.phone || '').trim(),
@@ -438,7 +452,6 @@ export const buildPatientRegistrationPayload = (patientData) => {
     relativeRelationship: String(patientData.relative?.relationship || patientData.relativeRelation || patientData.relativeRelationship || '').trim(),
     relativePhone: String(patientData.relative?.phone || patientData.relativePhone || '').trim(),
   };
-
   if (patientData.bloodGroup && patientData.bloodGroup !== '-- Leave Optional / Not Tested --' && patientData.bloodGroup !== '-- Select Blood Group --' && patientData.bloodGroup !== 'Unknown / Not Tested') {
     payload.bloodGroup = patientData.bloodGroup;
   }
@@ -467,6 +480,53 @@ export const buildPatientRegistrationPayload = (patientData) => {
     payload.chiefComplaint = patientData.chiefComplaint.trim();
   }
   return payload;
+};
+
+// Saves a PatientEditModal record: PUT /admin-profile/patients/:id. Shared by the Super Admin and Admin
+// portals so both save the same way. The PUT clears any optional field left out, so the full profile is sent.
+// Throws an Error carrying .fieldErrors (API field names) with the server's validation details spelled out.
+export const savePatientUpdate = async (patientId, r) => {
+  const digits10 = (v) => String(v || '').replace(/\D/g, '').slice(-10);
+  const orNull = (v) => (v == null || String(v).trim() === '' ? null : String(v).trim());
+  const firstName = orNull(r.firstName ?? r.FirstName);
+  const lastName = orNull(r.lastName ?? r.LastName);
+
+  const payload = {
+    firstName,
+    lastName,
+    fullName: [firstName, lastName].filter(Boolean).join(' ') || orNull(r.fullName),
+    gender: orNull(r.gender),
+    dateOfBirth: orNull(r.dateOfBirth),
+    phone: orNull(digits10(r.phone)),
+    email: String(r.email || '').trim(),
+    address: orNull(r.address),
+    bloodGroup: orNull(r.bloodGroup),
+    relativeName: orNull(r.relativeName),
+    relativeRelationship: orNull(r.relativeRelationship),
+    relativePhone: orNull(digits10(r.relativePhone)),
+  };
+  // Optional fields go only when set (the API has rejected allergies: null)
+  ['allergies', 'height', 'weight'].forEach((k) => {
+    if (orNull(r[k]) != null) payload[k] = typeof r[k] === 'string' ? r[k].trim() : r[k];
+  });
+
+  try {
+    const res = await axiosInstance.put(`/admin-profile/patients/${encodeURIComponent(patientId)}`, payload);
+    return { payload, data: res.data };
+  } catch (error) {
+    const parsed = extractApiError(error, 'Could not update patient.');
+    // Validation errors may come as [{ field|path|param, message|msg }]
+    const details = (error.response?.data?.errors || [])
+      .map((e) => [e?.field || e?.path || e?.param, e?.message || e?.msg])
+      .filter(([f, m]) => f || m);
+    const err = new Error(
+      details.length ? `${parsed.message} ${details.map(([f, m]) => (f ? `${f}: ${m}` : m)).join('; ')}` : parsed.message
+    );
+    err.fieldErrors = { ...parsed.fieldErrors, ...Object.fromEntries(details.filter(([f]) => f)) };
+    err.status = parsed.status;
+    console.error('PUT /admin-profile/patients failed', { payload, response: error.response?.data });
+    throw err;
+  }
 };
 
 // Maps the registration form fields to the POST /doctor-auth/register body. Shared with the admin portal.
@@ -885,52 +945,7 @@ export const HMSProvider = ({ children }) => {
       `${fName}${lName ? ' ' + lName : ''}`
     ).trim();
 
-    const payload = {
-      username: String(patientData.username || '').trim(),
-      password: patientData.password,
-      email: String(patientData.email || '').trim(),
-      firstName: fName || undefined,
-      FirstName: fName || undefined,
-      lastName: lName || null,
-      LastName: lName || null,
-      fullName: combinedFullName,
-      FullName: combinedFullName,
-      gender: patientData.gender,
-      dateOfBirth: patientData.dob || patientData.dateOfBirth,
-      phone: String(patientData.phone || '').trim(),
-      address: String(patientData.address || '').trim(),
-      relativeName: String(patientData.relative?.name || patientData.relativeName || '').trim(),
-      relativeRelationship: String(patientData.relative?.relationship || patientData.relativeRelation || patientData.relativeRelationship || '').trim(),
-      relativePhone: String(patientData.relative?.phone || patientData.relativePhone || '').trim(),
-    };
-
-    if (patientData.bloodGroup && patientData.bloodGroup !== '-- Leave Optional / Not Tested --' && patientData.bloodGroup !== '-- Select Blood Group --' && patientData.bloodGroup !== 'Unknown / Not Tested') {
-      payload.bloodGroup = patientData.bloodGroup;
-    }
-    if (patientData.allergies && patientData.allergies.trim()) {
-      payload.allergies = patientData.allergies.trim();
-    }
-    if (patientData.height) {
-      const h = Number(String(patientData.height).replace(/[^0-9.]/g, ''));
-      if (!isNaN(h) && h > 0) payload.height = h;
-    }
-    if (patientData.weight) {
-      const w = Number(String(patientData.weight).replace(/[^0-9.]/g, ''));
-      if (!isNaN(w) && w > 0) payload.weight = w;
-    }
-    if (patientData.department && patientData.department.trim()) {
-      payload.department = patientData.department.trim();
-    }
-    if (patientData.assignedDoctorId || patientData.doctorId) {
-      const dId = Number(patientData.assignedDoctorId || patientData.doctorId);
-      if (!isNaN(dId) && dId > 0) payload.doctorId = dId;
-    }
-    if (patientData.admissionType && patientData.admissionType.trim()) {
-      payload.admissionType = patientData.admissionType.trim();
-    }
-    if (patientData.chiefComplaint && patientData.chiefComplaint.trim()) {
-      payload.chiefComplaint = patientData.chiefComplaint.trim();
-    }
+    const payload = buildPatientRegistrationPayload(patientData);
 
     let responseData;
     try {
@@ -1044,7 +1059,14 @@ export const HMSProvider = ({ children }) => {
     return newPatient;
   };
 
-  const updatePatient = (id, updates) => {
+  // Saves to the backend first (same call as the Admin portal), then updates the on-screen list.
+  const updatePatient = async (id, updates) => {
+    try {
+      await savePatientUpdate(id, updates);
+    } catch (err) {
+      showToast('Patient Update Failed', err.message, 'error');
+      throw err;
+    }
     const targetIdStr = String(id);
     let updatedTarget = null;
     setPatients((prev) =>

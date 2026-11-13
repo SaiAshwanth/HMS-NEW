@@ -40,6 +40,7 @@ export const AdminProvider = ({ children }) => {
 
   // Selected item detail modals
   const [selectedPatient, setSelectedPatient] = useState(null);
+  const [patientToEdit, setPatientToEdit] = useState(null);
   const [selectedDoctor, setSelectedDoctor] = useState(null);
   const [selectedPharmacist, setSelectedPharmacist] = useState(null);
 
@@ -204,6 +205,8 @@ export const AdminProvider = ({ children }) => {
     fetchPatients,
     selectedPatient,
     setSelectedPatient,
+    patientToEdit,
+    setPatientToEdit,
 
     // Doctors
     doctors,

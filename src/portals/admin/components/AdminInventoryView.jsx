@@ -11,7 +11,8 @@ import {
 import { useAdmin } from '../context/AdminContext';
 
 export const AdminInventoryView = () => {
-  const { inventoryItems, searchQuery, setSearchQuery } = useAdmin();
+  const { inventoryItems } = useAdmin();
+  const [searchQuery, setSearchQuery] = useState(''); // local: each page searches on its own
   const [categoryFilter, setCategoryFilter] = useState('All');
 
   const categories = ['All', ...new Set(inventoryItems.map((i) => i.category).filter(Boolean))];
