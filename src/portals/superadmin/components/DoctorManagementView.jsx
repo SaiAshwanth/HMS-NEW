@@ -32,17 +32,24 @@ export const DoctorManagementView = () => {
     doctorsError,
     fetchDoctors,
     doctorPaginationMeta,
-    searchQuery,
-    setSearchQuery,
     setIsDoctorModalOpen,
     setSelectedDoctorForDetail,
     setDoctorToEdit,
     deactivateDoctor,
-    formatINR
+    formatINR,
+    resetDoctorSearch
   } = useHMS();
 
+  const [searchQuery, setSearchQuery] = useState('');
   const [selectedSpecialty, setSelectedSpecialty] = useState('All');
   const [viewMode, setViewMode] = useState('table');
+
+  // Clear module search & reset pending operations when navigating away from Doctor Management
+  useEffect(() => {
+    return () => {
+      resetDoctorSearch?.();
+    };
+  }, [resetDoctorSearch]);
 
   // Deactivation confirmation modal state
   const [deactivateDoctorTarget, setDeactivateDoctorTarget] = useState(null);

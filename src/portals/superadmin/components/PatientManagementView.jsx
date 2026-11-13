@@ -23,20 +23,27 @@ export const PatientManagementView = () => {
     patientsError,
     fetchPatients,
     patientPaginationMeta,
-    searchQuery,
-    setSearchQuery,
     setIsPatientModalOpen,
     setSelectedPatientForDetail,
     getPatientDetailsByKey,
     dischargePatient,
     patientToEdit,
-    setPatientToEdit
+    setPatientToEdit,
+    resetPatientSearch
   } = useHMS();
 
+  const [searchQuery, setSearchQuery] = useState('');
   const [selectedDept, setSelectedDept] = useState('All');
   const [selectedBloodGroup, setSelectedBloodGroup] = useState('All');
   const [selectedStatus, setSelectedStatus] = useState('All');
   const [loadingDetailId, setLoadingDetailId] = useState(null);
+
+  // Clear module search & reset pending operations when navigating away from Patient Management
+  useEffect(() => {
+    return () => {
+      resetPatientSearch?.();
+    };
+  }, [resetPatientSearch]);
 
   // Discharge confirmation modal state (matches Doctor Deactivation pattern)
   const [dischargePatientTarget, setDischargePatientTarget] = useState(null);

@@ -697,6 +697,44 @@ export const HMSProvider = ({ children }) => {
   const [pharmacistsError, setPharmacistsError] = useState(null);
   const [selectedPharmacistForDetail, setSelectedPharmacistForDetail] = useState(null);
 
+  // Default dataset caches and in-flight request tracking to prevent stale search results & cross-module contamination
+  const defaultPatientsRef = useRef(patients);
+  const defaultPatientMetaRef = useRef(patientPaginationMeta);
+
+  const defaultDoctorsRef = useRef(doctors);
+  const defaultDoctorMetaRef = useRef(doctorPaginationMeta);
+
+  const defaultPharmacistsRef = useRef(pharmacists);
+  const defaultPharmacistMetaRef = useRef(pharmacistPaginationMeta);
+
+  const latestPatientRequestIdRef = useRef(0);
+  const latestDoctorRequestIdRef = useRef(0);
+  const latestPharmacistRequestIdRef = useRef(0);
+
+  const resetPatientSearch = useCallback(() => {
+    latestPatientRequestIdRef.current++;
+    if (defaultPatientsRef.current && defaultPatientsRef.current.length > 0) {
+      setPatients(defaultPatientsRef.current);
+      setPatientPaginationMeta(defaultPatientMetaRef.current);
+    }
+  }, []);
+
+  const resetDoctorSearch = useCallback(() => {
+    latestDoctorRequestIdRef.current++;
+    if (defaultDoctorsRef.current && defaultDoctorsRef.current.length > 0) {
+      setDoctors(defaultDoctorsRef.current);
+      setDoctorPaginationMeta(defaultDoctorMetaRef.current);
+    }
+  }, []);
+
+  const resetPharmacistSearch = useCallback(() => {
+    latestPharmacistRequestIdRef.current++;
+    if (defaultPharmacistsRef.current && defaultPharmacistsRef.current.length > 0) {
+      setPharmacists(defaultPharmacistsRef.current);
+      setPharmacistPaginationMeta(defaultPharmacistMetaRef.current);
+    }
+  }, []);
+
   const [wardBeds, setWardBeds] = useState(() => {
     try {
       const saved = localStorage.getItem('lunar_beds_v2');
@@ -757,9 +795,17 @@ export const HMSProvider = ({ children }) => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
   const setActiveModule = useCallback((mod) => {
-    setActiveModuleRaw(mod);
+    setActiveModuleRaw((prevMod) => {
+      if (prevMod !== mod) {
+        setSearchQuery('');
+        resetPatientSearch();
+        resetDoctorSearch();
+        resetPharmacistSearch();
+      }
+      return mod;
+    });
     setIsMobileSidebarOpen(false);
-  }, []);
+  }, [resetPatientSearch, resetDoctorSearch, resetPharmacistSearch]);
 
   const toggleMobileSidebar = useCallback(() => {
     setIsMobileSidebarOpen((prev) => !prev);
@@ -784,10 +830,12 @@ export const HMSProvider = ({ children }) => {
 
   const [toast, setToast] = useState(null);
 
-  // Sync to localStorage
+  // Sync default baseline datasets to localStorage (prevent overwriting with transient search queries)
   useEffect(() => {
     try {
-      localStorage.setItem('lunar_patients_v2', JSON.stringify(patients));
+      if (defaultPatientsRef.current && defaultPatientsRef.current.length > 0) {
+        localStorage.setItem('lunar_patients_v2', JSON.stringify(defaultPatientsRef.current));
+      }
     } catch (e) {
       console.error(e);
     }
@@ -795,8 +843,8 @@ export const HMSProvider = ({ children }) => {
 
   useEffect(() => {
     try {
-      if (patientPaginationMeta && patientPaginationMeta.total > 0) {
-        localStorage.setItem('lunar_patient_meta_v2', JSON.stringify(patientPaginationMeta));
+      if (defaultPatientMetaRef.current && defaultPatientMetaRef.current.total > 0) {
+        localStorage.setItem('lunar_patient_meta_v2', JSON.stringify(defaultPatientMetaRef.current));
       }
     } catch (e) {
       console.error(e);
@@ -805,8 +853,8 @@ export const HMSProvider = ({ children }) => {
 
   useEffect(() => {
     try {
-      if (doctorPaginationMeta && doctorPaginationMeta.total > 0) {
-        localStorage.setItem('lunar_doctor_meta_v2', JSON.stringify(doctorPaginationMeta));
+      if (defaultDoctorMetaRef.current && defaultDoctorMetaRef.current.total > 0) {
+        localStorage.setItem('lunar_doctor_meta_v2', JSON.stringify(defaultDoctorMetaRef.current));
       }
     } catch (e) {
       console.error(e);
@@ -815,8 +863,10 @@ export const HMSProvider = ({ children }) => {
 
   useEffect(() => {
     try {
-      localStorage.setItem('lunar_doctors_v2', JSON.stringify(doctors));
-      window.dispatchEvent(new CustomEvent('hms_doctors_updated', { detail: doctors }));
+      if (defaultDoctorsRef.current && defaultDoctorsRef.current.length > 0) {
+        localStorage.setItem('lunar_doctors_v2', JSON.stringify(defaultDoctorsRef.current));
+        window.dispatchEvent(new CustomEvent('hms_doctors_updated', { detail: defaultDoctorsRef.current }));
+      }
     } catch (e) {
       console.error(e);
     }
@@ -1018,6 +1068,7 @@ export const HMSProvider = ({ children }) => {
     setPatients((prev) => sortPatientsLatestFirst([newPatient, ...prev]));
     setAllPatients((prev) => sortPatientsLatestFirst([newPatient, ...prev]));
     allPatientsCacheRef.current = sortPatientsLatestFirst([newPatient, ...allPatientsCacheRef.current]);
+    defaultPatientsRef.current = sortPatientsLatestFirst([newPatient, ...(defaultPatientsRef.current || [])]);
     setPatientPaginationMeta((prev) => ({
       ...prev,
       total: (prev?.total || 0) + 1,
@@ -1096,6 +1147,17 @@ export const HMSProvider = ({ children }) => {
         String(prev.PatientMRN) === targetIdStr;
       return isMatch ? { ...prev, ...updates } : prev;
     });
+    if (defaultPatientsRef.current) {
+      defaultPatientsRef.current = defaultPatientsRef.current.map((p) => {
+        const isMatch =
+          String(p.id) === targetIdStr ||
+          String(p.PatientId) === targetIdStr ||
+          String(p.patientId) === targetIdStr ||
+          String(p.mrn) === targetIdStr ||
+          String(p.PatientMRN) === targetIdStr;
+        return isMatch ? { ...p, ...updates } : p;
+      });
+    }
     showToast('Record Updated', 'Patient details updated in Lunar Hospitals database.', 'info');
   };
 
@@ -1115,6 +1177,13 @@ export const HMSProvider = ({ children }) => {
           : p
       )
     );
+    if (defaultPatientsRef.current) {
+      defaultPatientsRef.current = defaultPatientsRef.current.map((p) =>
+        String(p.id) === targetIdStr || String(p.PatientId) === targetIdStr || String(p.patientId) === targetIdStr || String(p.mrn) === targetIdStr
+          ? { ...p, status: 'Discharged', wardBed: undefined }
+          : p
+      );
+    }
 
     setWardBeds((prev) =>
       prev.map((bed) =>
@@ -1132,10 +1201,15 @@ export const HMSProvider = ({ children }) => {
 
   // Fetch Doctors roster from CareSphere HIMS (GET /doctor-profiles)
   const fetchDoctors = useCallback(async (options = {}) => {
+    const isDefaultFetch = !options?.search && (!options?.filters || Object.keys(options.filters).length === 0) && (!options?.page || options.page === 1);
+    const reqId = ++latestDoctorRequestIdRef.current;
     setLoadingDoctors(true);
     setDoctorsError(null);
     try {
       const res = await doctorProfileService.getDoctorProfiles(options);
+      if (reqId !== latestDoctorRequestIdRef.current) {
+        return { doctors: [], meta: null };
+      }
       const rawList = res.doctors || [];
       const normalized = rawList.map((d, idx) => normalizeDoctorRecord(d, idx));
       const sorted = sortDoctorsLatestFirst(normalized);
@@ -1145,8 +1219,18 @@ export const HMSProvider = ({ children }) => {
         setDoctorPaginationMeta(res.meta);
       }
 
+      if (isDefaultFetch) {
+        defaultDoctorsRef.current = sorted;
+        if (res.meta) {
+          defaultDoctorMetaRef.current = res.meta;
+        }
+      }
+
       return { doctors: sorted, meta: res.meta };
     } catch (err) {
+      if (reqId !== latestDoctorRequestIdRef.current) {
+        return { doctors: [], meta: null };
+      }
       console.error('Failed to fetch doctors from API:', err);
       const status = err.response?.status;
       const is500 = status === 500;
@@ -1163,7 +1247,9 @@ export const HMSProvider = ({ children }) => {
       setDoctors([]);
       return { doctors: [], meta: null };
     } finally {
-      setLoadingDoctors(false);
+      if (reqId === latestDoctorRequestIdRef.current) {
+        setLoadingDoctors(false);
+      }
     }
   }, []);
 
@@ -1180,10 +1266,15 @@ export const HMSProvider = ({ children }) => {
 
   // Fetch Pharmacists from CareSphere HIMS (GET /superadmin/pharmacists)
   const fetchPharmacists = useCallback(async (options = {}) => {
+    const isDefaultFetch = !options?.search && (!options?.page || options.page === 1);
+    const reqId = ++latestPharmacistRequestIdRef.current;
     setLoadingPharmacists(true);
     setPharmacistsError(null);
     try {
       const res = await pharmacistService.getPharmacists(options);
+      if (reqId !== latestPharmacistRequestIdRef.current) {
+        return { pharmacists: [], meta: null };
+      }
       const list = Array.isArray(res.pharmacists) ? res.pharmacists : [];
       setPharmacists(list);
 
@@ -1191,23 +1282,40 @@ export const HMSProvider = ({ children }) => {
         setPharmacistPaginationMeta(res.meta);
       }
 
+      if (isDefaultFetch) {
+        defaultPharmacistsRef.current = list;
+        if (res.meta) {
+          defaultPharmacistMetaRef.current = res.meta;
+        }
+      }
+
       return res;
     } catch (err) {
+      if (reqId !== latestPharmacistRequestIdRef.current) {
+        return { pharmacists: [], meta: null };
+      }
       const parsed = extractPharmacistApiError(err, 'Failed to fetch pharmacists roster.');
       setPharmacistsError(parsed);
       setPharmacists([]);
       return { pharmacists: [], meta: null };
     } finally {
-      setLoadingPharmacists(false);
+      if (reqId === latestPharmacistRequestIdRef.current) {
+        setLoadingPharmacists(false);
+      }
     }
   }, []);
 
   // Fetch Patients roster from backend with search, filters & pagination (GET /superadmin/patients)
   const fetchPatients = useCallback(async (options = {}) => {
+    const isDefaultFetch = !options?.search && (!options?.filters || Object.keys(options.filters).length === 0) && (!options?.page || options.page === 1);
+    const reqId = ++latestPatientRequestIdRef.current;
     setLoadingPatients(true);
     setPatientsError(null);
     try {
       const res = await superAdminPatientService.getPatients(options);
+      if (reqId !== latestPatientRequestIdRef.current) {
+        return { patients: [], meta: null };
+      }
       const sorted = sortPatientsLatestFirst(res.patients || []);
       setPatients(sorted);
 
@@ -1215,13 +1323,20 @@ export const HMSProvider = ({ children }) => {
         setPatientPaginationMeta(res.meta);
       }
 
-      if (options?.page === 1 || !options?.page) {
+      if (isDefaultFetch) {
+        defaultPatientsRef.current = sorted;
+        if (res.meta) {
+          defaultPatientMetaRef.current = res.meta;
+        }
         allPatientsCacheRef.current = sorted;
         setAllPatients(sorted);
       }
 
       return { patients: sorted, meta: res.meta };
     } catch (err) {
+      if (reqId !== latestPatientRequestIdRef.current) {
+        return { patients: [], meta: null };
+      }
       console.error('Failed to fetch patients from API:', err);
       const status = err.response?.status;
       let message = err.response?.data?.message || err.message || 'Failed to fetch patients from server.';
@@ -1234,7 +1349,9 @@ export const HMSProvider = ({ children }) => {
       setPatients([]);
       return { patients: [], meta: null };
     } finally {
-      setLoadingPatients(false);
+      if (reqId === latestPatientRequestIdRef.current) {
+        setLoadingPatients(false);
+      }
     }
   }, []);
 
@@ -1926,6 +2043,9 @@ export const HMSProvider = ({ children }) => {
       addUser,
       formatINR,
       resetToDefaultData,
+      resetPatientSearch,
+      resetDoctorSearch,
+      resetPharmacistSearch,
     }),
     [
       patients,
@@ -1999,6 +2119,9 @@ export const HMSProvider = ({ children }) => {
       addUser,
       formatINR,
       resetToDefaultData,
+      resetPatientSearch,
+      resetDoctorSearch,
+      resetPharmacistSearch,
     ]
   );
 

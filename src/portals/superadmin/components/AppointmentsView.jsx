@@ -107,6 +107,17 @@ export const AppointmentsView = () => {
     pageSize: 10,
   });
 
+  const latestRequestIdRef = useRef(0);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      latestRequestIdRef.current++;
+    };
+  }, []);
+
   useEffect(() => {
     filtersRef.current = {
       fromDate,
@@ -269,6 +280,7 @@ export const AppointmentsView = () => {
         return;
       }
       isFetchingRef.current = true;
+      const reqId = ++latestRequestIdRef.current;
 
       // Full loading screen only while initial request is pending
       if (!hasLoadedOnceRef.current) {
@@ -290,26 +302,35 @@ export const AppointmentsView = () => {
         if (activeStatus && activeStatus !== 'All') filters.status = activeStatus;
 
         const res = await superAdminAppointmentService.getAppointments(filters);
+        if (!isMountedRef.current || reqId !== latestRequestIdRef.current) {
+          return;
+        }
         setAppointments(res.appointments || []);
         if (res.meta) {
           setPaginationMeta(res.meta);
         }
         hasLoadedOnceRef.current = true;
 
-        // Keep global HMSContext synchronized for sidebar badge & dashboard counter
-        if (typeof setContextAppointmentsRef.current === 'function') {
+        // Keep global HMSContext synchronized for sidebar badge & dashboard counter on default listing only
+        const isDefaultFetch = !activeSearch && !activeFrom && !activeTo && activeDoc === 'All' && activePat === 'All' && activeStatus === 'All' && activePage === 1;
+        if (isDefaultFetch && typeof setContextAppointmentsRef.current === 'function') {
           setContextAppointmentsRef.current(res.appointments);
         }
       } catch (err) {
+        if (!isMountedRef.current || reqId !== latestRequestIdRef.current) {
+          return;
+        }
         const parsed = extractApiError(err, 'Failed to fetch appointments from backend API.');
         setError(parsed);
         if (parsed.status !== 401 && showToastRef.current) {
           showToastRef.current('Fetch Error', parsed.message, 'error');
         }
       } finally {
-        isFetchingRef.current = false;
-        setLoading(false);
-        setInitialLoading(false);
+        if (isMountedRef.current && reqId === latestRequestIdRef.current) {
+          isFetchingRef.current = false;
+          setLoading(false);
+          setInitialLoading(false);
+        }
       }
     },
     []

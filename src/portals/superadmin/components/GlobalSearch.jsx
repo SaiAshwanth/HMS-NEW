@@ -31,8 +31,7 @@ const matchesQuery = (q, fields) => {
 
 export const GlobalSearch = () => {
   const {
-    searchQuery,
-    setSearchQuery,
+    activeModule,
     patients,
     doctors,
     pharmacists,
@@ -47,6 +46,8 @@ export const GlobalSearch = () => {
     placeholder = 'Search users, patients, doctors, appointments...',
   } = useHMS();
 
+  // Completely independent search query state for Global Search
+  const [searchQuery, setSearchQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [loadingLive, setLoadingLive] = useState(false);
@@ -55,18 +56,32 @@ export const GlobalSearch = () => {
 
   const wrapperRef = useRef(null);
   const inputRef = useRef(null);
+  const latestSearchRequestIdRef = useRef(0);
+
+  // Clear Global Search whenever activeModule changes (switching modules)
+  useEffect(() => {
+    latestSearchRequestIdRef.current++;
+    setSearchQuery('');
+    setOpen(false);
+    setLiveResults(null);
+    setLoadingLive(false);
+    setSearchError(null);
+  }, [activeModule]);
 
   const query = searchQuery.trim();
 
   // Debounced server-side search across Users, Patients, Doctors, Pharmacists, and Appointments (GET /superadmin/search)
   useEffect(() => {
     if (!query) {
+      latestSearchRequestIdRef.current++;
       setLiveResults(null);
       setLoadingLive(false);
       setSearchError(null);
+      setOpen(false);
       return;
     }
 
+    const reqId = ++latestSearchRequestIdRef.current;
     setLoadingLive(true);
     setSearchError(null);
 
@@ -77,17 +92,21 @@ export const GlobalSearch = () => {
           page: 1,
           pageSize: MAX_PER_GROUP,
         });
+        if (reqId !== latestSearchRequestIdRef.current) return;
         setLiveResults(res);
       } catch (err) {
-        setSearchError(err?.response?.data?.message || err?.message || 'GET /superadmin/search route returned error.');
+        if (reqId !== latestSearchRequestIdRef.current) return;
+        setSearchError(err?.response?.data?.message || err?.message || `${searchLabel} route returned error.`);
         setLiveResults(null);
       } finally {
-        setLoadingLive(false);
+        if (reqId === latestSearchRequestIdRef.current) {
+          setLoadingLive(false);
+        }
       }
     }, 250);
 
     return () => clearTimeout(timer);
-  }, [query, searchService]);
+  }, [query, searchService, searchLabel]);
 
   // Transform live server-side search results into categorized display groups
   const groups = useMemo(() => {
@@ -336,8 +355,9 @@ export const GlobalSearch = () => {
   };
 
   const viewAll = (moduleKey) => {
-    setActiveModule(moduleKey);
+    setSearchQuery('');
     setOpen(false);
+    setActiveModule(moduleKey);
   };
 
   const handleKeyDown = (e) => {
