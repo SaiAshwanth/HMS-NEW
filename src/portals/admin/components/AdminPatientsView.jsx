@@ -214,7 +214,11 @@ export const AdminPatientsView = () => {
                 </tr>
               ) : (
                 paginatedPatients.map((p) => (
-                  <tr key={p.id} className="hover:bg-slate-50/80 transition-colors">
+                  <tr
+                    key={p.id}
+                    onClick={() => setSelectedPatient(p)}
+                    className="hover:bg-slate-50/80 transition-colors cursor-pointer"
+                  >
                     <td className="py-3.5 px-4">
                       <span className="font-mono text-[11px] font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded border border-teal-200 whitespace-nowrap">
                         {p.mrn}
@@ -276,7 +280,8 @@ export const AdminPatientsView = () => {
                     </td>
 
                     {/* Same buttons as the Super Admin Patient Management view */}
-                    <td className="py-3.5 px-4 text-right">
+                    {/* Row click opens View; clicks in the Actions cell must not also trigger it */}
+                    <td className="py-3.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           onClick={() => setSelectedPatient(p)}

@@ -41,6 +41,26 @@ export {
   timeToMinutes
 };
 
+// Normalized fingerprint of the editable doctor fields, used to tell whether an edit changed anything.
+// (Inputs hand back strings, so numbers/days are normalized before comparing.)
+const editSnapshot = (v) =>
+  JSON.stringify([
+    String(v.firstName || '').trim(),
+    String(v.lastName || '').trim(),
+    v.gender || '',
+    v.specialty || '',
+    String(Number(v.experience)),
+    String(v.qualification || '').trim(),
+    String(v.phone || ''),
+    String(v.email || '').trim(),
+    String(Number(v.consultationFee)),
+    String(v.roomNumber || '').trim(),
+    String(v.licenseNumber || '').trim(),
+    v.opdTimings || '',
+    [...(v.selectedDays || [])].sort().join(','),
+    v.status || '',
+  ]);
+
 export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {}) => {
   const {
     isDoctorModalOpen,
@@ -82,6 +102,7 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
   // Backend (server-side) field errors; client-side errors are derived live below
   const [serverErrors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [initialEditSnapshot, setInitialEditSnapshot] = useState(null); // edit mode: values the form opened with
 
   // Specialities API state
   const [specialities, setSpecialities] = useState([]);
@@ -129,51 +150,43 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
       const rawName = editingDoctor.name || '';
       const cleanName = rawName.replace(/^Dr\.?\s*/i, '').trim();
       const nameParts = cleanName.split(' ');
-      const parsedFirst = editingDoctor.firstName || nameParts[0] || '';
-      const parsedLast = editingDoctor.lastName || nameParts.slice(1).join(' ') || '';
-      const parsedPhone = editingDoctor.phone
-        ? String(editingDoctor.phone).replace('+91', '').replace(/\D/g, '').slice(-10)
-        : '';
-      const parsedFee =
-        editingDoctor.consultationFee !== undefined && editingDoctor.consultationFee !== null
-          ? Number(editingDoctor.consultationFee)
-          : 1000;
-      const parsedExp =
-        editingDoctor.experience !== undefined && editingDoctor.experience !== null
-          ? Number(editingDoctor.experience)
-          : 10;
-      const parsedDays =
-        Array.isArray(editingDoctor.availableDays) && editingDoctor.availableDays.length > 0
-          ? editingDoctor.availableDays
-          : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
-      const rawTimings =
-        editingDoctor.opdTimings ||
-        (editingDoctor.opdStartTime && editingDoctor.opdEndTime
-          ? `${editingDoctor.opdStartTime} - ${editingDoctor.opdEndTime}`
-          : '09:00 AM - 02:00 PM');
-      const parsedTimings = formatOpdTimings12H(rawTimings);
-      const parsedSpecialty = editingDoctor.specialty || editingDoctor.specialization || 'Cardiology';
-      const parsedGender = editingDoctor.gender || 'Male';
-      const parsedQualification = editingDoctor.qualification || editingDoctor.qualificationDegree || '';
-      const parsedEmail = editingDoctor.email || '';
-      const parsedRoom = editingDoctor.roomNumber || editingDoctor.opdCabin || 'OPD Suite 201';
-      const parsedLicense = editingDoctor.licenseNumber || editingDoctor.registrationNumber || '';
-      const parsedStatus = editingDoctor.status || editingDoctor.dutyStatus || 'On Duty';
+      const initial = {
+        firstName: editingDoctor.firstName || nameParts[0] || '',
+        lastName: editingDoctor.lastName || nameParts.slice(1).join(' ') || '',
+        gender: editingDoctor.gender || '',
+        specialty: editingDoctor.specialty || 'Cardiology',
+        experience: editingDoctor.experience !== undefined ? editingDoctor.experience : 10,
+        qualification: editingDoctor.qualification || '',
+        phone: editingDoctor.phone
+          ? editingDoctor.phone.replace('+91', '').replace(/[^0-9]/g, '').slice(-10)
+          : '',
+        email: editingDoctor.email || '',
+        consultationFee: editingDoctor.consultationFee !== undefined ? editingDoctor.consultationFee : 1000,
+        roomNumber: editingDoctor.roomNumber || 'OPD Suite 201',
+        licenseNumber: editingDoctor.licenseNumber || '',
+        opdTimings: editingDoctor.opdTimings || '09:00 AM - 02:00 PM',
+        selectedDays:
+          Array.isArray(editingDoctor.availableDays) && editingDoctor.availableDays.length > 0
+            ? editingDoctor.availableDays
+            : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+        status: editingDoctor.status || 'On Duty',
+      };
 
-      setFirstName(parsedFirst);
-      setLastName(parsedLast);
-      setGender(parsedGender);
-      setSpecialty(parsedSpecialty);
-      setExperience(parsedExp);
-      setQualification(parsedQualification);
-      setPhone(parsedPhone);
-      setEmail(parsedEmail);
-      setConsultationFee(parsedFee);
-      setRoomNumber(parsedRoom);
-      setLicenseNumber(parsedLicense);
-      setOpdTimings(parsedTimings);
-      setSelectedDays(parsedDays);
-      setStatus(parsedStatus);
+      setFirstName(initial.firstName);
+      setLastName(initial.lastName);
+      setGender(initial.gender);
+      setSpecialty(initial.specialty);
+      setExperience(initial.experience);
+      setQualification(initial.qualification);
+      setPhone(initial.phone);
+      setEmail(initial.email);
+      setConsultationFee(initial.consultationFee);
+      setRoomNumber(initial.roomNumber);
+      setLicenseNumber(initial.licenseNumber);
+      setOpdTimings(initial.opdTimings);
+      setSelectedDays(initial.selectedDays);
+      setStatus(initial.status);
+      setInitialEditSnapshot(editSnapshot(initial)); // Save stays disabled until something differs from this
       setUsername(editingDoctor.username || '');
       setPassword('');
       setConfirmPassword('');
@@ -212,6 +225,7 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
       setOpdTimings('09:00 AM - 02:00 PM');
       setSelectedDays(['Mon', 'Tue', 'Wed', 'Thu', 'Fri']);
       setStatus('On Duty');
+      setInitialEditSnapshot(null);
       setUsername('');
       setPassword('');
       setConfirmPassword('');
@@ -301,6 +315,15 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
     if (confirmPassword !== password) clientErrors.confirmPassword = 'Passwords do not match';
   }
 
+  // Edit mode: true once any editable field differs from what the form opened with
+  const isEditDirty =
+    Boolean(editingDoctor) &&
+    initialEditSnapshot !== null &&
+    editSnapshot({
+      firstName, lastName, gender, specialty, experience, qualification, phone, email,
+      consultationFee, roomNumber, licenseNumber, opdTimings, selectedDays, status,
+    }) !== initialEditSnapshot;
+
   // Form validity check for button enable/disable and submit prevention
   const isFormValid = Object.keys(clientErrors).length === 0 && !isSubmitting;
 
@@ -338,8 +361,10 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    // Prevent submission if form is invalid or (when editing) no changes were made
-    if (!isFormValid || (editingDoctor && !isChanged) || !attemptSubmit()) return;
+    // Edit: nothing changed, nothing to save
+    if (editingDoctor && !isEditDirty) return;
+    // attemptSubmit runs first so an invalid edit highlights and focuses the problem field
+    if (!attemptSubmit() || !isFormValid) return;
 
     setIsSubmitting(true);
     try {
@@ -873,7 +898,7 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
             </button>
             <button
               type="submit"
-              disabled={isSaveDisabled}
+disabled={isSaveDisabled}
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               {isSubmitting ? (
@@ -893,3 +918,4 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
     </div>
   );
 };
+
