@@ -30,7 +30,7 @@ export const useFormValidation = ({ isOpen, clientErrors, serverErrors = {} }) =
   }, [isOpen]);
 
   const markTouched = (e) => {
-    const name = e?.target?.name;
+    const name = typeof e === 'string' ? e : e?.target?.name;
     if (name) setTouched((prev) => (prev[name] ? prev : { ...prev, [name]: true }));
   };
 
