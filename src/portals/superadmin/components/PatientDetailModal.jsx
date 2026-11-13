@@ -28,12 +28,13 @@ export const PatientDetailModal = ({ onOpenEdit }) => {
     setPatientToEdit
   } = useHMS();
 
+  // Hooks must run before the early return, or React errors when a patient is opened.
+  const [showDischargeConfirm, setShowDischargeConfirm] = useState(false);
+  const [isDischarging, setIsDischarging] = useState(false);
+
   if (!selectedPatientForDetail) return null;
 
   const p = selectedPatientForDetail;
-
-  const [showDischargeConfirm, setShowDischargeConfirm] = useState(false);
-  const [isDischarging, setIsDischarging] = useState(false);
 
   // Split name if first/last not explicitly present
   const firstName = p.firstName || (p.name ? p.name.split(' ')[0] : '—');
@@ -291,7 +292,8 @@ export const PatientDetailModal = ({ onOpenEdit }) => {
                   4. Patient System Identification & Admission State
                 </span>
               </div>
-              {p.status !== 'Discharged' && (
+              {/* Admin portal has no discharge API, so it doesn't pass dischargePatient */}
+              {dischargePatient && p.status !== 'Discharged' && (
                 <button
                   type="button"
                   onClick={() => setShowDischargeConfirm(true)}

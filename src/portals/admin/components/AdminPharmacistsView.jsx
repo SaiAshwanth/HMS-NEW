@@ -21,9 +21,8 @@ export const AdminPharmacistsView = () => {
     pharmacistsError,
     fetchPharmacists,
     setSelectedPharmacist,
-    searchQuery,
-    setSearchQuery,
   } = useAdmin();
+  const [searchQuery, setSearchQuery] = useState(''); // local: each page searches on its own
 
   const [selectedShift, setSelectedShift] = useState('All');
 

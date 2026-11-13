@@ -1,261 +1,24 @@
 import React, { useState, useEffect } from 'react';
-import { UserPlus, Search, Users2, BedDouble, Download, AlertCircle, RefreshCw, Pencil, X, HeartPulse, CheckCircle2 } from 'lucide-react';
+import { UserPlus, Search, Users2, BedDouble, Download, AlertCircle, RefreshCw, Edit2 } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
 import adminService from '../services/adminService';
 import { usePagedList } from '../hooks/usePagedList';
-import { extractApiError } from '../../superadmin/context/HMSContext.jsx';
 import { Pagination } from '../../superadmin/components/Pagination.jsx';
-import { PhoneInput } from '../../superadmin/components/PhoneInput.jsx';
 
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 const selectCls =
   'px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600';
-const RELATIONSHIPS = ['Spouse', 'Father', 'Mother', 'Son', 'Daughter', 'Brother', 'Sister', 'Legal Guardian', 'Friend / Caregiver', 'Other Relative'];
 
-// Input styling copied from the Super Admin PatientRegistrationModal so Edit and Register look the same.
-const fieldCls = (err, bg = 'bg-slate-50') =>
+// Input styling matching the Super Admin modals (also used by AdminSettingsView).
+export const fieldCls = (err, bg = 'bg-slate-50') =>
   `w-full px-3 py-2 text-xs ${bg} border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
     err ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
   }`;
-const labelCls = 'block text-xs font-semibold text-slate-700 mb-1';
-const Req = () => <span className="text-rose-500">*</span>;
-const digits10 = (v) => (v || '').replace(/\D/g, '').slice(-10);
+export const labelCls = 'block text-xs font-semibold text-slate-700 mb-1';
+export const Req = () => <span className="text-rose-500">*</span>;
+export const digits10 = (v) => (v || '').replace(/\D/g, '').slice(-10);
 
-// Sends the full profile on save, since the backend clears fields left out of a PUT.
-const EditPatientModal = ({ patient, onClose }) => {
-  const { fetchPatients, showToast, logAudit } = useAdmin();
-  const [form, setForm] = useState(() => ({
-    fullName: patient.name || '',
-    gender: patient.gender === 'Unspecified' ? '' : patient.gender,
-    dateOfBirth: (patient.DateOfBirth || '').slice(0, 10),
-    phone: digits10(patient.phone),
-    email: patient.email || '',
-    address: patient.address || '',
-    bloodGroup: patient.bloodGroup || '',
-    relativeName: patient.relative?.name || '',
-    relativeRelationship: patient.relative?.relationship || '',
-    relativePhone: digits10(patient.relative?.phone),
-  }));
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const [fieldErrors, setFieldErrors] = useState({});
-  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
-  const setDigits = (key) => (d) => setForm((f) => ({ ...f, [key]: d }));
-  const fieldError = (key) => fieldErrors[key] && <p className="text-[11px] text-rose-500 mt-1">{fieldErrors[key]}</p>;
-  const relationships = RELATIONSHIPS.includes(form.relativeRelationship) || !form.relativeRelationship
-    ? RELATIONSHIPS
-    : [form.relativeRelationship, ...RELATIONSHIPS];
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setSaving(true);
-    setError('');
-    setFieldErrors({});
-    const payload = Object.fromEntries(
-      Object.entries(form).map(([k, v]) => [k, v.trim() || (k === 'email' ? '' : null)])
-    );
-    // The form doesn't edit these, but the PUT clears any optional field left out.
-    ['height', 'weight', 'allergies'].forEach((k) => {
-      if (patient[k] != null) payload[k] = patient[k];
-    });
-    try {
-      await adminService.updatePatient(patient.PatientId, payload);
-    } catch (err) {
-      const parsed = extractApiError(err, 'Could not update patient.');
-      setError(parsed.message);
-      setFieldErrors(parsed.fieldErrors);
-      setSaving(false);
-      return;
-    }
-    logAudit('Patient', 'Patient Updated', `Updated record of ${payload.fullName} (${patient.mrn}).`);
-    showToast('Patient Updated', `${payload.fullName}'s record was saved.`);
-    fetchPatients();
-    onClose();
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
-      <div className="relative w-full max-w-3xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-6">
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 bg-slate-900 text-white border-b border-slate-800">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-teal-600 flex items-center justify-center text-white">
-              <Pencil className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-white leading-tight">Edit Patient · Lunar Hospitals</h2>
-              <p className="text-xs text-slate-300 font-mono">{patient.mrn}</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="p-6 space-y-6 max-h-[82vh] overflow-y-auto">
-          {error && (
-            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2.5">
-              <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {/* Section 1: Patient Personal Details */}
-          <div>
-            <div className="flex items-center gap-2 pb-2 mb-3 border-b border-slate-100">
-              <span className="text-xs font-bold text-teal-800 uppercase tracking-wider flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-teal-600"></span>
-                1. Patient Personal Details
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5">
-              <div className="sm:col-span-2">
-                <label className={labelCls}>Full Name <Req /></label>
-                <input type="text" required value={form.fullName} onChange={set('fullName')} className={fieldCls(fieldErrors.fullName)} />
-                {fieldError('fullName')}
-              </div>
-
-              <div>
-                <label className={labelCls}>Gender <Req /></label>
-                <select required value={form.gender} onChange={set('gender')} className={fieldCls(fieldErrors.gender)}>
-                  <option value="">Select</option>
-                  <option value="Male">Male</option>
-                  <option value="Female">Female</option>
-                  <option value="Other">Other</option>
-                </select>
-                {fieldError('gender')}
-              </div>
-
-              <div>
-                <label className={labelCls}>Date of Birth <Req /></label>
-                <input
-                  type="date"
-                  required
-                  value={form.dateOfBirth}
-                  max={new Date().toISOString().split('T')[0]}
-                  onChange={set('dateOfBirth')}
-                  className={`${fieldCls(fieldErrors.dateOfBirth)} font-mono`}
-                />
-                {fieldError('dateOfBirth')}
-              </div>
-
-              <div>
-                <label className={labelCls}>Contact Phone Number (+91) <Req /></label>
-                <PhoneInput name="phone" value={form.phone} onChange={setDigits('phone')} error={fieldErrors.phone} />
-                {fieldError('phone')}
-              </div>
-
-              <div>
-                <label className={labelCls}>Email Address</label>
-                <input type="email" maxLength={150} value={form.email} onChange={set('email')} className={fieldCls(fieldErrors.email)} />
-                {fieldError('email')}
-              </div>
-
-              <div className="sm:col-span-3">
-                <label className={labelCls}>Residential Address (India) <Req /></label>
-                <input type="text" required value={form.address} onChange={set('address')} className={fieldCls(fieldErrors.address)} />
-                {fieldError('address')}
-              </div>
-            </div>
-          </div>
-
-          {/* Section 2: Relative / Attendant */}
-          <div className="p-4 bg-teal-50/50 rounded-xl border border-teal-100">
-            <div className="flex items-center gap-2 pb-2 mb-3 border-b border-teal-200/60">
-              <Users2 className="w-4 h-4 text-teal-700" />
-              <span className="text-xs font-bold text-teal-900 uppercase tracking-wider">
-                2. Accompanying Relative / Attendant Details
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              <div>
-                <label className="block text-xs font-semibold text-slate-800 mb-1">Relative Person Name</label>
-                <input type="text" value={form.relativeName} onChange={set('relativeName')} className={fieldCls(fieldErrors.relativeName, 'bg-white')} />
-                {fieldError('relativeName')}
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-800 mb-1">Relationship to Patient</label>
-                <select value={form.relativeRelationship} onChange={set('relativeRelationship')} className={fieldCls(fieldErrors.relativeRelationship, 'bg-white')}>
-                  <option value="">Select</option>
-                  {relationships.map((r) => <option key={r} value={r}>{r}</option>)}
-                </select>
-                {fieldError('relativeRelationship')}
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-800 mb-1">Relative Phone (+91)</label>
-                <PhoneInput
-                  name="relativePhone"
-                  value={form.relativePhone}
-                  onChange={setDigits('relativePhone')}
-                  error={fieldErrors.relativePhone}
-                  bgClassName="bg-white"
-                />
-                {fieldError('relativePhone')}
-              </div>
-            </div>
-          </div>
-
-          {/* Section 3: Blood Group */}
-          <div>
-            <div className="flex items-center gap-2 pb-2 mb-3 border-b border-slate-100">
-              <HeartPulse className="w-4 h-4 text-teal-700" />
-              <span className="text-xs font-bold text-teal-800 uppercase tracking-wider">3. Blood Group</span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              <div className="p-3 bg-amber-50/50 rounded-lg border border-amber-200/60">
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-semibold text-slate-800">Blood Group</label>
-                  <span className="text-[10px] uppercase font-bold text-amber-700 bg-amber-100 px-1.5 py-0.2 rounded">Optional</span>
-                </div>
-                <select
-                  value={form.bloodGroup}
-                  onChange={set('bloodGroup')}
-                  className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-600 font-semibold text-slate-800"
-                >
-                  <option value="">-- Leave Optional / Not Tested --</option>
-                  {BLOOD_GROUPS.map((b) => <option key={b} value={b}>{b}</option>)}
-                </select>
-                {fieldError('bloodGroup')}
-              </div>
-            </div>
-          </div>
-
-          {/* Action Buttons */}
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={saving}
-              className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex items-center gap-2 px-5 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              {saving ? 'Saving...' : 'Save Patient Changes'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-};
-
-// Same table as the Super Admin Patient Management view, plus registration and editing.
+// Same table as the Super Admin Patient Management view; View / Edit open the shared Super Admin modals.
 export const AdminPatientsView = () => {
   const {
     patients,
@@ -265,13 +28,12 @@ export const AdminPatientsView = () => {
     fetchPatients,
     setSelectedPatient,
     setIsPatientModalOpen,
-    searchQuery,
-    setSearchQuery,
+    setPatientToEdit,
     showToast,
   } = useAdmin();
+  const [searchQuery, setSearchQuery] = useState(''); // local: each page searches on its own
 
   const [selectedBloodGroup, setSelectedBloodGroup] = useState('');
-  const [editingPatient, setEditingPatient] = useState(null);
 
   // Pagination state (10 records per page by default)
   const [currentPage, setCurrentPage] = useState(1);
@@ -513,22 +275,25 @@ export const AdminPatientsView = () => {
                       )}
                     </td>
 
-                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                      <button
-                        onClick={() => setSelectedPatient(p)}
-                        className="px-2.5 py-1 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors cursor-pointer"
-                      >
-                        View
-                      </button>
-                      <button
-                        onClick={() => setEditingPatient(p)}
-                        disabled={p.isGuest}
-                        title={!p.isGuest ? undefined : 'Guest patient (no login): cannot be edited'}
-                        className="ml-1.5 inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-teal-50"
-                      >
-                        <Pencil className="w-3 h-3" />
-                        Edit
-                      </button>
+                    {/* Same buttons as the Super Admin Patient Management view */}
+                    <td className="py-3.5 px-4 text-right">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => setSelectedPatient(p)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors disabled:opacity-60 cursor-pointer"
+                        >
+                          <span>View</span>
+                        </button>
+                        <button
+                          onClick={() => setPatientToEdit(p)}
+                          disabled={p.isGuest}
+                          title={p.isGuest ? 'Guest patient (no login): cannot be edited' : undefined}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 rounded-md transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          <Edit2 className="w-3 h-3" />
+                          Edit
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -550,7 +315,6 @@ export const AdminPatientsView = () => {
         />
       </div>
 
-      {editingPatient && <EditPatientModal patient={editingPatient} onClose={() => setEditingPatient(null)} />}
     </div>
   );
 };

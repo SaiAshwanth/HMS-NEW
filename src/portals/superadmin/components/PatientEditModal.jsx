@@ -241,48 +241,9 @@ export const PatientEditModal = ({ patient, onClose }) => {
 
   const todayStr = new Date().toISOString().split('T')[0];
 
-  // Mandatory fields client-side validation
-  const isFormValid = useMemo(() => {
-    const trimmedFirst = firstName.trim();
-    const cleanP = cleanPhone(phone);
-    const trimmedEmail = email.trim();
-    const trimmedAddress = address.trim();
-    const trimmedRelName = relativeName.trim();
-    const cleanRelP = cleanPhone(relativePhone);
-    const trimmedComplaint = chiefComplaint.trim();
-
-    return (
-      Boolean(trimmedFirst) &&
-      Boolean(gender) &&
-      Boolean(dob) &&
-      dob <= todayStr &&
-      cleanP.length === 10 &&
-      Boolean(trimmedEmail) &&
-      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail) &&
-      Boolean(trimmedAddress) &&
-      Boolean(trimmedRelName) &&
-      Boolean(relativeRelation) &&
-      cleanRelP.length === 10 &&
-      Boolean(department.trim()) &&
-      Boolean(trimmedComplaint)
-    );
-  }, [
-    firstName,
-    gender,
-    dob,
-    phone,
-    email,
-    address,
-    relativeName,
-    relativeRelation,
-    relativePhone,
-    department,
-    chiefComplaint,
-    todayStr,
-  ]);
-
-  // Save changes button is only enabled when valid changes exist and submission is not running
-  const canSave = isDirty && isFormValid && !isSubmitting;
+  // Enabled as soon as any field changes; validate() on submit shows what's missing.
+  // (Gating on validity left the button grey with no explanation for records missing a required field.)
+  const canSave = isDirty && !isSubmitting;
 
   const validate = () => {
     const errs = {};
@@ -300,14 +261,23 @@ export const PatientEditModal = ({ patient, onClose }) => {
     else if (cleanPhone(relativePhone).length !== 10) errs.relativePhone = 'Enter a valid 10-digit mobile number';
     if (!department.trim()) errs.department = 'Department is required';
     if (!chiefComplaint.trim()) errs.chiefComplaint = 'Reason for visit is required';
+    if (Object.keys(errs).length) errs.general = 'Please fill in the highlighted required fields before saving.';
 
     setErrors(errs);
     return Object.keys(errs).length === 0;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!canSave || !validate()) return;
+    if (!canSave) return;
+    if (!validate()) {
+      // Bring the first highlighted field into view (the Save button sits below a long form)
+      const form = e.currentTarget;
+      requestAnimationFrame(() =>
+        form.querySelector('.border-rose-400')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      );
+      return;
+    }
 
     setIsSubmitting(true);
     try {
@@ -374,7 +344,8 @@ export const PatientEditModal = ({ patient, onClose }) => {
         Status: status,
       };
 
-      updatePatient(targetId, updatedRecord);
+      // Awaited so a failed save (admin portal PUT) shows its error instead of closing the form
+      await updatePatient(targetId, updatedRecord);
 
       // Refresh patient list from API/backend
       if (fetchPatients) {
@@ -388,7 +359,12 @@ export const PatientEditModal = ({ patient, onClose }) => {
 
       onClose();
     } catch (err) {
-      setErrors({ general: err.message || 'Failed to update patient record.' });
+      // Highlight fields the server rejected (API names -> this form's field names)
+      const apiToForm = { fullName: 'firstName', dateOfBirth: 'dob', relativeRelationship: 'relativeRelation' };
+      const fieldErrs = Object.fromEntries(
+        Object.entries(err.fieldErrors || {}).map(([k, v]) => [apiToForm[k] || k, v])
+      );
+      setErrors({ ...fieldErrs, general: err.message || 'Failed to update patient record.' });
     } finally {
       setIsSubmitting(false);
     }
@@ -809,29 +785,19 @@ export const PatientEditModal = ({ patient, onClose }) => {
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Admission Status
                 </label>
-                <select
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 font-semibold text-slate-800"
-                >
-                  <option value="Active OPD">Active OPD</option>
-                  <option value="Admitted">Admitted (Inpatient)</option>
-                  <option value="Critical">Critical Care (ICU)</option>
-                  <option value="Discharged">Discharged</option>
-                </select>
+                {/* Read-only, like MRN: status and login username can't be changed from this form (both portals) */}
+                <div className="px-3 py-2 text-xs font-semibold text-slate-600 bg-slate-100 border border-slate-200 rounded-lg cursor-not-allowed">
+                  {status || '—'}
+                </div>
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Portal Login Username
                 </label>
-                <input
-                  type="text"
-                  placeholder="e.g. username"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 font-mono"
-                />
+                <div className="px-3 py-2 text-xs font-mono text-slate-600 bg-slate-100 border border-slate-200 rounded-lg cursor-not-allowed truncate">
+                  {username || '—'}
+                </div>
               </div>
             </div>
           </div>

@@ -73,7 +73,7 @@ export const AdminSidebar = ({ mobileOpen, setMobileOpen }) => {
     { id: 'billing', label: 'Billing & Invoices', icon: Receipt, badge: pendingInvoices > 0 ? `${pendingInvoices} Pending` : undefined, badgeColor: 'bg-amber-500/20 text-amber-300' },
     { id: 'inventory', label: 'Medical Inventory', icon: Package },
     { id: 'reports', label: 'Reports & Analytics', icon: FileBarChart },
-    { id: 'settings', label: 'Admin Settings', icon: Settings },
+    { id: 'settings', label: 'My Profile & Settings', icon: Settings },
   ];
 
   const renderNavGroup = (title, items) => (

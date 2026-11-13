@@ -12,7 +12,8 @@ import {
 import { useAdmin } from '../context/AdminContext';
 
 export const AdminPharmacyView = () => {
-  const { pharmacyItems, formatINR, searchQuery, setSearchQuery } = useAdmin();
+  const { pharmacyItems, formatINR } = useAdmin();
+  const [searchQuery, setSearchQuery] = useState(''); // local: each page searches on its own
   const [categoryFilter, setCategoryFilter] = useState('All');
 
   const categories = ['All', ...new Set(pharmacyItems.map((p) => p.category).filter(Boolean))];

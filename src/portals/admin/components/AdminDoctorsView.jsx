@@ -28,9 +28,8 @@ export const AdminDoctorsView = () => {
     fetchDoctors,
     setSelectedDoctor,
     formatINR,
-    searchQuery,
-    setSearchQuery,
   } = useAdmin();
+  const [searchQuery, setSearchQuery] = useState(''); // local: each page searches on its own
 
   const [selectedSpecialty, setSelectedSpecialty] = useState('');
   const [specializations, setSpecializations] = useState([]);

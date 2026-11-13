@@ -15,7 +15,8 @@ import {
 import { useAdmin } from '../context/AdminContext';
 
 export const AdminBillingView = () => {
-  const { billingRecords, formatINR, searchQuery, setSearchQuery } = useAdmin();
+  const { billingRecords, formatINR } = useAdmin();
+  const [searchQuery, setSearchQuery] = useState(''); // local: each page searches on its own
   const [statusFilter, setStatusFilter] = useState('All');
 
   const statuses = ['All', 'Paid', 'Pending', 'Partially Paid'];

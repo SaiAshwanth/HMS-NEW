@@ -180,11 +180,8 @@ export const AdminRegistrationModals = () => {
    */
   const registerPatient = async patientData => {
     try {
-      // const payload = buildPatientRegistrationPayload(patientData);
-      const payload = {
-  ...buildPatientRegistrationPayload(patientData),
-  firstName: patientData.firstName || patientData.first_name || '',
-};
+      // Same payload builder as the Super Admin portal
+      const payload = buildPatientRegistrationPayload(patientData);
 
       const response = await adminService?.registerPatient(payload);
 
