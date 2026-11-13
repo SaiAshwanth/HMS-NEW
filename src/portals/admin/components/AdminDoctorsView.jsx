@@ -266,7 +266,11 @@ export const AdminDoctorsView = () => {
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
                 {paginatedDoctors.map((doc) => (
-                  <tr key={doc.id} className="hover:bg-slate-50/80 transition-colors">
+                  <tr
+                    key={doc.id}
+                    onClick={() => setSelectedDoctor(doc)}
+                    className="hover:bg-slate-50/80 transition-colors cursor-pointer"
+                  >
                     <td className="py-3.5 px-4">
                       <span className="font-mono text-[11px] font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded border border-teal-200 whitespace-nowrap">
                         {doc.doctorCode}
@@ -304,7 +308,8 @@ export const AdminDoctorsView = () => {
                         {doc.status}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 text-right">
+                    {/* Row click opens details; clicks in the Actions cell must not also trigger it */}
+                    <td className="py-3.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           onClick={() => setAvailabilityDoctor(doc)}

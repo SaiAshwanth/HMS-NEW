@@ -332,7 +332,11 @@ export const PatientManagementView = () => {
                   const patientKey = p.PatientId || p.patientId || p.id || p.mrn;
                   const isLoadingThis = loadingDetailId === patientKey;
                   return (
-                    <tr key={p.id || p.PatientId || p.mrn} className="hover:bg-slate-50/80 transition-colors group">
+                    <tr
+                      key={p.id || p.PatientId || p.mrn}
+                      onClick={() => !isLoadingThis && handleViewPatient(p)}
+                      className="hover:bg-slate-50/80 transition-colors group cursor-pointer"
+                    >
                       {/* MRN Column */}
                       <td className="py-3.5 px-4">
                         <span className="font-mono text-[11px] font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded border border-teal-200 whitespace-nowrap">
@@ -413,7 +417,8 @@ export const PatientManagementView = () => {
                       </td>
 
                       {/* Actions */}
-                      <td className="py-3.5 px-4 text-right">
+                      {/* Row click opens View; clicks in the Actions cell must not also trigger it */}
+                      <td className="py-3.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             onClick={() => handleViewPatient(p)}
