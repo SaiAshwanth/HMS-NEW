@@ -154,7 +154,7 @@ const ProfileHistory = () => {
     gender: patient?.gender || 'Male',
     dateOfBirth: patient?.dob || patient?.dateOfBirth || '',
     address: patient?.address || '',
-    bloodGroup: patient?.bloodGroup && patient.bloodGroup !== 'Not Tested' ? patient.bloodGroup : 'O+',
+    bloodGroup: patient?.bloodGroup && patient.bloodGroup !== 'Not Tested' ? patient.bloodGroup : '',
     height: patient?.height || '',
     weight: patient?.weight || '',
     emergencyName: patient?.relativeName || patient?.emergencyContact?.name || '',
@@ -184,7 +184,7 @@ const ProfileHistory = () => {
         gender: patient.gender || 'Male',
         dateOfBirth: patient.dob || patient.dateOfBirth || '',
         address: patient.address || '',
-        bloodGroup: patient.bloodGroup && patient.bloodGroup !== 'Not Tested' ? patient.bloodGroup : 'O+',
+        bloodGroup: patient.bloodGroup && patient.bloodGroup !== 'Not Tested' ? patient.bloodGroup : '',
         height: patient.height || '',
         weight: patient.weight || '',
         emergencyName: patient.relativeName || patient.emergencyContact?.name || '',
@@ -197,15 +197,38 @@ const ProfileHistory = () => {
     }
   }, [patient]);
 
+  const handleFirstNameChange = (e) => {
+    const val = e.target.value;
+    setFormData((p) => {
+      const trimmedLast = (p.lastName || '').trim();
+      const updatedFull = `${val.trim()}${trimmedLast ? ' ' + trimmedLast : ''}`.trim();
+      return { ...p, firstName: val, fullName: updatedFull };
+    });
+    if (errorMessage === 'First name is required.' || errorMessage === 'Full name is required.') {
+      setErrorMessage('');
+    }
+  };
+
+  const handleLastNameChange = (e) => {
+    const val = e.target.value;
+    setFormData((p) => {
+      const trimmedFirst = (p.firstName || '').trim();
+      const updatedFull = `${trimmedFirst}${val.trim() ? ' ' + val.trim() : ''}`.trim();
+      return { ...p, lastName: val, fullName: updatedFull };
+    });
+  };
+
   const handleSave = async (e) => {
     e.preventDefault();
     if (isSaving) return;
     setErrorMessage('');
 
-    const calculatedFullName = (formData.fullName || `${formData.firstName || ''} ${formData.lastName || ''}`.trim()).trim();
+    const trimmedFirst = (formData.firstName || '').trim();
+    const trimmedLast = (formData.lastName || '').trim();
+    const calculatedFullName = `${trimmedFirst}${trimmedLast ? ' ' + trimmedLast : ''}`.trim() || formData.fullName?.trim() || '';
 
-    if (!calculatedFullName) {
-      setErrorMessage('Full name is required.');
+    if (!trimmedFirst) {
+      setErrorMessage('First name is required.');
       return;
     }
     const phoneDigits = (formData.phone || '').replace(/\D/g, '');
@@ -244,13 +267,15 @@ const ProfileHistory = () => {
     setIsSaving(true);
     try {
       await updateProfile({
+        firstName: trimmedFirst,
+        lastName: trimmedLast,
         fullName: calculatedFullName,
-        gender: formData.gender,
+        gender: formData.gender || 'Male',
         dateOfBirth: formData.dateOfBirth,
         phone: formData.phone.trim(),
         email: formData.email ? formData.email.trim() : null,
         address: formData.address.trim(),
-        bloodGroup: formData.bloodGroup || null,
+        bloodGroup: formData.bloodGroup && formData.bloodGroup !== 'Not Tested' ? formData.bloodGroup : 'O+',
         height: formData.height !== '' && formData.height !== null ? Number(formData.height) : null,
         weight: formData.weight !== '' && formData.weight !== null ? Number(formData.weight) : null,
         allergies: allergies.length > 0 ? allergies.join(', ') : null,
@@ -510,8 +535,18 @@ const ProfileHistory = () => {
         {/* Basic Personal Info */}
         <SectionCard icon={User} title="PERSONAL INFORMATION">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-            <InputField label="First Name *" {...f('firstName')} placeholder="e.g. Aarav" />
-            <InputField label="Last Name" {...f('lastName')} placeholder="e.g. Sharma" />
+            <InputField
+              label="First Name *"
+              value={formData.firstName}
+              onChange={handleFirstNameChange}
+              placeholder="First Name"
+            />
+            <InputField
+              label="Last Name"
+              value={formData.lastName}
+              onChange={handleLastNameChange}
+              placeholder="Last Name"
+            />
             <SelectField
               label="Gender *"
               value={formData.gender}
@@ -528,13 +563,13 @@ const ProfileHistory = () => {
               onChange={handlePhoneChange}
               onKeyDown={handlePhoneKeyDown}
               onBlur={handlePhoneBlur}
-              placeholder="e.g. 9876543210"
+              placeholder="10-digit mobile number"
               maxLength={10}
               error={phoneError}
             />
-            <InputField label="Email Address" type="email" {...f('email')} placeholder="e.g. aarav.sharma@example.com" />
+            <InputField label="Email Address" type="email" {...f('email')} placeholder="name@example.com" />
             <div className="sm:col-span-2 lg:col-span-3">
-              <InputField label="Residential Address *" {...f('address')} placeholder="e.g. Madinaguda, Hyderabad" />
+              <InputField label="Residential Address *" {...f('address')} placeholder="Residential street address, city" />
             </div>
           </div>
         </SectionCard>
@@ -545,11 +580,10 @@ const ProfileHistory = () => {
             <SelectField
               label="Blood Group"
               value={formData.bloodGroup}
+              placeholder="Select Blood Group"
               onChange={(e) => setFormData((p) => ({ ...p, bloodGroup: e.target.value }))}
               options={['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-']}
             />
-            <InputField label="Height (cm)" type="number" {...f('height')} placeholder="e.g. 165" />
-            <InputField label="Weight (kg)" type="number" {...f('weight')} placeholder="e.g. 60" />
           </div>
 
           {/* Allergies */}
@@ -634,7 +668,7 @@ const ProfileHistory = () => {
         {/* Emergency Contact */}
         <SectionCard icon={Shield} title="EMERGENCY CONTACT">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <InputField label="Contact Name" {...f('emergencyName')} placeholder="e.g. Spouse / Relative" />
+            <InputField label="Contact Name" {...f('emergencyName')} placeholder="Full name of contact person" />
             <SelectField
               label="Relationship"
               {...f('emergencyRelation')}

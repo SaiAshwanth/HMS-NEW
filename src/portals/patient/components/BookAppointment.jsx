@@ -1,16 +1,25 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { usePatient } from '../context/PatientContext';
-import { Clock, CheckCircle2, ArrowRight, ArrowLeft, Video, MapPin, Star, ShieldCheck, FileText, Home } from 'lucide-react';
+import { patientService } from '../services/patientService';
+import { Clock, CheckCircle2, ArrowRight, ArrowLeft, Video, MapPin, Star, ShieldCheck, FileText, Home, Search, X, Calendar, AlertCircle, RefreshCw } from 'lucide-react';
 
 const ff = "'Plus Jakarta Sans', system-ui, sans-serif";
 const PRIMARY = '#0D9488';
 const PRIMARY_DARK = '#0F766E';
 
+// Configurable flag to enable or disable the Video Call feature
+export const VIDEO_CALL_ENABLED = false;
+
 const formatSlotTo24h = (dateStr, slotStr) => {
   if (!slotStr) return `${dateStr}T10:00`;
-  const match = slotStr.match(/(\d+):(\d+)\s*(AM|PM)/i);
-  if (!match) return `${dateStr}T${slotStr}`;
+  const clean = String(slotStr).trim();
+  if (/^\d{1,2}:\d{2}$/.test(clean)) {
+    const [h, m] = clean.split(':');
+    return `${dateStr}T${h.padStart(2, '0')}:${m}`;
+  }
+  const match = clean.match(/(\d+):(\d+)\s*(AM|PM)/i);
+  if (!match) return `${dateStr}T${clean}`;
   let h = parseInt(match[1], 10);
   const m = match[2];
   const period = match[3].toUpperCase();
@@ -18,6 +27,25 @@ const formatSlotTo24h = (dateStr, slotStr) => {
   if (period === 'AM' && h === 12) h = 0;
   const h24 = String(h).padStart(2, '0');
   return `${dateStr}T${h24}:${m}`;
+};
+
+export const formatSlotTo12h = (slotStr) => {
+  if (!slotStr) return '';
+  const clean = String(slotStr).trim();
+  const match12 = clean.match(/(\d+):(\d+)\s*(AM|PM)/i);
+  if (match12) return clean;
+  const [hStr, mStr] = clean.split(':');
+  const hNum = parseInt(hStr, 10);
+  if (isNaN(hNum)) return clean;
+  let period = 'AM';
+  let h12 = hNum;
+  if (hNum >= 12) {
+    period = 'PM';
+    if (hNum > 12) h12 = hNum - 12;
+  } else if (hNum === 0) {
+    h12 = 12;
+  }
+  return `${String(h12).padStart(2, '0')}:${mStr || '00'} ${period}`;
 };
 
 const getTomorrowDate = () => {
@@ -33,9 +61,13 @@ const BookAppointment = () => {
   const [selectedDoctor, setSelectedDoctor] = useState(() => selectedDoctorForBooking || doctors?.[0] || null);
   const [selectedDate, setSelectedDate] = useState(getTomorrowDate());
   const [selectedSlot, setSelectedSlot] = useState(() => (selectedDoctorForBooking?.timeSlots?.[0]) || (doctors?.[0]?.timeSlots?.[0]) || '10:00 AM');
+  const [liveSlots, setLiveSlots] = useState([]);
+  const [isLoadingSlots, setIsLoadingSlots] = useState(false);
+  const [noSlotsMessage, setNoSlotsMessage] = useState('');
   const [appointmentMode, setAppointmentMode] = useState('In-Person');
   const [reason, setReason] = useState('');
   const [selectedSpecialty, setSelectedSpecialty] = useState('All');
+  const [searchQuery, setSearchQuery] = useState('');
   const [createdBooking, setCreatedBooking] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState('');
@@ -43,19 +75,120 @@ const BookAppointment = () => {
   useEffect(() => {
     if (selectedDoctorForBooking) {
       setSelectedDoctor(selectedDoctorForBooking);
-      if (selectedDoctorForBooking.timeSlots?.length > 0) {
-        setSelectedSlot(selectedDoctorForBooking.timeSlots[0]);
+      if (selectedDoctorForBooking.initialReason) {
+        setReason(selectedDoctorForBooking.initialReason);
       }
       setStep(2);
     }
   }, [selectedDoctorForBooking]);
 
+  // Fetch live 15-minute slots for selected doctor and date
+  useEffect(() => {
+    if (!selectedDoctor?.id || !selectedDate) return;
+
+    let isMounted = true;
+    const fetchSlots = async () => {
+      setIsLoadingSlots(true);
+      setNoSlotsMessage('');
+      try {
+        const slots = await patientService.getDoctorSlots(selectedDoctor.id, selectedDate);
+        if (!isMounted) return;
+
+        // Check if selectedDate is today
+        const todayStr = new Date().toISOString().split('T')[0];
+        const isToday = selectedDate === todayStr;
+        const now = new Date();
+        const currentHour = now.getHours();
+        const currentMinute = now.getMinutes();
+
+        // Process and filter slots
+        const processedSlots = (slots || []).map((s) => {
+          const rawTime = s.SlotTime || s.slotTime || '';
+          const display12h = formatSlotTo12h(rawTime);
+          const isBooked = (s.SlotStatus || s.slotStatus) === 'Booked';
+
+          // Check if past slot of today
+          let isPast = false;
+          if (isToday && rawTime) {
+            const [h, m] = rawTime.split(':').map(Number);
+            if (h < currentHour || (h === currentHour && m <= currentMinute)) {
+              isPast = true;
+            }
+          }
+
+          return {
+            rawTime,
+            display12h,
+            isBooked,
+            isPast,
+            status: s.SlotStatus || s.slotStatus || 'Available'
+          };
+        }).filter(s => !s.isPast);
+
+        setLiveSlots(processedSlots);
+
+        if (processedSlots.length === 0) {
+          const dateObj = new Date(selectedDate + 'T00:00:00');
+          const dayName = dateObj.toLocaleDateString('en-US', { weekday: 'long' });
+          const daysAvailable = selectedDoctor.availableDays?.join(', ') || 'scheduled weekdays';
+          setNoSlotsMessage(
+            `Dr. ${selectedDoctor.name.replace(/^Dr\.\s*/i, '')} has no available clinic slots on ${dayName} (${selectedDate}). Available clinic days: ${daysAvailable}.`
+          );
+          setSelectedSlot('');
+        } else {
+          // Auto-select first available slot if currently selected slot isn't in available list
+          const isCurrentValid = processedSlots.some(s => !s.isBooked && (s.rawTime === selectedSlot || s.display12h === selectedSlot));
+          if (!isCurrentValid) {
+            const firstAvailable = processedSlots.find(s => !s.isBooked);
+            if (firstAvailable) {
+              setSelectedSlot(firstAvailable.rawTime);
+            } else {
+              setSelectedSlot('');
+            }
+          }
+        }
+      } catch (err) {
+        if (!isMounted) return;
+        // Fallback to doctor's fallback timeSlots if API call encounters an issue
+        const fallback = (selectedDoctor.timeSlots || []).map(t => ({
+          rawTime: t,
+          display12h: formatSlotTo12h(t),
+          isBooked: false,
+          isPast: false,
+          status: 'Available'
+        }));
+        setLiveSlots(fallback);
+        if (fallback.length > 0) {
+          setSelectedSlot(fallback[0].rawTime);
+        }
+      } finally {
+        if (isMounted) setIsLoadingSlots(false);
+      }
+    };
+
+    fetchSlots();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedDoctor?.id, selectedDate]);
+
   const specialties = ['All', ...Array.from(new Set(doctors.map(d => d.specialty).filter(Boolean)))];
-  const filteredDoctors = selectedSpecialty === 'All' ? doctors : doctors.filter(d => d.specialty === selectedSpecialty);
+  const filteredDoctors = doctors.filter((doc) => {
+    const matchesSpecialty = selectedSpecialty === 'All' || doc.specialty === selectedSpecialty;
+    if (!searchQuery.trim()) return matchesSpecialty;
+    const q = searchQuery.toLowerCase().trim();
+    const matchesQuery =
+      (doc.name && doc.name.toLowerCase().includes(q)) ||
+      (doc.specialty && doc.specialty.toLowerCase().includes(q)) ||
+      (doc.specialization && doc.specialization.toLowerCase().includes(q)) ||
+      (doc.title && doc.title.toLowerCase().includes(q)) ||
+      (doc.qualification && doc.qualification.toLowerCase().includes(q));
+    return matchesSpecialty && matchesQuery;
+  });
 
   const handleNextToSlots = (doc) => {
     setSelectedDoctor(doc);
-    if (doc.timeSlots?.length > 0) setSelectedSlot(doc.timeSlots[0]);
     setStep(2);
   };
 
@@ -73,18 +206,21 @@ const BookAppointment = () => {
     }
 
     const appointmentDateTime = formatSlotTo24h(selectedDate, selectedSlot);
+    const resolvedMode = (VIDEO_CALL_ENABLED && appointmentMode === 'Video Call') ? 'Video Call' : 'In-Person';
+    const appointmentType = resolvedMode === 'Video Call' ? 'Video Consultation' : 'OPD';
 
     setIsSubmitting(true);
     try {
       const newAppt = await addAppointment({
         doctorId: Number(selectedDoctor.id),
         appointmentDateTime,
+        appointmentType,
         reason: reason.trim(),
         doctorName: selectedDoctor.name,
         doctorSpecialty: selectedDoctor.specialty,
         doctorAvatar: selectedDoctor.avatar,
-        mode: appointmentMode,
-        location: appointmentMode === 'In-Person' ? selectedDoctor.location : 'Telehealth Virtual Suite',
+        mode: resolvedMode,
+        location: resolvedMode === 'In-Person' ? selectedDoctor.location : 'Telehealth Virtual Suite',
         fee: selectedDoctor.fee
       });
 
@@ -159,67 +295,174 @@ const BookAppointment = () => {
             <h2 className="text-xl sm:text-2xl font-extrabold uppercase tracking-tight" style={{ color: '#0F172A' }}>
               SELECT DEPARTMENT &<br />SPECIALIST
             </h2>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">Filter by specialty to choose an available physician.</p>
+            <p className="text-xs sm:text-sm text-slate-500 mt-1">Filter by specialty or search by name/specialization to choose an available physician.</p>
           </div>
 
-          {/* Specialty Chips */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none" style={{ WebkitOverflowScrolling: 'touch' }}>
-            {specialties.map((sp) => (
+          {/* Search Bar & Filter Controls */}
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}
+                  placeholder="Search doctors by name or specialization (e.g. Marcus, Cardiology)..."
+                  className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 text-slate-900 text-xs sm:text-sm placeholder:text-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 transition-all"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 rounded-full cursor-pointer"
+                    title="Clear search"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
               <button
-                key={sp}
-                onClick={() => setSelectedSpecialty(sp)}
-                className="px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-full text-[10.5px] sm:text-[11px] font-mono font-bold whitespace-nowrap uppercase tracking-wide transition-all cursor-pointer border shrink-0"
-                style={
-                  selectedSpecialty === sp
-                    ? { background: PRIMARY, color: 'white', borderColor: PRIMARY }
-                    : { background: 'white', color: '#475569', borderColor: '#e2e8f0' }
-                }
-                onMouseEnter={e => { if (selectedSpecialty !== sp) { e.currentTarget.style.borderColor = PRIMARY; e.currentTarget.style.color = PRIMARY; } }}
-                onMouseLeave={e => { if (selectedSpecialty !== sp) { e.currentTarget.style.borderColor = '#e2e8f0'; e.currentTarget.style.color = '#475569'; } }}
+                type="button"
+                className="px-4 sm:px-5 py-2.5 rounded-xl text-white font-mono font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 sm:gap-2 shrink-0 transition-colors cursor-pointer shadow-2xs active:scale-[0.98]"
+                style={{ background: PRIMARY }}
+                onMouseEnter={e => e.currentTarget.style.background = PRIMARY_DARK}
+                onMouseLeave={e => e.currentTarget.style.background = PRIMARY}
+                title="Search Doctors"
               >
-                {sp}
+                <Search className="w-3.5 h-3.5" />
+                <span>Search</span>
               </button>
-            ))}
+            </div>
+
+            {/* Specialty Chips */}
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none" style={{ WebkitOverflowScrolling: 'touch' }}>
+              {specialties.map((sp) => (
+                <button
+                  key={sp}
+                  onClick={() => setSelectedSpecialty(sp)}
+                  className="px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-full text-[10.5px] sm:text-[11px] font-mono font-bold whitespace-nowrap uppercase tracking-wide transition-all cursor-pointer border shrink-0"
+                  style={
+                    selectedSpecialty === sp
+                      ? { background: PRIMARY, color: 'white', borderColor: PRIMARY }
+                      : { background: 'white', color: '#475569', borderColor: '#e2e8f0' }
+                  }
+                  onMouseEnter={e => { if (selectedSpecialty !== sp) { e.currentTarget.style.borderColor = PRIMARY; e.currentTarget.style.color = PRIMARY; } }}
+                  onMouseLeave={e => { if (selectedSpecialty !== sp) { e.currentTarget.style.borderColor = '#e2e8f0'; e.currentTarget.style.color = '#475569'; } }}
+                >
+                  {sp}
+                </button>
+              ))}
+            </div>
+
+            {/* Search / Filter summary */}
+            {(searchQuery.trim() || selectedSpecialty !== 'All') && (
+              <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
+                <span>
+                  Showing {filteredDoctors.length} {filteredDoctors.length === 1 ? 'physician' : 'physicians'}
+                  {searchQuery.trim() && (
+                    <> matching &ldquo;<span className="font-semibold text-slate-800">{searchQuery}</span>&rdquo;</>
+                  )}
+                  {selectedSpecialty !== 'All' && (
+                    <> in <span className="font-semibold text-teal-700">{selectedSpecialty}</span></>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => { setSearchQuery(''); setSelectedSpecialty('All'); }}
+                  className="text-teal-700 hover:text-teal-900 font-bold hover:underline cursor-pointer"
+                >
+                  Reset
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Doctor Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {filteredDoctors.map((doc) => (
-              <div
-                key={doc.id}
-                className="p-4 sm:p-5 rounded-xl border border-slate-200/70 bg-slate-50/40 hover:border-slate-300 transition-all flex flex-col justify-between space-y-4"
+          {filteredDoctors.length === 0 ? (
+            <div className="text-center py-12 px-4 rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 space-y-3">
+              <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mx-auto text-slate-400">
+                <Search className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-sm sm:text-base font-bold text-slate-800">No matching doctors found</h3>
+                <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+                  {searchQuery
+                    ? `No physicians found matching "${searchQuery}".`
+                    : 'No physicians available under the selected specialty.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setSelectedSpecialty('All');
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-mono font-bold text-teal-700 bg-teal-50 border border-teal-200 hover:bg-teal-100 transition-colors cursor-pointer"
               >
-                <div className="flex gap-3 sm:gap-4 items-start">
-                  <img src={doc.avatar} alt={doc.name} className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl object-cover border border-slate-200 shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <h3 className="font-extrabold text-sm sm:text-base text-slate-900 truncate">{doc.name}</h3>
-                    <p className="text-xs font-bold" style={{ color: PRIMARY }}>{doc.specialty}</p>
-                    <p className="text-[11px] text-slate-500 line-clamp-1">{doc.title}</p>
-                    <div className="flex items-center gap-1.5 mt-1.5 text-[10.5px] text-amber-500 font-bold">
-                      <Star className="w-3.5 h-3.5 fill-current shrink-0" />
-                      <span>{doc.rating}</span>
-                      <span className="text-slate-400 font-normal">({doc.reviews}) • {doc.experience}</span>
+                <X className="w-3.5 h-3.5" /> Clear Filters
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {filteredDoctors.map((doc) => (
+                <div
+                  key={doc.id}
+                  className="p-4 sm:p-5 rounded-xl border border-slate-200/70 bg-slate-50/40 hover:border-slate-300 transition-all flex flex-col justify-between space-y-4"
+                >
+                  <div className="flex gap-3 sm:gap-4 items-start">
+                    <img src={doc.avatar} alt={doc.name} className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl object-cover border border-slate-200 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <h3 className="font-extrabold text-sm sm:text-base text-slate-900 truncate">{doc.name}</h3>
+                      <p className="text-xs font-bold" style={{ color: PRIMARY }}>{doc.specialty}</p>
+                      <div className="flex items-center justify-between gap-2 mt-1">
+                        <p className="text-[11px] text-slate-500 truncate min-w-0 flex-1" title={doc.qualification || doc.title}>
+                          {doc.qualification || doc.title}
+                        </p>
+                        {doc.experience && (
+                          <span
+                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold shrink-0 shadow-2xs border"
+                            style={{
+                              background: '#F0FDFA',
+                              color: '#0F766E',
+                              borderColor: '#99F6E4',
+                            }}
+                          >
+                            <Clock className="w-3 h-3 text-teal-600 shrink-0" />
+                            <span>
+                              {String(doc.experience).toLowerCase().includes('year') || String(doc.experience).toLowerCase().includes('exp')
+                                ? doc.experience
+                                : `${doc.experience} years`}
+                            </span>
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5 mt-1.5 text-[10.5px] text-amber-500 font-bold">
+                        <Star className="w-3.5 h-3.5 fill-current shrink-0" />
+                        <span>{doc.rating}</span>
+                        <span className="text-slate-400 font-normal">({doc.reviews})</span>
+                      </div>
                     </div>
                   </div>
-                </div>
-                <div className="pt-3 border-t border-slate-200/60 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-0">
-                  <div>
-                    <span className="text-[9px] text-slate-400 block font-mono font-bold uppercase tracking-wide">Consultation Fee</span>
-                    <span className="text-sm font-black text-slate-900">{doc.fee}</span>
+                  <div className="pt-3 border-t border-slate-200/60 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-0">
+                    <div>
+                      <span className="text-[9px] text-slate-400 block font-mono font-bold uppercase tracking-wide">Consultation Fee</span>
+                      <span className="text-sm font-black text-slate-900">{doc.fee}</span>
+                    </div>
+                    <button
+                      onClick={() => handleNextToSlots(doc)}
+                      className="text-white font-mono font-bold px-4 py-2 rounded-full text-[10.5px] uppercase tracking-wide flex items-center justify-center gap-1.5 transition-colors cursor-pointer group active:scale-[0.98]"
+                      style={{ background: PRIMARY }}
+                      onMouseEnter={e => e.currentTarget.style.background = PRIMARY_DARK}
+                      onMouseLeave={e => e.currentTarget.style.background = PRIMARY}
+                    >
+                      SELECT DOCTOR <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                    </button>
                   </div>
-                  <button
-                    onClick={() => handleNextToSlots(doc)}
-                    className="text-white font-mono font-bold px-4 py-2 rounded-full text-[10.5px] uppercase tracking-wide flex items-center justify-center gap-1.5 transition-colors cursor-pointer group active:scale-[0.98]"
-                    style={{ background: PRIMARY }}
-                    onMouseEnter={e => e.currentTarget.style.background = PRIMARY_DARK}
-                    onMouseLeave={e => e.currentTarget.style.background = PRIMARY}
-                  >
-                    SELECT DOCTOR <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-                  </button>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -251,12 +494,14 @@ const BookAppointment = () => {
             <h2 className="text-xl sm:text-2xl font-extrabold uppercase tracking-tight" style={{ color: '#0F172A' }}>
               SELECT DATE & TIME
             </h2>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">Choose an available time slot for your consultation.</p>
+            <p className="text-xs sm:text-sm text-slate-500 mt-1">
+              Live consultation slots synced with {selectedDoctor.name}&apos;s hospital schedule.
+            </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div>
-              <label className="block text-[10.5px] font-mono font-bold text-slate-700 uppercase tracking-[0.15em] mb-2">
+            <div className="space-y-3">
+              <label className="block text-[10.5px] font-mono font-bold text-slate-700 uppercase tracking-[0.15em]">
                 Consultation Date
               </label>
               <input
@@ -264,41 +509,126 @@ const BookAppointment = () => {
                 value={selectedDate}
                 min={new Date().toISOString().split('T')[0]}
                 onChange={(e) => setSelectedDate(e.target.value)}
-                className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 text-sm font-bold focus:outline-none focus:ring-2 transition-all"
+                className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 text-sm font-bold focus:outline-none focus:ring-2 transition-all cursor-pointer"
                 style={{ '--tw-ring-color': PRIMARY }}
               />
-            </div>
-            <div>
-              <label className="block text-[10.5px] font-mono font-bold text-slate-700 uppercase tracking-[0.15em] mb-2">
-                Available Time Slots
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                {selectedDoctor.timeSlots.map((slot) => (
-                  <button
-                    key={slot}
-                    type="button"
-                    onClick={() => setSelectedSlot(slot)}
-                    className="py-2.5 px-2 sm:px-3 rounded-xl text-[10px] sm:text-[10.5px] font-mono font-bold border transition-all cursor-pointer flex items-center justify-center gap-1.5 sm:gap-2"
-                    style={
-                      selectedSlot === slot
-                        ? { background: PRIMARY, color: 'white', borderColor: PRIMARY }
-                        : { background: 'white', color: '#475569', borderColor: '#e2e8f0' }
-                    }
-                  >
-                    <Clock className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">{slot}</span>
-                  </button>
-                ))}
+
+              {/* Doctor working schedule badge */}
+              <div className="p-3.5 rounded-xl bg-teal-50/60 border border-teal-200/60 text-[11px] text-teal-900 space-y-1">
+                <div className="flex items-center gap-1.5 font-bold text-teal-800">
+                  <Calendar className="w-3.5 h-3.5 shrink-0" />
+                  <span>Scheduled Clinic Days</span>
+                </div>
+                <div className="text-slate-600 font-medium">
+                  {selectedDoctor.availableDays?.join(', ') || 'Monday - Friday'}
+                </div>
               </div>
+            </div>
+
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <label className="block text-[10.5px] font-mono font-bold text-slate-700 uppercase tracking-[0.15em]">
+                  Available 15-Min Slots
+                </label>
+                {isLoadingSlots && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-mono text-teal-600 animate-pulse">
+                    <RefreshCw className="w-3 h-3 animate-spin" /> Fetching slots...
+                  </span>
+                )}
+                {!isLoadingSlots && liveSlots.length > 0 && (
+                  <span className="text-[10px] font-mono font-bold text-teal-700">
+                    {liveSlots.filter(s => !s.isBooked).length} Available
+                  </span>
+                )}
+              </div>
+
+              {isLoadingSlots ? (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 py-2">
+                  {[...Array(6)].map((_, i) => (
+                    <div key={i} className="h-10 rounded-xl bg-slate-100 animate-pulse border border-slate-200/50" />
+                  ))}
+                </div>
+              ) : noSlotsMessage ? (
+                <div className="p-4 rounded-xl border border-amber-200 bg-amber-50/80 text-amber-900 space-y-2.5">
+                  <div className="flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <div className="text-xs">
+                      <p className="font-bold text-amber-950">No Available Slots on this Date</p>
+                      <p className="text-amber-800 mt-0.5">{noSlotsMessage}</p>
+                    </div>
+                  </div>
+                  <div className="pt-2 border-t border-amber-200/70 flex items-center justify-between">
+                    <span className="text-[10.5px] font-bold text-amber-900">Try next day:</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const d = new Date(selectedDate);
+                        d.setDate(d.getDate() + 1);
+                        setSelectedDate(d.toISOString().split('T')[0]);
+                      }}
+                      className="px-3 py-1 rounded-lg bg-amber-200/90 hover:bg-amber-300 text-amber-950 font-mono font-bold text-[10px] uppercase tracking-wide transition-colors cursor-pointer"
+                    >
+                      Next Day →
+                    </button>
+                  </div>
+                </div>
+              ) : liveSlots.length === 0 ? (
+                <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 text-center text-xs text-slate-500">
+                  No slots currently available for this day. Please pick another date.
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-60 overflow-y-auto pr-1 scrollbar-thin">
+                  {liveSlots.map((slot) => {
+                    const isSelected = selectedSlot === slot.rawTime || selectedSlot === slot.display12h;
+                    if (slot.isBooked) {
+                      return (
+                        <div
+                          key={slot.rawTime}
+                          className="py-2 px-2.5 rounded-xl text-[10.5px] font-mono border border-slate-200 bg-slate-100 text-slate-400 select-none cursor-not-allowed flex items-center justify-between opacity-60"
+                          title="This slot is already booked"
+                        >
+                          <span className="truncate line-through">{slot.display12h}</span>
+                          <span className="text-[8.5px] font-bold uppercase text-rose-500 ml-1">Booked</span>
+                        </div>
+                      );
+                    }
+                    return (
+                      <button
+                        key={slot.rawTime}
+                        type="button"
+                        onClick={() => setSelectedSlot(slot.rawTime)}
+                        className="py-2 px-2.5 rounded-xl text-[10.5px] font-mono font-bold border transition-all cursor-pointer flex items-center justify-center gap-1.5 active:scale-[0.98]"
+                        style={
+                          isSelected
+                            ? { background: PRIMARY, color: 'white', borderColor: PRIMARY }
+                            : { background: 'white', color: '#334155', borderColor: '#e2e8f0' }
+                        }
+                      >
+                        <Clock className="w-3 h-3 shrink-0" />
+                        <span className="truncate">{slot.display12h}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
 
-          <div className="pt-4 border-t border-slate-100 flex justify-end">
+          <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-end gap-3">
             <button
+              type="button"
+              onClick={() => setStep(1)}
+              className="w-full sm:w-auto px-6 py-3 rounded-full border border-slate-200 text-slate-600 hover:text-slate-900 hover:border-slate-300 hover:bg-slate-50 font-mono font-bold text-[10.5px] uppercase tracking-[0.12em] flex items-center justify-center gap-2 transition-all cursor-pointer bg-white active:scale-[0.98]"
+            >
+              <ArrowLeft className="w-4 h-4" /> BACK
+            </button>
+            <button
+              type="button"
               onClick={() => { if (selectedSlot) setStep(3); }}
-              disabled={!selectedSlot}
+              disabled={!selectedSlot || isLoadingSlots}
               className="w-full sm:w-auto text-white font-mono font-bold py-3 px-6 rounded-full text-[10.5px] uppercase tracking-[0.12em] flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer group active:scale-[0.98]"
               style={{ background: PRIMARY }}
-              onMouseEnter={e => { if (selectedSlot) e.currentTarget.style.background = PRIMARY_DARK; }}
+              onMouseEnter={e => { if (selectedSlot && !isLoadingSlots) e.currentTarget.style.background = PRIMARY_DARK; }}
               onMouseLeave={e => e.currentTarget.style.background = PRIMARY}
             >
               CONTINUE TO DETAILS <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
@@ -344,7 +674,7 @@ const BookAppointment = () => {
               <ArrowLeft className="w-4 h-4" /> BACK TO SLOTS
             </button>
             <span className="text-[10px] font-mono font-bold text-slate-400 truncate">
-              {selectedDate} at {selectedSlot}
+              {selectedDate} at {formatSlotTo12h(selectedSlot)}
             </span>
           </div>
 
@@ -366,27 +696,61 @@ const BookAppointment = () => {
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
               {[
-                { mode: 'In-Person', icon: MapPin, subtitle: selectedDoctor.location },
-                { mode: 'Video Call', icon: Video, subtitle: 'Virtual Room Telehealth' },
-              ].map(({ mode, icon: Icon, subtitle }) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => setAppointmentMode(mode)}
-                  className="p-3.5 sm:p-4 rounded-xl border text-left flex items-center gap-3 transition-all cursor-pointer"
-                  style={
-                    appointmentMode === mode
-                      ? { borderColor: PRIMARY, background: `${PRIMARY}08`, color: PRIMARY }
-                      : { borderColor: '#e2e8f0', color: '#64748b' }
-                  }
-                >
-                  <Icon className="w-5 h-5 shrink-0" style={{ color: PRIMARY }} />
-                  <div className="min-w-0">
-                    <span className="block text-[11px] font-mono font-extrabold uppercase tracking-wide">{mode}</span>
-                    <span className="text-[10px] text-slate-500 truncate block">{subtitle}</span>
-                  </div>
-                </button>
-              ))}
+                { mode: 'In-Person', icon: MapPin, subtitle: selectedDoctor.location, isAvailable: true },
+                { mode: 'Video Call', icon: Video, subtitle: 'Virtual Room Telehealth', isAvailable: VIDEO_CALL_ENABLED },
+              ].map(({ mode, icon: Icon, subtitle, isAvailable }) => {
+                const isSelected = isAvailable && appointmentMode === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    disabled={!isAvailable}
+                    aria-disabled={!isAvailable}
+                    onClick={() => {
+                      if (isAvailable) setAppointmentMode(mode);
+                    }}
+                    className={`p-3.5 sm:p-4 rounded-xl border text-left flex items-center gap-3 transition-all ${!isAvailable
+                      ? 'bg-slate-100/80 border-slate-200 cursor-not-allowed select-none opacity-85'
+                      : isSelected
+                        ? 'cursor-pointer'
+                        : 'bg-white hover:border-slate-300 cursor-pointer'
+                      }`}
+                    style={
+                      !isAvailable
+                        ? { borderColor: '#E2E8F0', background: '#F8FAFC' }
+                        : isSelected
+                          ? { borderColor: PRIMARY, background: `${PRIMARY}08`, color: PRIMARY }
+                          : { borderColor: '#E2E8F0', color: '#64748B' }
+                    }
+                  >
+                    <Icon
+                      className={`w-5 h-5 shrink-0 ${!isAvailable ? 'text-slate-400' : ''}`}
+                      style={isAvailable ? { color: PRIMARY } : { color: '#94A3B8' }}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span
+                          className={`block text-[11px] font-mono font-extrabold uppercase tracking-wide ${!isAvailable ? 'text-slate-400' : ''
+                            }`}
+                        >
+                          {mode}
+                        </span>
+                        {!isAvailable && (
+                          <span className="px-1.5 py-0.5 rounded text-[8.5px] font-mono font-bold uppercase tracking-wider bg-slate-200 text-slate-500 border border-slate-300/70 shrink-0">
+                            Coming Soon
+                          </span>
+                        )}
+                      </div>
+                      <span
+                        className={`text-[10px] truncate block mt-0.5 ${!isAvailable ? 'text-slate-400' : 'text-slate-500'
+                          }`}
+                      >
+                        {subtitle}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -404,7 +768,14 @@ const BookAppointment = () => {
             />
           </div>
 
-          <div className="pt-4 border-t border-slate-100 flex justify-end">
+          <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => setStep(2)}
+              className="w-full sm:w-auto px-6 py-3.5 rounded-full border border-slate-200 text-slate-600 hover:text-slate-900 hover:border-slate-300 hover:bg-slate-50 font-mono font-bold text-[10.5px] uppercase tracking-[0.12em] flex items-center justify-center gap-2 transition-all cursor-pointer bg-white active:scale-[0.98]"
+            >
+              <ArrowLeft className="w-4 h-4" /> BACK
+            </button>
             <button
               type="submit"
               disabled={isSubmitting || hasProfile === false}

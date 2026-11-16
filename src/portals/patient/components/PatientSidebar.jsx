@@ -268,6 +268,7 @@ const SidebarContent = ({ onClose }) => {
         <motion.div
           whileHover={{ scale: 1.02 }}
           transition={{ type: 'spring', stiffness: 380, damping: 26 }}
+          onClick={() => handleNav('book')}
           style={{
             borderRadius: 14,
             background: 'linear-gradient(135deg, #0D9488 0%, #0891B2 100%)',

@@ -26,13 +26,15 @@ export const extractApiError = (error, defaultMessage = 'An error occurred. Plea
   }
 
   if (status === 401) {
-    message = data?.message || data?.Message || 'Invalid username/email or password.';
+    message = data?.message || data?.Message || 'Authentication required / Invalid or expired token.';
   } else if (status === 403) {
-    message = data?.message || data?.Message || 'Your account is inactive or access is forbidden.';
+    message = data?.message || data?.Message || 'Only Patient users can perform this action / Access forbidden.';
+  } else if (status === 404) {
+    message = data?.message || data?.Message || 'Appointment or requested resource not found.';
   } else if (status === 423) {
     message = data?.message || data?.Message || 'Your account is locked. Please contact support.';
   } else if (status === 409) {
-    message = data?.message || data?.Message || 'An account with these details already exists.';
+    message = data?.message || data?.Message || 'Conflict occurred. Please select another slot or try again.';
   }
 
   if (!error.response && (error.code === 'ERR_NETWORK' || error.message?.includes('Network Error'))) {
@@ -128,7 +130,7 @@ export const patientService = {
         const rawUser = sessionStorage.getItem('authUser');
         const user = rawUser ? JSON.parse(rawUser) : null;
         isSuperAdmin = user?.role === 'super_admin' || user?.role === 'superadmin';
-      } catch {}
+      } catch { }
 
       // For public self-registration, do not send Authorization header
       const config = isSuperAdmin ? {} : { skipAuth: true, headers: { Authorization: '' } };
@@ -158,13 +160,42 @@ export const patientService = {
   },
 
   /**
+   * Step 2b: Forgot Password Request
+   * POST /patient-auth/forgot-password or /auth/forgot-password
+   * @param {string} email
+   */
+  forgotPassword: async (email) => {
+    try {
+      const response = await axiosInstance.post(
+        '/patient-auth/forgot-password',
+        { email: email?.trim() },
+        { skipAuth: true }
+      );
+      return response.data;
+    } catch (error) {
+      // Fallback to unified auth/forgot-password
+      try {
+        const fallbackRes = await axiosInstance.post(
+          '/auth/forgot-password',
+          { email: email?.trim() },
+          { skipAuth: true }
+        );
+        return fallbackRes.data;
+      } catch {
+        throw extractApiError(error, 'Unable to send reset link. Please verify your email and try again.');
+      }
+    }
+  },
+
+  /**
    * Step 3: Get Patient Profile
    * GET /patient-profile
    * Auth: Patient Bearer token
    */
-  getProfile: async () => {
+  getProfile: async (options = {}) => {
     try {
-      const response = await axiosInstance.get('/patient-profile');
+      const config = options?.force ? { forceRefresh: true } : {};
+      const response = await axiosInstance.get('/patient-profile', config);
       return response.data;
     } catch (error) {
       throw extractApiError(error, 'Failed to fetch patient profile.');
@@ -175,19 +206,32 @@ export const patientService = {
    * Step 4: Update Patient Profile
    * PUT /patient-profile
    * Auth: Patient Bearer token
-   * Body: fullName, gender, dateOfBirth, phone, email, address, bloodGroup, height, weight, allergies, relativeName, relativeRelationship, relativePhone
+   * Body: firstName, lastName, fullName, gender, dateOfBirth, phone, email, address, bloodGroup, height, weight, allergies, relativeName, relativeRelationship, relativePhone
    */
   updateProfile: async (profileData) => {
     try {
-      const fullName = (profileData.fullName || `${profileData.firstName || ''} ${profileData.lastName || ''}`.trim()) || '';
+      const firstName = (
+        profileData.firstName ||
+        (profileData.fullName ? profileData.fullName.trim().split(' ')[0] : '') ||
+        ''
+      ).trim();
+
+      const lastName = profileData.lastName !== undefined && profileData.lastName !== null
+        ? String(profileData.lastName).trim()
+        : (profileData.fullName ? profileData.fullName.trim().split(' ').slice(1).join(' ').trim() : '');
+
+      const fullName = (profileData.fullName || `${firstName} ${lastName}`.trim()) || firstName;
+
       const payload = {
+        firstName,
+        lastName: lastName || null,
         fullName,
         gender: profileData.gender || 'Male',
         dateOfBirth: profileData.dateOfBirth || profileData.dob,
-        phone: profileData.phone?.trim() || '',
+        phone: (profileData.phone || '').trim(),
         email: profileData.email ? profileData.email.trim() : null,
-        address: profileData.address?.trim() || '',
-        bloodGroup: profileData.bloodGroup && profileData.bloodGroup !== 'Not Tested' ? profileData.bloodGroup : null,
+        address: (profileData.address || '').trim(),
+        bloodGroup: profileData.bloodGroup && profileData.bloodGroup !== 'Not Tested' ? profileData.bloodGroup : 'O+',
         height: profileData.height !== undefined && profileData.height !== null && profileData.height !== '' ? Number(profileData.height) : null,
         weight: profileData.weight !== undefined && profileData.weight !== null && profileData.weight !== '' ? Number(profileData.weight) : null,
         allergies: profileData.allergies ? (Array.isArray(profileData.allergies) ? profileData.allergies.join(', ') : profileData.allergies) : null,
@@ -214,14 +258,17 @@ export const patientService = {
   /**
    * Step 4: Book an Appointment
    * POST /api/v1/patient-appointments
-   * @param {Object} bookingData { doctorId, appointmentDateTime, reason }
+   * @param {Object} bookingData { doctorId, appointmentDateTime, reason, appointmentType }
    */
-  bookAppointment: async ({ doctorId, appointmentDateTime, reason }) => {
+  bookAppointment: async ({ doctorId, appointmentDateTime, reason, appointmentType = 'OPD', specialization }) => {
     try {
       const payload = {
         doctorId: Number(doctorId),
         appointmentDateTime, // Expected format: "YYYY-MM-DDTHH:mm"
-        reason: reason?.trim() || ''
+        appointmentType: appointmentType || 'OPD',
+        reason: reason?.trim() || '',
+        // specialization: specialization
+        
       };
 
       const response = await axiosInstance.post('/api/v1/patient-appointments', payload);
@@ -235,9 +282,10 @@ export const patientService = {
    * Step 5: List My Appointments
    * GET /api/v1/patient-appointments
    */
-  getAppointments: async () => {
+  getAppointments: async (options = {}) => {
     try {
-      const response = await axiosInstance.get('/api/v1/patient-appointments');
+      const config = options?.force ? { forceRefresh: true } : {};
+      const response = await axiosInstance.get('/api/v1/patient-appointments', config);
       return response.data;
     } catch (error) {
       throw extractApiError(error, 'Failed to fetch appointments.');
@@ -251,10 +299,74 @@ export const patientService = {
    */
   cancelAppointment: async (appointmentId) => {
     try {
-      const response = await axiosInstance.patch(`/api/v1/patient-appointments/${appointmentId}/cancel`);
+      const cleanId = String(appointmentId).replace(/^APT-/i, '');
+      const response = await axiosInstance.patch(`/api/v1/patient-appointments/${cleanId}/cancel`);
       return response.data;
     } catch (error) {
       throw extractApiError(error, 'Failed to cancel appointment.');
+    }
+  },
+
+  /**
+   * Step 7: Reschedule an Appointment
+   * PATCH /api/v1/patient-appointments/{appointmentId}/reschedule
+   * @param {number|string} appointmentId
+   * @param {string} newAppointmentDateTime - Format: "YYYY-MM-DDTHH:mm" (e.g. "2026-11-23T10:00")
+   */
+  rescheduleAppointment: async (appointmentId, newAppointmentDateTime) => {
+    try {
+      const cleanId = String(appointmentId).replace(/^APT-/i, '');
+      const response = await axiosInstance.patch(`/api/v1/patient-appointments/${cleanId}/reschedule`, {
+        newAppointmentDateTime
+      });
+      return response.data;
+    } catch (error) {
+      throw extractApiError(error, 'Failed to reschedule appointment.');
+    }
+  },
+
+  /**
+   * Get 15-minute slots for a doctor on a specific date
+   * GET /api/v1/doctor-availability/:doctorId/slots?date=YYYY-MM-DD
+   * @param {number|string} doctorId
+   * @param {string} date - "YYYY-MM-DD" or "DD/MM/YYYY"
+   * @returns {Promise<Array<{SlotTime: string, SlotStatus: 'Available'|'Booked'}>>}
+   */
+  getDoctorSlots: async (doctorId, date) => {
+    try {
+      const response = await axiosInstance.get(`/doctor-availability/${encodeURIComponent(doctorId)}/slots`, {
+        params: { date }
+      });
+      return Array.isArray(response.data?.data) ? response.data.data : [];
+    } catch (error) {
+      if (error?.response?.status === 404) {
+        // Doctor is not available on selected date
+        return [];
+      }
+      if (error?.response?.status === 403) {
+        const customErr = new Error('Doctor slots endpoint requires patient access permissions (HTTP 403).');
+        customErr.status = 403;
+        throw customErr;
+      }
+      throw extractApiError(error, 'Failed to fetch doctor availability slots.');
+    }
+  },
+
+  /**
+   * Get doctor weekly availability schedule
+   * GET /api/v1/doctor-availability/:doctorId
+   * @param {number|string} doctorId
+   * @returns {Promise<Array>} List of weekly working schedule rows
+   */
+  getDoctorAvailability: async (doctorId) => {
+    try {
+      const response = await axiosInstance.get(`/doctor-availability/${encodeURIComponent(doctorId)}`);
+      return Array.isArray(response.data?.data) ? response.data.data : [];
+    } catch (error) {
+      if (error?.response?.status === 404) {
+        return [];
+      }
+      throw extractApiError(error, 'Failed to fetch doctor schedule.');
     }
   },
 
@@ -276,9 +388,10 @@ export const patientService = {
    * Step 9: List My Documents
    * GET /api/v1/patient-documents
    */
-  getDocuments: async () => {
+  getDocuments: async (options = {}) => {
     try {
-      const response = await axiosInstance.get('/api/v1/patient-documents');
+      const config = options?.force ? { forceRefresh: true } : {};
+      const response = await axiosInstance.get('/api/v1/patient-documents', config);
       return response.data;
     } catch (error) {
       throw extractApiError(error, 'Failed to fetch documents.');
