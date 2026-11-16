@@ -113,14 +113,14 @@ const HealthRing = ({ value, max, color, label, icon: Icon, doctorName, doctorSp
               <circle cx={20} cy={20} r={14} fill="none" stroke={`${color}18`} strokeWidth={3.5} />
               <motion.circle
                 cx={20} cy={20} r={14}
-                fill="none" stroke={`url(#ring-grad-${label.replace(/\s/g,'-')})`} strokeWidth={3.5}
+                fill="none" stroke={`url(#ring-grad-${label.replace(/\s/g, '-')})`} strokeWidth={3.5}
                 strokeLinecap="round"
                 initial={{ strokeDasharray: `0 ${circ}` }}
                 animate={{ strokeDasharray: `${filled} ${circ - filled}` }}
                 transition={{ duration: 1.4, ease: [0.4, 0, 0.2, 1], delay: 0.2 }}
               />
               <defs>
-                <linearGradient id={`ring-grad-${label.replace(/\s/g,'-')}`} x1="0" y1="0" x2="1" y2="1">
+                <linearGradient id={`ring-grad-${label.replace(/\s/g, '-')}`} x1="0" y1="0" x2="1" y2="1">
                   <stop offset="0%" stopColor={color} />
                   <stop offset="100%" stopColor={`${color}99`} />
                 </linearGradient>
@@ -383,6 +383,61 @@ const DashboardOverview = () => {
 
   const healthScoreBadge = calculatedHealthScore >= 85 ? 'Optimal' : calculatedHealthScore >= 75 ? 'Good' : 'Needs Intake';
 
+  const patientWeight = parseFloat(patient?.weight) || 0;
+  const patientHeight = parseFloat(patient?.height) || 0;
+  const patientBmi = (patientWeight > 0 && patientHeight > 0)
+    ? parseFloat((patientWeight / Math.pow(patientHeight / 100, 2)).toFixed(1))
+    : 0;
+  const visitsCount = (appointments || []).length;
+  const dynamicSpecialties = Array.from(new Set((doctors || []).map(d => d.specialty).filter(Boolean)));
+
+  const handleBodyMapSubmit = useCallback((data) => {
+    if (!data) return;
+
+    // Extract regions and symptoms
+    const regions = Array.isArray(data.regions) ? data.regions : (data.region ? [data] : []);
+    let summary = '';
+    let targetSpecialty = 'General Medicine';
+
+    if (regions.length > 0) {
+      const parts = regions.map((r) => {
+        const regName = r.region || r.label || 'Area';
+        const symList = Array.isArray(r.symptoms) ? r.symptoms.join(', ') : (r.symptom || '');
+        return `${regName}: ${symList}${r.notes ? ` (${r.notes})` : ''}`;
+      });
+      summary = parts.join('; ');
+
+      // Anatomical region to clinical specialty routing
+      const firstReg = String(regions[0].region || '').toLowerCase();
+      if (firstReg.includes('head') || firstReg.includes('brain')) targetSpecialty = 'Neurology';
+      else if (firstReg.includes('chest') || firstReg.includes('heart')) targetSpecialty = 'Cardiology';
+      else if (firstReg.includes('abdomen') || firstReg.includes('stomach') || firstReg.includes('pelvis')) targetSpecialty = 'Gastroenterology';
+      else if (firstReg.includes('back') || firstReg.includes('arm') || firstReg.includes('leg') || firstReg.includes('shoulder')) targetSpecialty = 'Orthopedics';
+      else if (firstReg.includes('skin')) targetSpecialty = 'Dermatology';
+      else if (firstReg.includes('neck') || firstReg.includes('throat')) targetSpecialty = 'ENT';
+    } else if (typeof data === 'string') {
+      summary = data;
+    }
+
+    // Match best specialist from doctor list
+    const matchedDoctor = (doctors || []).find((d) => 
+      (d.specialty && d.specialty.toLowerCase() === targetSpecialty.toLowerCase()) ||
+      (d.specialization && d.specialization.toLowerCase() === targetSpecialty.toLowerCase())
+    ) || doctors?.[0];
+
+    const bookingPreset = {
+      ...(matchedDoctor || {}),
+      initialReason: summary ? `Body Map Symptom Assessment: ${summary}` : 'Consultation based on body symptom map',
+      preferredSpecialty: targetSpecialty
+    };
+
+    if (startBookingWithDoctor) {
+      startBookingWithDoctor(bookingPreset);
+    } else {
+      setActiveTab('book');
+    }
+  }, [doctors, startBookingWithDoctor, setActiveTab]);
+
   return (
     <motion.div
       variants={staggerContainer}
@@ -469,7 +524,7 @@ const DashboardOverview = () => {
           >
             {[
               { label: 'Consultations', value: (appointments || []).length, badge: `${upcomingAppts.length} upcoming`, color: TEAL, icon: Calendar, tab: 'appointments' },
-              { label: 'Lab Reports', value: (allReports || []).length, badge: 'All verified', color: CYAN, icon: FileText, tab: 'reports' },
+              { label: 'Lab Reports', value: (allReports || []).length, badge: (allReports || []).length > 0 ? `${(allReports || []).length} uploaded` : '0 records', color: CYAN, icon: FileText, tab: 'reports' },
               { label: 'Pending Bills', value: `$${(invoices || []).reduce((a, i) => a + (i.status === 'Pending' ? (Number(i.amount) || 0) : 0), 0).toFixed(0)}`, badge: pendingInvoices.length > 0 ? `${pendingInvoices.length} due` : 'All paid', color: pendingInvoices.length > 0 ? ROSE : GREEN, icon: CreditCard, tab: 'payments' },
               { label: 'Health Score', value: calculatedHealthScore, badge: healthScoreBadge, color: GREEN, icon: TrendingUp, tab: 'profile' },
             ].map((m) => {
@@ -882,7 +937,10 @@ const DashboardOverview = () => {
 
               {/* Service pills */}
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 10 }}>
-                {['🏥 ICU', '🧬 Genomics', '🦷 Dental', '👁️ Eye Care', '🧠 Neuro', '❤️ Cardiac'].map((s) => (
+                {(dynamicSpecialties.length > 0
+                  ? dynamicSpecialties.slice(0, 6)
+                  : ['General Medicine', 'Cardiology', 'Pediatrics', 'Orthopedics', 'Pathology']
+                ).map((s) => (
                   <span key={s} style={{
                     fontSize: 10, fontFamily: ffMono, fontWeight: 600,
                     color: '#fff', background: 'rgba(255,255,255,0.12)',
@@ -944,24 +1002,24 @@ const DashboardOverview = () => {
                 marginBottom: 7,
               }}>
                 <HealthRing
-                  value={72} max={120} color={ROSE} label="Heart Rate" icon={Heart} unit="bpm"
-                  doctorName={doctors[0]?.name || 'Dr. Marcus Vance'} doctorSpec={doctors[0]?.specialty || 'Cardiology'}
+                  value={patientWeight > 0 ? patientWeight : '--'} max={150} color={AMBER} label="Weight" icon={Sparkles} unit="kg"
+                  doctorName={doctors[0]?.name || 'Attending Physician'} doctorSpec={doctors[0]?.specialty || 'General Medicine'}
                   onBook={() => startBookingWithDoctor(doctors[0])}
                 />
                 <HealthRing
-                  value={98} max={100} color={GREEN} label="SpO₂ %" icon={Activity} unit="%"
-                  doctorName={doctors[4]?.name || doctors[1]?.name || 'Lead Physician'} doctorSpec={doctors[4]?.specialty || doctors[1]?.specialty || 'General Medicine'}
-                  onBook={() => startBookingWithDoctor(doctors[4] || doctors[1] || doctors[0])}
+                  value={patientHeight > 0 ? patientHeight : '--'} max={220} color={CYAN} label="Height" icon={Activity} unit="cm"
+                  doctorName={doctors[1]?.name || doctors[0]?.name || 'General Practitioner'} doctorSpec={doctors[1]?.specialty || doctors[0]?.specialty || 'General Medicine'}
+                  onBook={() => startBookingWithDoctor(doctors[1] || doctors[0])}
                 />
                 <HealthRing
-                  value={120} max={180} color={TEAL} label="BP Systolic" icon={TrendingUp} unit="mmHg"
-                  doctorName={doctors[0]?.name || 'Dr. Marcus Vance'} doctorSpec={doctors[0]?.specialty || 'Cardiology'}
-                  onBook={() => startBookingWithDoctor(doctors[0])}
+                  value={patientBmi > 0 ? patientBmi : '--'} max={40} color={patientBmi > 0 && patientBmi <= 24.9 ? GREEN : patientBmi > 24.9 ? ROSE : TEAL} label="BMI Index" icon={TrendingUp} unit="BMI"
+                  doctorName={doctors[2]?.name || doctors[0]?.name || 'Internal Medicine'} doctorSpec={doctors[2]?.specialty || doctors[0]?.specialty || 'Internal Medicine'}
+                  onBook={() => startBookingWithDoctor(doctors[2] || doctors[0])}
                 />
                 <HealthRing
-                  value={parseInt(patient.weight) || 65} max={120} color={AMBER} label="Weight kg" icon={Sparkles} unit="kg"
-                  doctorName={doctors[4]?.name || doctors[2]?.name || 'Lead Physician'} doctorSpec={doctors[4]?.specialty || doctors[2]?.specialty || 'Internal Medicine'}
-                  onBook={() => startBookingWithDoctor(doctors[4] || doctors[2] || doctors[0])}
+                  value={visitsCount} max={Math.max(10, visitsCount)} color={ROSE} label="Visits" icon={Heart} unit="Visits"
+                  doctorName={doctors[3]?.name || doctors[0]?.name || 'Lead Specialist'} doctorSpec={doctors[3]?.specialty || doctors[0]?.specialty || 'Outpatient Clinic'}
+                  onBook={() => startBookingWithDoctor(doctors[3] || doctors[0])}
                 />
               </div>
 
@@ -993,28 +1051,38 @@ const DashboardOverview = () => {
                 </span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
-                {[
-                  ...(appointments || []).slice(0, 2).map((a) => ({ type: 'appointment', title: `${a.doctorSpecialty || a.specialization || 'Doctor'} Visit`, sub: a.date || a.displayDateTime || 'Scheduled', color: TEAL, icon: Calendar })),
-                  ...(allReports || []).slice(0, 2).map((r) => ({ type: 'report', title: (r.title || r.documentName || r.fileName || 'Lab Document').split(' ').slice(0, 3).join(' '), sub: r.date || r.uploadedAt || 'Recent', color: CYAN, icon: FileText })),
-                  ...(invoices || []).slice(0, 1).map((i) => ({ type: 'invoice', title: (i.service || 'Medical Service').split(' ').slice(0, 3).join(' '), sub: i.date || 'Recent', color: i.status === 'Paid' ? GREEN : ROSE, icon: CreditCard })),
-                ].map((item, idx, arr) => {
-                  const Icon = item.icon;
-                  const isLast = idx === arr.length - 1;
-                  return (
-                    <motion.div key={idx} variants={fadeUp} style={{ display: 'flex', gap: 7, alignItems: 'flex-start', paddingBottom: isLast ? 0 : 5 }}>
-                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0 }}>
-                        <div style={{ width: 22, height: 22, borderRadius: 6, background: `${item.color}14`, border: `1px solid ${item.color}28`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                          <Icon size={11} color={item.color} />
+                {(() => {
+                  const recentItems = [
+                    ...(appointments || []).slice(0, 2).map((a) => ({ type: 'appointment', title: `${a.doctorSpecialty || a.specialization || 'Doctor'} Visit`, sub: a.date || a.displayDateTime || 'Scheduled', color: TEAL, icon: Calendar })),
+                    ...(allReports || []).slice(0, 2).map((r) => ({ type: 'report', title: (r.title || r.documentName || r.fileName || 'Lab Document').split(' ').slice(0, 3).join(' '), sub: r.date || r.uploadedAt || 'Recent', color: CYAN, icon: FileText })),
+                    ...(invoices || []).slice(0, 1).map((i) => ({ type: 'invoice', title: (i.service || 'Medical Service').split(' ').slice(0, 3).join(' '), sub: i.date || 'Recent', color: i.status === 'Paid' ? GREEN : ROSE, icon: CreditCard })),
+                  ];
+                  if (recentItems.length === 0) {
+                    return (
+                      <div style={{ padding: '14px 4px', textAlign: 'center', fontSize: 11, color: '#94A3B8', fontStyle: 'italic', fontFamily: ffMono }}>
+                        No recent clinic activity recorded yet.
+                      </div>
+                    );
+                  }
+                  return recentItems.map((item, idx, arr) => {
+                    const Icon = item.icon;
+                    const isLast = idx === arr.length - 1;
+                    return (
+                      <motion.div key={idx} variants={fadeUp} style={{ display: 'flex', gap: 7, alignItems: 'flex-start', paddingBottom: isLast ? 0 : 5 }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0 }}>
+                          <div style={{ width: 22, height: 22, borderRadius: 6, background: `${item.color}14`, border: `1px solid ${item.color}28`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                            <Icon size={11} color={item.color} />
+                          </div>
+                          {!isLast && <div style={{ width: 1, flex: 1, minHeight: 8, background: '#E2E8F0', margin: '3px 0' }} />}
                         </div>
-                        {!isLast && <div style={{ width: 1, flex: 1, minHeight: 8, background: '#E2E8F0', margin: '3px 0' }} />}
-                      </div>
-                      <div style={{ paddingBottom: isLast ? 0 : 2 }}>
-                        <div style={{ fontSize: 10.5, fontWeight: 600, color: '#0F172A', lineHeight: 1.2 }}>{item.title}</div>
-                        <div style={{ fontSize: 9, color: '#64748B', fontFamily: ffMono, marginTop: 1 }}>{item.sub}</div>
-                      </div>
-                    </motion.div>
-                  );
-                })}
+                        <div style={{ paddingBottom: isLast ? 0 : 2 }}>
+                          <div style={{ fontSize: 10.5, fontWeight: 600, color: '#0F172A', lineHeight: 1.2 }}>{item.title}</div>
+                          <div style={{ fontSize: 9, color: '#64748B', fontFamily: ffMono, marginTop: 1 }}>{item.sub}</div>
+                        </div>
+                      </motion.div>
+                    );
+                  });
+                })()}
               </div>
             </GCard>
           </motion.div>
@@ -1164,7 +1232,7 @@ const DashboardOverview = () => {
         <GCard className="anatomy-card-wrapper" style={{ padding: 14, width: '100%' }}>
           <InteractiveAnatomy
             onBookAppointment={() => setActiveTab('book')}
-            onSubmit={(p) => console.log('[BodyMap]', p)}
+            onSubmit={handleBodyMapSubmit}
           />
         </GCard>
       </motion.div>

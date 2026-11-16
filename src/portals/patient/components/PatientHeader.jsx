@@ -9,7 +9,7 @@ import { formatPersonName } from '../../../utils/format.jsx';
 import { Link } from 'react-router-dom';
 import {
   Bell, LogOut, CheckCheck, FileText, Calendar,
-  CreditCard, Shield, ChevronDown, User, Clock, Home, Menu,
+  CreditCard, Shield, ChevronDown, User, Home, Menu,
 } from 'lucide-react';
 
 const TEAL = '#0D9488';
@@ -29,28 +29,6 @@ const tabTitles = {
   reports: 'Medical Records',
   payments: 'Billing & Invoices',
   profile: 'Patient Profile',
-};
-
-// ── Real-time clock ────────────────────────────────────────────────────────────
-const LiveClock = () => {
-  const [time, setTime] = useState(new Date());
-  useEffect(() => {
-    const id = setInterval(() => setTime(new Date()), 1000);
-    return () => clearInterval(id);
-  }, []);
-  const hh = time.getHours().toString().padStart(2, '0');
-  const mm = time.getMinutes().toString().padStart(2, '0');
-  const ss = time.getSeconds().toString().padStart(2, '0');
-  return (
-    <div style={{
-      display: 'flex', alignItems: 'center', gap: 5,
-      fontFamily: 'monospace', fontSize: 11.5, letterSpacing: '0.12em',
-      color: '#64748B', fontWeight: 600,
-    }}>
-      <Clock size={12} color="#0D9488" />
-      <span>{hh}:{mm}<span style={{ opacity: 0.6 }}>:{ss}</span></span>
-    </div>
-  );
 };
 
 // ── PatientHeader ──────────────────────────────────────────────────────────────
@@ -157,11 +135,6 @@ const PatientHeader = () => {
       {/* ── Right: clock + actions ── */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
 
-        {/* Clock */}
-        <div className="hidden md:flex">
-          <LiveClock />
-        </div>
-
         {/* Back to Home Button (Opens Patient Dashboard) */}
         {activeTab !== 'dashboard' && (
           <button
@@ -172,7 +145,7 @@ const PatientHeader = () => {
               display: 'inline-flex',
               alignItems: 'center',
               gap: 5,
-              padding: '6px 10px',
+              padding: '7px 12px',
               borderRadius: 20,
               fontSize: 10.5,
               fontFamily: 'monospace',
@@ -200,24 +173,38 @@ const PatientHeader = () => {
           </button>
         )}
 
-        {/* Quick book */}
+        {/* Highlighted Book Appointment CTA */}
         <motion.button
-          whileHover={{ scale: 1.03 }}
-          whileTap={{ scale: 0.97 }}
+          whileHover={{
+            scale: 1.05,
+            boxShadow: '0 6px 20px rgba(13,148,136,0.48), 0 0 0 3px rgba(20,184,166,0.3)',
+          }}
+          whileTap={{ scale: 0.95 }}
           onClick={() => setActiveTab('book')}
-          className="hidden md:flex"
+          className="flex items-center"
+          title="Book an Appointment"
           style={{
-            alignItems: 'center', gap: 6, padding: '7px 14px',
-            borderRadius: 20, fontSize: 11,
-            fontFamily: 'monospace', fontWeight: 700,
-            textTransform: 'uppercase', letterSpacing: '0.12em',
-            background: `linear-gradient(135deg, ${TEAL}, ${CYAN})`,
-            border: 'none', color: '#fff',
-            boxShadow: '0 2px 10px rgba(13,148,136,0.25)', cursor: 'pointer',
+            alignItems: 'center',
+            gap: 7,
+            padding: '9px 18px',
+            borderRadius: 24,
+            fontSize: 12,
+            fontFamily: 'monospace',
+            fontWeight: 800,
+            textTransform: 'uppercase',
+            letterSpacing: '0.08em',
+            background: 'linear-gradient(135deg, #0D9488 0%, #0891B2 60%, #0284C7 100%)',
+            border: '1.5px solid rgba(255, 255, 255, 0.45)',
+            color: '#FFFFFF',
+            boxShadow: '0 4px 14px rgba(13,148,136,0.38), 0 0 0 2px rgba(13,148,136,0.18)',
+            cursor: 'pointer',
+            transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+            flexShrink: 0,
           }}
         >
-          <Calendar size={13} />
-          Book
+          <Calendar size={15} strokeWidth={2.4} style={{ filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.15))' }} />
+          <span className="hidden sm:inline">Book Appointment</span>
+          <span className="sm:hidden">Book</span>
         </motion.button>
 
         {/* Notifications */}

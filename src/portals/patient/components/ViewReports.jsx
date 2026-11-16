@@ -170,7 +170,7 @@ const ViewReports = () => {
         <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto">
           <button
             type="button"
-            onClick={fetchDocuments}
+            onClick={() => fetchDocuments({ force: true })}
             disabled={isLoadingDocuments}
             className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:text-teal-700 text-xs font-bold font-mono uppercase tracking-wider transition-all shadow-2xs cursor-pointer disabled:opacity-50"
             title="Refresh Documents"

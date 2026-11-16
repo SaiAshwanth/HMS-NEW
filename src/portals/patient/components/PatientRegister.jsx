@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useContext } from 'react';
 import axiosInstance from '../../../axios/axios';
 import { Link } from 'react-router-dom';
-import { usePatient } from '../context/PatientContext';
+import PatientContext from '../context/PatientContext';
+import { patientService } from '../services/patientService';
 import {
   User, UserPlus, X, Users, HeartPulse, ShieldCheck,
   CheckCircle2, AlertCircle, CheckCircle, ArrowLeft, Home
@@ -11,8 +12,11 @@ const TEAL = '#0D9488';
 const TEAL_DARK = '#0F766E';
 const ff = "'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
 
-const PatientRegister = ({ onClose }) => {
-  const { registerUser, setActiveTab } = usePatient();
+const PatientRegister = ({ onClose, isStandalone = false }) => {
+  const patientContext = useContext(PatientContext);
+  const registerUser = patientContext?.registerUser || patientService.register;
+  const setActiveTab = patientContext?.setActiveTab;
+  const doctors = patientContext?.doctors || [];
 
   const [formData, setFormData] = useState({
     // Section 1: Personal Details
@@ -144,7 +148,7 @@ const PatientRegister = ({ onClose }) => {
               exists = true;
               msg = r2.data?.message || 'A patient with this name and phone number already exists.';
             }
-          } catch {}
+          } catch { }
         }
 
         setPatientExists(exists);
@@ -615,7 +619,7 @@ const PatientRegister = ({ onClose }) => {
                     value={formData.fullName}
                     onChange={handleChange}
                     onBlur={handleBlur}
-                    placeholder="e.g. Ramesh K. Sharma"
+                    placeholder="Full Name (First and Last name)"
                     className={`${inputCls} ${getFieldError('fullName') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500 focus:ring-rose-500/20' : ''}`}
                   />
                   {getFieldError('fullName') && (
@@ -673,11 +677,10 @@ const PatientRegister = ({ onClose }) => {
                     Contact Phone Number (+91) <span className="text-rose-500">*</span>
                   </label>
                   <div
-                    className={`flex items-center w-full bg-slate-50 border rounded-xl overflow-hidden focus-within:bg-white focus-within:ring-2 transition-all ${
-                      getFieldError('phone')
+                    className={`flex items-center w-full bg-slate-50 border rounded-xl overflow-hidden focus-within:bg-white focus-within:ring-2 transition-all ${getFieldError('phone')
                         ? 'border-rose-400 bg-rose-50/20 focus-within:border-rose-500 focus-within:ring-rose-500/20'
                         : 'border-slate-200 focus-within:border-teal-500 focus-within:ring-teal-500/20'
-                    }`}
+                      }`}
                   >
                     <span className="pl-3.5 pr-2 py-2.5 text-xs font-bold font-mono text-slate-600 select-none bg-slate-100/70 border-r border-slate-200">
                       +91
@@ -769,7 +772,7 @@ const PatientRegister = ({ onClose }) => {
                   value={formData.relativeName}
                   onChange={handleChange}
                   onBlur={handleBlur}
-                  placeholder="e.g. Sunita Sharma"
+                  placeholder="Relative / Attendant Full Name"
                   className={`${inputCls} ${getFieldError('relativeName') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500 focus:ring-rose-500/20' : ''}`}
                 />
                 {getFieldError('relativeName') && (
@@ -806,11 +809,10 @@ const PatientRegister = ({ onClose }) => {
                   Relative Phone (+91) <span className="text-rose-500">*</span>
                 </label>
                 <div
-                  className={`flex items-center w-full bg-slate-50 border rounded-xl overflow-hidden focus-within:bg-white focus-within:ring-2 transition-all ${
-                    getFieldError('relativePhone')
+                  className={`flex items-center w-full bg-slate-50 border rounded-xl overflow-hidden focus-within:bg-white focus-within:ring-2 transition-all ${getFieldError('relativePhone')
                       ? 'border-rose-400 bg-rose-50/20 focus-within:border-rose-500 focus-within:ring-rose-500/20'
                       : 'border-slate-200 focus-within:border-teal-500 focus-within:ring-teal-500/20'
-                  }`}
+                    }`}
                 >
                   <span className="pl-3.5 pr-2 py-2.5 text-xs font-bold font-mono text-slate-600 select-none bg-slate-100/70 border-r border-slate-200">
                     +91
@@ -861,11 +863,10 @@ const PatientRegister = ({ onClose }) => {
                     value={formData.bloodGroup}
                     onChange={handleChange}
                     onBlur={handleBlur}
-                    className={`w-full px-3.5 py-2.5 bg-slate-50 border rounded-xl text-sm text-slate-800 focus:bg-white focus:ring-2 outline-none transition-all cursor-pointer ${
-                      getFieldError('bloodGroup')
+                    className={`w-full px-3.5 py-2.5 bg-slate-50 border rounded-xl text-sm text-slate-800 focus:bg-white focus:ring-2 outline-none transition-all cursor-pointer ${getFieldError('bloodGroup')
                         ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500 focus:ring-rose-500/20'
                         : 'border-slate-200 focus:border-teal-500 focus:ring-teal-500/20'
-                    }`}
+                      }`}
                   >
                     <option value="">-- Select Blood Group --</option>
                     <option value="A+">A+</option>
@@ -919,11 +920,11 @@ const PatientRegister = ({ onClose }) => {
                     className={selectCls}
                   >
                     <option value="">-- Assign Doctor (or leave for triage) --</option>
-                    <option value="5">Dr. James Sterling (Internal Medicine)</option>
-                    <option value="1">Dr. Marcus Vance (Cardiology)</option>
-                    <option value="2">Dr. Sophia Chen (Neurology)</option>
-                    <option value="3">Dr. Aris Thorne (Orthopedics)</option>
-                    <option value="4">Dr. Elena Rostova (Dermatology)</option>
+                    {doctors.map((doc) => (
+                      <option key={doc.id} value={doc.id}>
+                        {doc.name} ({doc.specialty || doc.specialization})
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -971,7 +972,7 @@ const PatientRegister = ({ onClose }) => {
                   name="allergies"
                   value={formData.allergies}
                   onChange={handleChange}
-                  placeholder="e.g. Penicillin, Paracetamol, Late-x (or type 'None')"
+                  placeholder="List any known drug/food allergies (or 'None')"
                   className={inputCls}
                 />
               </div>
@@ -1002,7 +1003,7 @@ const PatientRegister = ({ onClose }) => {
                   value={formData.username}
                   onChange={handleChange}
                   onBlur={handleBlur}
-                  placeholder="e.g. ramesh.sharma"
+                  placeholder="Choose a username"
                   className={`${inputCls} ${getFieldError('username') || usernameTaken ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500 focus:ring-rose-500/20' : ''}`}
                 />
                 {isCheckingUsername && (

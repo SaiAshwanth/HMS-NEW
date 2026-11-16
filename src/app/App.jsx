@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, Suspense, lazy } from 'react';
 import {
   BrowserRouter as Router,
   Routes,
@@ -27,19 +27,58 @@ import { CampusSection } from '../features/campus/pages/CampusSection';
 import { VisitReimaginedSection } from '../features/home/sections/VisitReimaginedSection';
 import { AppointmentSection } from '../features/appointments/pages/AppointmentSection';
 import LoginPage from '../features/auth/pages/LoginPage';
-import PatientRegister from '../portals/patient/components/PatientRegister';
-
-// Portal Dashboards
-import PatientDashboard from '../portals/patient/pages/PatientDashboard';
-import PatientRegisterPage from '../portals/patient/pages/PatientRegisterPage';
-import DoctorDashboard from '../portals/doctor/pages/DoctorDashboard';
-import { DoctorLogin } from '../portals/doctor/pages/DoctorLogin';
-import StaffDashboard from '../portals/staff/pages/StaffDashboard';
-import PharmacistDashboard from '../portals/pharmacist/pages/PharmacistDashboard';
-import AdminDashboard from '../portals/admin/pages/AdminDashboard';
-import PharmacistApp from '../portals/pharmacist/PharmacistApp';
-import SuperAdminDashboard from '../portals/superadmin/pages/SuperAdminDashboard';
 import { ProtectedRoute } from '../components/auth/ProtectedRoute';
+
+// Code-split Portal Dashboards for optimized bundle delivery
+const PatientDashboard = lazy(() => import('../portals/patient/pages/PatientDashboard'));
+const PatientRegisterPage = lazy(() => import('../portals/patient/pages/PatientRegisterPage'));
+const DoctorDashboard = lazy(() => import('../portals/doctor/pages/DoctorDashboard'));
+const StaffDashboard = lazy(() => import('../portals/staff/pages/StaffDashboard'));
+const PharmacistDashboard = lazy(() => import('../portals/pharmacist/pages/PharmacistDashboard'));
+const AdminDashboard = lazy(() => import('../portals/admin/pages/AdminDashboard'));
+const PharmacistApp = lazy(() => import('../portals/pharmacist/PharmacistApp'));
+const SuperAdminDashboard = lazy(() => import('../portals/superadmin/pages/SuperAdminDashboard'));
+
+// Portal Loading Fallback
+const PortalLoadingFallback = () => (
+  <div
+    style={{
+      minHeight: '100vh',
+      width: '100%',
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      justifyContent: 'center',
+      background: '#F8FAFC',
+      gap: 14,
+      fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
+    }}
+  >
+    <div
+      style={{
+        width: 38,
+        height: 38,
+        borderRadius: '50%',
+        border: '3px solid rgba(13,148,136,0.18)',
+        borderTopColor: '#0D9488',
+        animation: 'spin 0.75s linear infinite',
+      }}
+    />
+    <span
+      style={{
+        fontSize: 11,
+        fontFamily: "'Space Grotesk', monospace",
+        fontWeight: 700,
+        color: '#0D9488',
+        letterSpacing: '0.12em',
+        textTransform: 'uppercase',
+      }}
+    >
+      Loading Portal Workspace...
+    </span>
+    <style>{`@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`}</style>
+  </div>
+);
 
 // Scroll Helper Component
 function ScrollToHash() {
@@ -66,10 +105,12 @@ export function App() {
   return (
     <Router>
       <ScrollToHash />
-      <Routes>
+      <Suspense fallback={<PortalLoadingFallback />}>
+        <Routes>
         {/* 1. Portal Routes (Protected & Standalone: NO Header or Footer) */}
         <Route path="/portal/patient/register" element={<PatientRegisterPage />} />
         <Route path="/patient/register" element={<PatientRegisterPage />} />
+        <Route path="/register" element={<PatientRegisterPage />} />
         <Route
           path="/portal/patient"
           element={
@@ -94,15 +135,6 @@ export function App() {
             </ProtectedRoute>
           }
         />
-        {/* <Route
-            path="/portal/pharmacist"
-            element={
-              <ProtectedRoute allowedRole="staff">
-                <StaffDashboard />
-              </ProtectedRoute>
-            }
-          /> */}
-
         <Route path="/portal/pharmacist" element={<PharmacistApp />} />
         <Route path="/portal/pharmacist/*" element={<PharmacistApp />} />
         <Route
@@ -130,13 +162,12 @@ export function App() {
           }
         />
 
-          {/* Shorthand / legacy redirects for Doctor portal */}
-          <Route path="/portal/doctor/login" element={<Navigate to="/login" replace />} />
-          <Route path="/doctor" element={<Navigate to="/portal/doctor" replace />} />
-          <Route path="/doctor-portal" element={<Navigate to="/portal/doctor" replace />} />
-          <Route path="/portals/doctor" element={<Navigate to="/portal/doctor" replace />} />
-          <Route path="/doctor/login" element={<Navigate to="/login" replace />} />
-
+        {/* Shorthand / legacy redirects for Doctor portal */}
+        <Route path="/portal/doctor/login" element={<Navigate to="/login" replace />} />
+        <Route path="/doctor" element={<Navigate to="/portal/doctor" replace />} />
+        <Route path="/doctor-portal" element={<Navigate to="/portal/doctor" replace />} />
+        <Route path="/portals/doctor" element={<Navigate to="/portal/doctor" replace />} />
+        <Route path="/doctor/login" element={<Navigate to="/login" replace />} />
 
         {/* 2. Public Layout Routes (Includes Header, Footer, and Overlays) */}
         <Route
@@ -170,15 +201,14 @@ export function App() {
                   }
                 />
                 <Route path="/login" element={<LoginPage />} />
-                <Route path="/register" element={<PatientRegister isStandalone />} />
-                <Route path="/patient/register" element={<PatientRegister isStandalone />} />
               </Routes>
 
               <Footer />
             </PageContainer>
           }
         />
-      </Routes>
+        </Routes>
+      </Suspense>
     </Router>
   );
 }
