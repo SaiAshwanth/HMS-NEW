@@ -1,4 +1,11 @@
 import axiosInstance from '../../../axios/axios';
+import { normalizeAppointment } from '../../../services/superAdminAppointmentService.js';
+
+// The appointments API takes dates as DD/MM/YYYY; <input type="date"> gives YYYY-MM-DD
+const toDDMMYYYY = (ymd) => {
+  const [y, m, d] = String(ymd).split('-');
+  return d && m && y ? `${d}/${m}/${y}` : ymd;
+};
 
 /**
  * Service for handling Admin portal API requests, per the backend's "CareSphere HIMS: Admin GET APIs" guide (4 Nov 2026).
@@ -136,7 +143,8 @@ export const normalizeDoctorRecord = (d) => {
   const opdStart = hhmm(d.opdStartTime || d.startTime);
   const opdEnd = hhmm(d.opdEndTime || d.endTime);
   const opdTimings = d.shiftTime || (opdStart && opdEnd ? `${opdStart} - ${opdEnd}` : '');
-  const specialty = d.specialization || 'General Medicine';
+  // The DB renamed the doctor's Specialization column to Department (Nov 2026); read either until the API settles
+  const specialty = d.specialization || d.department || 'General Medicine';
   const experience = Number(d.yearsOfExperience) || 0;
 
   return {
@@ -267,6 +275,71 @@ export const adminService = {
   getDoctorsBySpecialization: async (specialization) => {
     const res = await axiosInstance.get('/doctor-profiles', { params: { 'filter[Specialization]': specialization } });
     return (res.data?.data || []).map(camelKeys).map(normalizeDoctorRecord);
+  },
+
+  /**
+   * One page of every appointment, searched and filtered on the server (Admin token)
+   * GET /api/v1/admin/appointments?page=&pageSize=&search=&status=&doctorId=&patientId=&fromDate=&toDate=
+   * fromDate / toDate are whole days, sent as DD/MM/YYYY (callers pass YYYY-MM-DD from the date inputs).
+   */
+  getAppointmentsPage: async ({ page, pageSize, search, status, doctorId, patientId, fromDate, toDate }) => {
+    const params = { page, pageSize };
+    if (search) params.search = search;
+    if (status) params.status = status;
+    if (doctorId) params.doctorId = doctorId;
+    if (patientId) params.patientId = patientId;
+    if (fromDate) params.fromDate = toDDMMYYYY(fromDate);
+    if (toDate) params.toDate = toDDMMYYYY(toDate);
+    const res = await axiosInstance.get('/admin/appointments', { params });
+    const body = res.data || {};
+    const rows = Array.isArray(body.data) ? body.data : body.data?.rows || [];
+    const meta = body.meta || {};
+    return {
+      items: rows.map(normalizeAppointment),
+      total: meta.total ?? rows.length, // rows matching search / filters
+      overallTotal: meta.overallTotal ?? meta.total ?? rows.length, // before search, for the count badge
+    };
+  },
+
+  /**
+   * One appointment (Admin token)
+   * GET /api/v1/admin/appointments/:id
+   */
+  getAppointmentById: async (appointmentId) => {
+    const res = await axiosInstance.get(`/admin/appointments/${encodeURIComponent(appointmentId)}`);
+    const data = res.data?.data ?? res.data;
+    return normalizeAppointment(Array.isArray(data) ? data[0] : data);
+  },
+
+  /**
+   * A doctor's slots for one date; only "Available" ones can be booked (Booking APIs PDF, 16 Nov)
+   * GET /api/v1/doctor-availability/:doctorId/slots?date=YYYY-MM-DD
+   * 404 "Doctor is not available on selected date." = the doctor doesn't work that weekday.
+   * @returns {Promise<Array<{ time: string, available: boolean }>>} every slot ("HH:mm"); booked ones have available: false
+   */
+  getDoctorSlots: async (doctorId, date) => {
+    const res = await axiosInstance.get(`/doctor-availability/${encodeURIComponent(doctorId)}/slots`, { params: { date } });
+    const slots = Array.isArray(res.data?.data) ? res.data.data : [];
+    return slots.map((s) => ({
+      time: String(s.SlotTime ?? s.slotTime).slice(0, 5),
+      available: (s.SlotStatus ?? s.slotStatus) === 'Available',
+    }));
+  },
+
+  /**
+   * Book for a registered patient (guest patients from the landing page, with no login, get 400)
+   * POST /api/v1/admin/appointments  body: doctorId, patientId, appointmentDateTime (YYYY-MM-DDTHH:mm), appointmentType, reason
+   * 409 = the time is no longer an Available slot. Response data: AppointmentId, Message (HTTP 201)
+   */
+  bookAppointment: async ({ doctorId, patientId, appointmentDateTime, appointmentType, reason }) => {
+    const res = await axiosInstance.post('/admin/appointments', {
+      doctorId: Number(doctorId),
+      patientId: Number(patientId),
+      appointmentDateTime,
+      appointmentType: appointmentType || 'OPD',
+      reason: reason?.trim() || null,
+    });
+    return res.data?.data || res.data;
   },
 
   /**
