@@ -1492,7 +1492,11 @@ export const HMSProvider = ({ children }) => {
     try {
       const freshRaw = await doctorProfileService.getDoctorProfileByKey(key);
       if (freshRaw) {
-        freshNormalizedDoctor = normalizeDoctorRecord(freshRaw);
+        freshNormalizedDoctor = normalizeDoctorRecord({
+          ...existing,
+          ...updates,
+          ...freshRaw,
+        });
       }
     } catch (reloadErr) {
       console.warn('[Doctor Update] GET reload after PUT failed:', reloadErr);

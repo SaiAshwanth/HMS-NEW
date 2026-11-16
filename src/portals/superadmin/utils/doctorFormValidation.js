@@ -15,10 +15,10 @@ export const convertTo24Hour = (timeStr) => {
   if (!timeStr) return '';
   const trimmed = String(timeStr).trim();
   // If already in 24-hour HH:mm format
-  if (/^([01]\d|2[0-3]):[0-5]\d$/.test(trimmed)) {
-    return trimmed;
+  if (/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(trimmed)) {
+    return trimmed.slice(0, 5);
   }
-  const match = trimmed.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+  const match = trimmed.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/i);
   if (!match) return trimmed;
   let [_, hours, minutes, modifier] = match;
   let h = parseInt(hours, 10);
@@ -225,6 +225,10 @@ export const mapDutyStatus = (val) => {
  */
 export const resolveDoctorKey = (doctor, fallbackKey) => {
   if (!doctor && !fallbackKey) return '';
+  if (typeof doctor === 'string' || typeof doctor === 'number') {
+    const val = String(doctor).trim();
+    if (val && !val.startsWith('doc-')) return val;
+  }
   const candidate = typeof doctor === 'object' && doctor !== null ? doctor : {};
 
   // 1. Numeric DoctorId / doctorId
@@ -425,11 +429,6 @@ export const buildDoctorUpdatePayload = (editedForm = {}, existingDoctor = {}) =
     dutyStatus,
     registrationNumber,
     doctorCode,
-    dateOfJoining,
-    joiningDate: dateOfJoining,
-    currentlyWorking,
-    lastWorkingDate,
-    relievingDate: lastWorkingDate,
   };
 };
 
@@ -466,10 +465,12 @@ export const normalizeDoctorValues = (data = {}) => {
   let normDays = '';
   const rawDays = data.selectedDays ?? data.availableDays ?? data.AvailableDays;
   if (Array.isArray(rawDays)) {
-    normDays = [...rawDays].sort().join(',');
+    normDays = [...rawDays].map((s) => String(s || '').trim()).filter(Boolean).sort().join(',');
   } else if (typeof rawDays === 'string') {
     normDays = rawDays.split(',').map((s) => s.trim()).filter(Boolean).sort().join(',');
   }
+
+  const { opdStartTime: normStartTime, opdEndTime: normEndTime } = parseTimeRangeTo24H(normTimings);
 
   const currentlyWorking =
     data.currentlyWorking !== undefined && data.currentlyWorking !== null
@@ -505,6 +506,8 @@ export const normalizeDoctorValues = (data = {}) => {
     status,
     selectedDays: normDays,
     opdTimings: normTimings,
+    opdStartTime: normStartTime,
+    opdEndTime: normEndTime,
     dateOfJoining: formatDateInput(data.dateOfJoining || data.joiningDate || data.joinedDate || ''),
     currentlyWorking,
     lastWorkingDate,

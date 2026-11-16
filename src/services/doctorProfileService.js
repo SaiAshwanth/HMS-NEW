@@ -405,11 +405,6 @@ export const doctorProfileService = {
       dutyStatus: mapDutyStatus(payload.dutyStatus || payload.status),
       registrationNumber: payload.registrationNumber !== undefined ? (payload.registrationNumber ? String(payload.registrationNumber).trim() : null) : (payload.licenseNumber || null),
       doctorCode: payload.doctorCode !== undefined ? payload.doctorCode : null,
-      dateOfJoining: doj,
-      joiningDate: doj,
-      currentlyWorking: isCurrentlyWorking,
-      lastWorkingDate: lwd,
-      relievingDate: lwd,
     };
 
     if (process.env.NODE_ENV !== 'production' || import.meta.env?.DEV) {
