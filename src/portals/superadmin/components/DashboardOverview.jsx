@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Users,
   Stethoscope,
@@ -15,8 +15,10 @@ import {
   Building2,
   Clock,
   Sparkles,
-  Pill
+  Pill,
+  CalendarPlus
 } from 'lucide-react';
+import { SuperAdminBookAppointmentModal } from './SuperAdminBookAppointmentModal.jsx';
 import { useHMS, sortPatientsLatestFirst, sortDoctorsLatestFirst } from '../context/HMSContext.jsx';
 import { formatPersonName } from '../../../utils/format.jsx';
 
@@ -38,6 +40,7 @@ export const DashboardOverview = () => {
     setActiveModule,
     formatINR
   } = useHMS();
+  const [isBookModalOpen, setIsBookModalOpen] = useState(false); // shared Book Appointment popup
 
   // Metrics
   const totalPatients = patientPaginationMeta?.total || (allPatients && allPatients.length) || patients.length;
@@ -111,6 +114,14 @@ export const DashboardOverview = () => {
             >
               <Pill className="w-4 h-4 text-teal-400" />
               <span>Register Pharmacist</span>
+            </button>
+            {/* Same Book Appointment button as the Admin dashboard, styled like Register Doctor / Register Pharmacist */}
+            <button
+              onClick={() => setIsBookModalOpen(true)}
+              className="inline-flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs font-bold text-white bg-slate-800/90 hover:bg-slate-700 border border-slate-700 rounded-xl transition-all shadow-sm active:scale-98 flex-1 sm:flex-none shrink-0 cursor-pointer"
+            >
+              <CalendarPlus className="w-4 h-4 text-teal-400" />
+              <span>Book Appointment</span>
             </button>
             <button
               onClick={() => setActiveModule('users')}
@@ -521,6 +532,8 @@ export const DashboardOverview = () => {
           </div>
         </div>
       </div>
+
+      <SuperAdminBookAppointmentModal isOpen={isBookModalOpen} onClose={() => setIsBookModalOpen(false)} />
     </div>
   );
 };

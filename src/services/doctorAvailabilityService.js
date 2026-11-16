@@ -39,6 +39,21 @@ export const doctorAvailabilityService = {
   },
 
   /**
+   * A doctor's slots for one date (Booking APIs PDF, 16 Nov); any signed-in user. Only "Available" ones can be booked.
+   * GET /doctor-availability/:doctorId/slots?date=YYYY-MM-DD
+   * 404 "Doctor is not available on selected date." = the doctor doesn't work that weekday.
+   * @returns {Promise<Array<{ time: string, available: boolean }>>} every slot ("HH:mm"); booked ones have available: false
+   */
+  getDoctorSlots: async (doctorId, date) => {
+    const response = await axiosInstance.get(`/doctor-availability/${encodeURIComponent(doctorId)}/slots`, { params: { date } });
+    const slots = Array.isArray(response.data?.data) ? response.data.data : [];
+    return slots.map((s) => ({
+      time: String(s.SlotTime ?? s.slotTime).slice(0, 5),
+      available: (s.SlotStatus ?? s.slotStatus) === 'Available',
+    }));
+  },
+
+  /**
    * 9. Create availability
    * POST /doctor-availability
    * @param {Object} payload - { doctorId, dayOfWeek, startTime, endTime, slotMinutes, consultationFee }

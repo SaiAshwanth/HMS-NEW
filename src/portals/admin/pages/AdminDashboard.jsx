@@ -20,8 +20,8 @@ import { AdminPatientDetailModal } from '../components/AdminPatientDetailModal';
 import { AdminDoctorDetailModal } from '../components/AdminDoctorDetailModal';
 import { AdminPharmacistDetailModal } from '../components/AdminPharmacistDetailModal';
 import { AdminRegistrationModals } from '../components/AdminRegistrationModals';
-// Same Book Appointment popup as the landing page (opened via useUIStore().openAppointmentModal)
-import { AppointmentModal } from '../../../features/appointments/components/AppointmentModal';
+// Admin Book Appointment popup (POST /admin/appointments)
+import { AdminBookAppointmentModal } from '../components/AdminBookAppointmentModal';
 import { CheckCircle2, AlertTriangle, Info, X } from 'lucide-react';
 
 const AdminDashboardContent = () => {
@@ -104,7 +104,7 @@ const AdminDashboardContent = () => {
       <AdminDoctorDetailModal />
       <AdminPharmacistDetailModal />
       <AdminRegistrationModals />
-      <AppointmentModal />
+      <AdminBookAppointmentModal />
 
       {/* Toast Alert Feedback */}
       {toast && (
