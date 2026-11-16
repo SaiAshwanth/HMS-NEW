@@ -1,14 +1,16 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { MoreHorizontal, SlidersHorizontal, History, Boxes, Pencil, Plus, Download, ClipboardPlus, ArrowUpDown, ArrowUp, ArrowDown, ChevronLeft, ChevronRight } from 'lucide-react';
-import { usePharmacyStore, adjustmentDelta } from '../store/pharmacyStore';
+import { MoreHorizontal, SlidersHorizontal, History, Boxes, Pencil, Plus, Download, ClipboardPlus, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
+import { adjustmentDelta } from '../store/pharmacyStore';
+import { pharmacyService, apiErrorMessage } from '../services/pharmacyService';
 import { useToast } from '../components/Toast';
 import { Modal, Drawer } from '../components/Overlay';
-import { PageHeader, Button, StatusBadge, SearchInput, Select, Table, THead, Th, Tr, Td, EmptyState, FilterChip, PackOnlyBadge, isPackOnly } from '../components/PharmacyUI';
-import { getMedicineStatus, getTotalStock, getNearestExpiry, getBatchStatus, getLatestPurchasePrice, getOnOrder } from '../utils/pharmacyHelpers';
+import { PageHeader, Button, StatusBadge, SearchInput, Select, SearchSelect, Pagination, Table, THead, Th, Tr, Td, EmptyState, FilterChip, PackOnlyBadge, isPackOnly, cleanText } from '../components/PharmacyUI';
+import { AddSupplierModal } from '../components/AddSupplierModal';
+import { AddLookupModal } from '../components/AddLookupModal';
+import { getBatchStatus } from '../utils/pharmacyHelpers';
 import { formatDate, daysUntil } from '../utils/date';
-import { MEDICINE_CATEGORIES } from '../data/medicines';
 import { cn } from '../../../utils/cn';
 import { downloadCsv } from '../utils/csv';
 
@@ -20,11 +22,65 @@ const STATUSES = ['In Stock', 'Low Stock', 'Critical', 'Out of Stock', 'Expiring
 // New stock arrives via Purchase Orders → Receive goods; these cover losses, returns and count fixes.
 const ADJUST_TYPES = ['Damaged', 'Expired', 'Lost', 'Returned', 'Correction'];
 
+const invApi = pharmacyService.inventory;
+const day = (iso) => (iso ? String(iso).slice(0, 10) : null); // API dates are ISO; the screen uses YYYY-MM-DD
+// Ids from other pages' mock data (e.g. "MED-001") are not database ids.
+const isDbId = (id) => /^\d+$/.test(String(id ?? ''));
+
+// One API medicine row -> the fields this page renders. Stock, nearest expiry and status
+// come from the server (the list has no batches to calculate them from).
+const toMedicine = (r) => ({
+  id: r.id,
+  name: r.medicine_name,
+  genericName: r.generic_name || '',
+  strength: r.strength || '',
+  form: r.dosage_form || '',
+  unit: r.unit || '',
+  category: r.category_name || '',
+  supplier: r.supplier_name || '',
+  location: r.storage_location || '',
+  reorderLevel: r.reorder_level ?? 0,
+  dispensingRule: r.dispensing_rule,
+  packSize: r.pack_size,
+  packUnit: unitPlural(r.unit),
+  unitPrice: r.selling_price,
+  stock: r.usable_stock ?? 0,
+  nearestExpiry: day(r.nearest_expiry),
+  status: r.status,
+  batches: [],
+  movements: [],
+});
+
+// GET /medicines/:id -> drawer, Edit prefill and the Adjust Stock batch list.
+const toMedicineDetail = (d) => ({
+  ...toMedicine(d),
+  categoryId: d.category_id,
+  supplierId: d.supplier_id,
+  purchasePrice: d.purchase_price,
+  totalBatches: d.total_batches,
+  lastUpdated: d.last_updated,
+  batches: (d.batches || []).map((b) => ({
+    batchId: b.batch_id,
+    batchNumber: b.batch_number,
+    expiryDate: day(b.expiry_date),
+    quantity: b.quantity,
+    purchasePrice: b.purchase_price,
+    supplier: b.supplier_name,
+    status: b.batch_status,
+  })),
+  onOrder: {
+    qty: (d.onOrder || []).reduce((sum, o) => sum + (o.quantity_due || 0), 0),
+    ids: (d.onOrder || []).map((o) => o.po_number),
+  },
+});
+
+const toMovement = (m) => ({ date: m.created_at, type: m.display_type, qty: m.movement_quantity, note: m.note, batch: m.batch_number });
+
 const inputCls = 'w-full px-3 py-2.5 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500';
 
-const AdjustStockModal = ({ open, onClose, medicine }) => {
-  const adjustStock = usePharmacyStore((s) => s.adjustStock);
+const AdjustStockModal = ({ open, onClose, medicine, onSaved }) => {
   const toast = useToast();
+  const [saving, setSaving] = useState(false);
   const [batchNumber, setBatchNumber] = useState(medicine?.batches[0]?.batchNumber || '');
   const [type, setType] = useState('Damaged');
   const [quantity, setQuantity] = useState('1');
@@ -40,6 +96,7 @@ const AdjustStockModal = ({ open, onClose, medicine }) => {
       setReason('');
       setNotes('');
       setConfirming(false);
+      setSaving(false);
     }
   }, [open, medicine]);
 
@@ -60,11 +117,25 @@ const AdjustStockModal = ({ open, onClose, medicine }) => {
   else if (next < 0) error = `This batch has only ${current} ${medicine.unit} — you cannot remove ${Math.abs(delta)}.`;
   const reasonMissing = isRemoval && !reason.trim();
 
-  const submit = () => {
-    const result = adjustStock({ medicineId: medicine.id, batchNumber, type, quantity: parsed, reason, notes });
-    toast(result.message, result.ok ? 'success' : 'error');
-    if (result.ok) onClose();
-    else setConfirming(false);
+  const submit = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const res = await invApi.adjustStock(medicine.id, {
+        batchId: batch.batchId,
+        adjustmentType: type,
+        quantity: parsed,
+        reason: reason.trim() || null,
+        notes: notes.trim() || null,
+      });
+      toast(res.message || 'Stock updated successfully.', 'success');
+      onClose();
+      onSaved();
+    } catch (e) {
+      toast(apiErrorMessage(e), 'error');
+      setConfirming(false);
+      setSaving(false);
+    }
   };
 
   const Summary = (
@@ -92,8 +163,8 @@ const AdjustStockModal = ({ open, onClose, medicine }) => {
       footer={
         confirming ? (
           <>
-            <Button variant="ghost" onClick={() => setConfirming(false)}>Back</Button>
-            <Button onClick={submit}>Confirm Adjustment</Button>
+            <Button variant="ghost" onClick={() => setConfirming(false)} disabled={saving}>Back</Button>
+            <Button onClick={submit} loading={saving}>Confirm Adjustment</Button>
           </>
         ) : (
           <>
@@ -167,19 +238,62 @@ export const unitPlural = (unit) => {
   return /(x|ch|sh)$/.test(base) ? `${base}es` : `${base}s`;
 };
 
-const FORMS = ['Tablet', 'Capsule', 'Syrup', 'Injection', 'Inhaler', 'Gel', 'Cream', 'Sachet', 'Drops'];
-// Stock units that make sense for each form (first = default), so a Gel can't be counted in tablets.
-const FORM_UNITS = {
-  Tablet: ['Tablet', 'Strip (10)', 'Strip (15)', 'Strip (6)'],
-  Capsule: ['Capsule', 'Strip (10)', 'Strip (15)', 'Strip (6)'],
-  Syrup: ['Bottle (100ml)', 'Bottle (200ml)', 'Bottle (60ml)'],
-  Injection: ['Vial', 'Ampoule', 'Prefilled Syringe'],
-  Inhaler: ['Inhaler'],
-  Gel: ['Tube (30g)', 'Tube (15g)', 'Tube (50g)'],
-  Cream: ['Tube (30g)', 'Tube (15g)', 'Jar'],
-  Sachet: ['Sachet', 'Box (10 sachets)'],
-  Drops: ['Bottle (10ml)', 'Bottle (5ml)'],
+// "Tablet" -> "Tablets per pack", "Capsule" -> "Capsules per pack".
+const perPackLabel = (unit) => {
+  const u = unitPlural(unit);
+  return `${u.charAt(0).toUpperCase()}${u.slice(1)} per pack`;
 };
+
+const FORMS = ['Tablet', 'Capsule', 'Syrup', 'Lotion', 'Injection', 'Inhaler', 'Gel', 'Cream', 'Sachet', 'Drops'];
+// ---- Stock unit + size ---------------------------------------------------------
+// Stock is always counted in ONE stock unit (a tablet, a bottle, a vial...). Containers also have a
+// size: 1 Bottle = 100 ml. Count and size stay separate: 10 Bottles x 100 ml = 1,000 ml.
+// The database has one text column for this (medicines.unit, max 30), so the pair is saved as
+// "Bottle (100ml)" — the same format older records use — until the backend
+// stores size and measure in their own columns (see backend requirements).
+const STOCK_UNITS = ['Tablet', 'Capsule', 'Bottle', 'Vial', 'Ampoule', 'Prefilled Syringe', 'Tube', 'Jar', 'Sachet', 'Inhaler'];
+const SINGLE_UNITS = ['tablet', 'capsule']; // counted one by one, no size
+const MEASURES = ['ml', 'L', 'mg', 'g', 'mcg', 'IU', 'doses', 'puffs', 'tablets', 'capsules', 'units'];
+// The form fills in the stock unit by itself (Syrup -> Bottle, ml). Matched by keyword, so related and newly
+// added forms work too: "Eye ointment" -> Tube, "Nasal spray" / "Suspension" -> Bottle. First match wins.
+const FORM_STOCK_RULES = [
+  [/tablet/i, { unit: 'Tablet' }],
+  [/capsule/i, { unit: 'Capsule' }],
+  [/inhaler|rotacap/i, { unit: 'Inhaler', measure: 'doses' }],
+  [/ampoule/i, { unit: 'Ampoule', measure: 'ml' }],
+  [/injection|vial/i, { unit: 'Vial', measure: 'ml' }],
+  [/cream|ointment|gel|paste/i, { unit: 'Tube', measure: 'g' }],
+  [/sachet|powder|granule/i, { unit: 'Sachet', measure: 'g' }],
+  [/syrup|suspension|solution|drop|lotion|spray|liquid|mouthwash|elixir|linctus|oil|shampoo|infusion/i, { unit: 'Bottle', measure: 'ml' }],
+];
+const stockForForm = (form) => FORM_STOCK_RULES.find(([re]) => re.test(form || ''))?.[1] || null;
+const isSingleUnit = (unit) => SINGLE_UNITS.includes(String(unit || '').trim().toLowerCase());
+// Usual measure for each container, so switching Tube (g) -> Bottle gives ml, not g.
+const MEASURE_FOR_UNIT = { Bottle: 'ml', Vial: 'ml', Ampoule: 'ml', 'Prefilled Syringe': 'ml', Tube: 'g', Jar: 'g', Sachet: 'g', Inhaler: 'doses' };
+// What a form is counted in: 'tablet' / 'capsule' (solids), 'liquid' (ml), 'other' or null (unknown form).
+// A syrup can't be counted in tablets; tablets in a bottle are counted in tablets.
+const formKind = (form) => {
+  const s = stockForForm(form);
+  return !s ? null : isSingleUnit(s.unit) ? s.unit.toLowerCase() : s.measure === 'ml' ? 'liquid' : 'other';
+};
+const isSolidKind = (k) => k === 'tablet' || k === 'capsule';
+const COUNT_MEASURES = ['tablets', 'capsules'];
+// Same format as the records already saved: "Bottle (100ml)", "Tube (30g)", but "Inhaler (200 doses)".
+const TIGHT_MEASURES = ['ml', 'L', 'mg', 'g', 'mcg', 'IU'];
+export const composeUnit = (unit, size, measure) => (size ? `${unit} (${size}${TIGHT_MEASURES.includes(measure) ? '' : ' '}${measure})` : unit);
+// "Bottle (100 ml)" / older "Bottle (100ml)" -> { base: 'Bottle', size: 100, measure: 'ml' }
+export const parseUnit = (text) => {
+  const m = /^(.+?)\s*\(\s*(\d+(?:\.\d+)?)\s*([A-Za-z]+)\s*\)$/.exec(String(text || '').trim());
+  return m ? { base: m[1].trim(), size: Number(m[2]), measure: m[3] } : { base: String(text || '').trim(), size: null, measure: null };
+};
+const fmtQty = (n) => Number(n).toLocaleString('en-IN', { maximumFractionDigits: 3 });
+// 10 x "Bottle (100 ml)" -> "1,000 ml"; null when the unit has no size.
+export const totalMeasure = (qty, unitText) => {
+  const p = parseUnit(unitText);
+  return p.size && qty > 0 ? `${fmtQty(qty * p.size)} ${p.measure}` : null;
+};
+const categoryOptions = (list) => list.map((c) => ({ value: String(c.CategoryId), label: c.CategoryName }));
+const supplierOptions = (list) => list.map((x) => ({ value: String(x.SupplierId), label: x.SupplierName }));
 // Typing "Diclofenac Gel" picks Form = Gel (and its stock unit, Tube).
 const formFromName = (name) => FORMS.find((x) => new RegExp(`\\b${x}s?\\b`, 'i').test(name));
 const norm = (v) => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -220,11 +334,13 @@ const DispensingTypeField = ({ name, rule, setRule, packSize, setPackSize, unit,
     </div>
     {rule === 'pack' && (
       <div className="mt-3">
-        <label htmlFor={`${name}-pack`} className="block text-xs font-semibold text-slate-600 mb-1.5">Pack size</label>
+        {/* Named after the stock unit ("Tablets per pack", "Capsules per pack") so it is clear what to count. */}
+        <label htmlFor={`${name}-pack`} className="block text-xs font-semibold text-slate-600 mb-1.5">{perPackLabel(unit)}</label>
         <div className="flex items-center gap-2">
           <input id={`${name}-pack`} type="number" min={2} step={1} value={packSize} onChange={(e) => setPackSize(e.target.value)} aria-invalid={!!error} className={cn(inputCls, 'w-28')} />
-          <span className="text-sm text-slate-600">{unitPlural(unit)} / pack</span>
+          <span className="text-sm text-slate-600">{unitPlural(unit)} in one sealed pack</span>
         </div>
+        <p className="mt-1 text-xs text-slate-500">e.g. a box of 10 {unitPlural(unit)} → enter 10</p>
         {error && <p className="mt-1 text-xs font-medium text-rose-700">{error}</p>}
       </div>
     )}
@@ -232,55 +348,74 @@ const DispensingTypeField = ({ name, rule, setRule, packSize, setPackSize, unit,
 );
 
 // On-screen order of the Add form's validated fields (first invalid one gets focus).
-const FIELD_ORDER = ['name', 'strength', 'category', 'packSize', 'openingStock', 'batchNumber', 'expiryDate', 'location', 'reorderLevel', 'supplier', 'purchasePrice', 'unitPrice'];
+const FIELD_ORDER = ['name', 'strength', 'form', 'category', 'packSize', 'stockUnit', 'size', 'openingStock', 'batchNumber', 'expiryDate', 'location', 'reorderLevel', 'supplier', 'purchasePrice', 'unitPrice'];
 
-const EMPTY_MEDICINE = { name: '', strength: '', form: 'Tablet', category: '', rule: 'unit', packSize: '10', unit: 'Tablet', openingStock: '', batchNumber: '', expiryDate: '', supplier: '', location: '', reorderLevel: '', purchasePrice: '', unitPrice: '' };
+const EMPTY_MEDICINE = { name: '', strength: '', form: 'Tablet', category: '', stockUnit: 'Tablet', size: '', measure: 'ml', rule: 'unit', packSize: '10', openingStock: '', batchNumber: '', expiryDate: '', supplier: '', location: '', reorderLevel: '', purchasePrice: '', unitPrice: '' };
 
-const AddMedicineModal = ({ open, onClose, onAdded, onViewExisting, initialName = '' }) => {
-  const medicines = usePharmacyStore((s) => s.medicines);
-  const suppliers = usePharmacyStore((s) => s.suppliers);
-  const addMedicine = usePharmacyStore((s) => s.addMedicine);
+const AddMedicineModal = ({ open, onClose, onAdded, lookups, reloadLookup, initialName = '' }) => {
   const toast = useToast();
-  const navigate = useNavigate();
   const [f, setF] = useState(EMPTY_MEDICINE);
+  const [newSupplierName, setNewSupplierName] = useState(null); // open "Add New Supplier" with this name
+  const [addLookup, setAddLookup] = useState(null); // { kind: 'form' | 'category' | 'unit', name } -> "Add new" form
+  const [extra, setExtra] = useState({ forms: [], units: [] }); // added here; saved as text with the medicine
   const [submitted, setSubmitted] = useState(false);
+  const [saving, setSaving] = useState(false);
   // Set once a save succeeds: extra clicks that land while the modal animates
   // closed would otherwise be rejected as duplicates and show a false error.
   const savedRef = useRef(false);
 
+  // The form fills in the stock unit (Syrup -> Bottle, ml); the user can still change it.
+  // A form no rule knows clears the unit, so a leftover unit from the previous form is never kept by mistake.
+  function stockFor(form) {
+    const s = stockForForm(form);
+    return s ? { form, stockUnit: s.unit, measure: s.measure || 'ml', size: '' } : { form, stockUnit: '', size: '' };
+  }
   React.useEffect(() => {
     if (open) {
-      setF({ ...EMPTY_MEDICINE, name: initialName });
+      setF({ ...EMPTY_MEDICINE, name: initialName, ...stockFor(formFromName(initialName) || 'Tablet') });
+      setExtra({ forms: [], units: [] });
       setSubmitted(false);
+      setSaving(false);
       savedRef.current = false;
     }
   }, [open, initialName]);
 
   const set = (key) => (e) => setF((prev) => ({ ...prev, [key]: e.target ? e.target.value : e }));
-  const setForm = (e) => {
-    const form = e.target.value;
-    setF((prev) => ({ ...prev, form, unit: FORM_UNITS[form][0] }));
-  };
+  const setForm = (form) => setF((prev) => ({ ...prev, ...stockFor(form) }));
   const setName = (e) => {
     const name = e.target.value;
     const form = formFromName(name);
-    setF((prev) => (form && form !== prev.form ? { ...prev, name, form, unit: FORM_UNITS[form][0] } : { ...prev, name }));
+    setF((prev) => (form && form !== prev.form ? { ...prev, name, ...stockFor(form) } : { ...prev, name }));
   };
+  const setStockUnit = (u) => setF((prev) => {
+    const kind = formKind(prev.form);
+    // Tablets in a bottle are counted in tablets; otherwise use the container's usual measure.
+    const measure = isSolidKind(kind) && !isSingleUnit(u) ? `${kind}s` : MEASURE_FOR_UNIT[u] || prev.measure;
+    return { ...prev, stockUnit: u, measure, size: isSingleUnit(u) ? '' : prev.size };
+  });
 
-  const categories = useMemo(() => {
-    const existing = medicines.map((m) => m.category).filter(Boolean);
-    return [...new Set([...MEDICINE_CATEGORIES, ...existing])].sort();
-  }, [medicines]);
-  const locations = useMemo(() => [...new Set(medicines.map((m) => m.location))].sort(), [medicines]);
-  const supplierNames = useMemo(() => [...new Set([...suppliers.map((s) => s.name), ...medicines.map((m) => m.supplier)])].sort(), [suppliers, medicines]);
+  // Dropdowns: database lists (ids are what the API saves) + standard forms / units.
+  const { categories, suppliers, locations } = lookups;
+  const uniq = (arr) => arr.filter((x, i, all) => x && all.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === i);
+  const formOptions = uniq([...FORMS, ...(lookups.forms || []), ...extra.forms]).map((x) => ({ value: x, label: x }));
+  const unitOptions = uniq([...STOCK_UNITS, ...extra.units]).map((x) => ({ value: x, label: x }));
+  const categoryList = categoryOptions(categories);
+  const supplierList = supplierOptions(suppliers);
 
-  // "Paracetamol" + "500mg" → "Paracetamol 500mg" (the catalogue's naming).
+  // "Paracetamol" + "500mg" -> "Paracetamol 500mg" (the catalogue's naming).
   // Spaces are ignored in the check so "10 mg" isn't appended to "Montelukast 10mg" again.
   const strength = f.strength.trim();
   const compact = (v) => norm(v).replace(/\s/g, '');
   const fullName = strength && !compact(f.name).includes(compact(strength)) ? `${f.name.trim()} ${strength}` : f.name.trim();
-  // Same rule as the store: "Paracetamol 500 mg" is the existing "Paracetamol 500mg".
-  const existing = fullName ? medicines.find((m) => compact(m.name) === compact(fullName)) : null;
+
+  // Stock unit + size -> the unit text the API saves ("Bottle (100 ml)").
+  const single = isSingleUnit(f.stockUnit);
+  const sized = !!f.stockUnit && !single; // a container (Bottle, Tube...) needs its size
+  const sizeNum = Number(f.size);
+  const sizeValid = /^\d+(\.\d{1,3})?$/.test(String(f.size).trim()) && sizeNum > 0;
+  const unit = sized && sizeValid ? composeUnit(f.stockUnit, fmtQty(sizeNum).replace(/,/g, ''), f.measure) : f.stockUnit;
+
+  // Duplicate names and batch numbers are checked by the server (409 + message).
   const isPack = f.rule === 'pack';
   const packSize = Number(f.packSize);
   const stock = Number(f.openingStock);
@@ -296,15 +431,23 @@ const AddMedicineModal = ({ open, onClose, onAdded, onViewExisting, initialName 
 
   const errors = {};
   if (!f.name.trim()) errors.name = 'Enter the medicine name.';
-  else if (existing) errors.name = `${existing.name} is already in inventory.`;
   if (!strength) errors.strength = 'Enter the strength, e.g. 500mg.';
+  if (!f.form) errors.form = 'Select the form.';
   if (!f.category.trim()) errors.category = 'Select a category.';
-  if (isPack && (!isWhole(f.packSize) || packSize < 2)) errors.packSize = 'Pack size must be a whole number of 2 or more.';
+  if (isPack && (!isWhole(f.packSize) || packSize < 2)) errors.packSize = `${perPackLabel(f.stockUnit)} must be a whole number of 2 or more.`;
+  const formKey = String(f.form || '').toLowerCase();
+  const kind = formKind(f.form);
+  if (!f.stockUnit) errors.stockUnit = 'Select the stock unit.';
+  else if (single && !isSolidKind(kind)) errors.stockUnit = `A ${formKey} can't be counted in ${unitPlural(f.stockUnit)} — choose a unit like Bottle, Vial or Tube.`;
+  if (sized && !String(f.size).trim()) errors.size = `Enter how much one ${f.stockUnit.toLowerCase()} holds, e.g. 100 ml.`;
+  else if (sized && !sizeValid) errors.size = 'Enter a positive number (up to 3 decimals), e.g. 100 or 0.5.';
+  else if (sized && isSolidKind(kind) && !COUNT_MEASURES.includes(f.measure)) errors.size = `${f.form}s in a ${f.stockUnit.toLowerCase()} are counted in ${kind}s — choose "${kind}s" as the measure.`;
+  else if (sized && kind === 'liquid' && COUNT_MEASURES.includes(f.measure)) errors.size = `A ${formKey} is measured by volume — choose ml or L.`;
+  else if (unit.length > 30) errors.size = `"${unit}" is too long — keep the stock unit and size under 30 characters.`;
   if (!isWhole(f.openingStock)) errors.openingStock = 'Enter a whole number (0 if you have no stock yet).';
   else if (isPack && !errors.packSize && stock % packSize !== 0) errors.openingStock = `Pack-only stock must be whole packs — a multiple of ${packSize}.`;
   if (!noStock) {
     if (!f.batchNumber.trim()) errors.batchNumber = 'Enter the batch number.';
-    else if (medicines.some((m) => m.batches.some((b) => norm(b.batchNumber) === norm(f.batchNumber)))) errors.batchNumber = 'This batch number already exists.';
     if (!f.expiryDate) errors.expiryDate = 'Select the expiry date.';
     else if (!expiryValid) errors.expiryDate = 'Enter a valid date.';
     else if (daysUntil(f.expiryDate) <= 0) errors.expiryDate = 'Expiry must be a future date — expired stock cannot be added.';
@@ -318,8 +461,41 @@ const AddMedicineModal = ({ open, onClose, onAdded, onViewExisting, initialName 
   const err = (key) => (submitted ? errors[key] : undefined);
   const inv = (key) => ({ 'aria-invalid': !!err(key), 'aria-describedby': err(key) ? `add-${key}-error` : undefined });
 
-  const submit = () => {
-    if (savedRef.current) return;
+  // ---- "Add new" entries ----
+  // Form / stock unit: saved as text on the medicine (dosage_form / unit), so they need no separate save.
+  const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  const saveForm = async ({ name }) => {
+    setExtra((p) => ({ ...p, forms: [...p.forms, cap(name)] }));
+    setForm(cap(name));
+    setAddLookup(null);
+  };
+  const saveUnit = async ({ name }) => {
+    setExtra((p) => ({ ...p, units: [...p.units, cap(name)] }));
+    setStockUnit(cap(name));
+    setAddLookup(null);
+  };
+  // Category: saved at once (POST /categories) so the medicine can use its id.
+  const saveCategory = async ({ name, extra: description }) => {
+    try {
+      const res = await invApi.createCategory({ categoryName: name, ...(description ? { description } : {}) });
+      const list = await reloadLookup('categories');
+      const created = list.find((c) => String(c.CategoryId) === String(res?.data?.CategoryId)) || list.find((c) => cleanText(c.CategoryName).toLowerCase() === name.toLowerCase());
+      if (created) setF((p) => ({ ...p, category: String(created.CategoryId) }));
+      setAddLookup(null);
+      toast(res?.message || `Category ${name} added.`, 'success');
+    } catch (e) {
+      toast(apiErrorMessage(e, 'Could not add the category.'), 'error');
+    }
+  };
+  const supplierCreated = async (s) => {
+    setNewSupplierName(null);
+    const list = await reloadLookup('suppliers');
+    const created = list.find((x) => String(x.SupplierId) === String(s.SupplierId)) || list.find((x) => cleanText(x.SupplierName).toLowerCase() === s.SupplierName.toLowerCase());
+    if (created) setF((p) => ({ ...p, supplier: String(created.SupplierId) }));
+  };
+
+  const submit = async () => {
+    if (savedRef.current || saving) return;
     setSubmitted(true);
     if (hasErrors) {
       // Take keyboard users straight to the first problem, in on-screen order.
@@ -327,35 +503,39 @@ const AddMedicineModal = ({ open, onClose, onAdded, onViewExisting, initialName 
       document.getElementById(first === 'packSize' ? 'add-rule-pack' : `add-${first}`)?.focus();
       return;
     }
-    const result = addMedicine({
-      name: fullName,
-      genericName: f.name.trim(),
-      strength,
-      form: f.form,
-      category: f.category.trim(),
-      unit: f.unit,
-      dispensingRule: f.rule,
-      packSize: isPack ? packSize : undefined,
-      packUnit: isPack ? unitPlural(f.unit) : undefined,
-      openingStock: stock,
-      batchNumber: hasStock ? f.batchNumber.trim() : '',
-      expiryDate: hasStock ? f.expiryDate : '',
-      supplier: f.supplier,
-      location: f.location.trim(),
-      reorderLevel: reorder,
-      purchasePrice: Number(f.purchasePrice),
-      unitPrice: Number(f.unitPrice),
-    });
-    // Added from Inventory with no stock → offer to order it straight away.
-    const orderIt = result.ok && !hasStock ? { label: 'Create PO', onClick: () => navigate('/portal/pharmacist/purchase-orders', { state: { createFor: result.id } }) } : undefined;
-    toast(result.message, result.ok ? 'success' : 'error', orderIt);
-    if (result.ok) {
+    setSaving(true);
+    try {
+      const res = await invApi.createMedicine({
+        categoryId: Number(f.category),
+        medicineName: fullName,
+        genericName: f.name.trim(),
+        strength,
+        dosageForm: f.form,
+        unit,
+        openingStock: stock,
+        batchNumber: hasStock ? f.batchNumber.trim() : null,
+        expiryDate: hasStock ? f.expiryDate : null,
+        supplierId: Number(f.supplier),
+        storageLocation: f.location.trim(),
+        reorderLevel: reorder,
+        dispensingRule: isPack ? 'Pack' : 'Unit',
+        packSize: isPack ? packSize : null,
+        purchasePrice: Number(f.purchasePrice),
+        sellingPrice: Number(f.unitPrice),
+      });
+      toast(res.message || `${fullName} added to inventory.`, 'success');
       savedRef.current = true;
-      onAdded(result.id);
+      onAdded(res.data?.MedicineId ?? res.data?.id);
+    } catch (e) {
+      toast(apiErrorMessage(e), 'error');
+      setSaving(false);
     }
   };
 
+  const total = hasStock && !errors.openingStock ? totalMeasure(stock, unit) : null; // 10 bottles x 100 ml -> "1,000 ml"
+
   return (
+    <>
     <Modal
       open={open}
       onClose={onClose}
@@ -363,7 +543,7 @@ const AddMedicineModal = ({ open, onClose, onAdded, onViewExisting, initialName 
       title="Add New Medicine"
       footer={<>
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button icon={Plus} onClick={submit}>Add Medicine</Button>
+        <Button icon={Plus} onClick={submit} loading={saving}>Add Medicine</Button>
       </>}
     >
       <div className="divide-y divide-slate-100 [&>section]:pb-5 [&>section:last-child]:pb-0">
@@ -371,55 +551,47 @@ const AddMedicineModal = ({ open, onClose, onAdded, onViewExisting, initialName 
           <div className="grid sm:grid-cols-2 gap-4">
             <FormField id="add-name" label="Medicine name" error={err('name')}>
               <input id="add-name" value={f.name} onChange={setName} placeholder="e.g. Montelukast" className={inputCls} {...inv('name')} />
-              {existing && submitted && (
-                <button type="button" onClick={() => onViewExisting(existing.id)} className="mt-1 text-xs font-semibold text-teal-700 hover:text-teal-800 hover:underline">
-                  View the existing medicine →
-                </button>
-              )}
             </FormField>
             <FormField id="add-strength" label="Strength" error={err('strength')}>
               <input id="add-strength" value={f.strength} onChange={set('strength')} placeholder="e.g. 10mg" className={inputCls} {...inv('strength')} />
             </FormField>
-            <FormField id="add-form" label="Form">
-              <select id="add-form" value={f.form} onChange={setForm} className={inputCls}>
-                {FORMS.map((x) => <option key={x}>{x}</option>)}
-              </select>
+            <FormField id="add-form" label="Form" error={err('form')}>
+              <SearchSelect id="add-form" value={f.form} onChange={setForm} options={formOptions} onAddNew={(t) => setAddLookup({ kind: 'form', name: t })} addLabel="Add new form" noun="form" placeholder="Search form" className={inputCls} {...inv('form')} />
             </FormField>
             <FormField id="add-category" label="Category" error={err('category')}>
-              <select id="add-category" value={f.category} onChange={set('category')} className={inputCls} {...inv('category')}>
-                <option value="">Select category</option>
-                {categories.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
+              <SearchSelect id="add-category" value={f.category} onChange={set('category')} options={categoryList} onAddNew={(t) => setAddLookup({ kind: 'category', name: t })} addLabel="Add new category" noun="category" placeholder="Select category" className={inputCls} {...inv('category')} />
             </FormField>
           </div>
           {fullName && strength && <p className="mt-2 text-xs text-slate-500">Listed as <span className="font-semibold text-slate-700">{fullName}</span></p>}
         </FormSection>
 
         <FormSection title="Dispensing rules">
-          <DispensingTypeField name="add-rule" rule={f.rule} setRule={set('rule')} packSize={f.packSize} setPackSize={set('packSize')} unit={f.unit} error={err('packSize')} />
+          <DispensingTypeField name="add-rule" rule={f.rule} setRule={set('rule')} packSize={f.packSize} setPackSize={set('packSize')} unit={f.stockUnit} error={err('packSize')} />
         </FormSection>
 
         <FormSection title="Initial stock">
           <div className="grid sm:grid-cols-2 gap-4">
-            <FormField id="add-openingStock" label="Opening stock" hint={`(${unitPlural(f.unit)})`} error={err('openingStock')}>
+            <FormField id="add-stockUnit" label="Stock unit" hint="(stock is counted in this unit)" error={err('stockUnit')}>
+              <SearchSelect id="add-stockUnit" value={f.stockUnit} onChange={setStockUnit} options={unitOptions} onAddNew={(t) => setAddLookup({ kind: 'unit', name: t })} addLabel="Add new stock unit" noun="stock unit" placeholder="Search stock unit" className={inputCls} {...inv('stockUnit')} />
+            </FormField>
+            {sized && (
+              <FormField id="add-size" label={`Size of one ${f.stockUnit.toLowerCase()}`} error={err('size')}>
+                <div className="flex gap-2">
+                  <input id="add-size" inputMode="decimal" value={f.size} onChange={set('size')} placeholder="e.g. 100" className={cn(inputCls, 'flex-1 min-w-0')} {...inv('size')} />
+                  <select aria-label="Measure" value={f.measure} onChange={set('measure')} className={cn(inputCls, 'w-24 shrink-0')}>
+                    {MEASURES.map((m) => <option key={m}>{m}</option>)}
+                  </select>
+                </div>
+              </FormField>
+            )}
+            <FormField id="add-openingStock" label="Opening stock" hint={`(${unitPlural(f.stockUnit)})`} error={err('openingStock')}>
               <input id="add-openingStock" type="number" inputMode="numeric" min={0} step={isPack && packSize >= 2 ? packSize : 1} value={f.openingStock} onChange={set('openingStock')} placeholder="0 if none yet" className={inputCls} {...inv('openingStock')} />
               {isPack && hasStock && !errors.openingStock && !errors.packSize && (
-                <p className="mt-1 text-xs text-slate-500 tabular-nums">{stock / packSize} {stock / packSize === 1 ? 'pack' : 'packs'} × {packSize} = {stock} {unitPlural(f.unit)}</p>
+                <p className="mt-1 text-xs text-slate-500 tabular-nums">{stock / packSize} {stock / packSize === 1 ? 'pack' : 'packs'} × {packSize} = {stock} {unitPlural(f.stockUnit)}</p>
               )}
+              {total && <p className="mt-1 text-xs text-slate-500 tabular-nums">{stock} × {fmtQty(sizeNum)} {f.measure} = {total} in total</p>}
               {noStock && (
                 <p className="mt-1 text-xs text-slate-500">Saved as a catalogue entry with no usable stock — receive stock later via Purchase Orders → Goods Received.</p>
-              )}
-            </FormField>
-            <FormField id="add-unit" label="Stock unit" hint="(stock is counted in this unit)">
-              {/* Only one sensible unit (e.g. Inhaler): show it as fixed text, not a one-item dropdown. */}
-              {FORM_UNITS[f.form].length === 1 ? (
-                <input id="add-unit" value={f.unit} readOnly className={cn(inputCls, 'bg-slate-50 text-slate-600')} />
-              ) : (
-                <select id="add-unit" value={f.unit} onChange={set('unit')} className={inputCls}>
-                  {FORM_UNITS[f.form].map((x) => <option key={x}>{x}</option>)}
-                </select>
               )}
             </FormField>
             <FormField id="add-batchNumber" label="Batch number" hint={noStock ? '(not needed for 0 stock)' : undefined} error={err('batchNumber')}>
@@ -430,22 +602,19 @@ const AddMedicineModal = ({ open, onClose, onAdded, onViewExisting, initialName 
             </FormField>
             <FormField id="add-location" label="Storage location" error={err('location')}>
               <input id="add-location" list="add-location-list" value={f.location} onChange={set('location')} placeholder="e.g. Rack D3" className={inputCls} {...inv('location')} />
-              <datalist id="add-location-list">{locations.map((x) => <option key={x} value={x} />)}</datalist>
+              <datalist id="add-location-list">{locations.map((x) => <option key={x.StorageLocation} value={x.StorageLocation} />)}</datalist>
             </FormField>
-            <FormField id="add-reorderLevel" label="Reorder level" hint={`(${unitPlural(f.unit)})`} error={err('reorderLevel')}>
+            <FormField id="add-reorderLevel" label="Reorder level" hint={`(${unitPlural(f.stockUnit)})`} error={err('reorderLevel')}>
               <input id="add-reorderLevel" type="number" inputMode="numeric" min={0} step={1} value={f.reorderLevel} onChange={set('reorderLevel')} className={inputCls} {...inv('reorderLevel')} />
             </FormField>
             <FormField id="add-supplier" label="Supplier" error={err('supplier')}>
-              <select id="add-supplier" value={f.supplier} onChange={set('supplier')} className={inputCls} {...inv('supplier')}>
-                <option value="">Select supplier</option>
-                {supplierNames.map((x) => <option key={x}>{x}</option>)}
-              </select>
+              <SearchSelect id="add-supplier" value={f.supplier} onChange={set('supplier')} options={supplierList} onAddNew={setNewSupplierName} addLabel="Add new supplier" noun="supplier" placeholder="Select supplier" className={inputCls} {...inv('supplier')} />
             </FormField>
             <div className="grid grid-cols-2 gap-3">
-              <FormField id="add-purchasePrice" label="Buying ₹" hint={`/ ${f.unit.toLowerCase()}`} error={err('purchasePrice')}>
+              <FormField id="add-purchasePrice" label="Buying ₹" hint={`/ ${f.stockUnit.toLowerCase()}`} error={err('purchasePrice')}>
                 <input id="add-purchasePrice" type="number" inputMode="decimal" min={0} step="0.01" value={f.purchasePrice} onChange={set('purchasePrice')} className={inputCls} {...inv('purchasePrice')} />
               </FormField>
-              <FormField id="add-unitPrice" label="Selling ₹" hint={`/ ${f.unit.toLowerCase()}`} error={err('unitPrice')}>
+              <FormField id="add-unitPrice" label="Selling ₹" hint={`/ ${f.stockUnit.toLowerCase()}`} error={err('unitPrice')}>
                 <input id="add-unitPrice" type="number" inputMode="decimal" min={0} step="0.01" value={f.unitPrice} onChange={set('unitPrice')} className={inputCls} {...inv('unitPrice')} />
               </FormField>
             </div>
@@ -453,14 +622,41 @@ const AddMedicineModal = ({ open, onClose, onAdded, onViewExisting, initialName 
         </FormSection>
       </div>
     </Modal>
+    <AddSupplierModal open={newSupplierName != null} initialName={newSupplierName || ''} existing={suppliers} onClose={() => setNewSupplierName(null)} onCreated={supplierCreated} />
+    <AddLookupModal
+      open={addLookup?.kind === 'category'} title="Add New Category"
+      nameLabel="Category name" placeholder="e.g. Vitamins" initialName={addLookup?.name || ''} maxLength={100}
+      existing={categoryList} extra={{ key: 'description', label: 'Description', textarea: true, maxLength: 255 }}
+      onSubmit={saveCategory} onUseExisting={(v) => { setF((p) => ({ ...p, category: String(v) })); setAddLookup(null); }} onClose={() => setAddLookup(null)}
+    />
+    <AddLookupModal
+      open={addLookup?.kind === 'form'} title="Add New Form"
+      nameLabel="Form name" placeholder="e.g. Spray" initialName={addLookup?.name || ''} maxLength={30}
+      pattern={/^[A-Za-z][A-Za-z ()-]*$/} patternMessage="Use letters only, e.g. Spray."
+      existing={formOptions} onSubmit={saveForm} onUseExisting={(v) => { setForm(v); setAddLookup(null); }} onClose={() => setAddLookup(null)}
+    />
+    <AddLookupModal
+      open={addLookup?.kind === 'unit'} title="Add New Stock Unit" subtitle="Enter the unit only (e.g. Pouch). Its size goes in the Size field."
+      nameLabel="Stock unit" placeholder="e.g. Pouch" initialName={addLookup?.name || ''} maxLength={18}
+      pattern={/^[A-Za-z][A-Za-z -]*$/} patternMessage="Use letters only, e.g. Pouch."
+      existing={unitOptions} ignorePlural onSubmit={saveUnit} onUseExisting={(v) => { setStockUnit(v); setAddLookup(null); }} onClose={() => setAddLookup(null)}
+    />
+    </>
   );
 };
 
-const EditMedicineModal = ({ open, onClose, medicine }) => {
-  const updateMedicineDetails = usePharmacyStore((s) => s.updateMedicineDetails);
-  const suppliers = usePharmacyStore((s) => s.suppliers);
+const EditMedicineModal = ({ open, onClose, medicine, suppliers, reloadLookup, onSaved }) => {
   const toast = useToast();
   const [f, setF] = useState({});
+  const [newSupplierName, setNewSupplierName] = useState(null);
+  const supplierList = supplierOptions(suppliers);
+  const supplierCreated = async (s) => {
+    setNewSupplierName(null);
+    const list = await reloadLookup('suppliers');
+    const created = list.find((x) => String(x.SupplierId) === String(s.SupplierId)) || list.find((x) => cleanText(x.SupplierName).toLowerCase() === s.SupplierName.toLowerCase());
+    if (created) setF((p) => ({ ...p, supplier: String(created.SupplierId) }));
+  };
+  const [saving, setSaving] = useState(false);
   const set = (key) => (e) => setF((prev) => ({ ...prev, [key]: e.target ? e.target.value : e }));
 
   // Reset only when a different medicine is opened — not on every store update,
@@ -473,41 +669,53 @@ const EditMedicineModal = ({ open, onClose, medicine }) => {
         rule: isPackOnly(medicine) ? 'pack' : 'unit',
         packSize: String(medicine.packSize || 10),
         unitPrice: String(medicine.unitPrice ?? ''),
-        purchasePrice: String(getLatestPurchasePrice(medicine) || ''),
-        supplier: medicine.supplier || '',
+        purchasePrice: String(medicine.purchasePrice ?? ''),
+        supplier: medicine.supplierId ? String(medicine.supplierId) : '',
       });
+      setSaving(false);
     }
   }, [open, medicine?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!medicine || f.rule === undefined) return null;
-  const supplierNames = [...new Set([...suppliers.map((x) => x.name), medicine.supplier].filter(Boolean))].sort();
   const size = Number(f.packSize);
   const error = !/^\d+$/.test(f.reorderLevel.trim()) ? 'Reorder level must be a whole number of 0 or more.'
     : !f.location.trim() ? 'Storage location is required.'
-    : f.rule === 'pack' && (!/^\d+$/.test(f.packSize.trim()) || size < 2) ? 'Pack size must be a whole number of 2 or more.'
+    : f.rule === 'pack' && (!/^\d+$/.test(f.packSize.trim()) || size < 2) ? `${perPackLabel(medicine.unit)} must be a whole number of 2 or more.`
     : !/^\d+(\.\d{1,2})?$/.test(f.unitPrice.trim()) ? 'Enter a valid selling price, e.g. 15.00.'
     : !/^\d+(\.\d{1,2})?$/.test(f.purchasePrice.trim()) ? 'Enter a valid buying price, e.g. 12.50.'
     : '';
-  const dispensingPatch = f.rule === 'pack'
-    ? { dispensingRule: 'pack', packSize: size, packUnit: unitPlural(medicine.unit) }
-    : { dispensingRule: undefined, packSize: undefined, packUnit: undefined };
-  const save = () => {
-    updateMedicineDetails(medicine.id, {
-      reorderLevel: Number(f.reorderLevel), location: f.location.trim(),
-      unitPrice: Number(f.unitPrice), purchasePrice: Number(f.purchasePrice), supplier: f.supplier, ...dispensingPatch,
-    });
-    toast('Medicine details updated.');
-    onClose();
+  const save = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const res = await invApi.updateMedicine(medicine.id, {
+        purchasePrice: Number(f.purchasePrice),
+        sellingPrice: Number(f.unitPrice),
+        supplierId: f.supplier ? Number(f.supplier) : null, // null = keep
+        reorderLevel: Number(f.reorderLevel),
+        storageLocation: f.location.trim(),
+        // Always sent: null would keep Pack when switching back to Unit.
+        dispensingRule: f.rule === 'pack' ? 'Pack' : 'Unit',
+        packSize: f.rule === 'pack' ? size : null,
+      });
+      toast(res.message || 'Medicine details updated.');
+      onClose();
+      onSaved();
+    } catch (e) {
+      toast(apiErrorMessage(e), 'error');
+      setSaving(false);
+    }
   };
 
   return (
+    <>
     <Modal
       open={open}
       onClose={onClose}
       title={`Edit — ${medicine.name}`}
       footer={<>
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button disabled={!!error} onClick={save}>Save Changes</Button>
+        <Button disabled={!!error} onClick={save} loading={saving}>Save Changes</Button>
       </>}
     >
       <div className="space-y-4">
@@ -521,10 +729,7 @@ const EditMedicineModal = ({ open, onClose, medicine }) => {
             </FormField>
           </div>
           <FormField id="edit-supplier" label="Supplier">
-            <select id="edit-supplier" value={f.supplier} onChange={set('supplier')} className={inputCls}>
-              <option value="">Not set</option>
-              {supplierNames.map((x) => <option key={x}>{x}</option>)}
-            </select>
+            <SearchSelect id="edit-supplier" value={f.supplier} onChange={set('supplier')} options={supplierList} emptyLabel="Not set" onAddNew={setNewSupplierName} addLabel="Add new supplier" noun="supplier" placeholder="Search supplier" className={inputCls} />
           </FormField>
           <FormField id="edit-reorder" label="Reorder level" hint={`(${unitPlural(medicine.unit)})`}>
             <input id="edit-reorder" type="number" inputMode="numeric" min={0} step={1} value={f.reorderLevel} onChange={set('reorderLevel')} className={inputCls} />
@@ -540,6 +745,8 @@ const EditMedicineModal = ({ open, onClose, medicine }) => {
         {error && <p className="text-xs font-medium text-rose-700" role="alert">{error}</p>}
       </div>
     </Modal>
+    <AddSupplierModal open={newSupplierName != null} initialName={newSupplierName || ''} existing={suppliers} onClose={() => setNewSupplierName(null)} onCreated={supplierCreated} />
+    </>
   );
 };
 
@@ -562,16 +769,8 @@ const STATUS_TONE = { 'In Stock': 'emerald', 'Low Stock': 'amber', Critical: 'ro
 const TONE_OF = { ...STATUS_TONE, 'In Stock': null };
 const ACCENT = { rose: 'shadow-[inset_3px_0_0_#e11d48]', amber: 'shadow-[inset_3px_0_0_#f59e0b]' };
 
-const isCritical = (m) => {
-  const stock = getTotalStock(m);
-  return stock > 0 && stock <= m.reorderLevel / 2;
-};
-
-// Row status: the existing status, with Low Stock split into Low / Critical.
-const displayStatus = (m) => {
-  const s = getMedicineStatus(m);
-  return s === 'Low Stock' && isCritical(m) ? 'Critical' : s;
-};
+// Row status from the server (sp_GetMedicines): already split into Low Stock / Critical.
+const displayStatus = (m) => m.status;
 
 // Stock level for any quantity — Dispensing uses it to preview the level after a dispense.
 export const stockLevelFor = (stock, reorderLevel) => {
@@ -581,7 +780,7 @@ export const stockLevelFor = (stock, reorderLevel) => {
   return { label: 'Healthy stock', tone: 'emerald' };
 };
 
-const stockLevel = (m) => stockLevelFor(getTotalStock(m), m.reorderLevel);
+const stockLevel = (m) => stockLevelFor(m.stock, m.reorderLevel);
 
 const expiryInfo = (iso) => {
   if (!iso) return null;
@@ -605,7 +804,7 @@ const InvBadge = ({ status }) => {
 };
 
 const StockCell = ({ m }) => {
-  const stock = getTotalStock(m);
+  const { stock } = m;
   const level = stockLevel(m);
   const tone = TONE[level.tone];
   const fill = Math.min(stock / Math.max(m.reorderLevel * 2, 1), 1);
@@ -615,6 +814,7 @@ const StockCell = ({ m }) => {
         <span className="font-semibold text-slate-900 tabular-nums">{stock}</span>{' '}
         <span className="text-slate-500 text-xs">{m.unit}</span>
       </div>
+      {totalMeasure(stock, m.unit) && <div className="text-[11px] text-slate-500 tabular-nums">= {totalMeasure(stock, m.unit)}</div>}
       <div className="mt-1 h-1 w-20 rounded-full bg-slate-100 overflow-hidden" aria-hidden="true">
         <div className={cn('h-full rounded-full', tone.bar)} style={{ width: `${Math.max(fill * 100, stock > 0 ? 4 : 0)}%` }} />
       </div>
@@ -624,7 +824,7 @@ const StockCell = ({ m }) => {
 };
 
 const ExpiryCell = ({ m }) => {
-  const nearest = getNearestExpiry(m);
+  const nearest = m.nearestExpiry;
   if (!nearest) return <span className="text-slate-400">—</span>;
   const info = expiryInfo(nearest);
   return (
@@ -725,24 +925,12 @@ const RowActions = ({ onView, onEdit, onAdjust, onHistory }) => (
   </div>
 );
 
-const SummaryStrip = ({ medicines }) => {
-  const counts = useMemo(() => {
-    let low = 0;
-    let critical = 0;
-    let expiring = 0;
-    medicines.forEach((m) => {
-      const level = stockLevel(m).label;
-      if (level === 'Low stock') low += 1;
-      if (level === 'Critical' || level === 'Out of stock') critical += 1;
-      const nearest = getNearestExpiry(m);
-      const d = nearest ? daysUntil(nearest) : Infinity;
-      if (d >= 0 && d <= 30) expiring += 1;
-    });
-    return { low, critical, expiring };
-  }, [medicines]);
+// The four cards from GET /pharmacy-inventory/summary (same formulas, worked out by the database).
+const SummaryStrip = ({ summary }) => {
+  const counts = { low: summary?.low_stock ?? 0, critical: summary?.critical_stock ?? 0, expiring: summary?.expiring_soon ?? 0 };
 
   const items = [
-    { label: 'Total Medicines', value: medicines.length, hint: 'In the catalogue', tone: 'text-slate-900' },
+    { label: 'Total Medicines', value: summary?.total_medicines ?? 0, hint: 'In the catalogue', tone: 'text-slate-900' },
     { label: 'Low Stock', value: counts.low, hint: 'At or below reorder level', tone: counts.low ? 'text-amber-700' : 'text-slate-900' },
     { label: 'Expiring Soon', value: counts.expiring, hint: 'Within 30 days', tone: counts.expiring ? 'text-amber-700' : 'text-slate-900' },
     { label: 'Critical Stock', value: counts.critical, hint: 'Out of stock or ≤ half reorder', tone: counts.critical ? 'text-rose-700' : 'text-slate-900' },
@@ -769,9 +957,8 @@ const Field = ({ label, children }) => (
 );
 
 const MedicineDrawer = ({ medicine, tab, setTab, onClose, onEdit, onAdjust, onOrder }) => {
-  const purchaseOrders = usePharmacyStore((s) => s.purchaseOrders);
   if (!medicine) return null;
-  const ordered = getOnOrder(medicine, purchaseOrders);
+  const ordered = medicine.onOrder;
 
   return (
     <Drawer
@@ -803,10 +990,14 @@ const MedicineDrawer = ({ medicine, tab, setTab, onClose, onEdit, onAdjust, onOr
           </Field>
           <Field label="Category">{medicine.category}</Field>
           <Field label="Form">{medicine.form}</Field>
+          <Field label="Stock unit">
+            {parseUnit(medicine.unit).base}
+            {parseUnit(medicine.unit).size && <div className="text-xs text-slate-500">1 {parseUnit(medicine.unit).base} = {parseUnit(medicine.unit).size} {parseUnit(medicine.unit).measure}</div>}
+          </Field>
           {isPackOnly(medicine) && (
             <>
               <Field label="Dispensing unit">Full pack</Field>
-              <Field label="Pack size">{medicine.packSize} {medicine.packUnit}</Field>
+              <Field label={perPackLabel(medicine.unit)}>{medicine.packSize} {medicine.packUnit}</Field>
             </>
           )}
           <Field label="Available Stock"><StockCell m={medicine} /></Field>
@@ -819,14 +1010,14 @@ const MedicineDrawer = ({ medicine, tab, setTab, onClose, onEdit, onAdjust, onOr
           <Field label="Nearest Expiry"><ExpiryCell m={medicine} /></Field>
           <Field label="Supplier">{medicine.supplier || '—'}</Field>
           <Field label="Location">{medicine.location}</Field>
-          <Field label="Buying price">{getLatestPurchasePrice(medicine) ? <>₹{getLatestPurchasePrice(medicine)} <span className="text-xs text-slate-500">/ {medicine.unit}</span></> : <span className="text-slate-400">Not set</span>}</Field>
-          <Field label="Selling price">₹{medicine.unitPrice} <span className="text-xs text-slate-500">/ {medicine.unit}</span></Field>
+          <Field label="Buying price">{medicine.purchasePrice ? <>₹{medicine.purchasePrice} <span className="text-xs text-slate-500">/ {medicine.unit}</span></> : <span className="text-slate-400">Not set</span>}</Field>
+          <Field label="Selling price">{medicine.unitPrice != null ? <>₹{medicine.unitPrice} <span className="text-xs text-slate-500">/ {medicine.unit}</span></> : <span className="text-slate-400">Not set</span>}</Field>
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-4 px-1 mb-6">
-        <Field label="Total Batches">{medicine.batches.length}</Field>
-        <Field label="Last Update">{medicine.movements[0] ? formatDate(medicine.movements[0].date) : '—'}</Field>
+        <Field label="Total Batches">{medicine.totalBatches ?? medicine.batches.length}</Field>
+        <Field label="Last Update">{medicine.lastUpdated ? formatDate(medicine.lastUpdated) : '—'}</Field>
       </div>
 
       <div className="flex gap-1 border-b border-slate-200 mb-4">
@@ -848,18 +1039,19 @@ const MedicineDrawer = ({ medicine, tab, setTab, onClose, onEdit, onAdjust, onOr
           </THead>
           <tbody>
             {medicine.batches.map((b) => (
-              <Tr key={b.batchNumber}>
+              <Tr key={b.batchId ?? b.batchNumber}>
                 <Td className="font-medium text-slate-800">{b.batchNumber}</Td>
                 <Td className="whitespace-nowrap">{formatDate(b.expiryDate)}</Td>
                 <Td>{b.quantity}</Td>
-                <Td>₹{b.purchasePrice}</Td>
-                <Td><StatusBadge status={getBatchStatus(b)} /></Td>
+                <Td>{b.purchasePrice != null ? `₹${b.purchasePrice}` : '—'}</Td>
+                <Td><StatusBadge status={b.status || getBatchStatus(b)} /></Td>
               </Tr>
             ))}
           </tbody>
         </Table>
       ) : (
         <div className="space-y-3">
+          {medicine.movements.length === 0 && <p className="text-sm text-slate-400">No stock movements yet.</p>}
           {medicine.movements.map((m, i) => (
             <div key={i} className="flex items-center justify-between border border-slate-200 rounded-lg px-3.5 py-2.5">
               <div>
@@ -881,57 +1073,114 @@ const MedicineDrawer = ({ medicine, tab, setTab, onClose, onEdit, onAdjust, onOr
 export const Inventory = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const medicines = usePharmacyStore((s) => s.medicines);
+  const toast = useToast();
 
   const [search, setSearch] = useState(location.state?.search || '');
-  const [category, setCategory] = useState('All');
+  const [query, setQuery] = useState(search.trim()); // search sent to the server, 300 ms after typing stops
+  const [category, setCategory] = useState('All'); // 'All' or a CategoryId
   const [status, setStatus] = useState(location.state?.status || 'All');
-  const [supplier, setSupplier] = useState('All');
+  const [supplier, setSupplier] = useState('All'); // 'All' or a SupplierId
   const [loc, setLoc] = useState('All');
   const [sort, setSort] = useState({ key: 'name', dir: 'asc' });
-  const [page, setPage] = useState(1);
-  const [drawerId, setDrawerId] = useState(location.state?.focusId || null);
+  const [pageSize, setPageSize] = useState(25);
+  const [drawerId, setDrawerId] = useState(isDbId(location.state?.focusId) ? Number(location.state.focusId) : null);
   const [drawerTab, setDrawerTab] = useState('batches');
   const [adjustId, setAdjustId] = useState(null);
   const [editId, setEditId] = useState(null);
   const [addOpen, setAddOpen] = useState(false);
 
-  const categories = useMemo(() => ['All', ...new Set(medicines.map((m) => m.category))], [medicines]);
-  const suppliers = useMemo(() => ['All', ...new Set(medicines.map((m) => m.supplier))], [medicines]);
-  const locations = useMemo(() => ['All', ...new Set(medicines.map((m) => m.location))], [medicines]);
+  // Server data. `version` goes up after every save so the list, cards and lookups reload.
+  const [version, setVersion] = useState(0);
+  const refresh = () => setVersion((v) => v + 1);
+  const [lookups, setLookups] = useState({ categories: [], suppliers: [], locations: [], forms: [] });
+  const [summary, setSummary] = useState(null);
+  const [list, setList] = useState({ rows: [], total: 0, loading: true, error: '' });
+  const [detail, setDetail] = useState(null); // the medicine open in the drawer / Edit / Adjust
+  const [movements, setMovements] = useState([]);
+  const [exporting, setExporting] = useState(false);
 
-  const filtered = useMemo(() => {
-    const q = search.toLowerCase();
-    return medicines.filter((m) => {
-      // Batch numbers are searchable too, so a barcode scanner can type one straight in.
-      if (q && !`${m.name} ${m.genericName} ${m.batches.map((b) => b.batchNumber).join(' ')}`.toLowerCase().includes(q)) return false;
-      if (category !== 'All' && m.category !== category) return false;
-      // "Critical" is a subset of Low Stock, so the Low Stock filter still includes it.
-      if (status === 'Critical' ? !(getMedicineStatus(m) === 'Low Stock' && isCritical(m)) : status !== 'All' && getMedicineStatus(m) !== status) return false;
-      if (supplier !== 'All' && m.supplier !== supplier) return false;
-      if (loc !== 'All' && m.location !== loc) return false;
-      return true;
-    });
-  }, [medicines, search, category, status, supplier, loc]);
+  useEffect(() => {
+    const t = setTimeout(() => setQuery(search.trim()), 300);
+    return () => clearTimeout(t);
+  }, [search]);
 
-  // Sorting: status by urgency, expiry by nearest date (no expiry = last).
-  const URGENCY = { Expired: 0, 'Out of Stock': 1, Critical: 2, 'Low Stock': 3, 'Expiring Soon': 4, 'In Stock': 5 };
-  const sorted = useMemo(() => {
-    const val = {
-      name: (m) => m.name.toLowerCase(),
-      stock: (m) => getTotalStock(m),
-      expiry: (m) => getNearestExpiry(m) || '9999-12-31',
-      status: (m) => URGENCY[displayStatus(m)] ?? 9,
-    }[sort.key];
-    const dir = sort.dir === 'asc' ? 1 : -1;
-    return [...filtered].sort((a, b) => (val(a) < val(b) ? -dir : val(a) > val(b) ? dir : 0));
-  }, [filtered, sort]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Dropdowns and summary cards.
+  useEffect(() => {
+    let live = true;
+    Promise.all([invApi.categories(), invApi.suppliers(), invApi.storageLocations()])
+      .then(([categories, suppliers, locations]) => live && setLookups((p) => ({ ...p, categories, suppliers, locations })))
+      .catch((e) => live && toast(apiErrorMessage(e, 'Could not load the filter lists.'), 'error'));
+    invApi.dosageForms()
+      .then((forms) => live && setLookups((p) => ({ ...p, forms })))
+      .catch(() => {}); // optional list: the standard forms still show
+    invApi.summary()
+      .then((s) => live && setSummary(s))
+      .catch(() => live && setSummary(null));
+    return () => { live = false; };
+  }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const PAGE_SIZE = 25;
-  const pageCount = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
+  // After adding a category / supplier: reload just that list (not the medicines) and return it.
+  const reloadLookup = async (kind) => {
+    const list = await (kind === 'categories' ? invApi.categories() : invApi.suppliers());
+    setLookups((p) => ({ ...p, [kind]: list }));
+    return list;
+  };
+
+  // Filters, sorting and paging all happen on the server.
+  const filters = {
+    search: query,
+    categoryId: category,
+    supplierId: supplier,
+    storageLocation: loc,
+    status,
+    sortBy: sort.key,
+    sortDir: sort.dir,
+  };
+  const filterKey = JSON.stringify(filters);
+  // The page belongs to one search/filter/sort/page-size combination: change any of them and the
+  // list is back on page 1 in the SAME request (no extra call for the old page).
+  const pageKey = `${filterKey}|${pageSize}`;
+  const [pager, setPager] = useState({ key: pageKey, page: 1 });
+  const page = pager.key === pageKey ? pager.page : 1;
+  const setPage = (n) => setPager({ key: pageKey, page: n });
+  useEffect(() => {
+    let live = true;
+    setList((l) => ({ ...l, loading: true, error: '' }));
+    invApi.medicines({ ...filters, pageNumber: page, pageSize })
+      .then(({ rows, total }) => live && setList({ rows: rows.map(toMedicine), total, loading: false, error: '' }))
+      .catch((e) => live && setList({ rows: [], total: 0, loading: false, error: apiErrorMessage(e, 'Could not load medicines.') }));
+    return () => { live = false; };
+  }, [pageKey, page, version]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // One medicine in full (batches + on order) for whichever of drawer / Edit / Adjust is open.
+  const openId = drawerId ?? editId ?? adjustId;
+  useEffect(() => {
+    if (openId == null) return undefined;
+    let live = true;
+    invApi.medicine(openId)
+      .then((d) => live && setDetail(toMedicineDetail(d)))
+      .catch((e) => {
+        if (!live) return;
+        toast(apiErrorMessage(e, 'Could not open this medicine.'), 'error');
+        setDrawerId(null); setEditId(null); setAdjustId(null);
+      });
+    return () => { live = false; };
+  }, [openId, version]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (drawerId == null) return undefined;
+    let live = true;
+    setMovements([]);
+    invApi.stockMovements(drawerId)
+      .then((rows) => live && setMovements(rows.map(toMovement)))
+      .catch(() => live && setMovements([]));
+    return () => { live = false; };
+  }, [drawerId, version]);
+
+  const pageCount = Math.max(1, Math.ceil(list.total / pageSize));
   const currentPage = Math.min(page, pageCount);
-  const pageItems = sorted.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
-  useEffect(() => setPage(1), [search, category, status, supplier, loc]);
+  // After a save the list can shrink (e.g. last item on the last page now filtered out): go to the last real page.
+  useEffect(() => { if (!list.loading && page > pageCount) setPage(pageCount); }, [list.loading, page, pageCount]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pageItems = list.rows;
 
   const toggleSort = (key) => setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }));
   // Plain render function (not a component), so header buttons keep focus across re-renders.
@@ -947,20 +1196,34 @@ export const Inventory = () => {
     );
   };
 
-  const exportCsv = () => downloadCsv(`inventory-${new Date().toISOString().slice(0, 10)}.csv`, sorted.map((m) => ({
-    ID: m.id, Medicine: m.name, Generic: m.genericName, Category: m.category, Form: m.form,
-    Stock: getTotalStock(m), Unit: m.unit, 'Reorder level': m.reorderLevel, 'Nearest expiry': getNearestExpiry(m) || '',
-    Status: displayStatus(m), Supplier: m.supplier, Location: m.location, 'Selling price': m.unitPrice,
-  })));
+  // Every matching row, not just this page (pageSize 0 = all).
+  const exportCsv = async () => {
+    setExporting(true);
+    try {
+      const { rows } = await invApi.medicines({ ...filters, pageNumber: 1, pageSize: 0 });
+      downloadCsv(`inventory-${new Date().toISOString().slice(0, 10)}.csv`, rows.map(toMedicine).map((m) => ({
+        ID: m.id, Medicine: m.name, Generic: m.genericName, Category: m.category, Form: m.form,
+        Stock: m.stock, Unit: m.unit, 'Reorder level': m.reorderLevel, 'Nearest expiry': m.nearestExpiry || '',
+        Status: displayStatus(m), Supplier: m.supplier, Location: m.location, 'Selling price': m.unitPrice ?? '',
+      })));
+    } catch (e) {
+      toast(apiErrorMessage(e, 'Could not export the list.'), 'error');
+    } finally {
+      setExporting(false);
+    }
+  };
 
-  const drawerMedicine = medicines.find((m) => m.id === drawerId) || null;
-  const adjustMedicine = medicines.find((m) => m.id === adjustId) || null;
-  const editMedicine = medicines.find((m) => m.id === editId) || null;
+  // The API returns ids as text ("6") and links pass numbers (6): compare as text.
+  const ready = (id) => (id != null && detail != null && String(detail.id) === String(id) ? detail : null);
+  const drawerMedicine = ready(drawerId) && { ...detail, movements };
+  const adjustMedicine = ready(adjustId);
+  const editMedicine = ready(editId);
 
+  const nameOf = (rows, idKey, nameKey, id) => rows.find((x) => String(x[idKey]) === String(id))?.[nameKey] || id;
   const activeFilters = [
-    category !== 'All' && { key: 'cat', label: `Category: ${category}`, clear: () => setCategory('All') },
+    category !== 'All' && { key: 'cat', label: `Category: ${nameOf(lookups.categories, 'CategoryId', 'CategoryName', category)}`, clear: () => setCategory('All') },
     status !== 'All' && { key: 'status', label: `Status: ${status}`, clear: () => setStatus('All') },
-    supplier !== 'All' && { key: 'sup', label: `Supplier: ${supplier}`, clear: () => setSupplier('All') },
+    supplier !== 'All' && { key: 'sup', label: `Supplier: ${nameOf(lookups.suppliers, 'SupplierId', 'SupplierName', supplier)}`, clear: () => setSupplier('All') },
     loc !== 'All' && { key: 'loc', label: `Location: ${loc}`, clear: () => setLoc('All') },
   ].filter(Boolean);
 
@@ -977,26 +1240,26 @@ export const Inventory = () => {
         title="Inventory"
         subtitle="Manage medicines, stock levels and expiry information"
         actions={<>
-          <Button variant="secondary" icon={Download} onClick={exportCsv} disabled={sorted.length === 0}>Export CSV</Button>
+          <Button variant="secondary" icon={Download} onClick={exportCsv} loading={exporting} disabled={list.total === 0}>Export CSV</Button>
           <Button icon={Plus} onClick={() => setAddOpen(true)}>Add Medicine</Button>
         </>}
       />
 
-      <SummaryStrip medicines={medicines} />
+      <SummaryStrip summary={summary} />
 
       {/* Search on its own line, filters underneath — lighter than the table. */}
       <div className="space-y-2.5 mb-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <SearchInput value={search} onChange={setSearch} placeholder="Search medicine or scan batch no..." className="w-full sm:w-96" />
           <div className="text-xs text-slate-500" aria-live="polite">
-            Showing <span className="font-semibold text-slate-700">{filtered.length}</span> of {medicines.length} medicines
+            Showing <span className="font-semibold text-slate-700">{list.total}</span> of {summary?.total_medicines ?? list.total} medicines
           </div>
         </div>
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
-          <Select value={category} onChange={setCategory} className="sm:w-44" label="Category" options={categories.map((c) => ({ value: c, label: c === 'All' ? 'All Categories' : c }))} />
+          <Select value={category} onChange={setCategory} className="sm:w-44" label="Category" options={[{ value: 'All', label: 'All Categories' }, ...lookups.categories.map((c) => ({ value: String(c.CategoryId), label: c.CategoryName }))]} />
           <Select value={status} onChange={setStatus} className="sm:w-40" label="Status" options={[{ value: 'All', label: 'All Statuses' }, ...STATUSES.map((s) => ({ value: s, label: s }))]} />
-          <Select value={supplier} onChange={setSupplier} className="sm:w-48" label="Supplier" options={suppliers.map((s) => ({ value: s, label: s === 'All' ? 'All Suppliers' : s }))} />
-          <Select value={loc} onChange={setLoc} className="sm:w-40" label="Location" options={locations.map((l) => ({ value: l, label: l === 'All' ? 'All Locations' : l }))} />
+          <Select value={supplier} onChange={setSupplier} className="sm:w-48" label="Supplier" options={[{ value: 'All', label: 'All Suppliers' }, ...lookups.suppliers.map((x) => ({ value: String(x.SupplierId), label: x.SupplierName }))]} />
+          <Select value={loc} onChange={setLoc} className="sm:w-40" label="Location" options={[{ value: 'All', label: 'All Locations' }, ...lookups.locations.map((l) => ({ value: l.StorageLocation, label: l.StorageLocation }))]} />
         </div>
       </div>
 
@@ -1006,7 +1269,11 @@ export const Inventory = () => {
         </div>
       )}
 
-      {filtered.length === 0 ? (
+      {list.error ? (
+        <EmptyState icon={Boxes} title="Could not load medicines" subtitle={list.error} action={<Button variant="secondary" onClick={refresh}>Try again</Button>} />
+      ) : list.loading && pageItems.length === 0 ? (
+        <p className="py-10 text-center text-sm text-slate-500" role="status">Loading medicines…</p>
+      ) : pageItems.length === 0 ? (
         <EmptyState icon={Boxes} title="No medicines match your filters" subtitle="Try adjusting search or filter criteria." />
       ) : (
         <>
@@ -1081,15 +1348,7 @@ export const Inventory = () => {
             })}
           </div>
 
-          {pageCount > 1 && (
-            <div className="flex items-center justify-between mt-4 text-xs text-slate-500">
-              <span>Page {currentPage} of {pageCount}</span>
-              <div className="flex gap-1">
-                <Button variant="secondary" size="sm" icon={ChevronLeft} disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Prev</Button>
-                <Button variant="secondary" size="sm" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Next <ChevronRight className="w-3.5 h-3.5" /></Button>
-              </div>
-            </div>
-          )}
+          <Pagination label="Medicine pages" page={currentPage} pageSize={pageSize} total={list.total} onPage={setPage} onPageSize={setPageSize} loading={list.loading} />
         </>
       )}
 
@@ -1102,14 +1361,15 @@ export const Inventory = () => {
         onAdjust={() => { const id = drawerId; setDrawerId(null); setAdjustId(id); }}
         onOrder={() => navigate('/portal/pharmacist/purchase-orders', { state: { createFor: drawerId } })}
       />
-      <AdjustStockModal open={!!adjustMedicine} onClose={() => setAdjustId(null)} medicine={adjustMedicine} />
-      <EditMedicineModal open={!!editMedicine} onClose={() => setEditId(null)} medicine={editMedicine} />
+      <AdjustStockModal open={!!adjustMedicine} onClose={() => setAdjustId(null)} medicine={adjustMedicine} onSaved={refresh} />
+      <EditMedicineModal open={!!editMedicine} onClose={() => setEditId(null)} medicine={editMedicine} suppliers={lookups.suppliers} reloadLookup={reloadLookup} onSaved={refresh} />
       <AddMedicineModal
         open={addOpen}
+        lookups={lookups}
+        reloadLookup={reloadLookup}
         initialName={location.state?.search || ''}
         onClose={() => setAddOpen(false)}
-        onAdded={(id) => { setAddOpen(false); setSearch(''); setDrawerId(id); setDrawerTab('batches'); }}
-        onViewExisting={(id) => { setAddOpen(false); setDrawerId(id); setDrawerTab('batches'); }}
+        onAdded={(id) => { setAddOpen(false); setSearch(''); refresh(); if (id != null) { setDrawerId(id); setDrawerTab('batches'); } }}
       />
     </div>
   );

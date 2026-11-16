@@ -48,102 +48,290 @@ const extractErrorMessage = (error, defaultFallback = 'Invalid username/email or
 export const authService = {
   // 1. PRIMARY SINGLE LOGIN API: POST /auth/login (CareSphere HIMS 5 Nov 2026 Specification)
   // Handles all roles (SuperAdmin, Admin, Doctor, Pharmacist, Patient, Staff) with automatic role detection
-  login: async (usernameOrEmail, password, role) => {
-    const cleanUsernameOrEmail = (usernameOrEmail || '').trim();
+  // login: async (usernameOrEmail, password, role) => {
+  //   const cleanUsernameOrEmail = (usernameOrEmail || '').trim();
 
-    if (!cleanUsernameOrEmail) {
-      throw new Error('Username or email is required.');
-    }
-    if (!password || password.length < 6) {
-      throw new Error('Password must be at least 6 characters.');
-    }
+  //   if (!cleanUsernameOrEmail) {
+  //     throw new Error('Username or email is required.');
+  //   }
+  //   if (!password || password.length < 6) {
+  //     throw new Error('Password must be at least 6 characters.');
+  //   }
 
-    try {
-      const response = await axiosInstance.post(
-        '/auth/login',
-        {
-          usernameOrEmail: cleanUsernameOrEmail,
-          password,
-        },
-        { skipAuth: true }
+  //   try {
+  //     const response = await axiosInstance.post(
+  //       '/auth/login',
+  //       {
+  //         usernameOrEmail: cleanUsernameOrEmail,
+  //         password,
+  //       },
+  //       { skipAuth: true }
+  //     );
+
+  //     const body = response.data;
+  //     const data = body?.data || {};
+  //     const statusCode = data?.StatusCode ?? body?.StatusCode ?? (body?.success ? 200 : 401);
+  //     const message = data?.Message || body?.Message || body?.message || 'Login failed.';
+
+  //     // Read data.StatusCode, not the HTTP status (per Section 3 of PDF)
+  //     if (statusCode !== 200) {
+  //       throw new Error(message);
+  //     }
+
+  //     const token = data.token || body.token;
+  //     if (!token) {
+  //       throw new Error('Authentication succeeded but no token was provided.');
+  //     }
+
+  //     const rawRoleName = data.RoleName || data.roleName || data.role || role || '';
+  //     let resolvedRole = rawRoleName.toLowerCase().replace(/[^a-z0-9]/g, '_');
+  //     if (resolvedRole === 'superadmin' || resolvedRole === 'super_admin') {
+  //       resolvedRole = 'super_admin';
+  //     } else if (resolvedRole === 'admin') {
+  //       resolvedRole = 'admin';
+  //     } else if (resolvedRole === 'doctor') {
+  //       resolvedRole = 'doctor';
+  //     } else if (resolvedRole === 'pharmacist') {
+  //       resolvedRole = 'pharmacist';
+  //     } else if (resolvedRole === 'patient') {
+  //       resolvedRole = 'patient';
+  //     } else if (resolvedRole === 'staff') {
+  //       resolvedRole = 'staff';
+  //     }
+
+  //     let userId = data.UserId || data.userId || data.id;
+  //     if (!userId && token) {
+  //       try {
+  //         const payload = JSON.parse(atob(token.split('.')[1]));
+  //         userId = payload.sub || payload.id || payload.userId;
+  //       } catch {}
+  //     }
+
+  //     const user = {
+  //       username: data.Username || cleanUsernameOrEmail,
+  //       email: data.Email,
+  //       role: resolvedRole,
+  //       roleName: rawRoleName || (resolvedRole === 'super_admin' ? 'SuperAdmin' : resolvedRole),
+  //       userId: userId ? String(userId) : null,
+  //     };
+
+  //     return {
+  //       user,
+  //       token,
+  //       role: resolvedRole,
+  //       roleName: rawRoleName,
+  //       message,
+  //     };
+  //   } catch (error) {
+  //     // If error is from data.StatusCode !== 200, rethrow it directly
+  //     if (error.response?.data?.data?.StatusCode && error.response?.data?.data?.StatusCode !== 200) {
+  //       throw new Error(error.response.data.data.Message || 'Invalid username/email or password.');
+  //     }
+  //     if (error.response?.status === 422) {
+  //       const valErrors = error.response.data?.errors;
+  //       if (Array.isArray(valErrors) && valErrors.length > 0) {
+  //         throw new Error(valErrors.map((e) => e.message).filter(Boolean).join(', '));
+  //       }
+  //       throw new Error(error.response.data?.message || 'Validation failed. Check your inputs.');
+  //     }
+
+  //     // If /auth/login returned HTTP 404 (endpoint not deployed yet), fall back to legacy endpoints
+  //     if (error.response?.status === 404) {
+  //       console.warn('POST /auth/login returned 404, falling back to legacy login endpoints...');
+  //       return await authService.legacyLogin(cleanUsernameOrEmail, password, role);
+  //     }
+
+  //     throw new Error(extractErrorMessage(error, 'Invalid username/email or password.'));
+  //   }
+  // },
+
+
+login: async (usernameOrEmail, password, role) => {
+  const cleanUsernameOrEmail = (usernameOrEmail || '').trim();
+
+  if (!cleanUsernameOrEmail) {
+    throw new Error('Username or email is required.');
+  }
+
+  if (!password || password.length < 6) {
+    throw new Error('Password must be at least 6 characters.');
+  }
+
+  // API endpoint based on selected role
+  const roleEndpoints = {
+    patient: '/patient-auth/login',
+    doctor: '/doctor-auth/login',
+    pharmacist: '/pharmacist-auth/login',
+    staff: '/auth/login',
+  };
+
+  const selectedRole = String(role || '').toLowerCase();
+  const endpoint = roleEndpoints[selectedRole];
+
+  if (!endpoint) {
+    throw new Error('Please select a valid login role.');
+  }
+
+  try {
+    console.log('Selected Role:', selectedRole);
+    console.log('Login API:', endpoint);
+
+    const response = await axiosInstance.post(
+      endpoint,
+      {
+        usernameOrEmail: cleanUsernameOrEmail,
+        password,
+      },
+      { skipAuth: true }
+    );
+
+    const body = response.data || {};
+    const data = body.data || body;
+
+    // Extract backend status code
+    const statusCode =
+      data.StatusCode ??
+      data.statusCode ??
+      body.StatusCode ??
+      body.statusCode;
+
+    const message =
+      data.Message ||
+      data.message ||
+      body.Message ||
+      body.message;
+
+    // Handle backend authentication errors.
+    // Some successful responses do not include StatusCode.
+    const token =
+      data.token ||
+      data.accessToken ||
+      body.token ||
+      body.accessToken;
+
+    const isSuccess =
+      Number(statusCode) === 200 ||
+      (statusCode == null && (body.success === true || !!token));
+
+    if (!isSuccess) {
+      const errorMessages = {
+        401: 'Incorrect username/email or password.',
+        403: 'You do not have permission to access this portal.',
+        404: 'User not found.',
+        423: 'Your account is locked. Please contact support.',
+      };
+
+      throw new Error(
+        message ||
+        errorMessages[statusCode] ||
+        'Login failed.'
       );
-
-      const body = response.data;
-      const data = body?.data || {};
-      const statusCode = data?.StatusCode ?? body?.StatusCode ?? (body?.success ? 200 : 401);
-      const message = data?.Message || body?.Message || body?.message || 'Login failed.';
-
-      // Read data.StatusCode, not the HTTP status (per Section 3 of PDF)
-      if (statusCode !== 200) {
-        throw new Error(message);
-      }
-
-      const token = data.token || body.token;
-      if (!token) {
-        throw new Error('Authentication succeeded but no token was provided.');
-      }
-
-      const rawRoleName = data.RoleName || data.roleName || data.role || role || '';
-      let resolvedRole = rawRoleName.toLowerCase().replace(/[^a-z0-9]/g, '_');
-      if (resolvedRole === 'superadmin' || resolvedRole === 'super_admin') {
-        resolvedRole = 'super_admin';
-      } else if (resolvedRole === 'admin') {
-        resolvedRole = 'admin';
-      } else if (resolvedRole === 'doctor') {
-        resolvedRole = 'doctor';
-      } else if (resolvedRole === 'pharmacist') {
-        resolvedRole = 'pharmacist';
-      } else if (resolvedRole === 'patient') {
-        resolvedRole = 'patient';
-      } else if (resolvedRole === 'staff') {
-        resolvedRole = 'staff';
-      }
-
-      let userId = data.UserId || data.userId || data.id;
-      if (!userId && token) {
-        try {
-          const payload = JSON.parse(atob(token.split('.')[1]));
-          userId = payload.sub || payload.id || payload.userId;
-        } catch {}
-      }
-
-      const user = {
-        username: data.Username || cleanUsernameOrEmail,
-        email: data.Email,
-        role: resolvedRole,
-        roleName: rawRoleName || (resolvedRole === 'super_admin' ? 'SuperAdmin' : resolvedRole),
-        userId: userId ? String(userId) : null,
-      };
-
-      return {
-        user,
-        token,
-        role: resolvedRole,
-        roleName: rawRoleName,
-        message,
-      };
-    } catch (error) {
-      // If error is from data.StatusCode !== 200, rethrow it directly
-      if (error.response?.data?.data?.StatusCode && error.response?.data?.data?.StatusCode !== 200) {
-        throw new Error(error.response.data.data.Message || 'Invalid username/email or password.');
-      }
-      if (error.response?.status === 422) {
-        const valErrors = error.response.data?.errors;
-        if (Array.isArray(valErrors) && valErrors.length > 0) {
-          throw new Error(valErrors.map((e) => e.message).filter(Boolean).join(', '));
-        }
-        throw new Error(error.response.data?.message || 'Validation failed. Check your inputs.');
-      }
-
-      // If /auth/login returned HTTP 404 (endpoint not deployed yet), fall back to legacy endpoints
-      if (error.response?.status === 404) {
-        console.warn('POST /auth/login returned 404, falling back to legacy login endpoints...');
-        return await authService.legacyLogin(cleanUsernameOrEmail, password, role);
-      }
-
-      throw new Error(extractErrorMessage(error, 'Invalid username/email or password.'));
     }
-  },
+
+    if (!token) {
+      throw new Error('Authentication token was not returned.');
+    }
+
+    // Extract account information
+    const account =
+      data.user ||
+      data.User ||
+      data.patient ||
+      data.doctor ||
+      data.pharmacist ||
+      data.staff ||
+      data;
+
+    // Get role from backend response
+    const rawRole =
+      account.RoleName ||
+      account.roleName ||
+      account.role ||
+      data.RoleName ||
+      data.roleName ||
+      data.role ||
+      body.RoleName ||
+      body.role ||
+      (selectedRole !== 'staff' ? selectedRole : null);
+
+    if (!rawRole) {
+      throw new Error('User role was not returned by the server.');
+    }
+
+    // Normalize role
+    let resolvedRole = String(rawRole)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '');
+
+    if (resolvedRole === 'superadmin') {
+      resolvedRole = 'super_admin';
+    }
+
+    // Extract user ID
+    let userId =
+      account.UserId ||
+      account.userId ||
+      account.id ||
+      null;
+
+    if (!userId) {
+      try {
+        const payload = JSON.parse(
+          atob(token.split('.')[1])
+        );
+
+        userId =
+          payload.sub ||
+          payload.id ||
+          payload.userId;
+      } catch (error) {
+        console.warn('Unable to extract user ID from token');
+      }
+    }
+
+    const user = {
+      ...account,
+      username:
+        account.Username ||
+        account.username ||
+        cleanUsernameOrEmail,
+
+      email:
+        account.Email ||
+        account.email,
+
+      role: resolvedRole,
+
+      roleName: rawRole,
+
+      userId: userId ? String(userId) : null,
+    };
+
+    return {
+      user,
+      token,
+      role: resolvedRole,
+      roleName: rawRole,
+      refreshToken:
+        data.refreshToken ||
+        body.refreshToken,
+      message: message || 'Login successful.',
+    };
+
+  } catch (error) {
+    console.error('Authentication API error:', error);
+
+    if (error.response) {
+      throw new Error(
+        extractErrorMessage(error, 'Login failed.')
+      );
+    }
+
+    throw error;
+  }
+},
+
 
   // Legacy fallback router: tries selected role, then probes superadmin / admin if needed
   legacyLogin: async (cleanUsernameOrEmail, password, role) => {

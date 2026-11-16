@@ -33,6 +33,8 @@ const ProfileRow = ({ label, children }) => (
 
 export const PharmacyHeader = ({ onOpenMenu }) => {
   const title = usePageTitle();
+  // Inventory has its own (server) search under the page title, so the header search is hidden there.
+  const hideSearch = useLocation().pathname.startsWith('/portal/pharmacist/inventory');
   const navigate = useNavigate();
   const medicines = usePharmacyStore((s) => s.medicines);
   const prescriptions = usePharmacyStore((s) => s.prescriptions);
@@ -156,7 +158,8 @@ export const PharmacyHeader = ({ onOpenMenu }) => {
       const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || e.target.isContentEditable;
       if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') || (e.key === '/' && !typing)) {
         e.preventDefault();
-        inputRef.current?.focus();
+        // No header search on Inventory: jump to the page's own search box instead.
+        (inputRef.current || document.querySelector('main input[type="text"]'))?.focus();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -182,6 +185,7 @@ export const PharmacyHeader = ({ onOpenMenu }) => {
 
         <h1 className="text-base sm:text-lg font-bold text-slate-900 shrink-0 hidden sm:block">{title}</h1>
 
+        {hideSearch ? <div className="flex-1" aria-hidden="true" /> : (
         <div ref={searchRef} className="relative flex-1 max-w-md ml-auto sm:ml-4">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -225,6 +229,7 @@ export const PharmacyHeader = ({ onOpenMenu }) => {
             </div>
           )}
         </div>
+        )}
 
         <Link to="/portal/pharmacist/help" aria-label="Help and support" className="w-9 h-9 rounded-lg items-center justify-center text-slate-500 hover:bg-slate-100 hover:text-teal-700 hidden sm:flex shrink-0">
           <HelpCircle className="w-[18px] h-[18px]" />

@@ -39,7 +39,7 @@ export const medicines = [
     manufacturer: 'GSK Pharmaceuticals',
     supplier: 'Cipla Ltd.',
     location: 'Rack A1',
-    unit: 'Strip (10)',
+    unit: 'Tablet',
     reorderLevel: 150,
     unitPrice: 22,
     batches: [
@@ -61,7 +61,7 @@ export const medicines = [
     manufacturer: 'Cipla Ltd.',
     supplier: 'Cipla Ltd.',
     location: 'Rack B2',
-    unit: 'Strip (10)',
+    unit: 'Capsule',
     reorderLevel: 120,
     unitPrice: 45,
     batches: [
@@ -81,7 +81,7 @@ export const medicines = [
     manufacturer: 'Sun Pharma',
     supplier: 'Sun Pharmaceutical Industries',
     location: 'Rack B3',
-    unit: 'Strip (6)',
+    unit: 'Tablet',
     reorderLevel: 80,
     unitPrice: 68,
     batches: [
@@ -99,7 +99,7 @@ export const medicines = [
     manufacturer: 'USV Pvt. Ltd.',
     supplier: "Dr. Reddy's Laboratories",
     location: 'Rack C1',
-    unit: 'Strip (15)',
+    unit: 'Tablet',
     reorderLevel: 100,
     unitPrice: 30,
     batches: [
@@ -117,7 +117,7 @@ export const medicines = [
     manufacturer: 'Zydus Healthcare',
     supplier: 'Zydus Healthcare',
     location: 'Rack C2',
-    unit: 'Strip (10)',
+    unit: 'Tablet',
     reorderLevel: 90,
     unitPrice: 26,
     batches: [
@@ -135,7 +135,7 @@ export const medicines = [
     manufacturer: "Dr. Reddy's Laboratories",
     supplier: "Dr. Reddy's Laboratories",
     location: 'Rack C2',
-    unit: 'Strip (10)',
+    unit: 'Tablet',
     reorderLevel: 80,
     unitPrice: 55,
     batches: [
@@ -153,7 +153,7 @@ export const medicines = [
     manufacturer: 'Sun Pharma',
     supplier: 'Sun Pharmaceutical Industries',
     location: 'Rack D1',
-    unit: 'Strip (10)',
+    unit: 'Capsule',
     reorderLevel: 100,
     unitPrice: 38,
     batches: [
@@ -171,7 +171,7 @@ export const medicines = [
     manufacturer: 'Cipla Ltd.',
     supplier: 'Cipla Ltd.',
     location: 'Rack A2',
-    unit: 'Strip (10)',
+    unit: 'Tablet',
     reorderLevel: 100,
     unitPrice: 18,
     batches: [
@@ -307,7 +307,7 @@ export const medicines = [
     manufacturer: 'Sun Pharma',
     supplier: 'Sun Pharmaceutical Industries',
     location: 'Rack D2',
-    unit: 'Strip (10)',
+    unit: 'Tablet',
     reorderLevel: 70,
     unitPrice: 42,
     batches: [

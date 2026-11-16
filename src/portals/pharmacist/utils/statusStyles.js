@@ -27,6 +27,7 @@ const STATUS_TONE = {
   'Pending Approval': 'amber',
   Approved: 'emerald',
   Ordered: 'sky',
+  'In Progress': 'sky',
   'Partially Received': 'amber',
   Received: 'emerald',
 
