@@ -182,11 +182,11 @@ export const superAdminAppointmentService = {
     if (filters.patientId !== undefined && filters.patientId !== null && filters.patientId !== '' && filters.patientId !== 'All') {
       queryParams.set('patientId', String(filters.patientId).trim());
     }
-    if (filters.status && filters.status !== 'All') {
+    if (filters.status && filters.status !== 'All' && filters.status !== 'All Statuses') {
       queryParams.set('status', String(filters.status).trim());
     }
 
-    const requestKey = queryParams.toString();
+    const requestKey = queryParams.toString().replace(/\+/g, '%20');
 
     // Prevent duplicate concurrent requests with identical filter parameters
     if (inFlightAppointmentRequests.has(requestKey) && !options?.force) {
@@ -307,7 +307,7 @@ export const superAdminAppointmentService = {
    * }
    *
    * @param {string|number} id - AppointmentId
-   * @param {string} status - New status string (e.g. 'Completed', 'Scheduled', 'Cancelled', 'In-Consultation')
+   * @param {string} status - New status string (e.g. 'Completed', 'Scheduled', 'Cancelled', 'In Consultation', 'Booked', 'NoShow', 'Rescheduled')
    * @returns {Promise<Object>} API response { success, message, data }
    */
   updateAppointmentStatus: async (id, status) => {

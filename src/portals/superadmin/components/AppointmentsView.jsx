@@ -299,7 +299,7 @@ export const AppointmentsView = () => {
         if (activeTo) filters.toDate = activeTo;
         if (activeDoc && activeDoc !== 'All') filters.doctorId = activeDoc;
         if (activePat && activePat !== 'All') filters.patientId = activePat;
-        if (activeStatus && activeStatus !== 'All') filters.status = activeStatus;
+        if (activeStatus && activeStatus !== 'All' && activeStatus !== 'All Statuses') filters.status = activeStatus;
 
         const res = await superAdminAppointmentService.getAppointments(filters);
         if (!isMountedRef.current || reqId !== latestRequestIdRef.current) {
@@ -312,7 +312,7 @@ export const AppointmentsView = () => {
         hasLoadedOnceRef.current = true;
 
         // Keep global HMSContext synchronized for sidebar badge & dashboard counter on default listing only
-        const isDefaultFetch = !activeSearch && !activeFrom && !activeTo && activeDoc === 'All' && activePat === 'All' && activeStatus === 'All' && activePage === 1;
+        const isDefaultFetch = !activeSearch && !activeFrom && !activeTo && activeDoc === 'All' && activePat === 'All' && (activeStatus === 'All' || activeStatus === 'All Statuses') && activePage === 1;
         if (isDefaultFetch && typeof setContextAppointmentsRef.current === 'function') {
           setContextAppointmentsRef.current(res.appointments);
         }
@@ -423,10 +423,16 @@ export const AppointmentsView = () => {
   // Summary Metrics computed from current API results
   const metrics = useMemo(() => {
     const total = appointments.length;
-    const scheduled = appointments.filter((a) => (a.status || '').toLowerCase() === 'scheduled').length;
-    const inConsultation = appointments.filter((a) => (a.status || '').toLowerCase() === 'in-consultation').length;
-    const completed = appointments.filter((a) => (a.status || '').toLowerCase() === 'completed').length;
-    const cancelled = appointments.filter((a) => (a.status || '').toLowerCase() === 'cancelled').length;
+    const scheduled = appointments.filter((a) => {
+      const s = (a.status || '').toLowerCase().trim();
+      return s === 'scheduled' || s === 'booked';
+    }).length;
+    const inConsultation = appointments.filter((a) => {
+      const s = (a.status || '').toLowerCase().trim();
+      return s === 'in-consultation' || s === 'in consultation';
+    }).length;
+    const completed = appointments.filter((a) => (a.status || '').toLowerCase().trim() === 'completed').length;
+    const cancelled = appointments.filter((a) => (a.status || '').toLowerCase().trim() === 'cancelled').length;
     return { total, scheduled, inConsultation, completed, cancelled };
   }, [appointments]);
 
@@ -712,12 +718,12 @@ export const AppointmentsView = () => {
 
   // Helper: Status badge style
   const getStatusBadge = (st) => {
-    const s = (st || '').toLowerCase();
+    const s = (st || '').toLowerCase().trim();
     if (s === 'in-consultation' || s === 'in consultation') {
       return (
         <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
           <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-          In-Consultation
+          In Consultation
         </span>
       );
     }
@@ -734,6 +740,30 @@ export const AppointmentsView = () => {
         <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200">
           <XCircle className="w-3 h-3 text-rose-600" />
           Cancelled
+        </span>
+      );
+    }
+    if (s === 'booked') {
+      return (
+        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200">
+          <Calendar className="w-3 h-3 text-blue-600" />
+          Booked
+        </span>
+      );
+    }
+    if (s === 'noshow' || s === 'no-show' || s === 'no show') {
+      return (
+        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+          <AlertCircle className="w-3 h-3 text-slate-500" />
+          NoShow
+        </span>
+      );
+    }
+    if (s === 'rescheduled') {
+      return (
+        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-800 border border-purple-200">
+          <Clock className="w-3 h-3 text-purple-600" />
+          Rescheduled
         </span>
       );
     }
@@ -832,7 +862,7 @@ export const AppointmentsView = () => {
           <div className="text-2xl font-black text-teal-700 mt-1">{metrics.scheduled}</div>
         </div>
         <div className="p-3.5 bg-white rounded-xl border border-amber-100 shadow-2xs bg-gradient-to-br from-amber-50/40 to-white">
-          <div className="text-[11px] font-semibold text-amber-700 uppercase tracking-wider">In-Consultation</div>
+          <div className="text-[11px] font-semibold text-amber-700 uppercase tracking-wider">In Consultation</div>
           <div className="text-2xl font-black text-amber-700 mt-1">{metrics.inConsultation}</div>
         </div>
         <div className="p-3.5 bg-white rounded-xl border border-emerald-100 shadow-2xs bg-gradient-to-br from-emerald-50/40 to-white">
@@ -854,7 +884,7 @@ export const AppointmentsView = () => {
             <span className="text-[11px] text-slate-400 font-mono">GET /superadmin/appointments</span>
           </div>
 
-          {(fromDate || toDate || selectedDoctorId !== 'All' || selectedPatientId !== 'All' || selectedStatus !== 'All' || searchQuery) && (
+          {(fromDate || toDate || selectedDoctorId !== 'All' || selectedPatientId !== 'All' || (selectedStatus !== 'All' && selectedStatus !== 'All Statuses') || searchQuery) && (
             <button
               onClick={handleResetFilters}
               className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-slate-800 transition-colors"
@@ -948,9 +978,12 @@ export const AppointmentsView = () => {
             >
               <option value="All">All Statuses</option>
               <option value="Scheduled">Scheduled</option>
-              <option value="In-Consultation">In-Consultation</option>
+              <option value="Booked">Booked</option>
+              <option value="In Consultation">In Consultation</option>
               <option value="Completed">Completed</option>
               <option value="Cancelled">Cancelled</option>
+              <option value="NoShow">NoShow</option>
+              <option value="Rescheduled">Rescheduled</option>
             </select>
           </div>
         </div>
@@ -1070,6 +1103,7 @@ export const AppointmentsView = () => {
                 {filteredAppointments.map((apt) => {
                   const { date, time } = formatDisplayDateTime(apt.appointmentDateTime);
                   const isScheduled = (apt.status || '').toLowerCase() === 'scheduled';
+                  const isBooked = (apt.status || '').toLowerCase() === 'booked';
                   const isInConsultation =
                     (apt.status || '').toLowerCase() === 'in-consultation' ||
                     (apt.status || '').toLowerCase() === 'in consultation';
@@ -1163,9 +1197,9 @@ export const AppointmentsView = () => {
                           )}
 
                           {/* Quick Status: Call Token */}
-                          {isScheduled && (
+                          {(isScheduled || isBooked) && (
                             <button
-                              onClick={() => handleQuickStatusChange(apt, 'In-Consultation')}
+                              onClick={() => handleQuickStatusChange(apt, 'In Consultation')}
                               className="px-2 py-1 text-[11px] font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 rounded-md transition-colors"
                             >
                               Call Token
@@ -1777,8 +1811,10 @@ export const AppointmentsView = () => {
                   Select New Status <span className="text-rose-500">*</span>
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {['Scheduled', 'In-Consultation', 'Completed', 'Cancelled'].map((st) => {
-                    const isSelected = statusForm.status === st;
+                  {['Scheduled', 'Booked', 'In Consultation', 'Completed', 'Cancelled', 'NoShow', 'Rescheduled'].map((st) => {
+                    const isSelected =
+                      statusForm.status === st ||
+                      (st === 'In Consultation' && statusForm.status === 'In-Consultation');
                     return (
                       <button
                         key={st}

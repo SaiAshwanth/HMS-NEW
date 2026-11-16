@@ -427,7 +427,7 @@ export const initialAppointments = [
     date: '2026-09-29',
     timeSlot: '10:30 AM',
     tokenNumber: 4,
-    status: 'In-Consultation',
+    status: 'In Consultation',
     type: 'New Visit',
   },
   {
