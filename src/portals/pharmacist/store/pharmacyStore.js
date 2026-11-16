@@ -41,12 +41,11 @@ const seedData = () => ({
   activity: pharmacyService.getActivity(),
   patients: pharmacyService.getPatients(),
   returns: pharmacyService.getReturns(),
-  reviewedAlertKeys: [],
   readNotificationKeys: [],
 });
 
 // The data that is saved in the browser. UI-only state (isLoading) is not.
-const PERSISTED_KEYS = ['medicines', 'prescriptions', 'suppliers', 'purchaseOrders', 'activity', 'patients', 'returns', 'reviewedAlertKeys', 'readNotificationKeys'];
+const PERSISTED_KEYS = ['medicines', 'prescriptions', 'suppliers', 'purchaseOrders', 'activity', 'patients', 'returns', 'readNotificationKeys'];
 
 // localStorage can be full, blocked or missing (private mode): never let that break the app.
 const safeLocalStorage = {
@@ -241,7 +240,7 @@ export const usePharmacyStore = create(persist((set, get) => ({
       manufacturer: supplier || '',
       supplier: supplier || '',
       location: (location || 'Main Storage').trim(),
-      unit: unit || 'Strip (10)',
+      unit: unit || form || 'Tablet',
       ...(isPack ? { dispensingRule: 'pack', packSize, packUnit } : {}),
       reorderLevel: Number(reorderLevel) || 0,
       unitPrice: Number(unitPrice) || 0,
@@ -381,13 +380,7 @@ export const usePharmacyStore = create(persist((set, get) => ({
     get().logActivity('returned', `${id} marked as ${status}`);
   },
 
-  // ---- Alerts / notifications --------------------------------------------
-  // Plain arrays (not Sets) so they can be saved in the browser.
-  markAlertReviewed: (key) =>
-    set((state) => (state.reviewedAlertKeys.includes(key) ? state : { reviewedAlertKeys: [...state.reviewedAlertKeys, key] })),
-  unmarkAlertReviewed: (key) =>
-    set((state) => ({ reviewedAlertKeys: state.reviewedAlertKeys.filter((k) => k !== key) })),
-
+  // ---- Notifications -------------------------------------------------------
   // Notifications are generated live from stock/prescription state (utils/notifications.js);
   // only which ones have been read is stored.
   markNotificationRead: (key) =>
@@ -396,6 +389,12 @@ export const usePharmacyStore = create(persist((set, get) => ({
     set((state) => ({ readNotificationKeys: [...new Set([...state.readNotificationKeys, ...keys])] })),
 }), {
   name: 'lunar-pharmacy-v1',
+  // v1: demo medicines saved with a "Strip (N)" unit are counted singly (Tablet / Capsule).
+  version: 1,
+  migrate: (saved) => ({
+    ...saved,
+    medicines: (saved?.medicines || []).map((m) => (/^strip/i.test(m.unit || '') ? { ...m, unit: m.form === 'Capsule' ? 'Capsule' : 'Tablet' } : m)),
+  }),
   storage: createJSONStorage(() => safeLocalStorage),
   partialize: (state) => Object.fromEntries(PERSISTED_KEYS.map((k) => [k, state[k]])),
 }));

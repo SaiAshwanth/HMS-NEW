@@ -1,5 +1,5 @@
 import React from 'react';
-import { Search, ChevronDown, Inbox, Package } from 'lucide-react';
+import { Search, ChevronDown, Inbox, Package, Check } from 'lucide-react';
 import { cn } from '../../../utils/cn';
 import { toneClasses, toneDot } from '../utils/statusStyles';
 
@@ -53,6 +53,170 @@ export const SearchInput = ({ value, onChange, placeholder = 'Search...', classN
     />
   </div>
 );
+
+// Searchable dropdown for long lookup lists (form, category, supplier). It still returns the
+// option's value (e.g. a SupplierId), so the API receives exactly what a <select> sent.
+// Matching ignores case and extra spaces; the matched letters are highlighted.
+// `onAddNew(typedText)` + `addLabel` add a fixed "+ Add new ..." action pinned at the TOP of the list
+// (it opens a proper form — nothing is added just by typing). `option.badge` shows a small tag (e.g. Demo).
+const normText = (v) => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+export const cleanText = (v) => String(v ?? '').trim().replace(/\s+/g, ' ');
+const Highlight = ({ text, query }) => {
+  const q = normText(query);
+  const i = q ? String(text).toLowerCase().indexOf(q) : -1;
+  if (i < 0) return text;
+  return <>{text.slice(0, i)}<mark className="bg-transparent font-semibold text-teal-800">{text.slice(i, i + q.length)}</mark>{text.slice(i + q.length)}</>;
+};
+export const SearchSelect = ({ id, value, onChange, options, placeholder = 'Search...', emptyLabel, onAddNew, addLabel = 'Add new', noun = 'item', className, ...aria }) => {
+  const listId = `${id}-list`;
+  const [open, setOpen] = React.useState(false);
+  const [query, setQuery] = React.useState('');
+  const [active, setActive] = React.useState(0);
+  // Open the list up or down, whichever side of the scrolling modal / page has room.
+  const boxRef = React.useRef(null);
+  const [place, setPlace] = React.useState({ up: false, max: 256 });
+  React.useLayoutEffect(() => {
+    if (!open || !boxRef.current) return;
+    let el = boxRef.current.parentElement;
+    while (el && el !== document.body && !/(auto|scroll)/.test(getComputedStyle(el).overflowY)) el = el.parentElement;
+    const area = el && el !== document.body ? el.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+    const r = boxRef.current.getBoundingClientRect();
+    const below = area.bottom - r.bottom - 12; const above = r.top - area.top - 12;
+    const up = below < 220 && above > below;
+    setPlace({ up, max: Math.max(120, Math.min(256, up ? above : below)) });
+  }, [open]);
+  const all = emptyLabel ? [{ value: '', label: emptyLabel }, ...options] : options;
+  const selected = all.find((o) => String(o.value) === String(value ?? ''));
+  const q = normText(query);
+  const matches = q ? all.filter((o) => o.value !== '' && normText(o.label).includes(q)) : all;
+  const matchCount = (text) => { const t = normText(text); return all.filter((o) => o.value !== '' && (!t || normText(o.label).includes(t))).length; };
+  const items = onAddNew ? [{ value: '__add__', add: true }, ...matches] : matches;
+  // Highlight the first real option (Enter picks it); the Add action is only chosen on purpose.
+  const first = onAddNew && matches.length ? 1 : 0;
+
+  const close = () => { setOpen(false); setQuery(''); };
+  const pick = (o) => {
+    if (o?.add) onAddNew(cleanText(query));
+    else if (o) onChange(String(o.value));
+    close();
+  };
+  const onKeyDown = (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!open) { setOpen(true); setActive(first); return; }
+      setActive((i) => Math.max(0, Math.min(items.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1))));
+    } else if (e.key === 'Enter' && open) {
+      e.preventDefault();
+      if (items[active]) pick(items[active]);
+    } else if (e.key === 'Escape' && open) {
+      e.stopPropagation(); // close the list, not the surrounding modal
+      close();
+    }
+  };
+
+  return (
+    <div className="relative" ref={boxRef}>
+      <input
+        id={id}
+        type="text"
+        role="combobox"
+        autoComplete="off"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={open && items[active] ? `${listId}-${active}` : undefined}
+        value={open ? query : selected?.label ?? ''}
+        placeholder={open && selected ? selected.label : placeholder}
+        onFocus={() => { setOpen(true); setActive(first); }}
+        onClick={() => setOpen(true)}
+        onChange={(e) => { setQuery(e.target.value); setOpen(true); setActive(onAddNew && matchCount(e.target.value) ? 1 : 0); }}
+        onBlur={close}
+        onKeyDown={onKeyDown}
+        className={cn('pr-8', className)}
+        {...aria}
+      />
+      <ChevronDown className={cn('w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none transition-transform', open && 'rotate-180')} aria-hidden="true" />
+      {open && (
+        <ul id={listId} role="listbox" style={{ maxHeight: place.max }} className={cn('absolute z-50 w-full overflow-auto rounded-xl border border-slate-200 bg-white shadow-xl shadow-slate-900/10 ring-1 ring-black/[0.02]', place.up ? 'bottom-full mb-1.5' : 'mt-1.5')}>
+          {items.map((o, i) => o.add ? (
+            <li
+              key="__add__"
+              id={`${listId}-${i}`}
+              role="option"
+              aria-selected={false}
+              onMouseDown={(e) => { e.preventDefault(); pick(o); }}
+              onMouseEnter={() => setActive(i)}
+              className={cn('sticky top-0 z-10 flex items-center gap-2 px-3.5 py-2.5 text-sm font-semibold border-b border-slate-100 cursor-pointer', i === active ? 'bg-teal-50 text-teal-800' : 'bg-white text-teal-700')}
+            >
+              <span className="w-5 h-5 rounded-md bg-teal-100 text-teal-700 flex items-center justify-center text-base leading-none" aria-hidden="true">+</span>
+              {addLabel}
+            </li>
+          ) : (
+            <li
+              key={String(o.value)}
+              id={`${listId}-${i}`}
+              role="option"
+              aria-selected={String(o.value) === String(value ?? '')}
+              onMouseDown={(e) => { e.preventDefault(); pick(o); }}
+              onMouseEnter={() => setActive(i)}
+              className={cn('flex items-center justify-between gap-2 px-3.5 py-2 text-sm cursor-pointer', i === active ? 'bg-slate-50' : '', o.value === '' ? 'text-slate-500' : 'text-slate-700')}
+            >
+              <span className={cn('truncate', String(o.value) === String(value ?? '') && 'font-semibold text-slate-900')}><Highlight text={o.label} query={query} /></span>
+              <span className="flex items-center gap-1.5 shrink-0">
+                {o.badge && <span className="px-1.5 py-0.5 rounded border border-amber-200 bg-amber-50 text-[10px] font-semibold uppercase tracking-wide text-amber-700">{o.badge}</span>}
+                {String(o.value) === String(value ?? '') && <Check className="w-4 h-4 text-teal-700" aria-hidden="true" />}
+              </span>
+            </li>
+          ))}
+          {matches.length === 0 && (
+            <li role="presentation" className="px-3.5 py-3 text-sm text-slate-500">
+              No {noun} matches <span className="font-semibold text-slate-700">“{cleanText(query)}”</span>
+            </li>
+          )}
+        </ul>
+      )}
+    </div>
+  );
+};
+
+// Server-side page bar: "Showing 26–50 of 312", rows per page, page numbers, Prev / Next.
+// `total` must come from the server (meta.totalRows) — never from a partial list.
+export const Pagination = ({ label, page, pageSize, total, onPage, onPageSize, loading, sizes = [10, 25, 50, 100] }) => {
+  if (!total) return null;
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const current = Math.min(page, pageCount);
+  const first = (current - 1) * pageSize + 1;
+  const last = Math.min(current * pageSize, total);
+  const start = Math.max(1, Math.min(current - 2, pageCount - 4));
+  const numbers = Array.from({ length: Math.min(5, pageCount) }, (_, i) => start + i);
+  const btn = 'h-8 px-2.5 rounded-md text-xs font-semibold border focus:outline-none focus:ring-2 focus:ring-teal-500/40 disabled:opacity-40 disabled:cursor-not-allowed';
+  return (
+    <nav aria-label={label} className="flex flex-wrap items-center justify-between gap-3 mt-4 text-xs text-slate-500">
+      <div className="flex items-center gap-3">
+        <span aria-live="polite">Showing <span className="font-semibold text-slate-700">{first}–{last}</span> of <span className="font-semibold text-slate-700">{total}</span></span>
+        <label className="flex items-center gap-1.5">
+          Rows per page
+          <select value={pageSize} onChange={(e) => onPageSize(Number(e.target.value))} className="px-2 py-1 text-xs bg-white border border-slate-200 rounded-md text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+            {sizes.map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </label>
+      </div>
+      {pageCount > 1 && (
+        <div className="flex items-center gap-1">
+          <button type="button" className={cn(btn, 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50')} disabled={current === 1 || loading} onClick={() => onPage(current - 1)}>Prev</button>
+          {numbers.map((n) => (
+            <button key={n} type="button" onClick={() => onPage(n)} disabled={loading} aria-current={n === current ? 'page' : undefined} aria-label={`Page ${n}`}
+              className={cn(btn, 'min-w-[2rem]', n === current ? 'bg-teal-700 border-teal-700 text-white' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50')}>
+              {n}
+            </button>
+          ))}
+          <button type="button" className={cn(btn, 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50')} disabled={current === pageCount || loading} onClick={() => onPage(current + 1)}>Next</button>
+          <span className="ml-2">Page {current} of {pageCount}</span>
+        </div>
+      )}
+    </nav>
+  );
+};
 
 export const Select = ({ value, onChange, options, label, className }) => (
   <div className={cn('relative', className)}>

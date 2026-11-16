@@ -1,21 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { Plus, Eye, Trash2, ClipboardList, Truck, PackageCheck, ChevronDown } from 'lucide-react';
+import { Plus, Eye, Trash2, ClipboardList, CheckCircle2, PackageCheck, ChevronDown } from 'lucide-react';
 import { useToast } from '../components/Toast';
 import { MoreMenu, unitPlural } from './Inventory';
 import { Modal, Drawer, ConfirmDialog } from '../components/Overlay';
-import { PageHeader, Button, StatusBadge, SearchInput, Select, Table, THead, Th, Tr, Td, EmptyState, IconButton } from '../components/PharmacyUI';
+import { PageHeader, Button, StatusBadge, SearchInput, Select, SearchSelect, Pagination, Table, THead, Th, Tr, Td, EmptyState, IconButton, cleanText } from '../components/PharmacyUI';
+import { AddSupplierModal } from '../components/AddSupplierModal';
 import { pharmacyService, apiErrorMessage } from '../services/pharmacyService';
 import { formatDate } from '../utils/date';
 import { cn } from '../../../utils/cn';
 import { formatCurrency } from '../utils/pharmacyHelpers';
 
 const poApi = pharmacyService.purchaseOrders;
-const STATUSES = ['Pending Approval', 'Approved', 'Ordered', 'Partially Received', 'Received', 'Cancelled'];
+// One approval: Approve moves the PO to In Progress (saved as Approved then Ordered, the backend's own steps),
+// and Goods Received then makes it Partially Received / Received.
+const STATUSES = ['Pending Approval', 'In Progress', 'Partially Received', 'Received', 'Cancelled'];
+const STATUS_LABEL = { Approved: 'In Progress', Ordered: 'In Progress' };
 // Status-only steps. Receiving is NOT a status change here: it goes through
 // Goods Received, which adds the stock to inventory.
-const NEXT_STATUS = { 'Pending Approval': 'Approved', Approved: 'Ordered' };
-const NEXT_LABEL = { Approved: 'Approve Order', Ordered: 'Mark as Ordered' };
 const RECEIVABLE = ['Ordered', 'Partially Received'];
 const fieldCls = 'w-full px-2.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500';
 const isQty = (v) => /^\d+$/.test(String(v).trim()) && Number(v) > 0;
@@ -31,10 +33,10 @@ export const toPO = (r) => ({
   poNumber: r.PoNumber || `PO-${r.PurchaseOrderId}`,
   supplierName: r.SupplierName || '',
   orderDate: day(r.OrderDate),
-  expectedDelivery: day(r.ExpectedDelivery),
   itemCount: r.ItemCount ?? (r.items || []).length,
   totalAmount: Number(r.TotalAmount) || 0,
-  status: r.Status,
+  dbStatus: r.Status, // the backend's status, used for the actions
+  status: STATUS_LABEL[r.Status] || r.Status, // what the screen shows
 });
 // GET /pharmacy-purchase-orders/:id -> View drawer and the Receive Goods drawer.
 export const toPODetail = (d) => ({
@@ -80,7 +82,7 @@ const LineStock = ({ medicine, supplierId }) => {
       {' · '}Reorder level <span className="font-semibold text-slate-700">{medicine.reorderLevel}</span>
       {medicine.onOrder > 0 && <>{' · '}Already on order <span className="font-semibold text-slate-700">{medicine.onOrder}</span></>}
     </p>
-    {medicine.supplierId && supplierId && medicine.supplierId !== Number(supplierId) && medicine.supplier && (
+    {medicine.supplierId && supplierId && String(medicine.supplierId) !== String(supplierId) && medicine.supplier && (
       <p className="text-xs font-medium text-amber-700">Usually supplied by {medicine.supplier} — check this supplier stocks it.</p>
     )}
     </div>
@@ -92,10 +94,23 @@ const CreatePOModal = ({ open, onClose, prefillMedicineId, onCreated }) => {
   const toast = useToast();
   const [medicines, setMedicines] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
+  const [newSupplierName, setNewSupplierName] = useState(null); // open "Add New Supplier" with this name
+  // New supplier saved: reload the supplier list and select it for this order.
+  const supplierList = suppliers.map((s) => ({ value: String(s.SupplierId), label: s.SupplierName }));
+  const supplierCreated = async (s) => {
+    setNewSupplierName(null);
+    try {
+      const list = await pharmacyService.inventory.suppliers();
+      setSuppliers(list);
+      const created = list.find((x) => String(x.SupplierId) === String(s.SupplierId)) || list.find((x) => cleanText(x.SupplierName).toLowerCase() === s.SupplierName.toLowerCase());
+      if (created) setSupplierId(String(created.SupplierId));
+    } catch (e) {
+      toast(apiErrorMessage(e, 'Supplier added, but the list could not be reloaded.'), 'error');
+    }
+  };
   const [loadState, setLoadState] = useState({ loading: false, error: '' });
 
   const [supplierId, setSupplierId] = useState('');
-  const [expectedDelivery, setExpectedDelivery] = useState('');
   const [priority, setPriority] = useState('Normal');
   const [notes, setNotes] = useState('');
   const [items, setItems] = useState([]);
@@ -114,7 +129,6 @@ const CreatePOModal = ({ open, onClose, prefillMedicineId, onCreated }) => {
   useEffect(() => {
     if (!open) return undefined;
     let live = true;
-    setExpectedDelivery('');
     setNotes('');
     setSubmitting(false);
     setAttempted(false);
@@ -138,7 +152,7 @@ const CreatePOModal = ({ open, onClose, prefillMedicineId, onCreated }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date().toLocaleDateString('en-CA'); // local date (YYYY-MM-DD), not UTC
   const medicineOf = (id) => medicines.find((m) => String(m.id) === String(id));
 
   // Field-specific update scoped to item ID
@@ -176,8 +190,8 @@ const CreatePOModal = ({ open, onClose, prefillMedicineId, onCreated }) => {
 
   const itemError = items.some((it) => !it.medicineId || !isQty(it.quantity) || !isMoney(it.unitCost));
 
-  const dateError = expectedDelivery && expectedDelivery < today;
-  const valid = supplierId && expectedDelivery && !dateError && items.length > 0 && !itemError;
+  const supplierError = !supplierId ? 'Select a supplier.' : '';
+  const valid = !supplierError && items.length > 0 && !itemError;
 
   // Problems are shown only after the first Create click, next to the field to fix.
   const submit = async () => {
@@ -187,7 +201,9 @@ const CreatePOModal = ({ open, onClose, prefillMedicineId, onCreated }) => {
     try {
       const res = await poApi.create({
         supplierId: Number(supplierId),
-        expectedDelivery,
+        // Not asked on screen. The API still requires it (today or later), so the order date is sent.
+        // ponytail: drop once the backend makes expectedDelivery optional.
+        expectedDelivery: today,
         priority,
         ...(notes.trim() ? { notes: notes.trim() } : {}),
         items: items.map((i) => ({
@@ -213,6 +229,7 @@ const CreatePOModal = ({ open, onClose, prefillMedicineId, onCreated }) => {
   };
 
   return (
+    <>
     <Modal
       open={open}
       onClose={onClose}
@@ -238,17 +255,11 @@ const CreatePOModal = ({ open, onClose, prefillMedicineId, onCreated }) => {
         <p className="py-10 text-center text-sm font-medium text-rose-700" role="alert">{loadState.error}</p>
       ) : (
       <>
-      <div className="grid sm:grid-cols-3 gap-4 mb-5">
+      <div className="grid sm:grid-cols-2 gap-4 mb-5">
         <div>
-          <label className="block text-xs font-semibold text-slate-500 mb-1.5">Supplier</label>
-          <Select value={supplierId} onChange={setSupplierId} label="Supplier" options={suppliers.map((s) => ({ value: String(s.SupplierId), label: s.SupplierName }))} />
-          {attempted && !supplierId && <p className="text-xs text-rose-700 mt-1">Select a supplier.</p>}
-        </div>
-        <div>
-          <label className="block text-xs font-semibold text-slate-500 mb-1.5">Expected Delivery</label>
-          <input type="date" min={today} value={expectedDelivery} onChange={(e) => setExpectedDelivery(e.target.value)} aria-label="Expected delivery" aria-invalid={!!(dateError || (attempted && !expectedDelivery))} className={cn(fieldCls, (dateError || (attempted && !expectedDelivery)) && bad)} />
-          {dateError ? <p className="text-xs text-rose-700 mt-1">Date cannot be in the past.</p>
-            : attempted && !expectedDelivery && <p className="text-xs text-rose-700 mt-1">Pick the expected delivery date.</p>}
+          <label htmlFor="po-supplier" className="block text-xs font-semibold text-slate-500 mb-1.5">Supplier</label>
+          <SearchSelect id="po-supplier" value={supplierId} onChange={setSupplierId} options={supplierList} onAddNew={setNewSupplierName} addLabel="Add new supplier" noun="supplier" placeholder="Search supplier" aria-invalid={attempted && !!supplierError} className={cn(fieldCls, 'text-left', attempted && supplierError && bad)} />
+          {attempted && supplierError && <p className="text-xs text-rose-700 mt-1">{supplierError}</p>}
         </div>
         <div>
           <label className="block text-xs font-semibold text-slate-500 mb-1.5">Priority</label>
@@ -363,15 +374,17 @@ const CreatePOModal = ({ open, onClose, prefillMedicineId, onCreated }) => {
       </>
       )}
     </Modal>
+    <AddSupplierModal open={newSupplierName != null} initialName={newSupplierName || ''} existing={suppliers} onClose={() => setNewSupplierName(null)} onCreated={supplierCreated} />
+    </>
   );
 };
 
 // Uses the inventory row menu (portal + flip-up) so it is never clipped on the last rows.
-const RowMenu = ({ po, onAdvance, onReceive, onCancel }) => {
-  const next = NEXT_STATUS[po.status];
+const RowMenu = ({ po, onApprove, onReceive, onCancel }) => {
   const items = [
-    next && { label: NEXT_LABEL[next], icon: Truck, onClick: () => onAdvance(next) },
-    RECEIVABLE.includes(po.status) && { label: 'Receive goods', icon: PackageCheck, onClick: onReceive },
+    // Approved = half-way (the second save failed): Approve again finishes it.
+    ['Pending Approval', 'Approved'].includes(po.dbStatus) && { label: 'Approve Order', icon: CheckCircle2, onClick: onApprove },
+    RECEIVABLE.includes(po.dbStatus) && { label: 'Receive goods', icon: PackageCheck, onClick: onReceive },
     !['Received', 'Cancelled'].includes(po.status) && { label: 'Cancel order', icon: Trash2, onClick: onCancel, danger: true },
   ].filter(Boolean);
   return items.length ? <MoreMenu items={items} /> : null;
@@ -391,7 +404,14 @@ export const PurchaseOrders = () => {
   const [createOpen, setCreateOpen] = useState(!!location.state?.createFor);
   const [prefillId, setPrefillId] = useState(location.state?.createFor || null);
   const [activeId, setActiveId] = useState(isDbId(location.state?.focusId) ? Number(location.state.focusId) : null);
-  const [list, setList] = useState({ rows: [], loading: true, error: '' });
+  const [list, setList] = useState({ rows: [], loading: true, error: '', totalRows: null });
+  // Server-side paging: used only once the API returns meta.totalRows. Until then the API sends
+  // every order and no page bar is shown (no fake paging on the browser).
+  const [pageSize, setPageSize] = useState(25);
+  const pageKey = `${query}|${status}|${pageSize}`;
+  const [pager, setPager] = useState({ key: pageKey, page: 1 });
+  const page = pager.key === pageKey ? pager.page : 1; // new search / status / size → page 1, same request
+  const setPage = (n) => setPager({ key: pageKey, page: n });
   const totalOrders = useRef(0); // last known "all POs" count (the API sends null when a filter finds nothing)
   const [detail, setDetail] = useState(null);
   const [version, setVersion] = useState(0);
@@ -406,15 +426,15 @@ export const PurchaseOrders = () => {
   useEffect(() => {
     let live = true;
     setList((l) => ({ ...l, loading: true, error: '' }));
-    poApi.list({ search: query, status })
-      .then(({ rows, totalOrders: total }) => {
+    poApi.list({ search: query, status: status === 'In Progress' ? 'Ordered' : status, pageNumber: page, pageSize })
+      .then(({ rows, totalOrders: total, totalRows }) => {
         if (!live) return;
         if (total != null) totalOrders.current = Number(total);
-        setList({ rows: rows.map(toPO), loading: false, error: '' });
+        setList({ rows: rows.map(toPO), loading: false, error: '', totalRows: totalRows != null ? Number(totalRows) : null });
       })
-      .catch((e) => live && setList({ rows: [], loading: false, error: apiErrorMessage(e, 'Could not load purchase orders.') }));
+      .catch((e) => live && setList({ rows: [], loading: false, error: apiErrorMessage(e, 'Could not load purchase orders.'), totalRows: null }));
     return () => { live = false; };
-  }, [query, status, version]);
+  }, [pageKey, page, version]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // One order in full for the View drawer.
   useEffect(() => {
@@ -431,14 +451,16 @@ export const PurchaseOrders = () => {
     return () => { live = false; };
   }, [activeId, version]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const advance = async (po, next) => {
+  // One click: Pending Approval -> Approved -> Ordered (shown as In Progress), ready for Goods Received.
+  const approve = async (po) => {
     try {
-      const res = await poApi.setStatus(po.id, next);
-      toast(res.message || `${po.poNumber} marked as ${next}.`, 'success');
-      refresh();
+      if (po.dbStatus === 'Pending Approval') await poApi.setStatus(po.id, 'Approved');
+      await poApi.setStatus(po.id, 'Ordered');
+      toast(`${po.poNumber} approved — now in progress. Receive it from Goods Received.`, 'success');
     } catch (e) {
       toast(apiErrorMessage(e), 'error');
     }
+    refresh();
   };
 
   // Cancelling can't be undone, so it is confirmed first.
@@ -465,7 +487,7 @@ export const PurchaseOrders = () => {
     <div>
       <PageHeader
         title="Purchase Orders"
-        subtitle={list.loading && !rows.length ? 'Loading orders…' : `${rows.length} of ${total} orders`}
+        subtitle={list.loading && !rows.length ? 'Loading orders…' : `${list.totalRows ?? rows.length} of ${Math.max(total, list.totalRows ?? 0)} orders`}
         actions={<>
           <Button variant="secondary" icon={PackageCheck} onClick={() => navigate('/portal/pharmacist/goods-received')}>Goods Received</Button>
           <Button icon={Plus} onClick={() => setCreateOpen(true)}>Create Purchase Order</Button>
@@ -489,7 +511,6 @@ export const PurchaseOrders = () => {
             <Th>PO Number</Th>
             <Th className="hidden md:table-cell">Supplier</Th>
             <Th className="hidden lg:table-cell">Order Date</Th>
-            <Th className="hidden md:table-cell">Expected</Th>
             <Th className="hidden lg:table-cell">Items</Th>
             <Th className="hidden md:table-cell">Total</Th>
             <Th className="hidden md:table-cell">Status</Th>
@@ -508,7 +529,6 @@ export const PurchaseOrders = () => {
                 </Td>
                 <Td className="md:table-cell">{po.supplierName}</Td>
                 <Td className="lg:table-cell whitespace-nowrap">{formatDate(po.orderDate)}</Td>
-                <Td className="md:table-cell whitespace-nowrap">{formatDate(po.expectedDelivery)}</Td>
                 <Td className="lg:table-cell">{po.itemCount}</Td>
                 <Td className="md:table-cell font-medium whitespace-nowrap tabular-nums">{formatCurrency(po.totalAmount)}</Td>
                 <Td className="md:table-cell"><StatusBadge status={po.status} /></Td>
@@ -517,7 +537,7 @@ export const PurchaseOrders = () => {
                     <IconButton icon={Eye} label="View order" onClick={() => setActiveId(po.id)} />
                     <RowMenu
                       po={po}
-                      onAdvance={(next) => advance(po, next)}
+                      onApprove={() => approve(po)}
                       onReceive={() => navigate('/portal/pharmacist/goods-received', { state: { receiveId: po.id } })}
                       onCancel={() => setCancelPo(po)}
                     />
@@ -527,6 +547,9 @@ export const PurchaseOrders = () => {
             ))}
           </tbody>
         </Table>
+      )}
+      {list.totalRows != null && !list.error && (
+        <Pagination label="Purchase order pages" page={page} pageSize={pageSize} total={list.totalRows} onPage={setPage} onPageSize={setPageSize} loading={list.loading} />
       )}
 
       <CreatePOModal open={createOpen} prefillMedicineId={prefillId} onClose={() => { setCreateOpen(false); setPrefillId(null); }} onCreated={refresh} />
@@ -538,7 +561,6 @@ export const PurchaseOrders = () => {
           <div className="space-y-5">
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div><div className="text-[11px] uppercase text-slate-400 font-semibold mb-0.5">Order Date</div><div className="text-slate-800 font-medium">{formatDate(active.orderDate)}</div></div>
-              <div><div className="text-[11px] uppercase text-slate-400 font-semibold mb-0.5">Expected Delivery</div><div className="text-slate-800 font-medium">{formatDate(active.expectedDelivery)}</div></div>
               <div><div className="text-[11px] uppercase text-slate-400 font-semibold mb-0.5">Priority</div><StatusBadge status={active.priority} /></div>
               <div><div className="text-[11px] uppercase text-slate-400 font-semibold mb-0.5">Status</div><StatusBadge status={active.status} /></div>
             </div>

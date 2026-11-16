@@ -40,7 +40,7 @@ const ReceiveDrawer = ({ open, po, onClose, onReceived }) => {
 
   const pendingItems = po ? po.items.filter((item) => item.dueQty > 0) : [];
   const updateLine = (itemId, patch) => setLines((prev) => ({ ...prev, [itemId]: { ...prev[itemId], ...patch } }));
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date().toLocaleDateString('en-CA'); // local date (YYYY-MM-DD), not UTC
 
   // Per-line problems. A line received as 0 needs nothing else (it simply hasn't arrived).
   // Batch numbers already in the database are checked by the server (409 message).
@@ -211,13 +211,12 @@ export const GoodsReceived = () => {
       ) : list.loading && !eligible.length ? (
         <p className="py-16 text-center text-sm text-slate-500">Loading orders awaiting receipt…</p>
       ) : eligible.length === 0 ? (
-        <EmptyState icon={PackageCheck} title="Nothing awaiting receipt" subtitle="Purchase orders will appear here once they're marked Ordered." />
+        <EmptyState icon={PackageCheck} title="Nothing awaiting receipt" subtitle="Purchase orders will appear here once they're approved." />
       ) : (
         <Table>
           <THead>
             <Th>PO Number</Th>
             <Th>Supplier</Th>
-            <Th>Expected Delivery</Th>
             <Th>Items</Th>
             <Th>Total</Th>
             <Th>Status</Th>
@@ -228,7 +227,6 @@ export const GoodsReceived = () => {
               <Tr key={po.id}>
                 <Td className="font-semibold text-slate-900">{po.poNumber}</Td>
                 <Td>{po.supplierName}</Td>
-                <Td>{formatDate(po.expectedDelivery)}</Td>
                 <Td>{po.itemCount}</Td>
                 <Td className="font-medium">{formatCurrency(po.totalAmount)}</Td>
                 <Td><StatusBadge status={po.status} /></Td>

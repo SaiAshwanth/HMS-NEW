@@ -19,8 +19,12 @@ const api = (config) => axiosInstance.request({ baseURL: PHARMACY_API, timeout: 
 const clean = (params) => Object.fromEntries(Object.entries(params).filter(([, v]) => v !== '' && v != null && v !== 'All'));
 
 // The message to show for a failed API call: the server's own text, or the 422 field messages.
+// The backend answers "Route not found" (404) for an API it doesn't have yet.
+export const isMissingApi = (error) => error?.response?.status === 404 && /^Route not found/i.test(error?.response?.data?.message || '');
+
 export const apiErrorMessage = (error, fallback = 'Something went wrong. Please try again.') => {
   const data = error?.response?.data;
+  if (isMissingApi(error)) return 'This option is not available on the server yet — the backend API still needs to be added.';
   if (Array.isArray(data?.errors) && data.errors.length) return data.errors.map((e) => e.message).join(' ');
   if (data?.message) return data.message;
   if (!error?.response) return 'Cannot reach the pharmacy server. Check your connection and try again.';
@@ -91,20 +95,37 @@ export const pharmacyService = {
     updateMedicine: (id, body) => api({ method: 'put', url: `/pharmacy-inventory/medicines/${id}`, data: body }),
     adjustStock: (id, body) => api({ method: 'post', url: `/pharmacy-inventory/medicines/${id}/adjust-stock`, data: body }),
     stockMovements: (medicineId) => api({ url: '/pharmacy-inventory/stock-movements', params: { medicineId } }).then((j) => j.data || []),
+    // New master entries (Add new Category / Supplier). 409 = already exists.
+    createCategory: (body) => api({ method: 'post', url: '/pharmacy-inventory/categories', data: body }),
+    createSupplier: (body) => api({ method: 'post', url: '/pharmacy-inventory/suppliers', data: body }),
+    // Forms already saved on medicines. [] while the backend doesn't have this API yet (404),
+    // so the standard form list still shows.
+    dosageForms: () => api({ url: '/pharmacy-inventory/dosage-forms' })
+      .then((j) => (j.data || []).map((r) => r.DosageForm ?? r.dosage_form).filter(Boolean))
+      .catch((e) => { if (e.response?.status === 404) return []; throw e; }),
   },
 
   // ---- Purchase Orders + Goods Received (/pharmacy-purchase-orders/...) ------
   // Raw API rows; pages/PurchaseOrders.jsx and pages/GoodsReceived.jsx map them to the screen's fields.
   purchaseOrders: {
-    // params: search, status, receivableOnly. totalOrders = all POs (null when the filtered list is empty).
+    // params: search, status, receivableOnly, pageNumber, pageSize. totalOrders = all POs (null when the filtered list is empty).
+    // totalRows = matching rows when the server pages the list; null while it doesn't (all rows are returned).
     list: (params) => api({ url: '/pharmacy-purchase-orders', params: clean(params) })
-      .then((j) => ({ rows: j.data || [], totalOrders: j.meta?.totalOrders ?? null })),
+      .then((j) => ({ rows: j.data || [], totalOrders: j.meta?.totalOrders ?? null, totalRows: j.meta?.totalRows ?? null })),
     medicines: () => api({ url: '/pharmacy-purchase-orders/medicines' }).then((j) => j.data || []),
     recentReceipts: (top = 8) => api({ url: '/pharmacy-purchase-orders/recent-receipts', params: { top } }).then((j) => j.data || []),
     get: (id) => api({ url: `/pharmacy-purchase-orders/${id}` }).then((j) => j.data),
     create: (body) => api({ method: 'post', url: '/pharmacy-purchase-orders', data: body }),
     setStatus: (id, status) => api({ method: 'patch', url: `/pharmacy-purchase-orders/${id}/status`, data: { status } }),
     receive: (id, lines) => api({ method: 'post', url: `/pharmacy-purchase-orders/${id}/receive`, data: { lines } }),
+  },
+
+  // ---- Stock Alerts (/pharmacy-stock-alerts) ----------------------------------
+  // Raw API rows (one per medicine + one per open PO) and meta counts; pages/StockAlerts.jsx maps them.
+  stockAlerts: {
+    list: (params = {}) => api({ url: '/pharmacy-stock-alerts', params: clean(params) }).then((j) => ({ rows: j.data || [], meta: j.meta || {} })),
+    // { alertType, medicineId } or { alertType: 'PURCHASE_ORDER', purchaseOrderId }, reviewed: true = Mark Reviewed, false = Undo.
+    setReview: (body) => api({ method: 'put', url: '/pharmacy-stock-alerts/review', data: body }),
   },
 
   // ---- Expiry Tracking (/pharmacy-expiry/...) --------------------------------
