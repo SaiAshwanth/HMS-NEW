@@ -23,6 +23,12 @@ import {
   parseTimeRangeTo24H,
   convertTo24Hour
 } from '../../../services/doctorProfileService.js';
+import {
+  resolveDoctorKey,
+  buildDoctorUpdatePayload,
+  mapDutyStatus,
+  normalizeDoctorValues
+} from '../utils/doctorFormValidation.js';
 import { superAdminUserService } from '../../../services/superAdminUserService.js';
 import { superAdminPatientService } from '../../../services/superAdminPatientService.js';
 
@@ -113,6 +119,17 @@ export const normalizeDoctorRecord = (d) => {
   const licenseNumber = d.registrationNumber || d.RegistrationNumber || d.licenseNumber || (doctorId ? `NMC/842${doctorId}/2020` : 'NMC/84210/2020');
   const roomNumber = d.opdCabin || d.OpdCabin || d.roomNumber || (doctorId ? `OPD Suite ${200 + (Number(doctorId) || 1)}` : 'OPD Suite 201');
 
+  const dateOfJoining = d.dateOfJoining || d.joiningDate || d.joinedDate || d.doj || d.DOJ || null;
+  const currentlyWorking =
+    d.currentlyWorking !== undefined && d.currentlyWorking !== null
+      ? Boolean(d.currentlyWorking)
+      : d.isCurrentlyWorking !== undefined && d.isCurrentlyWorking !== null
+      ? Boolean(d.isCurrentlyWorking)
+      : !(d.lastWorkingDate || d.relievingDate || d.dateOfRelieving);
+  const lastWorkingDate = currentlyWorking
+    ? null
+    : (d.lastWorkingDate || d.relievingDate || d.dateOfRelieving || null);
+
   return {
     ...d,
     id: String(doctorId),
@@ -143,6 +160,12 @@ export const normalizeDoctorRecord = (d) => {
     dutyStatus: d.dutyStatus || d.DutyStatus || d.status || 'On Duty',
     licenseNumber,
     registrationNumber: licenseNumber,
+    dateOfJoining,
+    joiningDate: dateOfJoining,
+    currentlyWorking,
+    isCurrentlyWorking: currentlyWorking,
+    lastWorkingDate,
+    relievingDate: lastWorkingDate,
     username: d.username || d.Username || '',
     doctorCode: d.doctorCode || `LH-DOC-${doctorId || Math.floor(8000 + Math.random() * 1000)}`,
     backendIndex: typeof idx === 'number' ? idx : 0,
@@ -570,6 +593,10 @@ export const buildDoctorRegistrationPayload = (doctorData) => {
 
   const cleanPhone = (phone || '').replace(/^\+91\s*/, '').trim();
 
+  const doj = doctorData.dateOfJoining || doctorData.joiningDate || null;
+  const isCurrentlyWorking = doctorData.currentlyWorking !== undefined ? Boolean(doctorData.currentlyWorking) : true;
+  const lwd = isCurrentlyWorking ? null : (doctorData.lastWorkingDate || doctorData.relievingDate || null);
+
   const payload = {
     firstName: (firstName || '').trim(),
     lastName: lastName ? lastName.trim() : null,
@@ -586,6 +613,11 @@ export const buildDoctorRegistrationPayload = (doctorData) => {
     opdCabin: (roomNumber || opdCabin || 'OPD Suite 201').trim(),
     dutyStatus: dutyStatus || status || 'On Duty',
     registrationNumber: (registrationNumber || licenseNumber || '').trim() || null,
+    dateOfJoining: doj,
+    joiningDate: doj,
+    currentlyWorking: isCurrentlyWorking,
+    lastWorkingDate: lwd,
+    relievingDate: lwd,
     username: (username || '').trim(),
     password,
   };
@@ -1433,72 +1465,118 @@ export const HMSProvider = ({ children }) => {
   // Sends complete payload without username/password
   const updateDoctor = async (keyOrId, updates) => {
     const existing = doctors.find(
-      (d) => d.id === keyOrId || d.DoctorId === keyOrId || d.doctorId === keyOrId || d.username === keyOrId
+      (d) =>
+        d.id === keyOrId ||
+        String(d.id) === String(keyOrId) ||
+        d.DoctorId === keyOrId ||
+        String(d.DoctorId) === String(keyOrId) ||
+        d.doctorId === keyOrId ||
+        String(d.doctorId) === String(keyOrId) ||
+        d.username === keyOrId
     );
-    const key = existing?.DoctorId || existing?.doctorId || existing?.username || keyOrId;
-    const merged = { ...existing, ...updates };
-
-    let opdStartTime = merged.opdStartTime ? convertTo24Hour(merged.opdStartTime) : '';
-    let opdEndTime = merged.opdEndTime ? convertTo24Hour(merged.opdEndTime) : '';
-    if (!opdStartTime || !opdEndTime) {
-      const parsed = parseTimeRangeTo24H(merged.opdTimings);
-      opdStartTime = opdStartTime || parsed.opdStartTime;
-      opdEndTime = opdEndTime || parsed.opdEndTime;
-    }
-
-    const cleanPhone = String(merged.phone || '').replace(/^\+91\s*/, '').trim();
-
-    let fName = merged.firstName;
-    let lName = merged.lastName;
-    if (!fName && merged.name) {
-      const cleanName = merged.name.replace(/^Dr\.?\s*/i, '').trim();
-      const parts = cleanName.split(' ');
-      fName = parts[0] || 'Doctor';
-      lName = parts.slice(1).join(' ') || null;
-    }
-
-    const payload = {
-      firstName: fName || 'Doctor',
-      lastName: lName !== undefined ? lName : null,
-      gender: merged.gender || 'Male',
-      specialization: merged.specialization || merged.specialty || 'General Medicine',
-      yearsOfExperience: Number(merged.yearsOfExperience ?? merged.experience ?? 0),
-      qualificationDegree: merged.qualificationDegree || merged.qualification || 'MBBS',
-      phone: cleanPhone,
-      email: merged.email || '',
-      consultationFee: Number(merged.consultationFee || 0),
-      availableDays: Array.isArray(merged.availableDays) ? merged.availableDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
-      opdStartTime: opdStartTime || '09:00',
-      opdEndTime: opdEndTime || '14:00',
-      opdCabin: merged.opdCabin || merged.roomNumber || 'OPD Suite 201',
-      dutyStatus: merged.dutyStatus || merged.status || 'On Duty',
-      registrationNumber: merged.registrationNumber || merged.licenseNumber || null,
-    };
+    const key = resolveDoctorKey(existing, keyOrId);
+    const payload = buildDoctorUpdatePayload(updates, existing);
 
     try {
       await doctorProfileService.updateDoctorProfileByKey(key, payload);
-      showToast('Doctor Updated', 'Doctor credentials and consultation fees updated.', 'info');
     } catch (err) {
       const parsed = extractDoctorApiError(err, 'Failed to update doctor profile.');
       showToast('Update Failed', parsed.message, 'error');
       throw parsed;
     }
 
-    // Refresh list from backend or update locally
+    // Step 6: Reload fresh doctor profile via GET /doctor-profiles/:key
+    let freshNormalizedDoctor = null;
+    let getReloadFailed = false;
+
     try {
-      await fetchDoctors();
-    } catch {
-      setDoctors((prev) =>
-        prev.map((d) => {
-          if (d.id === keyOrId || d.DoctorId === keyOrId || d.doctorId === keyOrId) {
-            return normalizeDoctorRecord({ ...d, ...merged, ...payload });
-          }
-          return d;
-        })
-      );
+      const freshRaw = await doctorProfileService.getDoctorProfileByKey(key);
+      if (freshRaw) {
+        freshNormalizedDoctor = normalizeDoctorRecord(freshRaw);
+      }
+    } catch (reloadErr) {
+      console.warn('[Doctor Update] GET reload after PUT failed:', reloadErr);
+      getReloadFailed = true;
     }
 
-    logAudit('Doctor', 'Doctor Roster Updated', `Updated schedule and details for ${merged.name || key}`);
+    const finalDoctor = freshNormalizedDoctor || normalizeDoctorRecord({ ...existing, ...updates, ...payload });
+
+    // Step 8: Update frontend state (doctors list, defaultDoctorsRef, doctorToEdit, selectedDoctorForDetail)
+    setDoctors((prev) =>
+      prev.map((d) => {
+        const isMatch =
+          d.id === keyOrId ||
+          String(d.id) === String(keyOrId) ||
+          d.DoctorId === key ||
+          String(d.DoctorId) === String(key) ||
+          d.doctorId === key ||
+          String(d.doctorId) === String(key) ||
+          (d.username && d.username === finalDoctor.username);
+        return isMatch ? finalDoctor : d;
+      })
+    );
+
+    if (defaultDoctorsRef?.current && Array.isArray(defaultDoctorsRef.current)) {
+      defaultDoctorsRef.current = defaultDoctorsRef.current.map((d) => {
+        const isMatch =
+          d.id === keyOrId ||
+          String(d.id) === String(keyOrId) ||
+          d.DoctorId === key ||
+          String(d.DoctorId) === String(key) ||
+          d.doctorId === key ||
+          String(d.doctorId) === String(key) ||
+          (d.username && d.username === finalDoctor.username);
+        return isMatch ? finalDoctor : d;
+      });
+      try {
+        localStorage.setItem('lunar_doctors_v2', JSON.stringify(defaultDoctorsRef.current));
+      } catch {}
+    }
+
+    setDoctorToEdit((prev) => {
+      if (!prev) return null;
+      const isMatch =
+        prev.id === keyOrId ||
+        String(prev.id) === String(keyOrId) ||
+        prev.DoctorId === key ||
+        String(prev.DoctorId) === String(key) ||
+        prev.doctorId === key ||
+        String(prev.doctorId) === String(key) ||
+        (prev.username && prev.username === finalDoctor.username);
+      return isMatch ? finalDoctor : prev;
+    });
+
+    setSelectedDoctorForDetail((prev) => {
+      if (!prev) return null;
+      const isMatch =
+        prev.id === keyOrId ||
+        String(prev.id) === String(keyOrId) ||
+        prev.DoctorId === key ||
+        String(prev.DoctorId) === String(key) ||
+        prev.doctorId === key ||
+        String(prev.doctorId) === String(key) ||
+        (prev.username && prev.username === finalDoctor.username);
+      return isMatch ? finalDoctor : prev;
+    });
+
+    if (getReloadFailed) {
+      showToast('Doctor Updated', 'Doctor profile updated, but refreshing details encountered an issue.', 'info');
+    } else {
+      showToast('Doctor Updated', 'Doctor profile updated successfully.', 'success');
+    }
+
+    logAudit('Doctor', 'Doctor Roster Updated', `Updated schedule and details for ${finalDoctor.name || key}`);
+
+    // Refresh full list in background non-blockingly
+    try {
+      fetchDoctors();
+    } catch {}
+
+    return {
+      success: true,
+      freshDoctor: finalDoctor,
+      getReloadFailed,
+    };
   };
 
   // Delete Doctor (Super Admin: DELETE /doctor-profiles/:key)

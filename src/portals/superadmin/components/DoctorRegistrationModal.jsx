@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   X,
   Stethoscope,
@@ -11,6 +11,7 @@ import {
   Award,
   CheckCircle2,
   CalendarCheck,
+  Calendar,
   User,
   Loader2,
   AlertCircle
@@ -26,9 +27,16 @@ import {
   formatOpdTimings12H,
   validateOpdTimings,
   validateIndianMobile,
+  formatDateInput,
+  validateEmploymentDates,
   parseTime,
   formatTime,
-  timeToMinutes
+  timeToMinutes,
+  parseTimeRangeTo24H,
+  convertTo24Hour,
+  mapDutyStatus,
+  resolveDoctorKey,
+  buildDoctorUpdatePayload
 } from '../utils/doctorFormValidation.js';
 
 export {
@@ -36,9 +44,16 @@ export {
   formatOpdTimings12H,
   validateOpdTimings,
   validateIndianMobile,
+  formatDateInput,
+  validateEmploymentDates,
   parseTime,
   formatTime,
-  timeToMinutes
+  timeToMinutes,
+  parseTimeRangeTo24H,
+  convertTo24Hour,
+  mapDutyStatus,
+  resolveDoctorKey,
+  buildDoctorUpdatePayload
 };
 
 // Normalized fingerprint of the editable doctor fields, used to tell whether an edit changed anything.
@@ -82,6 +97,11 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
   const [qualification, setQualification] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+
+  // Employment Details
+  const [dateOfJoining, setDateOfJoining] = useState('');
+  const [currentlyWorking, setCurrentlyWorking] = useState(true);
+  const [lastWorkingDate, setLastWorkingDate] = useState('');
 
   // Additional Indian HMS properties
   const [consultationFee, setConsultationFee] = useState(1000); // in INR ₹
@@ -139,54 +159,116 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
     };
   }, [isDoctorModalOpen]);
 
+  // Form initialization tracking to avoid overwriting live user edits on re-renders
+  const initializedDoctorKeyRef = useRef(null);
+
   // Populate form when editing an existing doctor; reset when registering
   useEffect(() => {
     if (!isDoctorModalOpen) {
+      initializedDoctorKeyRef.current = null;
       setInitialSnapshot(null);
       return;
     }
+
+    const currentKey = editingDoctor
+      ? (resolveDoctorKey(editingDoctor) || editingDoctor.id || editingDoctor.DoctorId || editingDoctor.doctorId || editingDoctor.username || 'editing')
+      : 'new';
+
+    // Prevent overwriting user's in-progress typing if modal is already open for this doctor
+    if (initializedDoctorKeyRef.current === currentKey) {
+      return;
+    }
+    initializedDoctorKeyRef.current = currentKey;
 
     if (editingDoctor) {
       const rawName = editingDoctor.name || '';
       const cleanName = rawName.replace(/^Dr\.?\s*/i, '').trim();
       const nameParts = cleanName.split(' ');
-      const initial = {
-        firstName: editingDoctor.firstName || nameParts[0] || '',
-        lastName: editingDoctor.lastName || nameParts.slice(1).join(' ') || '',
-        gender: editingDoctor.gender || '',
-        specialty: editingDoctor.specialty || 'Cardiology',
-        experience: editingDoctor.experience !== undefined ? editingDoctor.experience : 10,
-        qualification: editingDoctor.qualification || '',
-        phone: editingDoctor.phone
-          ? editingDoctor.phone.replace('+91', '').replace(/[^0-9]/g, '').slice(-10)
-          : '',
-        email: editingDoctor.email || '',
-        consultationFee: editingDoctor.consultationFee !== undefined ? editingDoctor.consultationFee : 1000,
-        roomNumber: editingDoctor.roomNumber || 'OPD Suite 201',
-        licenseNumber: editingDoctor.licenseNumber || '',
-        opdTimings: editingDoctor.opdTimings || '09:00 AM - 02:00 PM',
-        selectedDays:
-          Array.isArray(editingDoctor.availableDays) && editingDoctor.availableDays.length > 0
-            ? editingDoctor.availableDays
-            : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
-        status: editingDoctor.status || 'On Duty',
-      };
+      const parsedFirst = editingDoctor.firstName || nameParts[0] || '';
+      const parsedLast = editingDoctor.lastName !== undefined && editingDoctor.lastName !== null
+        ? editingDoctor.lastName
+        : nameParts.slice(1).join(' ') || '';
+      const parsedPhone = editingDoctor.phone
+        ? String(editingDoctor.phone).replace('+91', '').replace(/\D/g, '').slice(-10)
+        : '';
+      const parsedFee =
+        editingDoctor.consultationFee !== undefined && editingDoctor.consultationFee !== null
+          ? Number(editingDoctor.consultationFee)
+          : 1000;
+      const rawExp =
+        editingDoctor.yearsOfExperience !== undefined && editingDoctor.yearsOfExperience !== null
+          ? editingDoctor.yearsOfExperience
+          : editingDoctor.experience !== undefined && editingDoctor.experience !== null
+          ? editingDoctor.experience
+          : 10;
+      const parsedExp = Number(rawExp);
 
-      setFirstName(initial.firstName);
-      setLastName(initial.lastName);
-      setGender(initial.gender);
-      setSpecialty(initial.specialty);
-      setExperience(initial.experience);
-      setQualification(initial.qualification);
-      setPhone(initial.phone);
-      setEmail(initial.email);
-      setConsultationFee(initial.consultationFee);
-      setRoomNumber(initial.roomNumber);
-      setLicenseNumber(initial.licenseNumber);
-      setOpdTimings(initial.opdTimings);
-      setSelectedDays(initial.selectedDays);
-      setStatus(initial.status);
-      setInitialEditSnapshot(editSnapshot(initial)); // Save stays disabled until something differs from this
+      let parsedDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+      const rawDays = editingDoctor.availableDays ?? editingDoctor.AvailableDays ?? editingDoctor.selectedDays;
+      if (Array.isArray(rawDays) && rawDays.length > 0) {
+        parsedDays = rawDays;
+      } else if (typeof rawDays === 'string') {
+        const splitDays = rawDays.split(',').map((s) => s.trim()).filter(Boolean);
+        if (splitDays.length > 0) parsedDays = splitDays;
+      }
+
+      let parsedTimings = '09:00 AM - 02:00 PM';
+      if (editingDoctor.opdTimings) {
+        parsedTimings = formatOpdTimings12H(editingDoctor.opdTimings);
+      } else if (editingDoctor.opdStartTime && editingDoctor.opdEndTime) {
+        parsedTimings = formatOpdTimings12H(`${editingDoctor.opdStartTime} - ${editingDoctor.opdEndTime}`);
+      } else if (editingDoctor.ShiftTime || editingDoctor.shiftTime) {
+        parsedTimings = formatOpdTimings12H(editingDoctor.ShiftTime || editingDoctor.shiftTime);
+      }
+
+      const parsedSpecialty = editingDoctor.specialization || editingDoctor.specialty || 'Cardiology';
+      const parsedGender = editingDoctor.gender || 'Male';
+      const parsedQualification = editingDoctor.qualificationDegree || editingDoctor.qualification || '';
+      const parsedEmail = (editingDoctor.email || '').trim().toLowerCase();
+      const parsedRoom = editingDoctor.opdCabin || editingDoctor.roomNumber || 'OPD Suite 201';
+      const parsedLicense = editingDoctor.registrationNumber || editingDoctor.licenseNumber || '';
+      const parsedStatus = mapDutyStatus(editingDoctor.dutyStatus || editingDoctor.status);
+
+      const parsedDoj = formatDateInput(
+        editingDoctor.dateOfJoining ||
+        editingDoctor.joiningDate ||
+        editingDoctor.joinedDate ||
+        editingDoctor.doj ||
+        editingDoctor.DOJ ||
+        ''
+      );
+      const parsedCurrentlyWorking =
+        editingDoctor.currentlyWorking !== undefined && editingDoctor.currentlyWorking !== null
+          ? Boolean(editingDoctor.currentlyWorking)
+          : editingDoctor.isCurrentlyWorking !== undefined && editingDoctor.isCurrentlyWorking !== null
+          ? Boolean(editingDoctor.isCurrentlyWorking)
+          : !(editingDoctor.lastWorkingDate || editingDoctor.relievingDate || editingDoctor.dateOfRelieving);
+      const parsedLastWorkingDate = parsedCurrentlyWorking
+        ? ''
+        : formatDateInput(
+            editingDoctor.lastWorkingDate ||
+            editingDoctor.relievingDate ||
+            editingDoctor.dateOfRelieving ||
+            ''
+          );
+
+      setFirstName(parsedFirst);
+      setLastName(parsedLast);
+      setGender(parsedGender);
+      setSpecialty(parsedSpecialty);
+      setExperience(parsedExp);
+      setQualification(parsedQualification);
+      setPhone(parsedPhone);
+      setEmail(parsedEmail);
+      setDateOfJoining(parsedDoj);
+      setCurrentlyWorking(parsedCurrentlyWorking);
+      setLastWorkingDate(parsedLastWorkingDate);
+      setConsultationFee(parsedFee);
+      setRoomNumber(parsedRoom);
+      setLicenseNumber(parsedLicense);
+      setOpdTimings(parsedTimings);
+      setSelectedDays(parsedDays);
+      setStatus(parsedStatus);
       setUsername(editingDoctor.username || '');
       setPassword('');
       setConfirmPassword('');
@@ -207,6 +289,9 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
         status: parsedStatus,
         selectedDays: parsedDays,
         opdTimings: parsedTimings,
+        dateOfJoining: parsedDoj,
+        currentlyWorking: parsedCurrentlyWorking,
+        lastWorkingDate: parsedLastWorkingDate,
       };
       setInitialSnapshot(normalizeDoctorValues(initialData));
     } else {
@@ -219,6 +304,9 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
       setQualification('');
       setPhone('');
       setEmail('');
+      setDateOfJoining('');
+      setCurrentlyWorking(true);
+      setLastWorkingDate('');
       setConsultationFee(1000);
       setRoomNumber('OPD Suite 201');
       setLicenseNumber('');
@@ -250,6 +338,9 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
       status,
       selectedDays,
       opdTimings,
+      dateOfJoining,
+      currentlyWorking,
+      lastWorkingDate,
     });
   }, [
     firstName,
@@ -266,6 +357,9 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
     status,
     selectedDays,
     opdTimings,
+    dateOfJoining,
+    currentlyWorking,
+    lastWorkingDate,
   ]);
 
   // Track if any field has been modified compared to original snapshot
@@ -290,6 +384,18 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
 
   if (!email.trim()) clientErrors.email = 'Official email is required';
   else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) clientErrors.email = 'Enter a valid email address';
+
+  // Employment Details validation
+  if (!dateOfJoining || !dateOfJoining.trim()) {
+    clientErrors.dateOfJoining = 'Date of Joining is required';
+  }
+  if (!currentlyWorking) {
+    if (!lastWorkingDate || !lastWorkingDate.trim()) {
+      clientErrors.lastWorkingDate = 'Last Working Day / Date of Relieving is required';
+    } else if (dateOfJoining && lastWorkingDate.trim() < dateOfJoining.trim()) {
+      clientErrors.lastWorkingDate = 'Relieving date cannot be earlier than Date of Joining';
+    }
+  }
 
   if (consultationFee === '' || consultationFee === null || consultationFee === undefined) clientErrors.consultationFee = 'Consultation fee is required';
   else if (isNaN(Number(consultationFee)) || Number(consultationFee) < 0) clientErrors.consultationFee = 'Consultation fee cannot be negative';
@@ -368,37 +474,54 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
 
     setIsSubmitting(true);
     try {
+      const timings24 = parseTimeRangeTo24H(opdTimings);
+      const cleanPhoneDigits = String(phone).replace(/\D/g, '').slice(-10);
+      const cleanDoj = dateOfJoining.trim() || null;
+      const cleanLwd = currentlyWorking ? null : (lastWorkingDate.trim() || null);
+
       if (editingDoctor) {
-        const doctorKey = editingDoctor.id || editingDoctor.DoctorId || editingDoctor.doctorId;
-        await updateDoctor(doctorKey, {
+        const doctorKey = resolveDoctorKey(editingDoctor);
+        const result = await updateDoctor(doctorKey, {
           name: `Dr. ${firstName.trim()}${lastName.trim() ? ` ${lastName.trim()}` : ''}`,
           firstName: firstName.trim(),
-          lastName: lastName.trim(),
+          lastName: lastName.trim() || null,
           gender,
-          specialty,
-          specialization: specialty,
+          specialty: specialty.trim(),
+          specialization: specialty.trim(),
           experience: Number(experience),
           yearsOfExperience: Number(experience),
           qualification: qualification.trim(),
           qualificationDegree: qualification.trim(),
-          phone: `+91 ${phone}`,
-          email: email.trim(),
+          phone: cleanPhoneDigits,
+          email: email.trim().toLowerCase(),
           consultationFee: Number(consultationFee),
           availableDays: selectedDays,
+          opdStartTime: timings24.opdStartTime,
+          opdEndTime: timings24.opdEndTime,
           opdTimings,
-          roomNumber: roomNumber.trim(),
-          opdCabin: roomNumber.trim(),
-          status,
-          dutyStatus: status,
+          roomNumber: roomNumber.trim() || null,
+          opdCabin: roomNumber.trim() || null,
+          status: mapDutyStatus(status),
+          dutyStatus: mapDutyStatus(status),
           licenseNumber: licenseNumber.trim() || null,
           registrationNumber: licenseNumber.trim() || null,
+          doctorCode: editingDoctor.doctorCode || null,
+          dateOfJoining: cleanDoj,
+          joiningDate: cleanDoj,
+          currentlyWorking,
+          lastWorkingDate: cleanLwd,
+          relievingDate: cleanLwd,
         });
+
+        if (result?.freshDoctor) {
+          setInitialSnapshot(normalizeDoctorValues(result.freshDoctor));
+        }
         handleClose();
       } else {
         await registerDoctor({
           name: `Dr. ${firstName.trim()}${lastName.trim() ? ` ${lastName.trim()}` : ''}`,
           firstName: firstName.trim(),
-          lastName: lastName.trim(),
+          lastName: lastName.trim() || null,
           gender,
           specialty,
           specialization: specialty,
@@ -406,17 +529,24 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
           yearsOfExperience: Number(experience),
           qualification: qualification.trim(),
           qualificationDegree: qualification.trim(),
-          phone: `+91 ${phone}`,
-          email: email.trim(),
+          phone: `+91 ${cleanPhoneDigits}`,
+          email: email.trim().toLowerCase(),
           consultationFee: Number(consultationFee),
           availableDays: selectedDays,
+          opdStartTime: timings24.opdStartTime,
+          opdEndTime: timings24.opdEndTime,
           opdTimings,
           roomNumber: roomNumber.trim(),
           opdCabin: roomNumber.trim(),
-          status,
-          dutyStatus: status,
+          status: mapDutyStatus(status),
+          dutyStatus: mapDutyStatus(status),
           licenseNumber: licenseNumber.trim() || null,
           registrationNumber: licenseNumber.trim() || null,
+          dateOfJoining: cleanDoj,
+          joiningDate: cleanDoj,
+          currentlyWorking,
+          lastWorkingDate: cleanLwd,
+          relievingDate: cleanLwd,
           username: username.trim(),
           password,
         });
@@ -432,6 +562,10 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
         if (err.fieldErrors.opdCabin) mappedErrors.roomNumber = err.fieldErrors.opdCabin;
         if (err.fieldErrors.dutyStatus) mappedErrors.status = err.fieldErrors.dutyStatus;
         if (err.fieldErrors.registrationNumber) mappedErrors.licenseNumber = err.fieldErrors.registrationNumber;
+        if (err.fieldErrors.joiningDate) mappedErrors.dateOfJoining = err.fieldErrors.joiningDate;
+        if (err.fieldErrors.dateOfJoining) mappedErrors.dateOfJoining = err.fieldErrors.dateOfJoining;
+        if (err.fieldErrors.relievingDate) mappedErrors.lastWorkingDate = err.fieldErrors.relievingDate;
+        if (err.fieldErrors.lastWorkingDate) mappedErrors.lastWorkingDate = err.fieldErrors.lastWorkingDate;
         setErrors((prev) => ({ ...prev, ...mappedErrors }));
       }
     } finally {
@@ -677,6 +811,96 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
             </div>
           </div>
 
+          {/* Section: Employment Details */}
+          <div className="pt-2">
+            <div className="flex items-center gap-2 pb-2 mb-3 border-b border-slate-100">
+              <span className="text-xs font-bold text-teal-800 uppercase tracking-wider flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-teal-600"></span>
+                Employment Details
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              {/* Date of Joining (DOJ) */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Date of Joining <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <Calendar className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="date"
+                    name="dateOfJoining"
+                    required
+                    value={dateOfJoining}
+                    onChange={(e) => {
+                      setDateOfJoining(e.target.value);
+                      if (serverErrors.dateOfJoining) setErrors((prev) => ({ ...prev, dateOfJoining: '' }));
+                    }}
+                    className={`w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-medium ${
+                      errors.dateOfJoining ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-200 focus:border-teal-600 text-slate-800'
+                    }`}
+                  />
+                </div>
+                {errors.dateOfJoining && <p className="text-[11px] text-rose-500 mt-1">{errors.dateOfJoining}</p>}
+              </div>
+
+              {/* Empty column placeholder to maintain grid alignment */}
+              <div className="hidden sm:block" />
+
+              {/* Currently Working Checkbox & Last Working Day Row */}
+              <div className="sm:col-span-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
+                  <div className={!currentlyWorking ? "sm:pt-6 pt-1.5" : "pt-1.5"}>
+                    <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        name="currentlyWorking"
+                        checked={currentlyWorking}
+                        onChange={(e) => {
+                          const isChecked = e.target.checked;
+                          setCurrentlyWorking(isChecked);
+                          if (isChecked) {
+                            setLastWorkingDate('');
+                            if (serverErrors.lastWorkingDate) setErrors((prev) => ({ ...prev, lastWorkingDate: '' }));
+                          }
+                        }}
+                        className="w-4 h-4 text-teal-600 rounded border-slate-300 focus:ring-teal-500 cursor-pointer"
+                      />
+                      <span className="text-xs font-semibold text-slate-700">Currently Working</span>
+                    </label>
+                  </div>
+
+                  {!currentlyWorking && (
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Last Working Day / Date of Relieving <span className="text-rose-500">*</span>
+                      </label>
+                      <div className="relative">
+                        <Calendar className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="date"
+                          name="lastWorkingDate"
+                          required={!currentlyWorking}
+                          min={dateOfJoining || undefined}
+                          value={lastWorkingDate}
+                          onChange={(e) => {
+                            setLastWorkingDate(e.target.value);
+                            if (serverErrors.lastWorkingDate) setErrors((prev) => ({ ...prev, lastWorkingDate: '' }));
+                          }}
+                          className={`w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-medium ${
+                            errors.lastWorkingDate ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-200 focus:border-teal-600 text-slate-800'
+                          }`}
+                        />
+                      </div>
+                      {errors.lastWorkingDate && <p className="text-[11px] text-rose-500 mt-1">{errors.lastWorkingDate}</p>}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
           {/* Section 2: OPD Roster, Consultation & Logistics */}
           <div className="pt-2">
             <div className="flex items-center gap-2 pb-2 mb-3 border-b border-slate-100">
@@ -735,7 +959,7 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                   <option value="On Duty">On Duty</option>
                   <option value="Available">Available</option>
                   <option value="In Surgery">In Surgery</option>
-                  <option value="On Leave">On Leave</option>
+                  <option value="Off Duty">Off Duty</option>
                 </select>
               </div>
 
