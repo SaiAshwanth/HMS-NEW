@@ -23,6 +23,7 @@ import {
   AlertCircle,
   ArrowUpRight,
   UserPlus,
+  CalendarPlus,
 } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
 import { useAuth } from '../../../features/auth/hooks/useAuth';
@@ -52,6 +53,7 @@ export const AdminDashboardOverview = () => {
     setSelectedDoctor,
     formatINR,
     refetchAll,
+    setIsBookingModalOpen,
   } = useAdmin();
 
   const { user, logout } = useAuth();
@@ -98,6 +100,13 @@ export const AdminDashboardOverview = () => {
             >
               <UserPlus className="w-4 h-4 text-slate-900" />
               <span>Register Patient</span>
+            </button>
+            <button
+              onClick={() => setIsBookingModalOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-slate-800/90 hover:bg-slate-700 border border-slate-700 rounded-xl transition-all shadow-sm active:scale-98 shrink-0 cursor-pointer"
+            >
+              <CalendarPlus className="w-4 h-4 text-teal-400" />
+              <span>Book Appointment</span>
             </button>
           </div>
         </div>

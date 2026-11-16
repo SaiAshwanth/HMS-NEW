@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { UserPlus, Search, Users2, BedDouble, Download, AlertCircle, RefreshCw, Edit2 } from 'lucide-react';
+import { UserPlus, Search, Users2, BedDouble, Download, AlertCircle, RefreshCw, Edit2, ArrowRight, CalendarPlus } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
 import adminService from '../services/adminService';
 import { usePagedList } from '../hooks/usePagedList';
@@ -30,6 +30,8 @@ export const AdminPatientsView = () => {
     setIsPatientModalOpen,
     setPatientToEdit,
     showToast,
+    setIsBookingModalOpen,
+    setBookingPatient,
   } = useAdmin();
   const [searchQuery, setSearchQuery] = useState(''); // local: each page searches on its own
 
@@ -135,6 +137,13 @@ export const AdminPatientsView = () => {
             <UserPlus className="w-4 h-4" />
             <span>Register New Patient</span>
           </button>
+          <button
+            onClick={() => setIsBookingModalOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-mono tracking-widest font-semibold text-slate-800 bg-white border border-slate-300 rounded-full hover:border-teal-700 hover:text-teal-800 hover:bg-teal-50/50 transition-all cursor-pointer shadow-xs whitespace-nowrap"
+          >
+            <span>BOOK APPOINTMENT</span>
+            <ArrowRight className="w-3.5 h-3.5 text-slate-700" />
+          </button>
         </div>
       </div>
 
@@ -214,7 +223,11 @@ export const AdminPatientsView = () => {
                 </tr>
               ) : (
                 paginatedPatients.map((p) => (
-                  <tr key={p.id} className="hover:bg-slate-50/80 transition-colors">
+                  <tr
+                    key={p.id}
+                    onClick={() => setSelectedPatient(p)}
+                    className="hover:bg-slate-50/80 transition-colors cursor-pointer"
+                  >
                     <td className="py-3.5 px-4">
                       <span className="font-mono text-[11px] font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded border border-teal-200 whitespace-nowrap">
                         {p.mrn}
@@ -276,7 +289,8 @@ export const AdminPatientsView = () => {
                     </td>
 
                     {/* Same buttons as the Super Admin Patient Management view */}
-                    <td className="py-3.5 px-4 text-right">
+                    {/* Row click opens View; clicks in the Actions cell must not also trigger it */}
+                    <td className="py-3.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           onClick={() => setSelectedPatient(p)}
@@ -292,6 +306,19 @@ export const AdminPatientsView = () => {
                         >
                           <Edit2 className="w-3 h-3" />
                           Edit
+                        </button>
+                        {/* Shared Book Appointment popup, step 1 already filled with this patient */}
+                        <button
+                          onClick={() => {
+                            setBookingPatient(p);
+                            setIsBookingModalOpen(true);
+                          }}
+                          disabled={p.isGuest}
+                          title={p.isGuest ? 'Guest patient (no login): cannot be booked here' : 'Book an appointment for this patient'}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-md transition-colors cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          <CalendarPlus className="w-3 h-3" />
+                          Book Appointment
                         </button>
                       </div>
                     </td>

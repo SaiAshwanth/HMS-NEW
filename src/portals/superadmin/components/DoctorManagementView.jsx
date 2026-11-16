@@ -32,17 +32,24 @@ export const DoctorManagementView = () => {
     doctorsError,
     fetchDoctors,
     doctorPaginationMeta,
-    searchQuery,
-    setSearchQuery,
     setIsDoctorModalOpen,
     setSelectedDoctorForDetail,
     setDoctorToEdit,
     deactivateDoctor,
-    formatINR
+    formatINR,
+    resetDoctorSearch
   } = useHMS();
 
+  const [searchQuery, setSearchQuery] = useState('');
   const [selectedSpecialty, setSelectedSpecialty] = useState('All');
   const [viewMode, setViewMode] = useState('table');
+
+  // Clear module search & reset pending operations when navigating away from Doctor Management
+  useEffect(() => {
+    return () => {
+      resetDoctorSearch?.();
+    };
+  }, [resetDoctorSearch]);
 
   // Deactivation confirmation modal state
   const [deactivateDoctorTarget, setDeactivateDoctorTarget] = useState(null);
@@ -450,7 +457,11 @@ export const DoctorManagementView = () => {
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
                 {doctors.map((doc) => (
-                  <tr key={doc.id || doc.DoctorId} className="hover:bg-slate-50/80 transition-colors">
+                  <tr
+                    key={doc.id || doc.DoctorId}
+                    onClick={() => setSelectedDoctorForDetail(doc)}
+                    className="hover:bg-slate-50/80 transition-colors cursor-pointer"
+                  >
                     {/* Code Column */}
                     <td className="py-3.5 px-4">
                       <span className="font-mono text-[11px] font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded border border-teal-200 whitespace-nowrap">
@@ -503,7 +514,8 @@ export const DoctorManagementView = () => {
                     </td>
 
                     {/* Actions Column (Standardized with Patient Management: Details, Edit, Deactivate) */}
-                    <td className="py-3.5 px-4 text-right">
+                    {/* Row click opens details; clicks in the Actions cell must not also trigger it */}
+                    <td className="py-3.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           onClick={() => setSelectedDoctorForDetail(doc)}

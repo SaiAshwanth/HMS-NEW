@@ -83,6 +83,18 @@ export const UserManagementView = () => {
   const [deleteConfirmUser, setDeleteConfirmUser] = useState(null);
   const [submittingDelete, setSubmittingDelete] = useState(false);
 
+  // Request ID & mount tracking to prevent stale search responses from updating UI
+  const latestRequestIdRef = useRef(0);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      latestRequestIdRef.current++;
+    };
+  }, []);
+
   // Determine current logged-in super admin identity for self-action protection
   const isSelf = useCallback(
     (targetUser) => {
@@ -111,6 +123,7 @@ export const UserManagementView = () => {
       roleToFetch = roleFilter,
       activeToFetch = activeFilter
     ) => {
+      const reqId = ++latestRequestIdRef.current;
       setLoading(true);
       setError(null);
       try {
@@ -121,11 +134,13 @@ export const UserManagementView = () => {
           roleName: roleToFetch,
           isActive: activeToFetch,
         });
+        if (!isMountedRef.current || reqId !== latestRequestIdRef.current) return;
         setUsers(response.users);
         if (response.meta) {
           setPaginationMeta(response.meta);
         }
       } catch (err) {
+        if (!isMountedRef.current || reqId !== latestRequestIdRef.current) return;
         const { status, message } = extractApiError(err, 'Failed to fetch users list.');
         setError({ status, message });
         setUsers([]);
@@ -133,7 +148,9 @@ export const UserManagementView = () => {
           showToast('User Management Error', message, 'error');
         }
       } finally {
-        setLoading(false);
+        if (isMountedRef.current && reqId === latestRequestIdRef.current) {
+          setLoading(false);
+        }
       }
     },
     [currentPage, pageSize, searchQuery, roleFilter, activeFilter, showToast]

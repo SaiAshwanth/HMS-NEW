@@ -47,6 +47,11 @@ export const AdminProvider = ({ children }) => {
   // Patient registration modal (shared with the Super Admin portal)
   const [isPatientModalOpen, setIsPatientModalOpen] = useState(false);
 
+  // Book Appointment modal; appointmentsVersion bumps after each booking so the Appointments list reloads
+  const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
+  const [bookingPatient, setBookingPatient] = useState(null); // set when booking from a Patient Management row
+  const [appointmentsVersion, setAppointmentsVersion] = useState(0);
+
   // Toast feedback
   const [toast, setToast] = useState(null);
 
@@ -229,6 +234,12 @@ export const AdminProvider = ({ children }) => {
     // Registration modals
     isPatientModalOpen,
     setIsPatientModalOpen,
+    isBookingModalOpen,
+    setIsBookingModalOpen,
+    bookingPatient,
+    setBookingPatient,
+    appointmentsVersion,
+    setAppointmentsVersion,
 
     // Modules data
     appointments,

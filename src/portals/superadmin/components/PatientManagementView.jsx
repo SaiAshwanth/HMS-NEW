@@ -7,8 +7,10 @@ import {
   Edit2,
   LogOut,
   Download,
-  RefreshCw
+  RefreshCw,
+  CalendarPlus
 } from 'lucide-react';
+import { SuperAdminBookAppointmentModal } from './SuperAdminBookAppointmentModal.jsx';
 import { useHMS } from '../context/HMSContext.jsx';
 import { HOSPITAL_DEPARTMENTS } from '../data/mockData.js';
 import { Pagination } from './Pagination.jsx';
@@ -23,23 +25,31 @@ export const PatientManagementView = () => {
     patientsError,
     fetchPatients,
     patientPaginationMeta,
-    searchQuery,
-    setSearchQuery,
     setIsPatientModalOpen,
     setSelectedPatientForDetail,
     getPatientDetailsByKey,
     dischargePatient,
     patientToEdit,
-    setPatientToEdit
+    setPatientToEdit,
+    resetPatientSearch
   } = useHMS();
 
+  const [searchQuery, setSearchQuery] = useState('');
   const [selectedDept, setSelectedDept] = useState('All');
   const [selectedBloodGroup, setSelectedBloodGroup] = useState('All');
   const [selectedStatus, setSelectedStatus] = useState('All');
   const [loadingDetailId, setLoadingDetailId] = useState(null);
 
+  // Clear module search & reset pending operations when navigating away from Patient Management
+  useEffect(() => {
+    return () => {
+      resetPatientSearch?.();
+    };
+  }, [resetPatientSearch]);
+
   // Discharge confirmation modal state (matches Doctor Deactivation pattern)
   const [dischargePatientTarget, setDischargePatientTarget] = useState(null);
+  const [bookingPatient, setBookingPatient] = useState(null); // row whose Book Appointment button was clicked
   const [isDischarging, setIsDischarging] = useState(false);
 
   const handleConfirmDischarge = async () => {
@@ -332,7 +342,11 @@ export const PatientManagementView = () => {
                   const patientKey = p.PatientId || p.patientId || p.id || p.mrn;
                   const isLoadingThis = loadingDetailId === patientKey;
                   return (
-                    <tr key={p.id || p.PatientId || p.mrn} className="hover:bg-slate-50/80 transition-colors group">
+                    <tr
+                      key={p.id || p.PatientId || p.mrn}
+                      onClick={() => !isLoadingThis && handleViewPatient(p)}
+                      className="hover:bg-slate-50/80 transition-colors group cursor-pointer"
+                    >
                       {/* MRN Column */}
                       <td className="py-3.5 px-4">
                         <span className="font-mono text-[11px] font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded border border-teal-200 whitespace-nowrap">
@@ -413,7 +427,8 @@ export const PatientManagementView = () => {
                       </td>
 
                       {/* Actions */}
-                      <td className="py-3.5 px-4 text-right">
+                      {/* Row click opens View; clicks in the Actions cell must not also trigger it */}
+                      <td className="py-3.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             onClick={() => handleViewPatient(p)}
@@ -429,6 +444,21 @@ export const PatientManagementView = () => {
                           >
                             <Edit2 className="w-3 h-3" />
                             Edit
+                          </button>
+                          {/* Shared Book Appointment popup, step 1 already filled with this patient.
+                              Guest patients (no login) can't be booked: the API returns 400. */}
+                          <button
+                            onClick={() => setBookingPatient(p)}
+                            disabled={Boolean(p.isGuest || p.IsGuest || !p.UserId)}
+                            title={
+                              p.isGuest || p.IsGuest || !p.UserId
+                                ? 'Guest patient (no login): cannot be booked here'
+                                : 'Book an appointment for this patient'
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-md transition-colors cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed"
+                          >
+                            <CalendarPlus className="w-3 h-3" />
+                            Book Appointment
                           </button>
                           {p.status !== 'Discharged' && (
                             <button
@@ -519,6 +549,13 @@ export const PatientManagementView = () => {
           </div>
         </div>
       )}
+
+      {/* Book Appointment for a row's patient: the shared popup, step 1 already filled with this patient */}
+      <SuperAdminBookAppointmentModal
+        isOpen={Boolean(bookingPatient)}
+        initialPatient={bookingPatient}
+        onClose={() => setBookingPatient(null)}
+      />
     </div>
   );
 };

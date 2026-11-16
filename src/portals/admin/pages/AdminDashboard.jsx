@@ -20,6 +20,8 @@ import { AdminPatientDetailModal } from '../components/AdminPatientDetailModal';
 import { AdminDoctorDetailModal } from '../components/AdminDoctorDetailModal';
 import { AdminPharmacistDetailModal } from '../components/AdminPharmacistDetailModal';
 import { AdminRegistrationModals } from '../components/AdminRegistrationModals';
+// Admin Book Appointment popup (POST /admin/appointments)
+import { AdminBookAppointmentModal } from '../components/AdminBookAppointmentModal';
 import { CheckCircle2, AlertTriangle, Info, X } from 'lucide-react';
 
 const AdminDashboardContent = () => {
@@ -102,6 +104,7 @@ const AdminDashboardContent = () => {
       <AdminDoctorDetailModal />
       <AdminPharmacistDetailModal />
       <AdminRegistrationModals />
+      <AdminBookAppointmentModal />
 
       {/* Toast Alert Feedback */}
       {toast && (

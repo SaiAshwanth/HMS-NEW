@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
   CalendarCheck,
   Plus,
+  ArrowRight,
   Clock,
   User,
   Stethoscope,
@@ -34,10 +35,7 @@ import {
   formatLocalDateTime,
 } from '../../../services/superAdminAppointmentService.js';
 import { formatPersonName, formatDoctorDisplayName } from '../../../utils/format.jsx';
-import {
-  fetchSpecializations,
-  fetchDoctorsBySpecialization,
-} from '../../../services/specialityDoctorService.js';
+import { SuperAdminBookAppointmentModal } from './SuperAdminBookAppointmentModal.jsx';
 
 export const AppointmentsView = () => {
   const { user: authUser } = useAuth();
@@ -107,6 +105,17 @@ export const AppointmentsView = () => {
     pageSize: 10,
   });
 
+  const latestRequestIdRef = useRef(0);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      latestRequestIdRef.current++;
+    };
+  }, []);
+
   useEffect(() => {
     filtersRef.current = {
       fromDate,
@@ -120,85 +129,8 @@ export const AppointmentsView = () => {
     };
   }, [fromDate, toDate, selectedDoctorId, selectedPatientId, selectedStatus, searchQuery, currentPage, pageSize]);
 
-  // Modals state
+  // Book Appointment popup (shared BookAppointmentModal)
   const [isBookModalOpen, setIsBookModalOpen] = useState(false);
-  const [submittingBook, setSubmittingBook] = useState(false);
-  const [bookForm, setBookForm] = useState({
-    doctorId: '',
-    patientId: '',
-    appointmentDateTime: '',
-    reason: '',
-  });
-  const [bookFieldErrors, setBookFieldErrors] = useState({});
-  const [bookGeneralError, setBookGeneralError] = useState('');
-  const [manualDoctorEntry, setManualDoctorEntry] = useState(false);
-  const [manualPatientEntry, setManualPatientEntry] = useState(false);
-
-  // HMIS Speciality & Attending Doctor APIs state
-  const [bookSpeciality, setBookSpeciality] = useState('');
-  const [bookSpecialities, setBookSpecialities] = useState([]);
-  const [isLoadingBookSpecialities, setIsLoadingBookSpecialities] = useState(false);
-  const [bookSpecialitiesError, setBookSpecialitiesError] = useState(null);
-
-  const [bookSpecialityDoctors, setBookSpecialityDoctors] = useState([]);
-  const [isLoadingBookDoctors, setIsLoadingBookDoctors] = useState(false);
-  const [bookDoctorsError, setBookDoctorsError] = useState(null);
-
-  // Fetch specialities when Book Appointment modal opens
-  useEffect(() => {
-    if (!isBookModalOpen) return;
-    let isMounted = true;
-    setIsLoadingBookSpecialities(true);
-    setBookSpecialitiesError(null);
-
-    fetchSpecializations()
-      .then((data) => {
-        if (isMounted) {
-          setBookSpecialities(data || []);
-        }
-      })
-      .catch((err) => {
-        if (isMounted) {
-          setBookSpecialitiesError(err.message || 'Failed to load specialities');
-        }
-      })
-      .finally(() => {
-        if (isMounted) setIsLoadingBookSpecialities(false);
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [isBookModalOpen]);
-
-  // Handle speciality change: clear doctor and fetch active doctors for the selected speciality
-  const handleBookSpecialityChange = (newSpec) => {
-    setBookSpeciality(newSpec);
-    setBookForm((prev) => ({ ...prev, doctorId: '' })); // Clear previously selected doctor
-    setBookSpecialityDoctors([]);
-    setBookDoctorsError(null);
-
-    if (bookFieldErrors.doctorId) {
-      setBookFieldErrors((prev) => ({ ...prev, doctorId: '' }));
-    }
-
-    if (!newSpec || !newSpec.trim()) {
-      setIsLoadingBookDoctors(false);
-      return;
-    }
-
-    setIsLoadingBookDoctors(true);
-    fetchDoctorsBySpecialization(newSpec.trim())
-      .then((docs) => {
-        setBookSpecialityDoctors(docs || []);
-      })
-      .catch((err) => {
-        setBookDoctorsError(err.message || 'Failed to load doctors for selected speciality');
-      })
-      .finally(() => {
-        setIsLoadingBookDoctors(false);
-      });
-  };
 
   // Detail Modal state (GET /superadmin/appointments/:id)
   const [detailAppointment, setDetailAppointment] = useState(null);
@@ -269,6 +201,7 @@ export const AppointmentsView = () => {
         return;
       }
       isFetchingRef.current = true;
+      const reqId = ++latestRequestIdRef.current;
 
       // Full loading screen only while initial request is pending
       if (!hasLoadedOnceRef.current) {
@@ -290,26 +223,35 @@ export const AppointmentsView = () => {
         if (activeStatus && activeStatus !== 'All') filters.status = activeStatus;
 
         const res = await superAdminAppointmentService.getAppointments(filters);
+        if (!isMountedRef.current || reqId !== latestRequestIdRef.current) {
+          return;
+        }
         setAppointments(res.appointments || []);
         if (res.meta) {
           setPaginationMeta(res.meta);
         }
         hasLoadedOnceRef.current = true;
 
-        // Keep global HMSContext synchronized for sidebar badge & dashboard counter
-        if (typeof setContextAppointmentsRef.current === 'function') {
+        // Keep global HMSContext synchronized for sidebar badge & dashboard counter on default listing only
+        const isDefaultFetch = !activeSearch && !activeFrom && !activeTo && activeDoc === 'All' && activePat === 'All' && activeStatus === 'All' && activePage === 1;
+        if (isDefaultFetch && typeof setContextAppointmentsRef.current === 'function') {
           setContextAppointmentsRef.current(res.appointments);
         }
       } catch (err) {
+        if (!isMountedRef.current || reqId !== latestRequestIdRef.current) {
+          return;
+        }
         const parsed = extractApiError(err, 'Failed to fetch appointments from backend API.');
         setError(parsed);
         if (parsed.status !== 401 && showToastRef.current) {
           showToastRef.current('Fetch Error', parsed.message, 'error');
         }
       } finally {
-        isFetchingRef.current = false;
-        setLoading(false);
-        setInitialLoading(false);
+        if (isMountedRef.current && reqId === latestRequestIdRef.current) {
+          isFetchingRef.current = false;
+          setLoading(false);
+          setInitialLoading(false);
+        }
       }
     },
     []
@@ -403,103 +345,13 @@ export const AppointmentsView = () => {
   const metrics = useMemo(() => {
     const total = appointments.length;
     const scheduled = appointments.filter((a) => (a.status || '').toLowerCase() === 'scheduled').length;
-    const inConsultation = appointments.filter((a) => (a.status || '').toLowerCase() === 'in-consultation').length;
+    // The API's value is "In Consultation"; older records may say "In-Consultation"
+    const inConsultation = appointments.filter((a) => ['in consultation', 'in-consultation'].includes((a.status || '').toLowerCase())).length;
     const completed = appointments.filter((a) => (a.status || '').toLowerCase() === 'completed').length;
     const cancelled = appointments.filter((a) => (a.status || '').toLowerCase() === 'cancelled').length;
     return { total, scheduled, inConsultation, completed, cancelled };
   }, [appointments]);
 
-  // Open Book Modal with clean initial state
-  const handleOpenBookModal = () => {
-    const defaultPat = patients[0] ? getEntityNumericId(patients[0]) : '';
-
-    // Default time: next hour rounded
-    const nextHour = new Date();
-    nextHour.setHours(nextHour.getHours() + 1, 0, 0, 0);
-
-    setBookSpeciality('');
-    setBookSpecialityDoctors([]);
-    setBookSpecialitiesError(null);
-    setBookDoctorsError(null);
-    setBookForm({
-      doctorId: '',
-      patientId: defaultPat || '',
-      appointmentDateTime: formatLocalDateTime(nextHour),
-      reason: 'Regular Consultation',
-    });
-    setBookFieldErrors({});
-    setBookGeneralError('');
-    setManualDoctorEntry(false);
-    setManualPatientEntry(false);
-    setIsBookModalOpen(true);
-  };
-
-  // Submit Book Appointment (POST /superadmin/appointments)
-  const handleBookSubmit = async (e) => {
-    e.preventDefault();
-    setBookFieldErrors({});
-    setBookGeneralError('');
-
-    // Client-side validation
-    const errors = {};
-    if (!bookForm.doctorId || String(bookForm.doctorId).trim() === '' || isNaN(Number(bookForm.doctorId)) || Number(bookForm.doctorId) <= 0) {
-      errors.doctorId = 'Valid attending doctor with backend Doctor ID is required.';
-    }
-    if (!bookForm.patientId || String(bookForm.patientId).trim() === '') {
-      errors.patientId = 'Patient is required.';
-    }
-    if (!bookForm.appointmentDateTime || String(bookForm.appointmentDateTime).trim() === '') {
-      errors.appointmentDateTime = 'Appointment Date & Time is required.';
-    }
-
-    if (Object.keys(errors).length > 0) {
-      setBookFieldErrors(errors);
-      return;
-    }
-
-    setSubmittingBook(true);
-    try {
-      const payload = {
-        doctorId: Number(bookForm.doctorId) || bookForm.doctorId,
-        patientId: Number(bookForm.patientId) || bookForm.patientId,
-        appointmentDateTime: bookForm.appointmentDateTime.trim(),
-        reason: bookForm.reason?.trim() || 'Consultation',
-      };
-
-      const res = await superAdminAppointmentService.bookAppointment(payload);
-
-      if (showToast) {
-        showToast(
-          'Appointment Booked',
-          res.message || `OPD appointment confirmed for Patient #${payload.patientId}.`,
-          'success'
-        );
-      }
-      if (logAudit) {
-        logAudit(
-          'Clinical',
-          'SuperAdmin Booked Appointment',
-          `Booked appointment for Patient ID ${payload.patientId} with Doctor ID ${payload.doctorId} on ${payload.appointmentDateTime}. Reason: ${payload.reason}`
-        );
-      }
-
-      setIsBookModalOpen(false);
-      await fetchAppointments();
-    } catch (err) {
-      const parsed = extractApiError(err, 'Failed to book appointment.');
-      if (parsed.fieldErrors && Object.keys(parsed.fieldErrors).length > 0) {
-        setBookFieldErrors(parsed.fieldErrors);
-      }
-      setBookGeneralError(parsed.message);
-
-      if (showToast) {
-        const title = parsed.status === 409 ? 'Scheduling Conflict' : parsed.status === 422 ? 'Validation Failed' : 'Booking Error';
-        showToast(title, parsed.message, 'error');
-      }
-    } finally {
-      setSubmittingBook(false);
-    }
-  };
 
   // Open Details Modal and fetch fresh data (GET /superadmin/appointments/:id)
   const handleOpenDetailModal = async (apt) => {
@@ -790,12 +642,13 @@ export const AppointmentsView = () => {
             <span>Refresh</span>
           </button>
 
+          {/* Same Book Appointment button as the Admin portal */}
           <button
-            onClick={handleOpenBookModal}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm cursor-pointer flex-1 sm:flex-none"
+            onClick={() => setIsBookModalOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-mono tracking-widest font-semibold text-slate-800 bg-white border border-slate-300 rounded-full hover:border-teal-700 hover:text-teal-800 hover:bg-teal-50/50 transition-all cursor-pointer shadow-xs whitespace-nowrap shrink-0"
           >
-            <Plus className="w-4 h-4" />
-            <span>Book OPD Token</span>
+            <span>BOOK APPOINTMENT</span>
+            <ArrowRight className="w-3.5 h-3.5 text-slate-700" />
           </button>
         </div>
       </div>
@@ -926,10 +779,12 @@ export const AppointmentsView = () => {
               className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:bg-white focus:outline-teal-600"
             >
               <option value="All">All Statuses</option>
-              <option value="Scheduled">Scheduled</option>
-              <option value="In-Consultation">In-Consultation</option>
-              <option value="Completed">Completed</option>
-              <option value="Cancelled">Cancelled</option>
+              {/* The API's status values (Booking APIs PDF, 16 Nov) */}
+              {['Scheduled', 'Booked', 'Rescheduled', 'In Consultation', 'Completed', 'Cancelled', 'NoShow'].map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
             </select>
           </div>
         </div>
@@ -1021,10 +876,10 @@ export const AppointmentsView = () => {
                 Clear Filters
               </button>
               <button
-                onClick={handleOpenBookModal}
+                onClick={() => setIsBookModalOpen(true)}
                 className="px-3 py-1.5 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-2xs"
               >
-                Book OPD Token
+                Book Appointment
               </button>
             </div>
           </div>
@@ -1037,19 +892,17 @@ export const AppointmentsView = () => {
             <table className={`w-full min-w-[850px] text-left border-collapse transition-opacity ${loading ? 'opacity-75' : 'opacity-100'}`}>
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
-                  <th className="py-3 px-4">Token / ID</th>
-                  <th className="py-3 px-4">Patient</th>
-                  <th className="py-3 px-4">Attending Doctor</th>
-                  <th className="py-3 px-3">Date & Time</th>
-                  <th className="py-3 px-3">Reason</th>
-                  <th className="py-3 px-3">Status</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-3.5 px-4 w-[25%]">Patient</th>
+                  <th className="py-3.5 px-4 w-[25%]">Attending Doctor</th>
+                  <th className="py-3.5 px-3 w-[14%]">Date & Time</th>
+                  <th className="py-3.5 px-3 w-[15%]">Reason</th>
+                  <th className="py-3.5 px-3 w-[10%]">Status</th>
+                  <th className="py-3.5 px-4 text-right w-[11%]">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
                 {filteredAppointments.map((apt) => {
                   const { date, time } = formatDisplayDateTime(apt.appointmentDateTime);
-                  const isScheduled = (apt.status || '').toLowerCase() === 'scheduled';
                   const isInConsultation =
                     (apt.status || '').toLowerCase() === 'in-consultation' ||
                     (apt.status || '').toLowerCase() === 'in consultation';
@@ -1058,35 +911,46 @@ export const AppointmentsView = () => {
 
                   return (
                     <tr key={apt.id} className="hover:bg-slate-50/80 transition-colors">
-                      {/* Token # & Appointment ID */}
-                      <td className="py-3.5 px-4">
-                        <div className="font-mono font-bold text-teal-700 text-sm">
-                          #{apt.tokenNumber || apt.id}
-                        </div>
-                        <div className="text-[10px] text-slate-400 font-mono">
-                          ID: {apt.id}
-                        </div>
-                      </td>
-
                       {/* Patient Info */}
                       <td className="py-3.5 px-4">
-                        <div className="font-bold text-slate-900 flex items-center gap-1.5">
-                          <User className="w-3.5 h-3.5 text-slate-400" />
-                          <span>{formatPersonName(apt.patientName)}</span>
-                        </div>
-                        <div className="text-[10px] text-slate-500 font-mono">
-                          Patient ID: {apt.patientId || '—'}
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-200/70">
+                            <User className="w-3.5 h-3.5 text-emerald-600" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-bold text-slate-900 truncate">
+                                {formatPersonName(apt.patientName)}
+                              </span>
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md border bg-emerald-50 text-emerald-800 border-emerald-200 shrink-0">
+                                Patient
+                              </span>
+                            </div>
+                          </div>
                         </div>
                       </td>
 
                       {/* Doctor Info */}
                       <td className="py-3.5 px-4">
-                        <div className="font-semibold text-slate-800 flex items-center gap-1.5">
-                          <Stethoscope className="w-3.5 h-3.5 text-teal-600" />
-                          <span>{formatDoctorDisplayName(apt.doctorName)}</span>
-                        </div>
-                        <div className="text-[11px] text-slate-500">
-                          {apt.department} · Doc ID: {apt.doctorId || '—'}
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-7 h-7 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center shrink-0 border border-teal-200/70">
+                            <Stethoscope className="w-3.5 h-3.5 text-teal-600" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-semibold text-slate-800 truncate">
+                                {formatDoctorDisplayName(apt.doctorName)}
+                              </span>
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md border bg-teal-50 text-teal-800 border-teal-200 shrink-0">
+                                Doctor
+                              </span>
+                            </div>
+                            {apt.department && (
+                              <div className="text-[11px] text-slate-500 font-medium truncate mt-0.5">
+                                {apt.department}
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </td>
 
@@ -1131,16 +995,6 @@ export const AppointmentsView = () => {
                             </button>
                           )}
 
-                          {/* Quick Status: Call Token */}
-                          {isScheduled && (
-                            <button
-                              onClick={() => handleQuickStatusChange(apt, 'In-Consultation')}
-                              className="px-2 py-1 text-[11px] font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 rounded-md transition-colors"
-                            >
-                              Call Token
-                            </button>
-                          )}
-
                           {/* Quick Status: Complete */}
                           {isInConsultation && (
                             <button
@@ -1150,15 +1004,6 @@ export const AppointmentsView = () => {
                               Complete
                             </button>
                           )}
-
-                          {/* Change Status Modal trigger */}
-                          <button
-                            onClick={() => handleOpenStatusModal(apt)}
-                            className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors"
-                            title="Update status"
-                          >
-                            <Activity className="w-3.5 h-3.5" />
-                          </button>
 
                           {/* Quick Status: Cancel */}
                           {!isCompleted && !isCancelled && (
@@ -1197,284 +1042,12 @@ export const AppointmentsView = () => {
       )}
       </div>
 
-      {/* =========================================================================
-          MODAL 1: Book OPD Token (POST /superadmin/appointments)
-      ========================================================================= */}
-      {isBookModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
-          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 p-4 sm:p-6 w-full max-w-lg flex flex-col max-h-[calc(100dvh-2rem)] overflow-hidden my-auto">
-            <div className="flex items-center justify-between border-b pb-3 shrink-0">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">Book Outpatient Token · Lunar Hospitals</h3>
-                <span className="text-[10px] text-slate-500 font-mono">POST /superadmin/appointments</span>
-              </div>
-              <button
-                onClick={() => setIsBookModalOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded-md cursor-pointer shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {bookGeneralError && (
-              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 flex items-start gap-2 mt-3 shrink-0">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{bookGeneralError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleBookSubmit} className="space-y-3.5 text-xs overflow-y-auto flex-1 min-h-0 pt-3">
-              {/* Speciality Selection (HMIS Speciality API) */}
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="font-semibold text-slate-700">
-                    Department / Speciality <span className="text-rose-500">*</span>
-                  </label>
-                  {isLoadingBookSpecialities && (
-                    <span className="text-[10px] text-teal-600 flex items-center gap-1 font-medium">
-                      <RefreshCw className="w-3 h-3 animate-spin" /> Loading...
-                    </span>
-                  )}
-                </div>
-                <select
-                  value={bookSpeciality}
-                  disabled={isLoadingBookSpecialities}
-                  onChange={(e) => handleBookSpecialityChange(e.target.value)}
-                  className={`w-full p-2 bg-slate-50 border rounded-lg cursor-pointer ${
-                    bookSpecialitiesError ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200'
-                  } ${isLoadingBookSpecialities ? 'opacity-60 cursor-not-allowed' : ''}`}
-                >
-                  {isLoadingBookSpecialities ? (
-                    <option value="">Loading specialities from server...</option>
-                  ) : bookSpecialitiesError ? (
-                    <option value="">Error loading specialities</option>
-                  ) : bookSpecialities.length === 0 ? (
-                    <option value="">No specialities available</option>
-                  ) : (
-                    <>
-                      <option value="">-- Choose Department / Speciality --</option>
-                      {bookSpecialities.map((spec) => (
-                        <option key={spec} value={spec}>
-                          {spec}
-                        </option>
-                      ))}
-                    </>
-                  )}
-                </select>
-                {bookSpecialitiesError && (
-                  <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    <span>{bookSpecialitiesError}</span>
-                  </p>
-                )}
-              </div>
-
-              {/* Doctor Selection (HMIS Attending Doctor API) */}
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="font-semibold text-slate-700">
-                    Attending Doctor <span className="text-rose-500">*</span>
-                  </label>
-                  <div className="flex items-center gap-2">
-                    {isLoadingBookDoctors && (
-                      <span className="text-[10px] text-teal-600 flex items-center gap-1 font-medium">
-                        <RefreshCw className="w-3 h-3 animate-spin" /> Fetching...
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setManualDoctorEntry(!manualDoctorEntry)}
-                      className="text-[11px] text-teal-600 hover:underline cursor-pointer"
-                    >
-                      {manualDoctorEntry ? 'Select from doctors list' : 'Enter Doctor ID manually'}
-                    </button>
-                  </div>
-                </div>
-
-                {manualDoctorEntry ? (
-                  <input
-                    type="number"
-                    min="1"
-                    placeholder="Enter Doctor ID (e.g. 5)"
-                    value={bookForm.doctorId}
-                    onChange={(e) => setBookForm({ ...bookForm, doctorId: e.target.value })}
-                    className={`w-full p-2 bg-slate-50 border rounded-lg font-mono ${
-                      bookFieldErrors.doctorId ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200'
-                    }`}
-                  />
-                ) : (
-                  <select
-                    value={bookForm.doctorId}
-                    disabled={!bookSpeciality || isLoadingBookDoctors || isLoadingBookSpecialities}
-                    onChange={(e) => setBookForm({ ...bookForm, doctorId: e.target.value })}
-                    className={`w-full p-2 bg-slate-50 border rounded-lg ${
-                      bookFieldErrors.doctorId || bookDoctorsError ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200'
-                    } ${
-                      !bookSpeciality || isLoadingBookDoctors || isLoadingBookSpecialities
-                        ? 'opacity-60 cursor-not-allowed'
-                        : 'cursor-pointer'
-                    }`}
-                  >
-                    {!bookSpeciality ? (
-                      <option value="">-- Choose Speciality first --</option>
-                    ) : isLoadingBookDoctors ? (
-                      <option value="">Loading doctors for {bookSpeciality}...</option>
-                    ) : bookDoctorsError ? (
-                      <option value="">Error loading doctors</option>
-                    ) : bookSpecialityDoctors.length === 0 ? (
-                      <option value="">No active doctors available in this speciality</option>
-                    ) : (
-                      <>
-                        <option value="">-- Choose Attending Doctor --</option>
-                        {bookSpecialityDoctors.map((d) => (
-                          <option key={d.DoctorId} value={d.DoctorId}>
-                            {d.DoctorName} (Doctor ID #{d.DoctorId})
-                            {d.ConsultationFee ? ` — ₹${d.ConsultationFee}` : ''}
-                            {d.ShiftTime ? ` · ${d.ShiftTime}` : ''}
-                          </option>
-                        ))}
-                      </>
-                    )}
-                  </select>
-                )}
-                {bookDoctorsError && (
-                  <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    <span>{bookDoctorsError}</span>
-                  </p>
-                )}
-                {!isLoadingBookDoctors && bookSpeciality && bookSpecialityDoctors.length === 0 && !bookDoctorsError && (
-                  <p className="text-[11px] text-amber-600 mt-1">
-                    No active doctors returned for {bookSpeciality}.
-                  </p>
-                )}
-                {bookFieldErrors.doctorId && !bookDoctorsError && (
-                  <p className="text-[11px] text-rose-600 mt-1 font-medium">{bookFieldErrors.doctorId}</p>
-                )}
-              </div>
-
-              {/* Patient Selection */}
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="font-semibold text-slate-700">
-                    Registered Patient <span className="text-rose-500">*</span>
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setManualPatientEntry(!manualPatientEntry)}
-                    className="text-[11px] text-teal-600 hover:underline cursor-pointer"
-                  >
-                    {manualPatientEntry ? 'Select from patients list' : 'Enter Patient ID manually'}
-                  </button>
-                </div>
-
-                {manualPatientEntry ? (
-                  <input
-                    type="number"
-                    min="1"
-                    placeholder="Enter Patient ID (e.g. 2)"
-                    value={bookForm.patientId}
-                    onChange={(e) => setBookForm({ ...bookForm, patientId: e.target.value })}
-                    className={`w-full p-2 bg-slate-50 border rounded-lg font-mono ${
-                      bookFieldErrors.patientId ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200'
-                    }`}
-                  />
-                ) : (
-                  <select
-                    value={bookForm.patientId}
-                    onChange={(e) => setBookForm({ ...bookForm, patientId: e.target.value })}
-                    className={`w-full p-2 bg-slate-50 border rounded-lg cursor-pointer ${
-                      bookFieldErrors.patientId ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200'
-                    }`}
-                  >
-                    <option value="">-- Choose Registered Patient --</option>
-                    {patients.map((p) => {
-                      const patId = getPatientNumericId(p);
-                      return (
-                        <option key={p.id} value={patId}>
-                          {p.name} (Patient ID #{patId}) · {p.mrn} · {p.phone}
-                        </option>
-                      );
-                    })}
-                  </select>
-                )}
-                {bookFieldErrors.patientId && (
-                  <p className="text-[11px] text-rose-600 mt-1 font-medium">{bookFieldErrors.patientId}</p>
-                )}
-              </div>
-
-              {/* Appointment Date and Time (YYYY-MM-DDTHH:mm) */}
-              <div>
-                <label className="font-semibold text-slate-700 block mb-1">
-                  Appointment Date & Time <span className="text-rose-500">*</span>{' '}
-                  <span className="text-slate-400 font-normal font-mono">(YYYY-MM-DDTHH:mm)</span>
-                </label>
-                <input
-                  type="datetime-local"
-                  required
-                  value={bookForm.appointmentDateTime}
-                  onChange={(e) => setBookForm({ ...bookForm, appointmentDateTime: e.target.value })}
-                  className={`w-full p-2 bg-slate-50 border rounded-lg font-mono ${
-                    bookFieldErrors.appointmentDateTime ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200'
-                  }`}
-                />
-                {bookFieldErrors.appointmentDateTime && (
-                  <p className="text-[11px] text-rose-600 mt-1 font-medium">{bookFieldErrors.appointmentDateTime}</p>
-                )}
-              </div>
-
-              {/* Reason */}
-              <div>
-                <label className="font-semibold text-slate-700 block mb-1">
-                  Reason for Visit / Chief Complaint
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Follow-up, Routine Checkup, Chest Pain Consultation"
-                  value={bookForm.reason}
-                  onChange={(e) => setBookForm({ ...bookForm, reason: e.target.value })}
-                  className={`w-full p-2 bg-slate-50 border rounded-lg ${
-                    bookFieldErrors.reason ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200'
-                  }`}
-                />
-                {bookFieldErrors.reason && (
-                  <p className="text-[11px] text-rose-600 mt-1 font-medium">{bookFieldErrors.reason}</p>
-                )}
-              </div>
-
-              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-3 border-t shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setIsBookModalOpen(false)}
-                  disabled={submittingBook}
-                  className="px-3.5 py-2 font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={
-                    !bookForm.doctorId ||
-                    !bookForm.patientId ||
-                    !bookForm.appointmentDateTime ||
-                    submittingBook
-                  }
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                >
-                  {submittingBook ? (
-                    <>
-                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                      <span>Confirming...</span>
-                    </>
-                  ) : (
-                    <span>Confirm OPD Token</span>
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {/* Book Appointment: the same popup as the Admin portal, on the Super Admin APIs */}
+      <SuperAdminBookAppointmentModal
+        isOpen={isBookModalOpen}
+        onClose={() => setIsBookModalOpen(false)}
+        onBooked={() => fetchAppointments()}
+      />
 
       {/* =========================================================================
           MODAL 2: Appointment Details (GET /superadmin/appointments/:id)
@@ -1746,7 +1319,8 @@ export const AppointmentsView = () => {
                   Select New Status <span className="text-rose-500">*</span>
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {['Scheduled', 'In-Consultation', 'Completed', 'Cancelled'].map((st) => {
+                  {/* API status values; Rescheduled is set by the Reschedule action, not picked here */}
+                  {['Scheduled', 'Booked', 'In Consultation', 'Completed', 'Cancelled', 'NoShow'].map((st) => {
                     const isSelected = statusForm.status === st;
                     return (
                       <button

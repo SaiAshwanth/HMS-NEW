@@ -257,12 +257,14 @@ export const superAdminAppointmentService = {
    * @param {string} [payload.reason]
    * @returns {Promise<Object>} API response { success, message, data }
    */
-  bookAppointment: async ({ doctorId, patientId, appointmentDateTime, reason }) => {
+  bookAppointment: async ({ doctorId, patientId, appointmentDateTime, appointmentType, reason }) => {
     const payload = {
       doctorId: Number(doctorId) || doctorId,
       patientId: Number(patientId) || patientId,
       appointmentDateTime: String(appointmentDateTime).trim(),
     };
+    // OPD (default), Follow Up, Video Consultation, Emergency (Booking APIs PDF, 16 Nov)
+    if (appointmentType) payload.appointmentType = appointmentType;
 
     if (reason !== undefined && reason !== null && String(reason).trim() !== '') {
       payload.reason = String(reason).trim();
@@ -307,7 +309,7 @@ export const superAdminAppointmentService = {
    * }
    *
    * @param {string|number} id - AppointmentId
-   * @param {string} status - New status string (e.g. 'Completed', 'Scheduled', 'Cancelled', 'In-Consultation')
+   * @param {string} status - New status string (Scheduled, Booked, In Consultation, Completed, Cancelled, NoShow, Rescheduled)
    * @returns {Promise<Object>} API response { success, message, data }
    */
   updateAppointmentStatus: async (id, status) => {

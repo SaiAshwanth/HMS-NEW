@@ -12,7 +12,7 @@ export const usePagedList = (fetchPage, params) => {
     setState((s) => ({ ...s, loading: true, error: null }));
     const timer = setTimeout(() => {
       fetchPage(JSON.parse(key))
-        .then(({ items, total }) => alive && setState({ items, total, loading: false, error: null }))
+        .then(({ items, total, overallTotal }) => alive && setState({ items, total, overallTotal, loading: false, error: null }))
         .catch((err) => {
           if (!alive) return;
           const status = err.response?.status;

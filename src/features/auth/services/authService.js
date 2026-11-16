@@ -167,7 +167,8 @@ const roleEndpoints = {
 
 const selectedRole = String(role || '').toLowerCase();
 
-// No role selected means Admin / SuperAdmin login.
+
+
 const endpoint = selectedRole
   ? roleEndpoints[selectedRole]
   : '/auth/login';
