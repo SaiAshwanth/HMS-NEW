@@ -16,6 +16,8 @@ const PatientRegister = ({ onClose }) => {
 
   const [formData, setFormData] = useState({
     // Section 1: Personal Details
+    firstName: '',
+    lastName: '',
     fullName: '',
     gender: 'Male',
     dob: '',
@@ -92,8 +94,8 @@ const PatientRegister = ({ onClose }) => {
   // 2. Patient already exists? (NEW per PDF Section 2: GET /patient-auth/patient-exists)
   useEffect(() => {
     const parts = (formData.fullName || '').trim().split(/\s+/);
-    const firstName = parts[0] || '';
-    const lastName = parts.slice(1).join(' ') || '';
+    const firstName = formData.firstName?.trim() || parts[0] || '';
+    const lastName = formData.lastName?.trim() || parts.slice(1).join(' ') || '';
     const cleanDigits = (formData.phone || '').replace(/\D/g, '').slice(-10);
 
     if (!firstName || cleanDigits.length < 10) {
@@ -103,6 +105,7 @@ const PatientRegister = ({ onClose }) => {
       setFieldErrors((prev) => {
         const next = { ...prev };
         if (next.phone?.includes('name and phone') || next.phone?.includes('already exists')) delete next.phone;
+        if (next.firstName?.includes('name and phone') || next.firstName?.includes('already exists')) delete next.firstName;
         if (next.fullName?.includes('name and phone') || next.fullName?.includes('already exists')) delete next.fullName;
         return next;
       });
@@ -200,6 +203,25 @@ const PatientRegister = ({ onClose }) => {
     const todayStr = new Date().toISOString().split('T')[0];
 
     switch (name) {
+      case 'firstName': {
+        if (!val) return 'First name is required.';
+        if (/\d/.test(rawValue)) return 'Name cannot contain numbers.';
+        if (!/^[a-zA-Z\s'-]+$/.test(rawValue)) {
+          return 'Name must contain only alphabetic characters, spaces, hyphens, or apostrophes.';
+        }
+        if (val.length < 2) return 'First name must be at least 2 characters.';
+        if (val.length > 80) return 'First name must not exceed 80 characters.';
+        return '';
+      }
+
+      case 'lastName': {
+        if (val && /\d/.test(rawValue)) return 'Name cannot contain numbers.';
+        if (val && !/^[a-zA-Z\s'-]+$/.test(rawValue)) {
+          return 'Name must contain only alphabetic characters, spaces, hyphens, or apostrophes.';
+        }
+        return '';
+      }
+
       case 'fullName': {
         if (!val) return 'Full name is required.';
         if (/\d/.test(rawValue)) return 'Name cannot contain numbers.';
@@ -312,6 +334,17 @@ const PatientRegister = ({ onClose }) => {
 
     const updated = { ...formData, [name]: processedValue };
 
+    // Update fullName and auto-generate suggested username if firstName or lastName changes
+    if (name === 'firstName' || name === 'lastName') {
+      const fName = name === 'firstName' ? processedValue : (formData.firstName || '');
+      const lName = name === 'lastName' ? processedValue : (formData.lastName || '');
+      const combined = [fName, lName].filter(Boolean).join(' ');
+      updated.fullName = combined;
+      if (!formData.username || formData.username === (formData.fullName || '').toLowerCase().replace(/[^a-z0-9]/g, '.')) {
+        updated.username = combined.toLowerCase().trim().replace(/[^a-z0-9]/g, '.');
+      }
+    }
+
     // Auto-generate suggested username if name changes and username is empty/matching previous
     if (name === 'fullName' && (!formData.username || formData.username === formData.fullName.toLowerCase().replace(/[^a-z0-9]/g, '.'))) {
       updated.username = processedValue.toLowerCase().trim().replace(/[^a-z0-9]/g, '.');
@@ -397,7 +430,7 @@ const PatientRegister = ({ onClose }) => {
 
   const isFormValid = useMemo(() => {
     const requiredFields = [
-      'fullName', 'gender', 'dob', 'phone', 'email', 'address',
+      'firstName', 'gender', 'dob', 'phone', 'email', 'address',
       'relativeName', 'relationship', 'relativePhone', 'bloodGroup',
       'username', 'password', 'confirmPassword'
     ];
@@ -419,7 +452,7 @@ const PatientRegister = ({ onClose }) => {
     }
 
     const requiredFields = [
-      'fullName', 'gender', 'dob', 'phone', 'email', 'address',
+      'firstName', 'gender', 'dob', 'phone', 'email', 'address',
       'relativeName', 'relationship', 'relativePhone', 'bloodGroup',
       'username', 'password', 'confirmPassword'
     ];
@@ -455,11 +488,19 @@ const PatientRegister = ({ onClose }) => {
     setIsLoading(true);
 
     try {
+      const parts = (formData.fullName || '').trim().split(/\s+/);
+      const fName = (formData.firstName || parts[0] || '').trim();
+      const lName = (formData.lastName || parts.slice(1).join(' ') || '').trim();
+      const combined = [fName, lName].filter(Boolean).join(' ') || formData.fullName.trim();
+
       const payload = {
         username: formData.username.trim(),
         password: formData.password,
         email: formData.email.trim(),
-        fullName: formData.fullName.trim(),
+        fullName: combined,
+        name: combined,
+        firstName: fName,
+        lastName: lName,
         gender: formData.gender,
         dateOfBirth: formData.dob,
         phone: formData.phone.trim(),
@@ -601,28 +642,47 @@ const PatientRegister = ({ onClose }) => {
             </div>
 
             <div className="space-y-4">
-              {/* Row 1: Full Name & Gender */}
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
-                <div className="sm:col-span-8">
+              {/* Row 1: First Name, Last Name & Gender */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
                   <label className={labelCls}>
-                    Full Name <span className="text-rose-500">*</span>
+                    First Name <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="text"
-                    name="fullName"
-                    autoComplete="name"
-                    maxLength={150}
-                    value={formData.fullName}
+                    name="firstName"
+                    autoComplete="given-name"
+                    maxLength={80}
+                    value={formData.firstName || ''}
                     onChange={handleChange}
                     onBlur={handleBlur}
-                    placeholder="e.g. Ramesh K. Sharma"
-                    className={`${inputCls} ${getFieldError('fullName') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500 focus:ring-rose-500/20' : ''}`}
+                    placeholder="e.g. Ramesh"
+                    className={`${inputCls} ${getFieldError('firstName') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500 focus:ring-rose-500/20' : ''}`}
                   />
-                  {getFieldError('fullName') && (
-                    <p className="text-xs text-rose-600 mt-1 font-medium">{getFieldError('fullName')}</p>
+                  {getFieldError('firstName') && (
+                    <p className="text-xs text-rose-600 mt-1 font-medium">{getFieldError('firstName')}</p>
                   )}
                 </div>
-                <div className="sm:col-span-4">
+                <div>
+                  <label className={labelCls}>
+                    Last Name
+                  </label>
+                  <input
+                    type="text"
+                    name="lastName"
+                    autoComplete="family-name"
+                    maxLength={80}
+                    value={formData.lastName || ''}
+                    onChange={handleChange}
+                    onBlur={handleBlur}
+                    placeholder="e.g. Sharma"
+                    className={inputCls}
+                  />
+                  {getFieldError('lastName') && (
+                    <p className="text-xs text-rose-600 mt-1 font-medium">{getFieldError('lastName')}</p>
+                  )}
+                </div>
+                <div>
                   <label className={labelCls}>
                     Gender <span className="text-rose-500">*</span>
                   </label>
@@ -868,14 +928,15 @@ const PatientRegister = ({ onClose }) => {
                     }`}
                   >
                     <option value="">-- Select Blood Group --</option>
-                    <option value="A+">A+</option>
-                    <option value="A-">A-</option>
-                    <option value="B+">B+</option>
-                    <option value="B-">B-</option>
-                    <option value="O+">O+</option>
-                    <option value="O-">O-</option>
-                    <option value="AB+">AB+</option>
-                    <option value="AB-">AB-</option>
+                    <option value="A+">A+ (A Positive)</option>
+                    <option value="A-">A- (A Negative)</option>
+                    <option value="B+">B+ (B Positive)</option>
+                    <option value="B-">B- (B Negative)</option>
+                    <option value="AB+">AB+ (AB Positive)</option>
+                    <option value="AB-">AB- (AB Negative)</option>
+                    <option value="O+">O+ (O Positive)</option>
+                    <option value="O-">O- (O Negative)</option>
+                    <option value="Unknown / Not Tested">Unknown / Pending Lab Confirmation</option>
                   </select>
                   {getFieldError('bloodGroup') && (
                     <p className="text-xs text-rose-600 mt-1 font-medium">{getFieldError('bloodGroup')}</p>

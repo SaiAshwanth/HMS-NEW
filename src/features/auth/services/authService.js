@@ -158,20 +158,23 @@ login: async (usernameOrEmail, password, role) => {
   }
 
   // API endpoint based on selected role
-  const roleEndpoints = {
-    patient: '/patient-auth/login',
-    doctor: '/doctor-auth/login',
-    pharmacist: '/pharmacist-auth/login',
-    staff: '/auth/login',
-  };
+const roleEndpoints = {
+  patient: '/patient-auth/login',
+  doctor: '/doctor-auth/login',
+  pharmacist: '/pharmacist-auth/login',
+  staff: '/auth/login',
+};
 
-  const selectedRole = String(role || '').toLowerCase();
-  const endpoint = roleEndpoints[selectedRole];
+const selectedRole = String(role || '').toLowerCase();
 
-  if (!endpoint) {
-    throw new Error('Please select a valid login role.');
-  }
+// No role selected means Admin / SuperAdmin login.
+const endpoint = selectedRole
+  ? roleEndpoints[selectedRole]
+  : '/auth/login';
 
+if (!endpoint) {
+  throw new Error('Invalid login role selected.');
+}
   try {
     console.log('Selected Role:', selectedRole);
     console.log('Login API:', endpoint);
