@@ -82,20 +82,65 @@ export const fetchSpecializations = async () => {
  * @param {string} specialization
  * @returns {Promise<Array<{DoctorId: number|string, DoctorName: string, Specialization: string, ConsultationFee?: number, AvailableDays?: string, ShiftTime?: string}>>}
  */
+/**
+ * API 3 – Public Landing Page Doctors API (Per 16 Nov 2026 Spec)
+ * GET /patient-appointments/landing-doctors
+ * Public API (no token, no login) for showing doctors on the landing page.
+ * Replaces /doctors which returned 403.
+ *
+ * @param {string} [specialization] - Optional specialization filter (or 'All' for all)
+ * @returns {Promise<Array<{DoctorId: number, DoctorName: string, Specialization: string}>>}
+ */
+export const fetchLandingDoctors = async (specialization = 'All') => {
+  const params = {};
+  if (specialization && specialization !== 'All') {
+    params.specialization = String(specialization).trim().slice(0, 100);
+  }
+
+  try {
+    const response = await axiosInstance.get('/patient-appointments/landing-doctors', {
+      params: Object.keys(params).length > 0 ? params : undefined,
+      skipAuth: true,
+      headers: { Authorization: '' },
+      timeout: 8000,
+    });
+    return response.data?.data || [];
+  } catch (error) {
+    throw formatSpecialityDoctorError(error, 'Failed to load landing doctors.');
+  }
+};
+
 export const fetchDoctorsBySpecialization = async (specialization) => {
   if (!specialization || !String(specialization).trim()) {
     return [];
   }
 
-  try {
-    // Axios params automatically handles URL encoding for special characters such as '&' and spaces
-    const response = await axiosInstance.get('/doctors', {
-      params: {
-        specialization: String(specialization).trim(),
-      },
-    });
+  const token = typeof window !== 'undefined' ? sessionStorage.getItem('authToken') : null;
 
-    const rawList = response.data?.data;
+  try {
+    let rawList = [];
+
+    // If unauthenticated (landing page visitor), directly use public landing-doctors endpoint
+    if (!token) {
+      rawList = await fetchLandingDoctors(specialization);
+    } else {
+      try {
+        const response = await axiosInstance.get('/doctors', {
+          params: {
+            specialization: String(specialization).trim(),
+          },
+          timeout: 8000,
+        });
+        rawList = response.data?.data || [];
+      } catch (err) {
+        if (err.response?.status === 403 || err.response?.status === 401) {
+          rawList = await fetchLandingDoctors(specialization);
+        } else {
+          throw err;
+        }
+      }
+    }
+
     if (!Array.isArray(rawList)) {
       return [];
     }
@@ -136,6 +181,7 @@ export const fetchDoctorsBySpecialization = async (specialization) => {
 export default {
   fetchSpecializations,
   fetchDoctorsBySpecialization,
+  fetchLandingDoctors,
   formatSpecialityDoctorError,
 };
 

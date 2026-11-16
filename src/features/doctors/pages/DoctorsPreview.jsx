@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { DOCTORS_DATA } from '../data/doctors';
-import { doctorService } from '../../../portals/doctor/services/doctorService';
+import { useLandingStore } from '../../../stores/landingStore';
 import { useUIStore } from '../../../stores/uiStore';
 import { ScrollBackgroundText } from '../../../components/motion/ScrollBackgroundText';
 import { ScrollSlideIn } from '../../../components/motion/ScrollSlideIn';
@@ -168,86 +168,55 @@ export const DoctorsPreviewSection = () => {
   const [doctorsList, setDoctorsList] = useState(DOCTORS_DATA);
   const [selectedDoctorId, setSelectedDoctorId] = useState(DOCTORS_DATA[0].id);
   const [activeDossierDoctor, setActiveDossierDoctor] = useState(null);
-  const [isLoadingLive, setIsLoadingLive] = useState(false);
   const { openAppointmentModal } = useUIStore();
   const daysOfWeek = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const todayAbbr = daysOfWeek[new Date().getDay()];
+  const { doctors: storeDoctors, fetchDoctors, isLoadingDoctors: isLoadingLive } = useLandingStore();
 
-  // Fetch live doctor profiles from GET /doctor-profiles on mount (if authenticated)
+  // Load live faculty catalog from centralized landingStore (Public GET /doctors)
   useEffect(() => {
-    let isMounted = true;
-    const fetchFaculty = async () => {
-      // /doctor-profiles is a protected admin endpoint; on public landing page skip if no token
-      const token = typeof window !== 'undefined' ? sessionStorage.getItem('authToken') : null;
-      if (!token) return;
+    fetchDoctors();
+  }, [fetchDoctors]);
 
-      setIsLoadingLive(true);
-      try {
-        const res = await doctorService.getAllDoctorProfiles();
-        const liveDocs = res?.data || res;
-        if (isMounted && Array.isArray(liveDocs) && liveDocs.length > 0) {
-          const mappedDocs = liveDocs.map((doc, idx) => {
-            const fallbackDoc = DOCTORS_DATA[idx % DOCTORS_DATA.length] || DOCTORS_DATA[0];
-            const specId = (doc.specialization || doc.department || 'cardiology')
-              .toLowerCase()
-              .replace(/[^a-z]/g, '');
-            const rawFirst = doc.firstName || doc.FirstName || '';
-            const rawLast = doc.lastName || doc.LastName || '';
-            const fullName = doc.name || (rawFirst || rawLast ? `Dr. ${rawFirst} ${rawLast}`.trim() : fallbackDoc.name);
-            const qual = doc.qualificationDegree || doc.qualification || fallbackDoc.qualifications;
+  useEffect(() => {
+    if (Array.isArray(storeDoctors) && storeDoctors.length > 0) {
+      const mappedDocs = storeDoctors.map((doc, idx) => {
+        const fallbackDoc = DOCTORS_DATA[idx % DOCTORS_DATA.length] || DOCTORS_DATA[0];
+        const specId = (doc.specialization || doc.specialty || doc.department || 'cardiology')
+          .toLowerCase()
+          .replace(/[^a-z]/g, '');
 
-            return {
-              id: doc.id || (doc.doctorId ? String(doc.doctorId) : null) || doc.username || fallbackDoc.id,
-              doctorId: doc.doctorId || doc.DoctorId,
-              username: doc.username,
-              name: fullName,
-              title: doc.title || `${Array.isArray(qual) ? qual[0] : qual} • ${doc.specialization || 'Consultant'}`,
-              speciality: doc.specialization || fallbackDoc.speciality,
-              specialityId: DEPT_THEMES[specId] ? specId : fallbackDoc.specialityId,
-              qualifications: Array.isArray(qual) ? qual : (qual ? String(qual).split(',').map((q) => q.trim()) : fallbackDoc.qualifications),
-              experience: Number(doc.yearsOfExperience ?? doc.experience ?? fallbackDoc.experience),
-              languages: doc.languages || fallbackDoc.languages,
-              rating: Number(doc.rating || fallbackDoc.rating),
-              availableDays: Array.isArray(doc.availableDays) ? doc.availableDays : (doc.AvailableDays ? String(doc.AvailableDays).split(',').map((d) => d.trim()) : fallbackDoc.availableDays),
-              image: doc.avatar || doc.image || fallbackDoc.image,
-              bio: doc.bio || `Specialist with over ${doc.yearsOfExperience || fallbackDoc.experience} years of clinical excellence in ${doc.specialization || fallbackDoc.speciality}.`,
-              quote: doc.quote || fallbackDoc.quote,
-              keyTreatments: doc.keyTreatments || fallbackDoc.keyTreatments,
-              isChiefConsultant: doc.isChiefConsultant ?? fallbackDoc.isChiefConsultant ?? false,
-              consultationFee: doc.consultationFee || doc.ConsultationFee || 800,
-              opdCabin: doc.opdCabin || doc.OpdCabin || 'Suite 201',
-              dutyStatus: doc.dutyStatus || doc.DutyStatus || 'On Duty',
-            };
-          });
-          setDoctorsList(mappedDocs);
-          setSelectedDoctorId(mappedDocs[0].id);
-        }
-      } catch (err) {
-        console.debug('Dynamic doctors fetch note:', err.message);
-      } finally {
-        if (isMounted) setIsLoadingLive(false);
-      }
-    };
-    fetchFaculty();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  // Handler to inspect individual doctor via GET /doctor-profiles/:key
-  const handleOpenDossier = useCallback(async (doc) => {
-    setActiveDossierDoctor(doc);
-    const key = doc.doctorId || doc.username;
-    if (key) {
-      try {
-        const fresh = await doctorService.getDoctorProfileByKey(key);
-        if (fresh && fresh.data) {
-          setActiveDossierDoctor((prev) => (prev ? { ...prev, ...fresh.data } : fresh.data));
-        }
-      } catch (e) {
-        console.debug('Dossier individual fetch note:', e.message);
-      }
+        return {
+          id: doc.id ?? fallbackDoc.id,
+          doctorId: doc.doctorId || doc.DoctorId || fallbackDoc.doctorId,
+          username: doc.username || '',
+          name: doc.name || fallbackDoc.name,
+          title: doc.title || `${doc.qualification || fallbackDoc.qualifications?.[0] || 'MBBS'} • ${doc.specialization || doc.specialty || 'Consultant'}`,
+          speciality: doc.specialization || doc.specialty || fallbackDoc.speciality,
+          specialityId: DEPT_THEMES[specId] ? specId : fallbackDoc.specialityId,
+          qualifications: doc.qualifications || fallbackDoc.qualifications,
+          experience: Number(doc.experience ?? doc.yearsOfExperience ?? fallbackDoc.experience),
+          languages: doc.languages || fallbackDoc.languages || ['English', 'Hindi'],
+          rating: Number(doc.rating || fallbackDoc.rating || 4.9),
+          availableDays: doc.availableDays || fallbackDoc.availableDays,
+          image: doc.image || doc.avatar || fallbackDoc.image,
+          bio: doc.bio || `Specialist with over ${doc.yearsOfExperience || doc.experience || fallbackDoc.experience} years of clinical excellence in ${doc.specialization || doc.specialty || fallbackDoc.speciality}.`,
+          quote: doc.quote || fallbackDoc.quote || 'Medicine is the art of restoring health through precision and empathy.',
+          keyTreatments: doc.keyTreatments || fallbackDoc.keyTreatments || ['Clinical Consultation', 'Advanced Diagnostics'],
+          isChiefConsultant: Boolean(doc.isChiefConsultant ?? fallbackDoc.isChiefConsultant ?? false),
+          consultationFee: doc.consultationFee || doc.fee || 1000,
+          opdCabin: doc.opdCabin || doc.roomNumber || 'OPD Suite 201',
+          dutyStatus: doc.dutyStatus || doc.status || 'On Duty',
+        };
+      });
+      setDoctorsList(mappedDocs);
+      if (mappedDocs[0]?.id) setSelectedDoctorId(mappedDocs[0].id);
     }
+  }, [storeDoctors]);
+
+  // Handler to inspect individual doctor via instant in-memory dossier modal (Zero-Network)
+  const handleOpenDossier = useCallback((doc) => {
+    setActiveDossierDoctor(doc);
   }, []);
 
   // Filtered doctors based on search
@@ -416,16 +385,16 @@ export const DoctorsPreviewSection = () => {
 
                       {/* Bottom Bar: Live Availability */}
                       <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between">
-                        {activeDoctor.availableDays.includes(todayAbbr) ? (<div className="flex items-center gap-1 px-2 py-0.5 bg-emerald-500/95 backdrop-blur-md text-white text-[9px] font-mono font-bold rounded-full shadow-2xs">
+                        {Array.isArray(activeDoctor?.availableDays) && activeDoctor.availableDays.includes(todayAbbr) ? (<div className="flex items-center gap-1 px-2 py-0.5 bg-emerald-500/95 backdrop-blur-md text-white text-[9px] font-mono font-bold rounded-full shadow-2xs">
                           <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
                           <span>ACTIVE TODAY</span>
                         </div>) : (<div className="flex items-center gap-1 px-2 py-0.5 bg-black/70 backdrop-blur-md text-slate-200 text-[9px] font-mono rounded-full">
                           <Clock className="w-2.5 h-2.5 text-slate-300" />
-                          <span>NEXT: {activeDoctor.availableDays[0]}</span>
+                          <span>NEXT: {activeDoctor?.availableDays?.[0] || 'Mon'}</span>
                         </div>)}
 
                         <div className="text-[9px] font-mono font-bold bg-white/95 backdrop-blur-md text-slate-900 px-2 py-0.5 rounded-full border border-slate-200 shadow-2xs">
-                          {activeDoctor.experience}+ YRS EXP
+                          {activeDoctor?.experience || 8}+ YRS EXP
                         </div>
                       </div>
                     </div>
@@ -508,8 +477,8 @@ export const DoctorsPreviewSection = () => {
                       <div className="text-[10px] font-mono text-slate-500">
                         <span>Clinic Days: </span>
                         <span className="font-bold text-slate-800">
-                          {activeDoctor.availableDays.map((day, i) => (<span key={day} className={day === todayAbbr ? 'text-emerald-700 underline font-black' : ''}>
-                            {day}{i < activeDoctor.availableDays.length - 1 ? ' • ' : ''}
+                          {(activeDoctor?.availableDays || []).map((day, i) => (<span key={day} className={day === todayAbbr ? 'text-emerald-700 underline font-black' : ''}>
+                            {day}{i < (activeDoctor?.availableDays?.length || 0) - 1 ? ' • ' : ''}
                           </span>))}
                         </span>
                       </div>
@@ -736,9 +705,9 @@ export const DoctorsPreviewSection = () => {
               <div>
                 <span className="text-slate-500">Weekly Clinic Schedule: </span>
                 <span className="font-bold text-slate-900">
-                  {activeDossierDoctor.availableDays.map((d, dIdx) => (<span key={d} className={d === todayAbbr ? 'text-emerald-700 underline font-black' : ''}>
+                  {(activeDossierDoctor?.availableDays || []).map((d, dIdx) => (<span key={d} className={d === todayAbbr ? 'text-emerald-700 underline font-black' : ''}>
                     {d}
-                    {dIdx < activeDossierDoctor.availableDays.length - 1 ? ' • ' : ''}
+                    {dIdx < (activeDossierDoctor?.availableDays?.length || 0) - 1 ? ' • ' : ''}
                   </span>))}
                 </span>
               </div>

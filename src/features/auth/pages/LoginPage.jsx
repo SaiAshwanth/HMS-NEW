@@ -54,7 +54,7 @@ const LoginPage = () => {
         credentials?.role;
 
       if (resolvedRole?.toLowerCase() === 'doctor') {
-        useDoctorStore.getState().login(credentials.email, credentials.password);
+        useDoctorStore.setState({ isAuthenticated: true });
       }
       // Dynamically navigate to the respective role portal path with replace: true
       const targetPortal = getRolePortalPath(resolvedRole);

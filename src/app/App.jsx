@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, lazy, Suspense } from 'react';
 import {
   BrowserRouter as Router,
   Routes,
@@ -28,19 +28,28 @@ import { CampusSection } from '../features/campus/pages/CampusSection';
 import { VisitReimaginedSection } from '../features/home/sections/VisitReimaginedSection';
 import { AppointmentSection } from '../features/appointments/pages/AppointmentSection';
 import LoginPage from '../features/auth/pages/LoginPage';
-import PatientRegister from '../portals/patient/components/PatientRegister';
-
-// Portal Dashboards
-import PatientDashboard from '../portals/patient/pages/PatientDashboard';
-import PatientRegisterPage from '../portals/patient/pages/PatientRegisterPage';
-import DoctorDashboard from '../portals/doctor/pages/DoctorDashboard';
-import { DoctorLogin } from '../portals/doctor/pages/DoctorLogin';
-import StaffDashboard from '../portals/staff/pages/StaffDashboard';
-import PharmacistDashboard from '../portals/pharmacist/pages/PharmacistDashboard';
-import AdminDashboard from '../portals/admin/pages/AdminDashboard';
-import PharmacistApp from '../portals/pharmacist/PharmacistApp';
-import SuperAdminDashboard from '../portals/superadmin/pages/SuperAdminDashboard';
 import { ProtectedRoute } from '../components/auth/ProtectedRoute';
+
+// Code-split Portal Dashboards (Lazy loaded on demand to optimize initial landing bundle)
+const PatientDashboard = lazy(() => import('../portals/patient/pages/PatientDashboard'));
+const PatientRegisterPage = lazy(() => import('../portals/patient/pages/PatientRegisterPage'));
+const DoctorDashboard = lazy(() => import('../portals/doctor/pages/DoctorDashboard'));
+const StaffDashboard = lazy(() => import('../portals/staff/pages/StaffDashboard'));
+const AdminDashboard = lazy(() => import('../portals/admin/pages/AdminDashboard'));
+const PharmacistApp = lazy(() => import('../portals/pharmacist/PharmacistApp'));
+const SuperAdminDashboard = lazy(() => import('../portals/superadmin/pages/SuperAdminDashboard'));
+
+// Portal Loading Fallback
+function PortalLoadingFallback() {
+  return (
+    <div className="min-h-screen bg-[#FAFBF8] flex flex-col items-center justify-center p-6 text-center text-slate-800">
+      <div className="w-10 h-10 border-3 border-teal-600 border-t-transparent rounded-full animate-spin mb-4" />
+      <div className="text-xs font-mono tracking-widest text-teal-800 font-bold uppercase">
+        LUNAR HOSPITALS • LOADING WORKSTATION...
+      </div>
+    </div>
+  );
+}
 
 // Scroll Helper Component
 function ScrollToHash() {
@@ -67,7 +76,8 @@ export function App() {
   return (
     <Router>
       <ScrollToHash />
-      <Routes>
+      <Suspense fallback={<PortalLoadingFallback />}>
+        <Routes>
         {/* 1. Portal Routes (Protected & Standalone: NO Header or Footer) */}
         <Route path="/portal/patient/register" element={<PatientRegisterPage />} />
         <Route path="/patient/register" element={<PatientRegisterPage />} />
@@ -104,8 +114,22 @@ export function App() {
             }
           /> */}
 
-        <Route path="/portal/pharmacist" element={<PharmacistApp />} />
-        <Route path="/portal/pharmacist/*" element={<PharmacistApp />} />
+        <Route
+          path="/portal/pharmacist"
+          element={
+            <ProtectedRoute allowedRole="pharmacist">
+              <PharmacistApp />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/portal/pharmacist/*"
+          element={
+            <ProtectedRoute allowedRole="pharmacist">
+              <PharmacistApp />
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="/portal/admin"
           element={
@@ -173,13 +197,13 @@ export function App() {
             }
           />
           <Route path="/login" element={<LoginPage />} />
-          <Route path="/register" element={<PatientRegister isStandalone />} />
-          <Route path="/patient/register" element={<PatientRegister isStandalone />} />
+          <Route path="/register" element={<PatientRegisterPage />} />
           {/* Catch-all fallback to Landing Page */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
-    </Router>
+    </Suspense>
+  </Router>
   );
 }
 
