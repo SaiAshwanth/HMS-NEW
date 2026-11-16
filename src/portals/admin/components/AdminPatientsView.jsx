@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { UserPlus, Search, Users2, BedDouble, Download, AlertCircle, RefreshCw, Edit2, ArrowRight } from 'lucide-react';
+import { UserPlus, Search, Users2, BedDouble, Download, AlertCircle, RefreshCw, Edit2, ArrowRight, CalendarPlus } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
 import adminService from '../services/adminService';
 import { usePagedList } from '../hooks/usePagedList';
@@ -31,6 +31,7 @@ export const AdminPatientsView = () => {
     setPatientToEdit,
     showToast,
     setIsBookingModalOpen,
+    setBookingPatient,
   } = useAdmin();
   const [searchQuery, setSearchQuery] = useState(''); // local: each page searches on its own
 
@@ -305,6 +306,19 @@ export const AdminPatientsView = () => {
                         >
                           <Edit2 className="w-3 h-3" />
                           Edit
+                        </button>
+                        {/* Shared Book Appointment popup, step 1 already filled with this patient */}
+                        <button
+                          onClick={() => {
+                            setBookingPatient(p);
+                            setIsBookingModalOpen(true);
+                          }}
+                          disabled={p.isGuest}
+                          title={p.isGuest ? 'Guest patient (no login): cannot be booked here' : 'Book an appointment for this patient'}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-md transition-colors cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          <CalendarPlus className="w-3 h-3" />
+                          Book Appointment
                         </button>
                       </div>
                     </td>

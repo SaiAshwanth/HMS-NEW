@@ -312,18 +312,24 @@ export const adminService = {
   },
 
   /**
-   * A doctor's slots for one date; only "Available" ones can be booked (Booking APIs PDF, 16 Nov)
-   * GET /api/v1/doctor-availability/:doctorId/slots?date=YYYY-MM-DD
-   * 404 "Doctor is not available on selected date." = the doctor doesn't work that weekday.
-   * @returns {Promise<Array<{ time: string, available: boolean }>>} every slot ("HH:mm"); booked ones have available: false
+   * Move an appointment to a new time (Admin token); status becomes Rescheduled
+   * PATCH /api/v1/admin/appointments/:id/reschedule  body: newAppointmentDateTime (YYYY-MM-DDTHH:mm)
+   * Mirrors the Super Admin route; 400 if Completed / Cancelled / NoShow.
    */
-  getDoctorSlots: async (doctorId, date) => {
-    const res = await axiosInstance.get(`/doctor-availability/${encodeURIComponent(doctorId)}/slots`, { params: { date } });
-    const slots = Array.isArray(res.data?.data) ? res.data.data : [];
-    return slots.map((s) => ({
-      time: String(s.SlotTime ?? s.slotTime).slice(0, 5),
-      available: (s.SlotStatus ?? s.slotStatus) === 'Available',
-    }));
+  rescheduleAppointment: async (appointmentId, newAppointmentDateTime) => {
+    const res = await axiosInstance.patch(`/admin/appointments/${encodeURIComponent(appointmentId)}/reschedule`, {
+      newAppointmentDateTime,
+    });
+    return res.data;
+  },
+
+  /**
+   * Set an appointment's status (Admin token)
+   * PATCH /api/v1/admin/appointments/:id/status  body: status (e.g. Completed, Cancelled)
+   */
+  updateAppointmentStatus: async (appointmentId, status) => {
+    const res = await axiosInstance.patch(`/admin/appointments/${encodeURIComponent(appointmentId)}/status`, { status });
+    return res.data;
   },
 
   /**

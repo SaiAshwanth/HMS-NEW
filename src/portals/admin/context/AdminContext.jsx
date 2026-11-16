@@ -49,6 +49,7 @@ export const AdminProvider = ({ children }) => {
 
   // Book Appointment modal; appointmentsVersion bumps after each booking so the Appointments list reloads
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
+  const [bookingPatient, setBookingPatient] = useState(null); // set when booking from a Patient Management row
   const [appointmentsVersion, setAppointmentsVersion] = useState(0);
 
   // Toast feedback
@@ -235,6 +236,8 @@ export const AdminProvider = ({ children }) => {
     setIsPatientModalOpen,
     isBookingModalOpen,
     setIsBookingModalOpen,
+    bookingPatient,
+    setBookingPatient,
     appointmentsVersion,
     setAppointmentsVersion,
 

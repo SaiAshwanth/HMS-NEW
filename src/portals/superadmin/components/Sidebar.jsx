@@ -62,7 +62,9 @@ export const Sidebar = () => {
   const displayRole = formatRoleLabel(user?.role);
 
   const occupiedBedsCount = wardBeds.filter((b) => b.status === 'Occupied').length;
-  const scheduledAptsCount = appointments.filter((a) => a.status === 'Scheduled' || a.status === 'In-Consultation').length;
+  const scheduledAptsCount = appointments.filter((a) =>
+    ['Scheduled', 'Booked', 'Rescheduled', 'In Consultation', 'In-Consultation'].includes(a.status)
+  ).length;
   const totalPatientsBadge = patientPaginationMeta?.total || patients.length;
   const totalDoctorsBadge = doctorPaginationMeta?.total || doctors.length;
 

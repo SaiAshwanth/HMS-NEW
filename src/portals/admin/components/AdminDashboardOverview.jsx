@@ -23,7 +23,7 @@ import {
   AlertCircle,
   ArrowUpRight,
   UserPlus,
-  ArrowRight,
+  CalendarPlus,
 } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
 import { useAuth } from '../../../features/auth/hooks/useAuth';
@@ -103,10 +103,10 @@ export const AdminDashboardOverview = () => {
             </button>
             <button
               onClick={() => setIsBookingModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-mono tracking-widest font-semibold text-white border border-white/40 rounded-full hover:border-teal-300 hover:text-teal-200 hover:bg-white/5 transition-all cursor-pointer shadow-xs whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-slate-800/90 hover:bg-slate-700 border border-slate-700 rounded-xl transition-all shadow-sm active:scale-98 shrink-0 cursor-pointer"
             >
-              <span>BOOK APPOINTMENT</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <CalendarPlus className="w-4 h-4 text-teal-400" />
+              <span>Book Appointment</span>
             </button>
           </div>
         </div>
