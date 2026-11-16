@@ -173,10 +173,14 @@ export const DoctorsPreviewSection = () => {
   const daysOfWeek = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const todayAbbr = daysOfWeek[new Date().getDay()];
 
-  // Fetch live doctor profiles from GET /doctor-profiles on mount
+  // Fetch live doctor profiles from GET /doctor-profiles on mount (if authenticated)
   useEffect(() => {
     let isMounted = true;
     const fetchFaculty = async () => {
+      // /doctor-profiles is a protected admin endpoint; on public landing page skip if no token
+      const token = typeof window !== 'undefined' ? sessionStorage.getItem('authToken') : null;
+      if (!token) return;
+
       setIsLoadingLive(true);
       try {
         const res = await doctorService.getAllDoctorProfiles();

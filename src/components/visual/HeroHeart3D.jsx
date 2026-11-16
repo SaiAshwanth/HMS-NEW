@@ -700,17 +700,18 @@ export const HeroHeart3D = ({ scrollProgress = 0, activeOrganId = null, onSelect
         // --- J. Main Render & Biological Animation Loop with Real 3D Depth Cues ---
         let animFrameId;
         let isRunning = true;
-        const clock = new THREE.Clock();
+        const timer = new THREE.Timer();
         const parentQuat = new THREE.Quaternion();
         const invParentQuat = new THREE.Quaternion();
         const organWorldPos = new THREE.Vector3();
         const bodyTargetWorldPos = new THREE.Vector3();
-        const animate = () => {
+        const animate = (timestamp) => {
             if (!isRunning)
                 return;
             animFrameId = requestAnimationFrame(animate);
             try {
-                const elapsedTime = clock.getElapsedTime();
+                timer.update(timestamp);
+                const elapsedTime = timer.getElapsed();
                 // Mouse parallax smooth lerp
                 mouseRef.current.x += (mouseRef.current.targetX - mouseRef.current.x) * 0.05;
                 mouseRef.current.y += (mouseRef.current.targetY - mouseRef.current.y) * 0.05;
@@ -806,12 +807,11 @@ export const HeroHeart3D = ({ scrollProgress = 0, activeOrganId = null, onSelect
             if (document.hidden) {
                 isRunning = false;
                 cancelAnimationFrame(animFrameId);
-                clock.stop();
             }
             else if (!isRunning) {
                 isRunning = true;
-                clock.start();
-                animate();
+                timer.reset();
+                animFrameId = requestAnimationFrame(animate);
             }
         };
         document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -823,8 +823,8 @@ export const HeroHeart3D = ({ scrollProgress = 0, activeOrganId = null, onSelect
         };
         const handleContextRestored = () => {
             isRunning = true;
-            clock.start();
-            animate();
+            timer.reset();
+            animFrameId = requestAnimationFrame(animate);
         };
         canvas.addEventListener('webglcontextlost', handleContextLost);
         canvas.addEventListener('webglcontextrestored', handleContextRestored);

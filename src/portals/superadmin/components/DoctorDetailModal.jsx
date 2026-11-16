@@ -436,6 +436,34 @@ export const DoctorDetailModal = () => {
                   {doc.licenseNumber || doc.registrationNumber || 'MCI-2026-REG'}
                 </div>
               </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Date of Joining (DOJ)
+                </label>
+                <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800">
+                  {doc.dateOfJoining || doc.joiningDate || doc.joinedDate || '—'}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Employment Status
+                </label>
+                <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800">
+                  {doc.currentlyWorking ?? (doc.isCurrentlyWorking ?? !doc.lastWorkingDate) ? (
+                    <span className="inline-flex items-center gap-1.5 text-emerald-700 font-semibold">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                      Currently Working
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 text-slate-600 font-semibold">
+                      <span className="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+                      Relieved {doc.lastWorkingDate || doc.relievingDate ? `(${doc.lastWorkingDate || doc.relievingDate})` : ''}
+                    </span>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
 

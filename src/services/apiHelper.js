@@ -66,9 +66,25 @@ export const extractApiError = (error, fallbackMsg = 'An unexpected error occurr
 
   if (Array.isArray(data?.errors)) {
     data.errors.forEach((err) => {
-      if (err?.field) {
-        fieldErrors[err.field] = err.message || err.msg;
+      const field = err?.field || err?.name || (Array.isArray(err?.loc) ? err.loc[err.loc.length - 1] : null);
+      if (field) {
+        fieldErrors[field] = err.message || err.msg || String(err);
       }
+    });
+  } else if (data?.errors && typeof data.errors === 'object') {
+    Object.entries(data.errors).forEach(([field, val]) => {
+      fieldErrors[field] = Array.isArray(val) ? val.join(', ') : String(val);
+    });
+  } else if (Array.isArray(data?.detail)) {
+    data.detail.forEach((err) => {
+      const field = Array.isArray(err?.loc) ? err.loc[err.loc.length - 1] : err?.loc;
+      if (field) {
+        fieldErrors[field] = err.msg || err.message || String(err);
+      }
+    });
+  } else if (data?.fieldErrors && typeof data.fieldErrors === 'object') {
+    Object.entries(data.fieldErrors).forEach(([field, val]) => {
+      fieldErrors[field] = Array.isArray(val) ? val.join(', ') : String(val);
     });
   }
 

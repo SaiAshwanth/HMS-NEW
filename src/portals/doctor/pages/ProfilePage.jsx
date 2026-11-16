@@ -186,7 +186,7 @@ export const ProfilePage = () => {
       if (updateDoctorProfile) {
         await updateDoctorProfile(payload);
       }
-      setSuccessMsg('Doctor profile updated successfully on backend.');
+      setSuccessMsg('Doctor profile updated Successfully.');
       setIsEditingProfile(false);
       setFieldErrors({});
     } catch (err) {

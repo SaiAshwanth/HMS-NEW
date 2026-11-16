@@ -5,6 +5,7 @@ import {
   Route,
   useLocation,
   Navigate,
+  Outlet,
 } from 'react-router-dom';
 
 import { PageContainer } from '../components/layout/PageContainer';
@@ -140,7 +141,6 @@ export function App() {
 
         {/* 2. Public Layout Routes (Includes Header, Footer, and Overlays) */}
         <Route
-          path="*"
           element={
             <PageContainer>
               <ScrollProgressBar />
@@ -150,34 +150,34 @@ export function App() {
               <AppointmentModal />
               <PatientRegisterModal />
               <AIDoctorBot />
-
-              <Routes>
-                <Route
-                  path="/"
-                  element={
-                    <main>
-                      <HeroSection />
-                      <MarqueeTicker speed={30} />
-                      <HospitalOverviewSection />
-                      <DoctorsPreviewSection />
-                      <PatientStoriesSection />
-                      <FacilitiesSection />
-                      <CampusSection />
-                      <MarqueeTicker direction="right" speed={35} />
-                      <VisitReimaginedSection />
-                      <AppointmentSection />
-                    </main>
-                  }
-                />
-                <Route path="/login" element={<LoginPage />} />
-                <Route path="/register" element={<PatientRegister isStandalone />} />
-                <Route path="/patient/register" element={<PatientRegister isStandalone />} />
-              </Routes>
-
+              <Outlet />
               <Footer />
             </PageContainer>
           }
-        />
+        >
+          <Route
+            path="/"
+            element={
+              <main>
+                <HeroSection />
+                <MarqueeTicker speed={30} />
+                <HospitalOverviewSection />
+                <DoctorsPreviewSection />
+                <PatientStoriesSection />
+                <FacilitiesSection />
+                <CampusSection />
+                <MarqueeTicker direction="right" speed={35} />
+                <VisitReimaginedSection />
+                <AppointmentSection />
+              </main>
+            }
+          />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<PatientRegister isStandalone />} />
+          <Route path="/patient/register" element={<PatientRegister isStandalone />} />
+          {/* Catch-all fallback to Landing Page */}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
       </Routes>
     </Router>
   );

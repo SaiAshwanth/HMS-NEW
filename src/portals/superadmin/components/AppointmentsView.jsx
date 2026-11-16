@@ -107,6 +107,17 @@ export const AppointmentsView = () => {
     pageSize: 10,
   });
 
+  const latestRequestIdRef = useRef(0);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      latestRequestIdRef.current++;
+    };
+  }, []);
+
   useEffect(() => {
     filtersRef.current = {
       fromDate,
@@ -269,6 +280,7 @@ export const AppointmentsView = () => {
         return;
       }
       isFetchingRef.current = true;
+      const reqId = ++latestRequestIdRef.current;
 
       // Full loading screen only while initial request is pending
       if (!hasLoadedOnceRef.current) {
@@ -290,26 +302,35 @@ export const AppointmentsView = () => {
         if (activeStatus && activeStatus !== 'All') filters.status = activeStatus;
 
         const res = await superAdminAppointmentService.getAppointments(filters);
+        if (!isMountedRef.current || reqId !== latestRequestIdRef.current) {
+          return;
+        }
         setAppointments(res.appointments || []);
         if (res.meta) {
           setPaginationMeta(res.meta);
         }
         hasLoadedOnceRef.current = true;
 
-        // Keep global HMSContext synchronized for sidebar badge & dashboard counter
-        if (typeof setContextAppointmentsRef.current === 'function') {
+        // Keep global HMSContext synchronized for sidebar badge & dashboard counter on default listing only
+        const isDefaultFetch = !activeSearch && !activeFrom && !activeTo && activeDoc === 'All' && activePat === 'All' && activeStatus === 'All' && activePage === 1;
+        if (isDefaultFetch && typeof setContextAppointmentsRef.current === 'function') {
           setContextAppointmentsRef.current(res.appointments);
         }
       } catch (err) {
+        if (!isMountedRef.current || reqId !== latestRequestIdRef.current) {
+          return;
+        }
         const parsed = extractApiError(err, 'Failed to fetch appointments from backend API.');
         setError(parsed);
         if (parsed.status !== 401 && showToastRef.current) {
           showToastRef.current('Fetch Error', parsed.message, 'error');
         }
       } finally {
-        isFetchingRef.current = false;
-        setLoading(false);
-        setInitialLoading(false);
+        if (isMountedRef.current && reqId === latestRequestIdRef.current) {
+          isFetchingRef.current = false;
+          setLoading(false);
+          setInitialLoading(false);
+        }
       }
     },
     []
@@ -1037,13 +1058,12 @@ export const AppointmentsView = () => {
             <table className={`w-full min-w-[850px] text-left border-collapse transition-opacity ${loading ? 'opacity-75' : 'opacity-100'}`}>
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
-                  <th className="py-3 px-4">Token / ID</th>
-                  <th className="py-3 px-4">Patient</th>
-                  <th className="py-3 px-4">Attending Doctor</th>
-                  <th className="py-3 px-3">Date & Time</th>
-                  <th className="py-3 px-3">Reason</th>
-                  <th className="py-3 px-3">Status</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-3.5 px-4 w-[25%]">Patient</th>
+                  <th className="py-3.5 px-4 w-[25%]">Attending Doctor</th>
+                  <th className="py-3.5 px-3 w-[14%]">Date & Time</th>
+                  <th className="py-3.5 px-3 w-[15%]">Reason</th>
+                  <th className="py-3.5 px-3 w-[10%]">Status</th>
+                  <th className="py-3.5 px-4 text-right w-[11%]">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
@@ -1058,35 +1078,46 @@ export const AppointmentsView = () => {
 
                   return (
                     <tr key={apt.id} className="hover:bg-slate-50/80 transition-colors">
-                      {/* Token # & Appointment ID */}
-                      <td className="py-3.5 px-4">
-                        <div className="font-mono font-bold text-teal-700 text-sm">
-                          #{apt.tokenNumber || apt.id}
-                        </div>
-                        <div className="text-[10px] text-slate-400 font-mono">
-                          ID: {apt.id}
-                        </div>
-                      </td>
-
                       {/* Patient Info */}
                       <td className="py-3.5 px-4">
-                        <div className="font-bold text-slate-900 flex items-center gap-1.5">
-                          <User className="w-3.5 h-3.5 text-slate-400" />
-                          <span>{formatPersonName(apt.patientName)}</span>
-                        </div>
-                        <div className="text-[10px] text-slate-500 font-mono">
-                          Patient ID: {apt.patientId || '—'}
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-200/70">
+                            <User className="w-3.5 h-3.5 text-emerald-600" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-bold text-slate-900 truncate">
+                                {formatPersonName(apt.patientName)}
+                              </span>
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md border bg-emerald-50 text-emerald-800 border-emerald-200 shrink-0">
+                                Patient
+                              </span>
+                            </div>
+                          </div>
                         </div>
                       </td>
 
                       {/* Doctor Info */}
                       <td className="py-3.5 px-4">
-                        <div className="font-semibold text-slate-800 flex items-center gap-1.5">
-                          <Stethoscope className="w-3.5 h-3.5 text-teal-600" />
-                          <span>{formatDoctorDisplayName(apt.doctorName)}</span>
-                        </div>
-                        <div className="text-[11px] text-slate-500">
-                          {apt.department} · Doc ID: {apt.doctorId || '—'}
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-7 h-7 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center shrink-0 border border-teal-200/70">
+                            <Stethoscope className="w-3.5 h-3.5 text-teal-600" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-semibold text-slate-800 truncate">
+                                {formatDoctorDisplayName(apt.doctorName)}
+                              </span>
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md border bg-teal-50 text-teal-800 border-teal-200 shrink-0">
+                                Doctor
+                              </span>
+                            </div>
+                            {apt.department && (
+                              <div className="text-[11px] text-slate-500 font-medium truncate mt-0.5">
+                                {apt.department}
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </td>
 

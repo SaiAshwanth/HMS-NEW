@@ -1,7 +1,7 @@
 import React from 'react';
 
 // ponytail: digits-only local state + fixed +91 prefix is enough; no libphonenumber needed for a 10-digit Indian mobile field.
-export const PhoneInput = ({ value, onChange, onBlur, error, placeholder = '98765 43210', bgClassName = 'bg-slate-50' }) => {
+export const PhoneInput = ({ name = 'phone', value, onChange, onBlur, error, placeholder = '98765 43210', bgClassName = 'bg-slate-50' }) => {
   const handleChange = (e) => {
     const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
     onChange(digits);
@@ -40,7 +40,6 @@ export const PhoneInput = ({ value, onChange, onBlur, error, placeholder = '9876
         value={value}
         onChange={handleChange}
         onKeyDown={handleKeyDown}
-        onBlur={onBlur}
         className="w-full py-2 pr-3 text-xs bg-transparent text-slate-900 font-medium placeholder:text-slate-400 focus:outline-none font-mono"
       />
     </div>

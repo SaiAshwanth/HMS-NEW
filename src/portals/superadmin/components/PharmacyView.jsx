@@ -26,11 +26,19 @@ export const PharmacyView = () => {
     fetchPharmacists,
     setIsPharmacistModalOpen,
     setSelectedPharmacistForDetail,
+    resetPharmacistSearch
   } = useHMS();
 
   const [activeTab, setActiveTab] = useState('pharmacists'); // 'pharmacists' | 'formularies'
   const [formularySearch, setFormularySearch] = useState('');
   const [pharmacistSearch, setPharmacistSearch] = useState('');
+
+  // Clear module search & reset pending operations when navigating away from Pharmacy
+  useEffect(() => {
+    return () => {
+      resetPharmacistSearch?.();
+    };
+  }, [resetPharmacistSearch]);
 
   // Pagination for Pharmacists Roster (10 records per page by default)
   const [currentPage, setCurrentPage] = useState(1);

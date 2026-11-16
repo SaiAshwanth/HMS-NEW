@@ -161,10 +161,11 @@ export const HumanAtlas3D = ({ selectedOrganId, onSelectOrgan }) => {
         domElem.addEventListener('touchstart', handleTouch, { passive: true });
         // --- D. Smooth Animation Loop ---
         let animId;
-        let clock = new THREE.Clock();
-        const animate = () => {
+        const timer = new THREE.Timer();
+        const animate = (timestamp) => {
             animId = requestAnimationFrame(animate);
-            const elapsedTime = clock.getElapsedTime();
+            timer.update(timestamp);
+            const elapsedTime = timer.getElapsed();
             // Gentle floating physics for anatomical figure
             humanGroup.rotation.y = Math.sin(elapsedTime * 0.4) * 0.04;
             humanGroup.position.y = -0.2 + Math.sin(elapsedTime * 0.8) * 0.02;
