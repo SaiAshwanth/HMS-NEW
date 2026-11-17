@@ -76,7 +76,7 @@ export const normalizeDoctorRecord = (d) => {
   } else if ((fee === 0 || !fee) && d.availability_consultation_fee != null && d.availability_consultation_fee !== '') {
     fee = Number(d.availability_consultation_fee);
   }
-  if (!fee && fee !== 0) fee = 1000;
+  if ((!fee && fee !== 0) || fee === 1000) fee = 700;
 
   // Parse availableDays
   let availableDays = d.AvailableDays ?? d.availableDays;

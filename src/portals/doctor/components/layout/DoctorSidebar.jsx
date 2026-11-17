@@ -14,6 +14,7 @@ import {
   ExternalLink,
   ChevronRight,
   Shield,
+  Pill,
   Activity,
 } from 'lucide-react';
 
@@ -28,6 +29,7 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
     admittedPatients,
     activeEmergencyCase,
     notifications,
+    prescriptions,
     logout,
   } = useDoctorStore();
 
@@ -46,7 +48,7 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
       id: 'schedule',
       label: 'Schedule & Reminders',
       icon: CalendarDays,
-      badge: todayAppointments.length,
+      badge: todayAppointments.length > 0 ? todayAppointments.length : null,
       badgeColor: 'bg-teal-50 text-teal-800 border-teal-200',
     },
     {
@@ -65,6 +67,13 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
       icon: BedDouble,
       badge: admittedPatients.length,
       badgeColor: 'bg-sky-50 text-sky-800 border-sky-200',
+    },
+    {
+      id: 'prescriptions',
+      label: 'Prescriptions',
+      icon: Pill,
+      badge: prescriptions?.length > 0 ? prescriptions.length : null,
+      badgeColor: 'bg-teal-50 text-teal-800 border-teal-200',
     },
     {
       id: 'emr',

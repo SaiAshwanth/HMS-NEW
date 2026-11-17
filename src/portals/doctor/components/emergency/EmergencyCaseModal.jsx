@@ -386,7 +386,7 @@ export const EmergencyCaseModal = () => {
                             </span>
                           </td>
                           <td className="py-2.5 px-3 font-mono text-slate-600">
-                            {apt.appointmentTime || apt.slotTime?.split(' - ')[0] || '10:00 AM'}
+                            {apt.slotTime || apt.appointmentTime || '10:00 AM - 10:30 AM'}
                           </td>
                           <td className="py-2.5 px-3 text-slate-500 max-w-[150px] truncate">
                             {apt.chiefComplaints || apt.type || 'Consultation'}

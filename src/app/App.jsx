@@ -230,6 +230,7 @@ import { PatientRegisterModal } from '../features/patient-registration/component
 import { AIDoctorBot } from '../components/layout/AIDoctorBot';
 import { ScrollProgressBar } from '../components/motion/ScrollProgressBar';
 import { MarqueeTicker } from '../components/motion/MarqueeTicker';
+import { ErrorBoundary } from '../components/common/ErrorBoundary';
 
 import { HeroSection } from '../features/home/sections/Hero';
 import { HospitalOverviewSection } from '../features/home/sections/HospitalOverview';
@@ -286,9 +287,9 @@ function ScrollToHash() {
 
 export function App() {
   return (
-    <Router>
-      <ScrollToHash />
-      <Suspense fallback={<PortalLoadingFallback />}>
+    <ErrorBoundary>
+      <Router>
+        <ScrollToHash />
         <Routes>
         {/* 1. Portal Routes (Protected & Standalone: NO Header or Footer) */}
         <Route path="/portal/patient/register" element={<PatientRegisterPage />} />
@@ -414,8 +415,8 @@ export function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
-    </Suspense>
-  </Router>
+    </Router>
+    </ErrorBoundary>
   );
 }
 
