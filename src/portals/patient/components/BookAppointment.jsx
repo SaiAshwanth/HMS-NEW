@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { usePatient } from '../context/PatientContext';
-import { patientService } from '../services/patientService';
+import { patientService, normalizeDoctor } from '../services/patientService';
 import { Clock, CheckCircle2, ArrowRight, ArrowLeft, Video, MapPin, Star, ShieldCheck, FileText, Home, Search, X, Calendar, AlertCircle, RefreshCw } from 'lucide-react';
 
 const ff = "'Plus Jakarta Sans', system-ui, sans-serif";
@@ -55,7 +55,14 @@ const getTomorrowDate = () => {
 };
 
 const BookAppointment = () => {
-  const { doctors = [], addAppointment, selectedDoctorForBooking, setActiveTab, hasProfile } = usePatient();
+  const {
+    doctors = [],
+    departments = [],
+    addAppointment,
+    selectedDoctorForBooking,
+    setActiveTab,
+    hasProfile
+  } = usePatient();
 
   const [step, setStep] = useState(() => selectedDoctorForBooking ? 2 : 1);
   const [selectedDoctor, setSelectedDoctor] = useState(() => selectedDoctorForBooking || doctors?.[0] || null);
@@ -66,8 +73,18 @@ const BookAppointment = () => {
   const [noSlotsMessage, setNoSlotsMessage] = useState('');
   const [appointmentMode, setAppointmentMode] = useState('In-Person');
   const [reason, setReason] = useState('');
-  const [selectedSpecialty, setSelectedSpecialty] = useState('All');
+
+  // Department & Doctor list state (API 1 & API 2 integration)
+  const [departmentsList, setDepartmentsList] = useState(() => departments || []);
+  const [isLoadingDepartments, setIsLoadingDepartments] = useState(false);
+  const [selectedDepartmentId, setSelectedDepartmentId] = useState(null); // null means All departments
+  const [doctorsList, setDoctorsList] = useState(() => doctors || []);
+  const [isLoadingDoctors, setIsLoadingDoctors] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [meta, setMeta] = useState({ total: doctors?.length || 0, page: 1, pageSize: 10, totalPages: 1 });
   const [searchQuery, setSearchQuery] = useState('');
+  const [doctorApiError, setDoctorApiError] = useState('');
+
   const [createdBooking, setCreatedBooking] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState('');
@@ -173,18 +190,101 @@ const BookAppointment = () => {
     };
   }, [selectedDoctor?.id, selectedDate]);
 
-  const specialties = ['All', ...Array.from(new Set(doctors.map(d => d.specialty).filter(Boolean)))];
-  const filteredDoctors = doctors.filter((doc) => {
-    const matchesSpecialty = selectedSpecialty === 'All' || doc.specialty === selectedSpecialty;
-    if (!searchQuery.trim()) return matchesSpecialty;
+  // Screen flow 1: On load call API 1 for the department buttons / dropdown (show DepartmentName, keep DepartmentId)
+  useEffect(() => {
+    let isMounted = true;
+    const loadDepartments = async () => {
+      setIsLoadingDepartments(true);
+      try {
+        const res = await patientService.getDoctorDepartments();
+        if (!isMounted) return;
+        const list = Array.isArray(res?.data) ? res.data : [];
+        if (list.length > 0) {
+          setDepartmentsList(list);
+        }
+      } catch (err) {
+        if (!isMounted) return;
+        console.error('Failed to load departments from API 1:', err);
+      } finally {
+        if (isMounted) setIsLoadingDepartments(false);
+      }
+    };
+
+    loadDepartments();
+    return () => { isMounted = false; };
+  }, []);
+
+  // Screen flow 2: Call API 2 for all doctors (page=1), or with departmentId when a department is picked
+  // Screen flow 3: Page buttons use meta.totalPages
+  const loadDoctors = useCallback(async (deptId, page) => {
+    setIsLoadingDoctors(true);
+    setDoctorApiError('');
+    try {
+      const res = await patientService.getDoctors({
+        departmentId: deptId,
+        page,
+        pageSize: 10
+      });
+      const rawList = Array.isArray(res?.data) ? res.data : [];
+      const normalized = rawList.map(normalizeDoctor);
+      const resMeta = res?.meta || {
+        total: normalized.length,
+        page,
+        pageSize: 10,
+        totalPages: Math.max(1, Math.ceil(normalized.length / 10))
+      };
+      setDoctorsList(normalized);
+      setMeta(resMeta);
+    } catch (err) {
+      console.error('Failed to load doctors from API 2:', err);
+      setDoctorApiError(err.message || 'Unable to fetch doctors.');
+      // Graceful fallback to context doctors if network fails
+      if (doctors && doctors.length > 0) {
+        const filtered = deptId !== null && deptId !== undefined
+          ? doctors.filter(d => (d.DepartmentId === deptId || d.departmentId === deptId))
+          : doctors;
+        setDoctorsList(filtered);
+        setMeta({ total: filtered.length, page: 1, pageSize: 10, totalPages: 1 });
+      }
+    } finally {
+      setIsLoadingDoctors(false);
+    }
+  }, [doctors]);
+
+  useEffect(() => {
+    loadDoctors(selectedDepartmentId, currentPage);
+  }, [selectedDepartmentId, currentPage, loadDoctors]);
+
+  const handleSelectDepartment = (deptId) => {
+    setSelectedDepartmentId(deptId);
+    setCurrentPage(1); // Reset to page 1 on department switch per spec
+  };
+
+  const handlePageChange = (newPage) => {
+    if (newPage >= 1 && newPage <= (meta.totalPages || 1)) {
+      setCurrentPage(newPage);
+    }
+  };
+
+  const selectedDepartmentName = useMemo(() => {
+    if (selectedDepartmentId === null || selectedDepartmentId === undefined) return 'All Departments';
+    const found = departmentsList.find(d => d.DepartmentId === selectedDepartmentId);
+    return found ? found.DepartmentName : `Department #${selectedDepartmentId}`;
+  }, [selectedDepartmentId, departmentsList]);
+
+  const filteredDoctors = doctorsList.filter((doc) => {
+    if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase().trim();
-    const matchesQuery =
+    return (
       (doc.name && doc.name.toLowerCase().includes(q)) ||
+      (doc.DepartmentName && doc.DepartmentName.toLowerCase().includes(q)) ||
+      (doc.departmentName && doc.departmentName.toLowerCase().includes(q)) ||
       (doc.specialty && doc.specialty.toLowerCase().includes(q)) ||
       (doc.specialization && doc.specialization.toLowerCase().includes(q)) ||
       (doc.title && doc.title.toLowerCase().includes(q)) ||
-      (doc.qualification && doc.qualification.toLowerCase().includes(q));
-    return matchesSpecialty && matchesQuery;
+      (doc.qualification && doc.qualification.toLowerCase().includes(q)) ||
+      (doc.doctorCode && doc.doctorCode.toLowerCase().includes(q))
+    );
   });
 
   const handleNextToSlots = (doc) => {
@@ -211,13 +311,19 @@ const BookAppointment = () => {
 
     setIsSubmitting(true);
     try {
+      const docId = Number(selectedDoctor.DoctorId || selectedDoctor.id);
+      const deptId = selectedDoctor.DepartmentId !== undefined && selectedDoctor.DepartmentId !== null
+        ? Number(selectedDoctor.DepartmentId)
+        : (selectedDoctor.departmentId !== undefined && selectedDoctor.departmentId !== null ? Number(selectedDoctor.departmentId) : undefined);
+
       const newAppt = await addAppointment({
-        doctorId: Number(selectedDoctor.id),
+        doctorId: docId,
+        departmentId: deptId,
         appointmentDateTime,
         appointmentType,
         reason: reason.trim(),
         doctorName: selectedDoctor.name,
-        doctorSpecialty: selectedDoctor.specialty,
+        doctorSpecialty: selectedDoctor.DepartmentName || selectedDoctor.departmentName || selectedDoctor.specialty,
         doctorAvatar: selectedDoctor.avatar,
         mode: resolvedMode,
         location: resolvedMode === 'In-Person' ? selectedDoctor.location : 'Telehealth Virtual Suite',
@@ -295,7 +401,7 @@ const BookAppointment = () => {
             <h2 className="text-xl sm:text-2xl font-extrabold uppercase tracking-tight" style={{ color: '#0F172A' }}>
               SELECT DEPARTMENT &<br />SPECIALIST
             </h2>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">Filter by specialty or search by name/specialization to choose an available physician.</p>
+            <p className="text-xs sm:text-sm text-slate-500 mt-1">Filter by department or search by doctor name to choose an available physician.</p>
           </div>
 
           {/* Search Bar & Filter Controls */}
@@ -308,7 +414,7 @@ const BookAppointment = () => {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}
-                  placeholder="Search doctors by name or specialization (e.g. Marcus, Cardiology)..."
+                  placeholder="Search doctors by name or qualification (e.g. Radha, MBBS, Cardiology)..."
                   className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 text-slate-900 text-xs sm:text-sm placeholder:text-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 transition-all"
                 />
                 {searchQuery && (
@@ -335,51 +441,107 @@ const BookAppointment = () => {
               </button>
             </div>
 
-            {/* Specialty Chips */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none" style={{ WebkitOverflowScrolling: 'touch' }}>
-              {specialties.map((sp) => (
+            {/* Department Buttons (API 1: show DepartmentName, keep DepartmentId) */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500">
+                  Department ({departmentsList.length > 0 ? departmentsList.length : 'All'})
+                </label>
+                {isLoadingDepartments && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-mono text-teal-600 animate-pulse">
+                    <RefreshCw className="w-3 h-3 animate-spin" /> Loading departments...
+                  </span>
+                )}
+              </div>
+
+              {/* Department Buttons / Chips */}
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none" style={{ WebkitOverflowScrolling: 'touch' }}>
                 <button
-                  key={sp}
-                  onClick={() => setSelectedSpecialty(sp)}
+                  type="button"
+                  onClick={() => handleSelectDepartment(null)}
                   className="px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-full text-[10.5px] sm:text-[11px] font-mono font-bold whitespace-nowrap uppercase tracking-wide transition-all cursor-pointer border shrink-0"
                   style={
-                    selectedSpecialty === sp
+                    selectedDepartmentId === null
                       ? { background: PRIMARY, color: 'white', borderColor: PRIMARY }
                       : { background: 'white', color: '#475569', borderColor: '#e2e8f0' }
                   }
-                  onMouseEnter={e => { if (selectedSpecialty !== sp) { e.currentTarget.style.borderColor = PRIMARY; e.currentTarget.style.color = PRIMARY; } }}
-                  onMouseLeave={e => { if (selectedSpecialty !== sp) { e.currentTarget.style.borderColor = '#e2e8f0'; e.currentTarget.style.color = '#475569'; } }}
+                  onMouseEnter={e => { if (selectedDepartmentId !== null) { e.currentTarget.style.borderColor = PRIMARY; e.currentTarget.style.color = PRIMARY; } }}
+                  onMouseLeave={e => { if (selectedDepartmentId !== null) { e.currentTarget.style.borderColor = '#e2e8f0'; e.currentTarget.style.color = '#475569'; } }}
                 >
-                  {sp}
+                  All Departments
                 </button>
-              ))}
+                {departmentsList.map((dept) => {
+                  const isSelected = selectedDepartmentId === dept.DepartmentId;
+                  return (
+                    <button
+                      key={dept.DepartmentId}
+                      type="button"
+                      onClick={() => handleSelectDepartment(dept.DepartmentId)}
+                      className="px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-full text-[10.5px] sm:text-[11px] font-mono font-bold whitespace-nowrap uppercase tracking-wide transition-all cursor-pointer border shrink-0"
+                      style={
+                        isSelected
+                          ? { background: PRIMARY, color: 'white', borderColor: PRIMARY }
+                          : { background: 'white', color: '#475569', borderColor: '#e2e8f0' }
+                      }
+                      onMouseEnter={e => { if (!isSelected) { e.currentTarget.style.borderColor = PRIMARY; e.currentTarget.style.color = PRIMARY; } }}
+                      onMouseLeave={e => { if (!isSelected) { e.currentTarget.style.borderColor = '#e2e8f0'; e.currentTarget.style.color = '#475569'; } }}
+                    >
+                      {dept.DepartmentName}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Department Dropdown for mobile */}
+              {departmentsList.length > 0 && (
+                <div className="sm:hidden pt-1">
+                  <select
+                    value={selectedDepartmentId ?? ''}
+                    onChange={(e) => handleSelectDepartment(e.target.value === '' ? null : Number(e.target.value))}
+                    className="w-full px-3 py-2 text-xs font-mono font-bold rounded-xl border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
+                  >
+                    <option value="">All Departments</option>
+                    {departmentsList.map((dept) => (
+                      <option key={dept.DepartmentId} value={dept.DepartmentId}>
+                        {dept.DepartmentName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
 
             {/* Search / Filter summary */}
-            {(searchQuery.trim() || selectedSpecialty !== 'All') && (
+            {(searchQuery.trim() || selectedDepartmentId !== null) && (
               <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
                 <span>
                   Showing {filteredDoctors.length} {filteredDoctors.length === 1 ? 'physician' : 'physicians'}
                   {searchQuery.trim() && (
                     <> matching &ldquo;<span className="font-semibold text-slate-800">{searchQuery}</span>&rdquo;</>
                   )}
-                  {selectedSpecialty !== 'All' && (
-                    <> in <span className="font-semibold text-teal-700">{selectedSpecialty}</span></>
+                  {selectedDepartmentId !== null && (
+                    <> in <span className="font-semibold text-teal-700">{selectedDepartmentName}</span></>
                   )}
                 </span>
                 <button
                   type="button"
-                  onClick={() => { setSearchQuery(''); setSelectedSpecialty('All'); }}
+                  onClick={() => { setSearchQuery(''); handleSelectDepartment(null); }}
                   className="text-teal-700 hover:text-teal-900 font-bold hover:underline cursor-pointer"
                 >
-                  Reset
+                  Reset Filters
                 </button>
               </div>
             )}
           </div>
 
           {/* Doctor Cards */}
-          {filteredDoctors.length === 0 ? (
+          {isLoadingDoctors ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {[...Array(4)].map((_, i) => (
+                <div key={i} className="p-4 sm:p-5 rounded-xl border border-slate-200/70 bg-slate-50/50 animate-pulse h-40" />
+              ))}
+            </div>
+          ) : filteredDoctors.length === 0 ? (
             <div className="text-center py-12 px-4 rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 space-y-3">
               <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mx-auto text-slate-400">
                 <Search className="w-6 h-6" />
@@ -389,14 +551,14 @@ const BookAppointment = () => {
                 <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
                   {searchQuery
                     ? `No physicians found matching "${searchQuery}".`
-                    : 'No physicians available under the selected specialty.'}
+                    : `No physicians available under ${selectedDepartmentName}.`}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => {
                   setSearchQuery('');
-                  setSelectedSpecialty('All');
+                  handleSelectDepartment(null);
                 }}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-mono font-bold text-teal-700 bg-teal-50 border border-teal-200 hover:bg-teal-100 transition-colors cursor-pointer"
               >
@@ -404,63 +566,126 @@ const BookAppointment = () => {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {filteredDoctors.map((doc) => (
-                <div
-                  key={doc.id}
-                  className="p-4 sm:p-5 rounded-xl border border-slate-200/70 bg-slate-50/40 hover:border-slate-300 transition-all flex flex-col justify-between space-y-4"
-                >
-                  <div className="flex gap-3 sm:gap-4 items-start">
-                    <img src={doc.avatar} alt={doc.name} className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl object-cover border border-slate-200 shrink-0" />
-                    <div className="min-w-0 flex-1">
-                      <h3 className="font-extrabold text-sm sm:text-base text-slate-900 truncate">{doc.name}</h3>
-                      <p className="text-xs font-bold" style={{ color: PRIMARY }}>{doc.specialty}</p>
-                      <div className="flex items-center justify-between gap-2 mt-1">
-                        <p className="text-[11px] text-slate-500 truncate min-w-0 flex-1" title={doc.qualification || doc.title}>
-                          {doc.qualification || doc.title}
-                        </p>
-                        {doc.experience && (
-                          <span
-                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold shrink-0 shadow-2xs border"
-                            style={{
-                              background: '#F0FDFA',
-                              color: '#0F766E',
-                              borderColor: '#99F6E4',
-                            }}
-                          >
-                            <Clock className="w-3 h-3 text-teal-600 shrink-0" />
-                            <span>
-                              {String(doc.experience).toLowerCase().includes('year') || String(doc.experience).toLowerCase().includes('exp')
-                                ? doc.experience
-                                : `${doc.experience} years`}
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {filteredDoctors.map((doc) => (
+                  <div
+                    key={doc.id || doc.DoctorId}
+                    className="p-4 sm:p-5 rounded-xl border border-slate-200/70 bg-slate-50/40 hover:border-slate-300 transition-all flex flex-col justify-between space-y-4"
+                  >
+                    <div className="flex gap-3 sm:gap-4 items-start">
+                      <img src={doc.avatar} alt={doc.name} className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl object-cover border border-slate-200 shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <h3 className="font-extrabold text-sm sm:text-base text-slate-900 truncate">{doc.name}</h3>
+                          {doc.doctorCode && (
+                            <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 shrink-0">
+                              {doc.doctorCode}
                             </span>
-                          </span>
-                        )}
+                          )}
+                        </div>
+                        <p className="text-xs font-bold" style={{ color: PRIMARY }}>
+                          {doc.DepartmentName || doc.departmentName || doc.specialty}
+                        </p>
+                        <div className="flex items-center justify-between gap-2 mt-1">
+                          <p className="text-[11px] text-slate-500 truncate min-w-0 flex-1" title={doc.qualification || doc.title}>
+                            {doc.qualification || doc.title}
+                          </p>
+                          {(doc.YearsOfExperience || doc.experience) && (
+                            <span
+                              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold shrink-0 shadow-2xs border"
+                              style={{
+                                background: '#F0FDFA',
+                                color: '#0F766E',
+                                borderColor: '#99F6E4',
+                              }}
+                            >
+                              <Clock className="w-3 h-3 text-teal-600 shrink-0" />
+                              <span>
+                                {doc.YearsOfExperience
+                                  ? `${doc.YearsOfExperience} yrs exp`
+                                  : (String(doc.experience).toLowerCase().includes('year') ? doc.experience : `${doc.experience} years`)}
+                              </span>
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5 mt-1.5 text-[10.5px] text-amber-500 font-bold">
+                          <Star className="w-3.5 h-3.5 fill-current shrink-0" />
+                          <span>{doc.rating || 4.9}</span>
+                          <span className="text-slate-400 font-normal">({doc.reviews || 120})</span>
+                          {doc.dutyStatus && (
+                            <span className="ml-auto text-[9px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              {doc.dutyStatus}
+                            </span>
+                          )}
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1.5 mt-1.5 text-[10.5px] text-amber-500 font-bold">
-                        <Star className="w-3.5 h-3.5 fill-current shrink-0" />
-                        <span>{doc.rating}</span>
-                        <span className="text-slate-400 font-normal">({doc.reviews})</span>
+                    </div>
+                    <div className="pt-3 border-t border-slate-200/60 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-0">
+                      <div>
+                        <span className="text-[9px] text-slate-400 block font-mono font-bold uppercase tracking-wide">Consultation Fee</span>
+                        <span className="text-sm font-black text-slate-900">{doc.fee}</span>
                       </div>
+                      <button
+                        onClick={() => handleNextToSlots(doc)}
+                        className="text-white font-mono font-bold px-4 py-2 rounded-full text-[10.5px] uppercase tracking-wide flex items-center justify-center gap-1.5 transition-colors cursor-pointer group active:scale-[0.98]"
+                        style={{ background: PRIMARY }}
+                        onMouseEnter={e => e.currentTarget.style.background = PRIMARY_DARK}
+                        onMouseLeave={e => e.currentTarget.style.background = PRIMARY}
+                      >
+                        SELECT DOCTOR <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                      </button>
                     </div>
                   </div>
-                  <div className="pt-3 border-t border-slate-200/60 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-0">
-                    <div>
-                      <span className="text-[9px] text-slate-400 block font-mono font-bold uppercase tracking-wide">Consultation Fee</span>
-                      <span className="text-sm font-black text-slate-900">{doc.fee}</span>
-                    </div>
+                ))}
+              </div>
+
+              {/* Page buttons using meta.totalPages (Screen Flow Step 3) */}
+              {meta?.totalPages > 1 && (
+                <div className="pt-4 border-t border-slate-200/80 flex flex-col sm:flex-row items-center justify-between gap-3">
+                  <div className="text-xs font-mono text-slate-500">
+                    Page <span className="font-bold text-slate-800">{currentPage}</span> of <span className="font-bold text-slate-800">{meta.totalPages}</span>
+                    {meta.total > 0 && <span className="ml-1 text-slate-400">({meta.total} total doctors)</span>}
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
                     <button
-                      onClick={() => handleNextToSlots(doc)}
-                      className="text-white font-mono font-bold px-4 py-2 rounded-full text-[10.5px] uppercase tracking-wide flex items-center justify-center gap-1.5 transition-colors cursor-pointer group active:scale-[0.98]"
-                      style={{ background: PRIMARY }}
-                      onMouseEnter={e => e.currentTarget.style.background = PRIMARY_DARK}
-                      onMouseLeave={e => e.currentTarget.style.background = PRIMARY}
+                      type="button"
+                      disabled={currentPage <= 1 || isLoadingDoctors}
+                      onClick={() => handlePageChange(currentPage - 1)}
+                      className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-mono font-bold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
                     >
-                      SELECT DOCTOR <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                      Previous
+                    </button>
+
+                    {Array.from({ length: meta.totalPages }, (_, i) => i + 1).map((pageNum) => (
+                      <button
+                        key={pageNum}
+                        type="button"
+                        disabled={isLoadingDoctors}
+                        onClick={() => handlePageChange(pageNum)}
+                        className="w-8 h-8 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer border"
+                        style={
+                          currentPage === pageNum
+                            ? { background: PRIMARY, color: 'white', borderColor: PRIMARY }
+                            : { background: 'white', color: '#475569', borderColor: '#e2e8f0' }
+                        }
+                      >
+                        {pageNum}
+                      </button>
+                    ))}
+
+                    <button
+                      type="button"
+                      disabled={currentPage >= meta.totalPages || isLoadingDoctors}
+                      onClick={() => handlePageChange(currentPage + 1)}
+                      className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-mono font-bold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
+                    >
+                      Next
                     </button>
                   </div>
                 </div>
-              ))}
+              )}
             </div>
           )}
         </div>

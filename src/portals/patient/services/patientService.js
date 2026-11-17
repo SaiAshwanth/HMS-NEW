@@ -1,4 +1,5 @@
 import axiosInstance from '../../../axios/axios';
+import { formatDoctorDisplayName } from '../../../utils/format.jsx';
 
 /**
  * Extract error message and inline validation errors from CareSphere API responses.
@@ -93,6 +94,87 @@ export const formatAppointmentDateTime = (isoString) => {
     display: `${datePart} ${timeFormatted12h}`,
     rawDate: datePart,
     rawTime: timePart
+  };
+};
+
+/**
+ * Normalizes doctor object returned by API 2: GET /patient-appointments/doctors
+ */
+export const normalizeDoctor = (d) => {
+  if (!d) return null;
+  const id = Number(d.DoctorId ?? d.id ?? 0);
+  const firstName = (d.FirstName || d.firstName || d.first_name || '').trim();
+  const lastName = (d.LastName || d.lastName || d.last_name || '').trim();
+  const rawName = (firstName || lastName)
+    ? `${firstName} ${lastName}`.trim()
+    : (d.DoctorName || d.name || `Doctor #${id}`);
+  const name = formatDoctorDisplayName ? formatDoctorDisplayName(rawName) : (rawName.startsWith('Dr.') ? rawName : `Dr. ${rawName}`);
+
+  const departmentId = d.DepartmentId !== undefined && d.DepartmentId !== null
+    ? Number(d.DepartmentId)
+    : (d.departmentId !== undefined && d.departmentId !== null ? Number(d.departmentId) : null);
+
+  const departmentName = d.DepartmentName || d.departmentName || d.Specialization || d.specialization || d.specialty || 'General Medicine';
+
+  const years = d.YearsOfExperience ?? d.yearsOfExperience ?? d.experience ?? 0;
+  const experienceStr = typeof years === 'number'
+    ? `${years} years`
+    : (String(years).toLowerCase().includes('year') ? years : `${years} years`);
+
+  const feeNum = d.ConsultationFee ?? d.consultationFee ?? d.fee ?? 1000;
+  const cleanFeeNum = typeof feeNum === 'number' ? feeNum : (parseFloat(String(feeNum).replace(/[^0-9.]/g, '')) || 1000);
+  const feeDisplay = `₹${cleanFeeNum}`;
+
+  let availableDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+  const rawDays = d.AvailableDays ?? d.availableDays;
+  if (typeof rawDays === 'string' && rawDays.trim()) {
+    availableDays = rawDays.split(',').map((s) => s.trim()).filter(Boolean);
+  } else if (Array.isArray(rawDays) && rawDays.length > 0) {
+    availableDays = rawDays;
+  }
+
+  const genderLower = String(d.Gender || d.gender || '').toLowerCase();
+  const defaultAvatar = genderLower === 'female'
+    ? 'https://images.unsplash.com/photo-1594824813566-8185b378f7d5?auto=format&fit=crop&w=400&q=80'
+    : 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&w=400&q=80';
+  const avatar = d.avatar || d.Avatar || defaultAvatar;
+
+  const opdCabin = d.OpdCabin || d.opdCabin || 'OPD Suite 201';
+  const location = opdCabin ? `${opdCabin}` : 'Main Hospital Campus - OPD Block';
+
+  return {
+    ...d,
+    id,
+    DoctorId: id,
+    doctorId: id,
+    doctorCode: d.DoctorCode || d.doctorCode || `DOC-${String(id).padStart(3, '0')}`,
+    firstName,
+    lastName,
+    name,
+    gender: d.Gender || d.gender || 'Female',
+    qualification: d.Qualification || d.qualification || 'MBBS',
+    departmentId,
+    DepartmentId: departmentId,
+    departmentName,
+    DepartmentName: departmentName,
+    specialty: departmentName,
+    specialization: departmentName,
+    yearsOfExperience: typeof years === 'number' ? years : parseInt(years, 10) || 0,
+    experience: experienceStr,
+    consultationFee: cleanFeeNum,
+    ConsultationFee: cleanFeeNum,
+    fee: feeDisplay,
+    availableDays,
+    availableDaysRaw: typeof rawDays === 'string' ? rawDays : availableDays.join(','),
+    opdStartTime: d.OpdStartTime || d.opdStartTime || '09:00',
+    opdEndTime: d.OpdEndTime || d.opdEndTime || '14:00',
+    opdCabin,
+    dutyStatus: d.DutyStatus || d.dutyStatus || 'On Duty',
+    location,
+    avatar,
+    rating: d.rating ? Number(d.rating) : 4.9,
+    reviews: d.reviews ? Number(d.reviews) : 120,
+    timeSlots: d.timeSlots || ['09:00 AM', '10:00 AM', '11:00 AM', '02:00 PM', '04:00 PM']
   };
 };
 
@@ -256,19 +338,85 @@ export const patientService = {
   },
 
   /**
+   * API 1: Get Departments that have doctors (A to Z)
+   * GET /api/v1/patient-appointments/doctors/departments
+   * Auth: Patient Bearer token
+   */
+  getDoctorDepartments: async (options = {}) => {
+    try {
+      const config = options?.force ? { forceRefresh: true } : {};
+      const response = await axiosInstance.get('/patient-appointments/doctors/departments', config);
+      return response.data;
+    } catch (error) {
+      throw extractApiError(error, 'Failed to fetch departments.');
+    }
+  },
+
+  getDepartments: async (options = {}) => {
+    return patientService.getDoctorDepartments(options);
+  },
+
+  /**
+   * API 2: Get Doctors (all, or filtered by departmentId)
+   * GET /api/v1/patient-appointments/doctors?departmentId=1&page=1
+   * Auth: Patient Bearer token
+   * @param {Object} params { departmentId, page = 1, pageSize = 10, force }
+   */
+  getDoctors: async (params = {}) => {
+    try {
+      const queryParams = {};
+      if (
+        params.departmentId !== undefined &&
+        params.departmentId !== null &&
+        params.departmentId !== '' &&
+        params.departmentId !== 'All' &&
+        params.departmentId !== 'all'
+      ) {
+        const numId = Number(params.departmentId);
+        if (!isNaN(numId)) {
+          queryParams.departmentId = numId;
+        }
+      }
+
+      if (params.page !== undefined && params.page !== null) {
+        const pageNum = Number(params.page);
+        if (!isNaN(pageNum) && pageNum >= 1) {
+          queryParams.page = pageNum;
+        }
+      }
+
+      if (params.pageSize !== undefined && params.pageSize !== null) {
+        const pageSizeNum = Number(params.pageSize);
+        if (!isNaN(pageSizeNum) && pageSizeNum >= 1 && pageSizeNum <= 100) {
+          queryParams.pageSize = pageSizeNum;
+        }
+      }
+
+      const response = await axiosInstance.get('/patient-appointments/doctors', {
+        params: queryParams,
+        ...(params.force ? { forceRefresh: true } : {})
+      });
+      return response.data;
+    } catch (error) {
+      throw extractApiError(error, 'Failed to fetch doctors.');
+    }
+  },
+
+  /**
    * Step 4: Book an Appointment
    * POST /api/v1/patient-appointments
-   * @param {Object} bookingData { doctorId, appointmentDateTime, reason, appointmentType }
+   * @param {Object} bookingData { doctorId, appointmentDateTime, reason, appointmentType, departmentId, specialization }
    */
-  bookAppointment: async ({ doctorId, appointmentDateTime, reason, appointmentType = 'OPD', specialization }) => {
+  bookAppointment: async ({ doctorId, appointmentDateTime, reason, appointmentType = 'OPD', departmentId, specialization }) => {
     try {
       const payload = {
         doctorId: Number(doctorId),
         appointmentDateTime, // Expected format: "YYYY-MM-DDTHH:mm"
         appointmentType: appointmentType || 'OPD',
         reason: reason?.trim() || '',
-        // specialization: specialization
-        
+        ...(departmentId !== undefined && departmentId !== null && !isNaN(Number(departmentId))
+          ? { departmentId: Number(departmentId) }
+          : {})
       };
 
       const response = await axiosInstance.post('/api/v1/patient-appointments', payload);

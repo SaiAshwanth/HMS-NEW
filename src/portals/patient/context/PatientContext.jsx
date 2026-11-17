@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { patientService, formatAppointmentDateTime } from '../services/patientService';
+import { patientService, formatAppointmentDateTime, normalizeDoctor } from '../services/patientService';
 import { formatPersonName, formatDoctorDisplayName } from '../../../utils/format.jsx';
 import axiosInstance from '../../../axios/axios.js';
 // import axiosInstance, { clearInFlightRequests } from '../../../axios/axios';
@@ -171,7 +171,7 @@ export const normalizeAppointment = (raw) => {
   const status = raw.Status || raw.status || 'Scheduled';
   const rawDoctorName = raw.DoctorName || raw.doctorName || 'Doctor';
   const doctorName = formatDoctorDisplayName(rawDoctorName);
-  const doctorSpecialty = raw.Specialization || raw.specialty || raw.doctorSpecialty || 'General Medicine';
+  const doctorSpecialty = raw.DepartmentName || raw.departmentName || raw.Specialization || raw.specialty || raw.doctorSpecialty || 'General Medicine';
 
   return {
     ...raw,
@@ -179,6 +179,9 @@ export const normalizeAppointment = (raw) => {
     rawId: raw.AppointmentId || raw.appointmentId || id,
     appointmentId: raw.AppointmentId || raw.appointmentId || id,
     doctorId: raw.DoctorId || raw.doctorId,
+    departmentId: raw.DepartmentId || raw.departmentId,
+    departmentName: doctorSpecialty,
+    DepartmentName: doctorSpecialty,
     doctorName,
     doctorSpecialty,
     specialization: doctorSpecialty,
@@ -193,7 +196,7 @@ export const normalizeAppointment = (raw) => {
     patientPhone: raw.PatientPhone || raw.patientPhone || '',
     mode: raw.mode || 'In-Person',
     location: raw.location || 'Building A - Consultation Room',
-    fee: raw.fee || '$100',
+    fee: raw.fee || '₹1000',
     paymentStatus: raw.paymentStatus || 'Pending'
   };
 };
@@ -247,6 +250,10 @@ export const PatientProvider = ({ children }) => {
   });
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [doctors, setDoctors] = useState(initialDoctors);
+  const [departments, setDepartments] = useState([]);
+  const [isLoadingDepartments, setIsLoadingDepartments] = useState(false);
+  const [isLoadingDoctors, setIsLoadingDoctors] = useState(false);
+  const [doctorsMeta, setDoctorsMeta] = useState({ total: initialDoctors.length, page: 1, pageSize: 10, totalPages: 1 });
   const [appointments, setAppointments] = useState([]);
   const [documents, setDocuments] = useState([]);
   const [selectedDoctorForBooking, setSelectedDoctorForBooking] = useState(null);
@@ -512,50 +519,65 @@ export const PatientProvider = ({ children }) => {
     return promise;
   }, []);
 
+  // Fetch Doctor Departments from API 1: GET /patient-appointments/doctors/departments
+  const fetchDepartments = useCallback(async (options = {}) => {
+    const token = sessionStorage.getItem('authToken');
+    if (!token) return [];
+
+    setIsLoadingDepartments(true);
+    try {
+      const res = await patientService.getDoctorDepartments(options);
+      const list = Array.isArray(res?.data) ? res.data : [];
+      setDepartments(list);
+      return list;
+    } catch (err) {
+      console.error('Failed to load doctor departments:', err);
+      return [];
+    } finally {
+      setIsLoadingDepartments(false);
+    }
+  }, []);
+
+  // Fetch Doctors from API 2: GET /patient-appointments/doctors?departmentId=...&page=...
+  const fetchDoctors = useCallback(async (params = {}) => {
+    const token = sessionStorage.getItem('authToken');
+    if (!token) return { doctors: [], meta: { total: 0, page: 1, pageSize: 10, totalPages: 1 } };
+
+    setIsLoadingDoctors(true);
+    try {
+      const res = await patientService.getDoctors(params);
+      const rawList = Array.isArray(res?.data) ? res.data : [];
+      const normalizedList = rawList.map(normalizeDoctor);
+      const meta = res?.meta || {
+        total: normalizedList.length,
+        page: params.page || 1,
+        pageSize: params.pageSize || 10,
+        totalPages: 1
+      };
+
+      if (normalizedList.length > 0) {
+        setDoctors(normalizedList);
+      }
+      setDoctorsMeta(meta);
+      return { doctors: normalizedList, meta };
+    } catch (err) {
+      console.error('Failed to load doctors:', err);
+      return { doctors: [], meta: { total: 0, page: 1, pageSize: 10, totalPages: 1 } };
+    } finally {
+      setIsLoadingDoctors(false);
+    }
+  }, []);
+
   // Sync doctor availability schedules and fees dynamically from backend
   const syncDoctorSchedules = useCallback(async () => {
     const token = sessionStorage.getItem('authToken');
     if (!token) return;
 
     try {
-      // 1. Attempt to fetch all doctors dynamically from backend GET /doctors
-      let doctorList = initialDoctors;
-      try {
-        const docRes = await axiosInstance.get('/doctors');
-        const rawDocs = docRes.data?.data;
-        if (Array.isArray(rawDocs) && rawDocs.length > 0) {
-          doctorList = rawDocs.map((d, index) => {
-            const id = Number(d.id ?? d.DoctorId ?? index + 1);
-            const firstName = d.first_name || d.firstName || '';
-            const lastName = d.last_name || d.lastName || '';
-            const rawName = (firstName || lastName)
-              ? `${firstName} ${lastName}`.trim()
-              : (d.name || d.DoctorName || `Doctor #${id}`);
-            const name = formatDoctorDisplayName(rawName);
-            const specialty = d.specialization || d.Specialization || d.specialty || 'General Medicine';
-            const fee = d.consultation_fee ?? d.consultationFee ?? d.ConsultationFee ?? d.fee ?? 100;
-            const matchingInitial = initialDoctors.find(init => init.id === id || init.name.toLowerCase() === name.toLowerCase());
-
-            return {
-              id,
-              name,
-              specialty,
-              title: d.title || matchingInitial?.title || `${specialty} Specialist`,
-              qualification: d.qualification || matchingInitial?.qualification || 'MBBS, MD',
-              experience: d.experience ? (String(d.experience).includes('year') ? d.experience : `${d.experience} years`) : (matchingInitial?.experience || '10+ years'),
-              rating: d.rating ? Number(d.rating) : (matchingInitial?.rating || 4.9),
-              reviews: d.reviews ? Number(d.reviews) : (matchingInitial?.reviews || 120),
-              fee: typeof fee === 'number' ? `$${fee}` : (String(fee).startsWith('$') ? fee : `$${fee}`),
-              availableDays: matchingInitial?.availableDays || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
-              timeSlots: matchingInitial?.timeSlots || ['09:00 AM', '10:00 AM', '11:00 AM', '02:00 PM', '04:00 PM'],
-              avatar: d.avatar || matchingInitial?.avatar || 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&w=400&q=80',
-              location: d.location || matchingInitial?.location || 'Main Hospital Campus - OPD Block'
-            };
-          });
-        }
-      } catch (err) {
-        doctorList = initialDoctors;
-      }
+      // 1. Fetch departments (API 1) and doctors (API 2)
+      await fetchDepartments();
+      const docsRes = await fetchDoctors({ page: 1, pageSize: 50 });
+      let doctorList = (docsRes.doctors && docsRes.doctors.length > 0) ? docsRes.doctors : initialDoctors;
 
       // 2. Fetch weekly working schedules for the doctors
       const updated = await Promise.all(
@@ -573,7 +595,7 @@ export const PatientProvider = ({ children }) => {
               return {
                 ...doc,
                 availableDays: shortDays.length > 0 ? shortDays : doc.availableDays,
-                fee: fee ? `$${fee}` : doc.fee,
+                fee: fee ? `₹${fee}` : doc.fee,
                 dbSchedule: sched
               };
             }
@@ -583,7 +605,7 @@ export const PatientProvider = ({ children }) => {
       );
       setDoctors(updated);
     } catch { }
-  }, []);
+  }, [fetchDepartments, fetchDoctors]);
 
   // Sync initial state on mount or auth change
   useEffect(() => {
@@ -750,10 +772,12 @@ export const PatientProvider = ({ children }) => {
 
   // Book Appointment
   const addAppointment = async (bookingData) => {
-    console.log(bookingData, "999")
     try {
       const res = await patientService.bookAppointment({
         doctorId: Number(bookingData.doctorId),
+        departmentId: bookingData.departmentId !== undefined && bookingData.departmentId !== null
+          ? Number(bookingData.departmentId)
+          : undefined,
         appointmentDateTime: bookingData.appointmentDateTime,
         appointmentType: bookingData.appointmentType || 'OPD',
         reason: bookingData.reason,
@@ -898,6 +922,14 @@ export const PatientProvider = ({ children }) => {
       patient: patient || fallbackPatientProfile,
       setPatient,
       doctors: doctors || initialDoctors,
+      departments: departments || [],
+      setDepartments,
+      fetchDepartments,
+      fetchDoctors,
+      doctorsMeta,
+      setDoctorsMeta,
+      isLoadingDepartments,
+      isLoadingDoctors,
       appointments: appointments || [],
       setAppointments,
       documents: documents || [],
