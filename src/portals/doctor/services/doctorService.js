@@ -44,16 +44,345 @@ export const to12Hour = (timeStr) => {
 };
 
 /**
+ * Formats any Date or string into DD/MM/YYYY format required by GET /doctor-appointments?date=DD/MM/YYYY
+ * e.g. "20/11/2026"
+ */
+export const formatDateToDDMMYYYY = (dateInput) => {
+  if (!dateInput) {
+    const now = new Date();
+    const d = String(now.getDate()).padStart(2, '0');
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const y = now.getFullYear();
+    return `${d}/${m}/${y}`;
+  }
+  if (typeof dateInput === 'string') {
+    const trimmed = dateInput.trim();
+    // Already DD/MM/YYYY
+    if (/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(trimmed)) {
+      const parts = trimmed.split('/');
+      return `${parts[0].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[2]}`;
+    }
+    // YYYY-MM-DD
+    if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(trimmed)) {
+      const [y, m, d] = trimmed.split('-');
+      return `${d.padStart(2, '0')}/${m.padStart(2, '0')}/${y}`;
+    }
+    // ISO string with T (e.g. 2026-11-17T00:00:00.000Z)
+    if (trimmed.includes('T')) {
+      const datePart = trimmed.split('T')[0];
+      if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(datePart)) {
+        const [y, m, d] = datePart.split('-');
+        return `${d.padStart(2, '0')}/${m.padStart(2, '0')}/${y}`;
+      }
+    }
+  }
+  const dateObj = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (isNaN(dateObj.getTime())) {
+    const now = new Date();
+    const d = String(now.getDate()).padStart(2, '0');
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const y = now.getFullYear();
+    return `${d}/${m}/${y}`;
+  }
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const y = dateObj.getFullYear();
+  return `${d}/${m}/${y}`;
+};
+
+/**
+ * Converts a DD/MM/YYYY date string into standard ISO YYYY-MM-DD
+ */
+export const formatDDMMYYYYToISO = (dateStr) => {
+  if (!dateStr) return '';
+  const trimmed = String(dateStr).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const match = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (match) {
+    const [, d, m, y] = match;
+    return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  }
+  return trimmed;
+};
+
+/**
+ * Formats an appointment or slot time as a full 30-minute range (e.g. 09:30 AM - 10:00 AM)
+ */
+export const format30MinSlot = (apt) => {
+  if (!apt) return '09:00 AM - 09:30 AM';
+  if (typeof apt === 'string') {
+    if (apt.includes(' - ') || apt.includes(' – ')) return apt;
+    const match = apt.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+    if (!match) return apt;
+    let h = parseInt(match[1], 10);
+    let m = parseInt(match[2], 10);
+    const ampm = (match[3] || 'AM').toUpperCase();
+    if (ampm === 'PM' && h !== 12) h += 12;
+    if (ampm === 'AM' && h === 12) h = 0;
+    const d = new Date();
+    d.setHours(h, m + 30, 0, 0);
+    const endH = d.getHours();
+    const endM = d.getMinutes();
+    const endAmpm = endH >= 12 ? 'PM' : 'AM';
+    const displayH = endH % 12 || 12;
+    const pad = (n) => String(n).padStart(2, '0');
+    const startDisplayH = parseInt(match[1], 10);
+    const startStr = `${pad(startDisplayH)}:${pad(m)} ${ampm}`;
+    return `${startStr} - ${pad(displayH)}:${pad(endM)} ${endAmpm}`;
+  }
+  if (apt.slotTime && (apt.slotTime.includes(' - ') || apt.slotTime.includes(' – '))) {
+    return apt.slotTime;
+  }
+  return format30MinSlot(apt.appointmentTime || apt.slotTime || apt.time || '09:00 AM');
+};
+
+/**
+ * Checks whether an appointment is in Completed or Attended status.
+ */
+export const isAppointmentCompleted = (apt) => {
+  if (!apt) return false;
+  const status = String(apt.status || apt.Status || '').toLowerCase();
+  return status === 'completed' || status === 'attended' || Boolean(apt.isCompleted);
+};
+
+/**
+ * Normalizes any backend appointment record into the standard Doctor Portal shape.
+ */
+export const normalizeDoctorAppointment = (apt) => {
+  if (!apt || typeof apt !== 'object') return null;
+
+  const id =
+    apt.AppointmentId ??
+    apt.appointmentId ??
+    apt.id ??
+    apt.AppointmentID ??
+    `apt-${Math.random().toString(36).substr(2, 9)}`;
+
+  const doctorId = apt.DoctorId ?? apt.doctorId ?? apt.DoctorID ?? null;
+  const patientId =
+    apt.PatientId ??
+    apt.patientId ??
+    apt.patient_id ??
+    apt.PatientID ??
+    (id ? `p-${id}` : 'p-01');
+
+  // Patient Name
+  let patientName =
+    apt.PatientName ??
+    apt.patientName ??
+    apt.PatientFullName ??
+    apt.patientFullName ??
+    apt.fullName ??
+    apt.name;
+  if (!patientName && (apt.FirstName || apt.firstName)) {
+    const f = apt.FirstName || apt.firstName || '';
+    const l = apt.LastName || apt.lastName || '';
+    patientName = `${f} ${l}`.trim();
+  }
+  if (!patientName) {
+    patientName = patientId ? `Patient #${patientId}` : 'Patient';
+  }
+
+  // Date and Time resolution
+  let appointmentDate = apt.AppointmentDate ?? apt.appointmentDate ?? apt.date ?? '';
+  let appointmentTime = apt.AppointmentTime ?? apt.appointmentTime ?? apt.time ?? '';
+  let slotTime = apt.SlotTime ?? apt.slotTime ?? '';
+
+  const rawDateTime =
+    apt.AppointmentDateTime ??
+    apt.appointmentDateTime ??
+    apt.dateTime ??
+    apt.AppointmentDate;
+
+  if (rawDateTime) {
+    const str = String(rawDateTime);
+    if (str.includes('T')) {
+      const [dPart, tPart] = str.split('T');
+      if (!appointmentDate && dPart && /^\d{4}-\d{2}-\d{2}$/.test(dPart)) {
+        appointmentDate = dPart;
+      }
+      if (!appointmentTime && tPart) {
+        const cleanTime = tPart.replace('Z', '').split('.')[0];
+        const [hStr, mStr] = cleanTime.split(':');
+        let hours = parseInt(hStr, 10);
+        const mins = mStr || '00';
+        const meridian = hours >= 12 ? 'PM' : 'AM';
+        hours = hours % 12 || 12;
+        appointmentTime = `${String(hours).padStart(2, '0')}:${mins} ${meridian}`;
+      }
+    } else {
+      try {
+        const d = new Date(rawDateTime);
+        if (!isNaN(d.getTime())) {
+          if (!appointmentDate) {
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            appointmentDate = `${y}-${m}-${day}`;
+          }
+          if (!appointmentTime) {
+            let hours = d.getHours();
+            const mins = String(d.getMinutes()).padStart(2, '0');
+            const meridian = hours >= 12 ? 'PM' : 'AM';
+            hours = hours % 12 || 12;
+            appointmentTime = `${String(hours).padStart(2, '0')}:${mins} ${meridian}`;
+          }
+        }
+      } catch {}
+    }
+  }
+
+  // Format ISO (YYYY-MM-DD) for standard matching in portal filters
+  const isoDate = appointmentDate ? formatDDMMYYYYToISO(appointmentDate) : '';
+
+  if (!slotTime && appointmentTime) {
+    slotTime = format30MinSlot(appointmentTime);
+  }
+
+  // UHID / MRN
+  const uhid =
+    apt.PatientMRN ??
+    apt.patientMRN ??
+    apt.UHID ??
+    apt.uhid ??
+    apt.PatientUHID ??
+    apt.patientUhid ??
+    (patientId ? `PAT-${patientId}` : 'PAT-0001');
+
+  // Status mapping
+  const rawStatus = String(apt.Status ?? apt.status ?? 'Confirmed').trim();
+  let status = 'Confirmed';
+  const sLower = rawStatus.toLowerCase();
+  if (sLower === 'in-room' || sLower === 'in room' || sLower === 'in progress' || sLower === 'inprogress') {
+    status = 'In-Room';
+  } else if (sLower === 'waiting' || sLower === 'checked-in' || sLower === 'checkedin') {
+    status = 'Waiting';
+  } else if (sLower === 'completed' || sLower === 'done' || sLower === 'attended') {
+    status = 'Completed';
+  } else if (sLower === 'cancelled' || sLower === 'canceled') {
+    status = 'Cancelled';
+  } else if (sLower === 'scheduled' || sLower === 'confirmed' || sLower === 'booked') {
+    status = 'Confirmed';
+  } else {
+    status = rawStatus;
+  }
+
+  const chiefComplaints =
+    apt.Reason ??
+    apt.reason ??
+    apt.ChiefComplaints ??
+    apt.chiefComplaints ??
+    apt.Purpose ??
+    apt.purpose ??
+    apt.notes ??
+    'General Clinical Consultation';
+
+  const tokenNumber =
+    apt.TokenNumber ??
+    apt.tokenNumber ??
+    apt.Token ??
+    apt.token ??
+    (id ? `A-${String(id).padStart(2, '0')}` : 'A-01');
+
+  // Vitals
+  const rawVitals = apt.Vitals ?? apt.vitals ?? {};
+  const vitals = {
+    bp: rawVitals.bp || rawVitals.bloodPressure || apt.BloodPressure || apt.bp || '120/80 mmHg',
+    pulse: rawVitals.pulse || (apt.Pulse ? `${apt.Pulse} bpm` : '72 bpm'),
+    spo2: rawVitals.spo2 || (apt.Spo2 ? `${apt.Spo2}%` : '98%'),
+    temp: rawVitals.temp || (apt.Temperature ? `${apt.Temperature} °F` : '98.6 °F'),
+    weight: rawVitals.weight || (apt.Weight ? `${apt.Weight} kg` : '70 kg'),
+    height: rawVitals.height || (apt.Height ? `${apt.Height} cm` : '170 cm'),
+    bmi: rawVitals.bmi || apt.Bmi || '24.2',
+    rbs: rawVitals.rbs || (apt.Rbs ? `${apt.Rbs} mg/dL` : '110 mg/dL'),
+  };
+
+  return {
+    ...apt,
+    id: String(id),
+    appointmentId: String(id),
+    doctorId: doctorId ? String(doctorId) : null,
+    patientId: String(patientId),
+    patientName,
+    uhid,
+    age: Number(apt.Age ?? apt.age ?? 35),
+    gender: apt.Gender ?? apt.gender ?? 'Male',
+    bloodGroup: apt.BloodGroup ?? apt.bloodGroup ?? 'B+',
+    phone: apt.Phone ?? apt.phone ?? '',
+    email: apt.Email ?? apt.email ?? '',
+    appointmentDate: isoDate || appointmentDate,
+    rawDate: appointmentDate,
+    appointmentTime: appointmentTime || '10:00 AM',
+    slotTime: slotTime || '10:00 AM - 10:30 AM',
+    type: apt.Type ?? apt.type ?? 'Consultation',
+    status,
+    priority: apt.Priority ?? apt.priority ?? 'Routine',
+    tokenNumber,
+    chiefComplaints,
+    vitals,
+    allergies: Array.isArray(apt.Allergies ?? apt.allergies)
+      ? (apt.Allergies ?? apt.allergies)
+      : [apt.Allergies || apt.allergies || 'No known drug allergies (NKDA)'],
+    chronicConditions: Array.isArray(apt.ChronicConditions ?? apt.chronicConditions)
+      ? (apt.ChronicConditions ?? apt.chronicConditions)
+      : [],
+    notes: apt.Notes ?? apt.notes ?? '',
+  };
+};
+
+/**
+ * Maps a doctor appointment into a schedule event for the Schedule Page.
+ */
+export const appointmentToScheduleEvent = (apt) => {
+  if (!apt) return null;
+  const startTime = to24Hour(apt.appointmentTime || apt.slotTime?.split('-')[0] || '09:00');
+  const [h, m] = startTime.split(':').map(Number);
+  const endD = new Date();
+  endD.setHours(h, (m || 0) + 30, 0, 0);
+  const endH = String(endD.getHours()).padStart(2, '0');
+  const endM = String(endD.getMinutes()).padStart(2, '0');
+  const endTime = `${endH}:${endM}`;
+
+  let evtType = 'consultation';
+  const typeLower = (apt.type || '').toLowerCase();
+  if (typeLower.includes('follow')) evtType = 'followup';
+  else if (typeLower.includes('surgery') || typeLower.includes('ot')) evtType = 'surgery';
+  else if (typeLower.includes('ward')) evtType = 'ward_round';
+  else if (typeLower.includes('opd')) evtType = 'opd';
+
+  return {
+    id: `evt-apt-${apt.id}`,
+    appointmentId: apt.id,
+    title: apt.chiefComplaints ? `${apt.patientName} - ${apt.chiefComplaints}` : `Consultation - ${apt.patientName}`,
+    type: evtType,
+    patientName: apt.patientName,
+    patientId: apt.patientId,
+    uhid: apt.uhid,
+    tokenNumber: apt.tokenNumber,
+    date: apt.appointmentDate,
+    startTime,
+    endTime,
+    duration: '30 min',
+    allDay: false,
+    location: apt.roomNumber || apt.opdCabin || 'OPD Suite',
+    status: apt.status || 'Confirmed',
+    notes: apt.chiefComplaints || apt.notes || '',
+    reminder: '15m',
+    isAppointment: true,
+  };
+};
+
+/**
  * Normalizes AvailableDays from text "Mon,Tue,Wed" or array into an array of day codes.
  */
 export const normalizeAvailableDays = (days) => {
   if (!days) return [];
-  if (Array.isArray(days)) return days.map((d) => String(d).trim()).filter(Boolean);
+  if (Array.isArray(days)) return days.map((d) => String(d).trim()).filter((d) => Boolean(d) && !['Sun', 'Sunday'].includes(d));
   if (typeof days === 'string') {
     return days
       .split(',')
       .map((d) => d.trim())
-      .filter(Boolean);
+      .filter((d) => Boolean(d) && !['Sun', 'Sunday'].includes(d));
   }
   return [];
 };
@@ -301,6 +630,87 @@ export const doctorService = {
   deleteDoctorProfileByKey: async (key) => {
     const response = await axiosInstance.delete(`/doctor-profiles/${key}`);
     return response.data;
+  },
+
+  /**
+   * 6. Doctor Appointments API
+   * GET /doctor-appointments?date=DD/MM/YYYY
+   * Auth: Doctor Bearer token
+   *
+   * ALWAYS queries date-wise with ?date=DD/MM/YYYY to prevent heavy database loads.
+   *
+   * @param {string|Date} [dateInput] - e.g. "17/11/2026", "2026-11-17", or Date object (defaults to today)
+   * @param {string|number} [doctorId] - optional doctor ID override
+   * @returns {Promise<{ success: boolean, appointments: Array, total: number, date: string, raw: any }>}
+   */
+  getDoctorAppointments: async (dateInput = null, doctorId = null) => {
+    try {
+      // Must ALWAYS query for a specific date (defaulting to today if not supplied)
+      const targetDate = dateInput && dateInput !== 'all' ? dateInput : new Date();
+      const formattedDate = formatDateToDDMMYYYY(targetDate);
+      const params = { date: formattedDate };
+
+      if (doctorId) {
+        // Backend identifies doctor by Bearer token; pass only if explicitly needed
+      }
+
+      const response = await axiosInstance.get('/doctor-appointments', { params });
+      const res = response.data;
+
+      let rawList = [];
+      if (Array.isArray(res)) {
+        rawList = res;
+      } else if (Array.isArray(res?.data)) {
+        rawList = res.data;
+      } else if (Array.isArray(res?.appointments)) {
+        rawList = res.appointments;
+      } else if (Array.isArray(res?.result)) {
+        rawList = res.result;
+      } else if (Array.isArray(res?.data?.appointments)) {
+        rawList = res.data.appointments;
+      }
+
+      const appointments = rawList.map(normalizeDoctorAppointment).filter(Boolean);
+      return {
+        success: true,
+        appointments,
+        total: appointments.length,
+        date: params.date || 'all',
+        raw: res,
+      };
+    } catch (error) {
+      if (error.response) {
+        const { status, data } = error.response;
+        if (status === 401) {
+          throw new Error('Doctor session expired. Please log in again.');
+        }
+        throw new Error(data?.message || data?.Message || `Failed to fetch appointments (HTTP ${status})`);
+      }
+      throw error;
+    }
+  },
+
+  /**
+   * Update status of an appointment
+   * PATCH /doctor-appointments/:id/status
+   */
+  updateAppointmentStatus: async (appointmentId, status) => {
+    try {
+      const response = await axiosInstance.patch(`/doctor-appointments/${encodeURIComponent(appointmentId)}/status`, {
+        status,
+      });
+      return response.data;
+    } catch (err) {
+      // Fallback: try alternative endpoint
+      try {
+        const altResponse = await axiosInstance.patch(`/superadmin/appointments/${encodeURIComponent(appointmentId)}/status`, {
+          status,
+        });
+        return altResponse.data;
+      } catch {
+        throw err;
+      }
+    }
   },
 
   /**

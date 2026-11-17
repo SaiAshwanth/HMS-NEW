@@ -18,6 +18,7 @@ import {
   CheckCircle2,
   DollarSign,
   User,
+  X,
 } from 'lucide-react';
 import { convertTo24Hour } from '../../../services/doctorProfileService.js';
 
@@ -70,6 +71,7 @@ export const ProfilePage = () => {
   const [fieldErrors, setFieldErrors] = useState({});
   const [generalError, setGeneralError] = useState(null);
   const [successMsg, setSuccessMsg] = useState(null);
+  const [isErrorDismissed, setIsErrorDismissed] = useState(false);
 
   const [profileData, setProfileData] = useState({
     firstName: '',
@@ -103,7 +105,7 @@ export const ProfilePage = () => {
         email: activeDoctor.email || '',
         consultationFee: (() => { const fee = Number(activeDoctor.consultationFee ?? activeDoctor.ConsultationFee ?? 700); return fee === 1000 ? 700 : (fee || 700); })(),
         availableDays: Array.isArray(activeDoctor.availableDays) && activeDoctor.availableDays.length > 0
-          ? activeDoctor.availableDays
+          ? activeDoctor.availableDays.filter((d) => !['Sun', 'Sunday'].includes(d))
           : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
         opdStartTime: activeDoctor.opdStartTime || '09:00',
         opdEndTime: activeDoctor.opdEndTime || '14:00',
@@ -128,7 +130,7 @@ export const ProfilePage = () => {
   const [leaveReason, setLeaveReason] = useState('Medical Conference');
   const [coveringDoctor, setCoveringDoctor] = useState('Dr. Maya Rao (Neurology/CCU)');
 
-  const daysOfWeek = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const daysOfWeek = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
   const toggleDay = (day) => {
     const current = profileData.availableDays || [];
@@ -206,7 +208,7 @@ export const ProfilePage = () => {
         phone: profileData.phone.replace(/[^0-9]/g, '').slice(-10),
         email: profileData.email.trim(),
         consultationFee: Number(Number(profileData.consultationFee).toFixed(2)),
-        availableDays: profileData.availableDays || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+        availableDays: (profileData.availableDays || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']).filter((d) => !['Sun', 'Sunday'].includes(d)),
         opdStartTime: convertTo24Hour(profileData.opdStartTime) || '09:00',
         opdEndTime: convertTo24Hour(profileData.opdEndTime) || '14:00',
         opdCabin: (profileData.opdCabin || 'OPD Suite 201').trim(),
@@ -270,7 +272,7 @@ export const ProfilePage = () => {
       </div>
 
       {/* Backend API Error Notice */}
-      {profileError && (
+      {profileError && !isErrorDismissed && (
         <div className="p-4 rounded-2xl border border-rose-200 bg-rose-50 text-rose-900 text-xs flex items-center justify-between gap-3 shadow-2xs">
           <div className="flex items-center gap-2.5">
             <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
@@ -281,6 +283,14 @@ export const ProfilePage = () => {
             className="px-3 py-1 text-xs font-bold text-rose-800 bg-rose-100 hover:bg-rose-200 rounded-lg border border-rose-300 transition-colors cursor-pointer shrink-0"
           >
             Retry
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsErrorDismissed(true)}
+            className="p-1 text-rose-600 hover:text-rose-900 transition-colors cursor-pointer"
+            title="Dismiss error"
+          >
+            <X className="w-4 h-4" />
           </button>
         </div>
       )}
@@ -892,8 +902,8 @@ export const ProfilePage = () => {
                   OPD Available Days
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {profileData.availableDays && profileData.availableDays.length > 0 ? (
-                    profileData.availableDays.map((day) => (
+                  {profileData.availableDays && profileData.availableDays.filter((d) => !['Sun', 'Sunday'].includes(d)).length > 0 ? (
+                    profileData.availableDays.filter((day) => !['Sun', 'Sunday'].includes(day)).map((day) => (
                       <span
                         key={day}
                         className="px-2.5 py-0.5 text-xs font-bold bg-teal-50 text-teal-900 border border-teal-200 rounded-lg"

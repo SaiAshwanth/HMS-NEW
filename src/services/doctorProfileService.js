@@ -145,7 +145,7 @@ export const doctorProfileService = {
     // Normalize availableDays to Array
     let availableDays = payload.availableDays;
     if (typeof availableDays === 'string') {
-      availableDays = availableDays.split(',').map((d) => d.trim()).filter(Boolean);
+      availableDays = availableDays.split(',').map((d) => d.trim()).filter((d) => Boolean(d) && !['Sun', 'Sunday'].includes(d));
     }
     if (!Array.isArray(availableDays)) {
       availableDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
@@ -250,7 +250,7 @@ export const doctorProfileService = {
 
     let availableDays = payload.availableDays;
     if (typeof availableDays === 'string') {
-      availableDays = availableDays.split(',').map((d) => d.trim()).filter(Boolean);
+      availableDays = availableDays.split(',').map((d) => d.trim()).filter((d) => Boolean(d) && !['Sun', 'Sunday'].includes(d));
     }
 
     const opdStartTime = payload.opdStartTime ? convertTo24Hour(payload.opdStartTime) : undefined;
@@ -266,7 +266,7 @@ export const doctorProfileService = {
       phone: cleanPhone,
       email: String(payload.email || '').trim(),
       consultationFee: Number(payload.consultationFee || 0),
-      availableDays: Array.isArray(availableDays) ? availableDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+      availableDays: (Array.isArray(availableDays) ? availableDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']).filter((d) => !['Sun', 'Sunday'].includes(d)),
       opdStartTime: opdStartTime || '09:00',
       opdEndTime: opdEndTime || '14:00',
       opdCabin: payload.opdCabin || payload.roomNumber || 'OPD Suite 201',
@@ -359,7 +359,7 @@ export const doctorProfileService = {
 
     let availableDays = payload.availableDays;
     if (typeof availableDays === 'string') {
-      availableDays = availableDays.split(',').map((d) => d.trim()).filter(Boolean);
+      availableDays = availableDays.split(',').map((d) => d.trim()).filter((d) => Boolean(d) && !['Sun', 'Sunday'].includes(d));
     }
 
     const opdStartTime = payload.opdStartTime ? convertTo24Hour(payload.opdStartTime) : undefined;
@@ -375,7 +375,7 @@ export const doctorProfileService = {
       phone: cleanPhone,
       email: String(payload.email || '').trim(),
       consultationFee: Number(payload.consultationFee || 0),
-      availableDays: Array.isArray(availableDays) ? availableDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+      availableDays: (Array.isArray(availableDays) ? availableDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']).filter((d) => !['Sun', 'Sunday'].includes(d)),
       opdStartTime: opdStartTime || '09:00',
       opdEndTime: opdEndTime || '14:00',
       opdCabin: payload.opdCabin || payload.roomNumber || 'OPD Suite 201',

@@ -110,19 +110,21 @@ export const DoctorHeader = ({ onMobileMenuToggle }) => {
           </div>
         </div>
 
-        {/* Urgent Emergency Alert Trigger Button */}
+        {/* Urgent Emergency Alert Display (UI only - action commented out) */}
         <button
           type="button"
+          /* Action removed/commented out:
           onClick={() => {
             handleNavigateTab('emergency');
             openEmergencyModal();
           }}
-          className={`relative flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+          */
+          className={`relative flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-default select-none border ${
             activeEmergencyCase?.status === 'Attended'
-              ? 'bg-rose-50 text-rose-700 border-rose-300 hover:bg-rose-100 hover:border-rose-400 shadow-[0_0_12px_rgba(244,63,94,0.18)] ring-1 ring-rose-300/80'
-              : 'bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-700 hover:to-red-700 text-white border-rose-500 shadow-md shadow-rose-900/15'
+              ? 'bg-rose-50 text-rose-700 border-rose-300 shadow-[0_0_12px_rgba(244,63,94,0.18)] ring-1 ring-rose-300/80'
+              : 'bg-gradient-to-r from-rose-600 to-red-600 text-white border-rose-500 shadow-md shadow-rose-900/15'
           }`}
-          title="Emergency Cases"
+          title="Emergency Alert"
         >
           <span className="relative flex h-2 w-2">
             <span

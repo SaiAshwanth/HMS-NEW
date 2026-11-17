@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useDoctorStore } from '../stores/useDoctorStore';
+import { format30MinSlot, isAppointmentCompleted } from '../services/doctorService';
+import { DatePickerPopover } from '../components/schedule/DatePickerPopover';
 import { DoctorLayout } from '../components/layout/DoctorLayout';
 import { DoctorLogin } from './DoctorLogin';
 import { SchedulePage } from './SchedulePage';
@@ -13,6 +15,7 @@ import { MedicalRecordsPage } from './MedicalRecordsPage';
 import { ReportsPage } from './ReportsPage';
 import { ProfilePage } from './ProfilePage';
 import { AnimatedCounter } from '../components/common/AnimatedCounter';
+import { DoctorErrorBoundary } from '../components/common/DoctorErrorBoundary';
 import {
   Calendar,
   Clock,
@@ -31,6 +34,12 @@ import {
   UserPlus,
   Heart,
   ChevronRight,
+  ChevronLeft,
+  ChevronDown,
+  Eye,
+  Check,
+  CheckCircle2,
+  RefreshCw,
   Settings,
   X,
   Zap,
@@ -61,27 +70,58 @@ export const getTimeBasedGreeting = () => {
   return 'Good Night';
 };
 
+const formatDatePill = (d) => {
+  const dateObj = d instanceof Date && !isNaN(d.getTime()) ? d : new Date();
+  const day = dateObj.getDate();
+  const month = dateObj.toLocaleDateString('en-GB', { month: 'short' });
+  const year = dateObj.getFullYear();
+  return `${day} ${month} ${year}`;
+};
+
 export const DoctorDashboard = () => {
   const [searchParams, setSearchParams] = useSearchParams();
+  const doctorStore = useDoctorStore();
   const {
     isAuthenticated,
     activeDoctor,
     activeTab,
     setActiveTab,
     fetchProfile,
-    appointments,
-    admittedPatients,
+    appointments = [],
+    fetchAppointments = doctorStore.fetchAppointments,
+    loadingAppointments = doctorStore.loadingAppointments,
+    updateAppointmentStatus = doctorStore.updateAppointmentStatus,
+    admittedPatients = [],
     activeEmergencyCase,
     attendEmergencyCase,
-    notifications,
-    clinicalStats,
+    notifications = [],
+    clinicalStats = {},
     startConsultationForPatient,
     login,
     addToast,
-  } = useDoctorStore();
+  } = doctorStore;
 
   const [greeting, setGreeting] = useState(getTimeBasedGreeting);
   const [selectedAppointment, setSelectedAppointment] = useState(null);
+  const [dashboardDate, setDashboardDate] = useState(() => new Date());
+  const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
+  const [appointmentFilter, setAppointmentFilter] = useState('active'); // 'active' (completed invisible) | 'completed' | 'all'
+
+  // Date-wise fetch for the dashboard active date
+  useEffect(() => {
+    if (isAuthenticated && doctorStore?.fetchAppointments && dashboardDate) {
+      doctorStore.fetchAppointments(dashboardDate).catch(() => {});
+    }
+  }, [dashboardDate, isAuthenticated, doctorStore?.fetchAppointments]);
+
+  const handleStartConsultation = (apt) => {
+    if (!apt) return;
+    const pid = apt.patientId || apt.PatientId || apt.id;
+    startConsultationForPatient(pid, apt);
+    setSelectedAppointment(null);
+    handleTabChange('consultation');
+    addToast(`Consultation workstation launched for ${apt.patientName}.`, 'info');
+  };
   const [isAddPatientOpen, setIsAddPatientOpen] = useState(false);
   const [newPatientName, setNewPatientName] = useState('');
   const [newPatientPurpose, setNewPatientPurpose] = useState('General Consultation');
@@ -154,12 +194,19 @@ export const DoctorDashboard = () => {
     );
     const todayAppointments = matchedAppointments.length > 0 ? matchedAppointments : appointments;
 
+    const activeAppointments = appointments.filter((a) => !isAppointmentCompleted(a));
+    const completedAppointments = appointments.filter((a) => isAppointmentCompleted(a));
+    const displayedAppointments =
+      appointmentFilter === 'active'
+        ? activeAppointments
+        : appointmentFilter === 'completed'
+        ? completedAppointments
+        : appointments;
+
     const waitingOrInRoom = todayAppointments.filter(
       (a) => a.status === 'Waiting' || a.status === 'In-Room'
     );
-    const completedCount = todayAppointments.filter(
-      (a) => a.status === 'Completed'
-    ).length;
+    const completedCount = completedAppointments.length;
     const criticalAlerts = notifications.filter(
       (n) => !n.read && n.priority === 'critical'
     );
@@ -272,7 +319,7 @@ export const DoctorDashboard = () => {
             onClick={() => handleTabChange('schedule')}
             className="bg-gradient-to-b from-emerald-50/25 via-white to-white rounded-2xl p-5 border border-slate-200/90 border-t-[3.5px] border-t-emerald-600 shadow-[0_4px_20px_-2px_rgba(5,150,105,0.05),0_2px_8px_-1px_rgba(0,0,0,0.04)] hover:shadow-[0_8px_25px_-4px_rgba(5,150,105,0.09)] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer group relative overflow-hidden"
           >
-            <div className="absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r from-emerald-600 via-teal-500 to-emerald-400 opacity-90 pointer-events-none" />
+            <div className="absolute top-0 inset-x-0 h-0.5 rounded-t-2xl bg-gradient-to-r from-emerald-600 via-teal-500 to-emerald-400 opacity-90 pointer-events-none" />
             <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-100/90 flex items-center justify-center text-emerald-700 shrink-0 group-hover:scale-105 transition-transform shadow-2xs">
               <User className="w-5 h-5 text-emerald-700" />
             </div>
@@ -345,89 +392,284 @@ export const DoctorDashboard = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
           {/* Card 1: Today's Appointments Table Card (7 cols) */}
           <div className="lg:col-span-7 flex flex-col">
-            <div className="bg-white rounded-2xl border border-slate-200/90 border-t-[3.5px] border-t-emerald-600 shadow-[0_4px_20px_-2px_rgba(5,150,105,0.05),0_2px_8px_-1px_rgba(0,0,0,0.04)] hover:shadow-[0_8px_25px_-4px_rgba(5,150,105,0.09)] transition-all duration-200 relative overflow-hidden p-5 sm:p-6 flex-1 flex flex-col justify-between">
+            <div className="bg-white rounded-2xl border border-slate-200/90 border-t-[3.5px] border-t-emerald-600 shadow-[0_4px_20px_-2px_rgba(5,150,105,0.05),0_2px_8px_-1px_rgba(0,0,0,0.04)] hover:shadow-[0_8px_25px_-4px_rgba(5,150,105,0.09)] transition-all duration-200 relative z-10 p-5 sm:p-6 flex-1 flex flex-col justify-between">
               {/* Luminous Top Emerald Shimmer Accent */}
               <div className="absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r from-emerald-600 via-teal-500 to-emerald-400 opacity-90 pointer-events-none" />
 
               <div>
-                <div className="flex items-center justify-between pb-4 border-b border-slate-100 gap-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-100/90 flex items-center justify-center text-emerald-700 shrink-0 shadow-2xs">
                       <Calendar className="w-5 h-5 text-emerald-700" />
                     </div>
                     <div className="min-w-0">
-                      <h2 className="text-base font-bold text-slate-900 leading-tight whitespace-nowrap">Today's Appointments</h2>
-                      <p className="text-[11px] text-slate-500 font-medium truncate">Scheduled outpatient clinic consultations</p>
+                      <h2 className="text-base font-bold text-slate-900 leading-tight whitespace-nowrap">
+                        {dashboardDate.toDateString() === new Date().toDateString() ? "Today's Appointments" : "Doctor Appointments"}
+                      </h2>
+                      <p className="text-[11px] text-slate-500 font-medium truncate mt-0.5">
+                        {dashboardDate.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })} • Live clinical consultations
+                      </p>
                     </div>
                   </div>
-                  <button
-                    onClick={() => handleTabChange('schedule')}
-                    className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 cursor-pointer transition-colors group shrink-0 whitespace-nowrap"
-                  >
-                    <span>View All</span>
-                    <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-                  </button>
+
+                  {/* Date Navigation & Controls */}
+                  <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+                    {/* Calendar Pill Button */}
+                    <div className="relative inline-flex items-center z-30">
+                      <button
+                        type="button"
+                        data-datepicker-trigger="true"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setIsDatePickerOpen((prev) => !prev);
+                        }}
+                        className="inline-flex items-center gap-2 px-3.5 py-1.5 sm:px-4 sm:py-2 bg-white hover:bg-slate-50 border border-slate-200/90 hover:border-slate-300 rounded-full shadow-2xs text-xs font-semibold text-slate-800 transition-all cursor-pointer group select-none shrink-0"
+                        title="Click to open calendar"
+                      >
+                        <Calendar className="w-4 h-4 text-slate-500 group-hover:text-emerald-700 transition-colors shrink-0" />
+                        <span className="font-semibold text-slate-800 tracking-tight">
+                          {formatDatePill(dashboardDate)}
+                        </span>
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 text-slate-500 transition-transform duration-200 shrink-0 ${
+                            isDatePickerOpen ? 'rotate-180 text-emerald-700' : ''
+                          }`}
+                        />
+                      </button>
+
+                      {/* Dropdown Calendar Popover */}
+                      <DatePickerPopover
+                        isOpen={isDatePickerOpen}
+                        onClose={() => setIsDatePickerOpen(false)}
+                        selectedDate={dashboardDate}
+                        onSelectDate={(newDate) => {
+                          setDashboardDate(newDate);
+                          setIsDatePickerOpen(false);
+                        }}
+                        align="left"
+                      />
+                    </div>
+
+                    {/* View All / Full Schedule Link */}
+                    <button
+                      type="button"
+                      onClick={() => handleTabChange('schedule')}
+                      className="ml-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 cursor-pointer transition-colors group shrink-0 whitespace-nowrap"
+                    >
+                      <span>Full Schedule</span>
+                      <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                    </button>
+                  </div>
                 </div>
 
-                {/* Table */}
-                <div className="overflow-x-auto mt-2">
-                  <table className="w-full text-left border-collapse">
+                {/* Filter Controls: Active (completed is invisible) | Completed */}
+                <div className="flex items-center justify-between gap-2 mt-3 pt-3 border-t border-slate-100 flex-wrap">
+                  <div className="flex items-center gap-1.5 bg-slate-100/90 p-1 rounded-xl border border-slate-200/80">
+                    <button
+                      type="button"
+                      onClick={() => setAppointmentFilter('active')}
+                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                        appointmentFilter === 'active'
+                          ? 'bg-white text-emerald-800 shadow-2xs'
+                          : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      <span>Active</span>
+                      <span
+                        className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+                          appointmentFilter === 'active'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {activeAppointments.length}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setAppointmentFilter('completed')}
+                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                        appointmentFilter === 'completed'
+                          ? 'bg-white text-emerald-800 shadow-2xs'
+                          : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      <span>Completed</span>
+                      <span
+                        className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+                          appointmentFilter === 'completed'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {completedAppointments.length}
+                      </span>
+                    </button>
+                  </div>
+
+                  <span className="text-[11px] text-slate-400 font-medium hidden sm:inline">
+                    {appointmentFilter === 'active'
+                      ? 'Completed appointments are hidden'
+                      : 'Showing attended & completed patients'}
+                  </span>
+                </div>
+
+                {/* Table - Fixed UI with No Overlap, No Horizontal Scrollbar & Re-instated View Action */}
+                <div className="overflow-x-auto mt-2.5 scrollbar-none">
+                  <table className="w-full text-left border-collapse table-auto">
                     <thead>
-                      <tr className="text-[11px] font-semibold text-slate-500 bg-slate-50/70 border-b border-slate-200/80">
+                      <tr className="text-[11px] font-bold text-slate-500 bg-slate-50/70 border-b border-slate-200/80">
                         <th className="py-2.5 px-3 rounded-l-lg whitespace-nowrap">Time</th>
                         <th className="py-2.5 px-3">Patient</th>
-                        <th className="py-2.5 px-3">Purpose</th>
+                        <th className="py-2.5 px-3 hidden md:table-cell">Purpose</th>
                         <th className="py-2.5 px-3">Status</th>
-                        <th className="py-2.5 px-3 text-center rounded-r-lg">Action</th>
+                        <th className="py-2.5 px-3 text-right rounded-r-lg whitespace-nowrap">Action</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-50 text-xs">
-                      {todayAppointments.slice(0, 5).map((apt, idx) => {
-                        const isInRoom = apt.status === 'In-Room';
-                        const isWaiting = apt.status === 'Waiting';
-                        const isConfirmed = apt.status === 'Confirmed';
+                    <tbody className="divide-y divide-slate-100 text-xs">
+                      {loadingAppointments ? (
+                        <tr>
+                          <td colSpan="5" className="py-8 text-center text-xs text-slate-400">
+                            <div className="flex items-center justify-center gap-2">
+                              <RefreshCw className="w-4 h-4 animate-spin text-emerald-600" />
+                              <span>Loading appointments...</span>
+                            </div>
+                          </td>
+                        </tr>
+                      ) : displayedAppointments.length === 0 ? (
+                        <tr>
+                          <td colSpan="5" className="py-8 text-center text-xs text-slate-400">
+                            <div className="flex flex-col items-center justify-center gap-2">
+                              <CheckCircle2 className="w-7 h-7 text-emerald-400" />
+                              <p className="font-semibold text-slate-700">
+                                {appointmentFilter === 'active' && completedAppointments.length > 0
+                                  ? 'All appointments completed for this date!'
+                                  : 'No appointments scheduled'}
+                              </p>
+                              <p className="text-[11px] text-slate-400">
+                                {appointmentFilter === 'active' && completedAppointments.length > 0
+                                  ? `${completedAppointments.length} patient(s) attended and marked completed.`
+                                  : 'Patient bookings for this date will appear here dynamically'}
+                              </p>
+                              {appointmentFilter === 'active' && completedAppointments.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setAppointmentFilter('completed')}
+                                  className="mt-1 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80 text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer"
+                                >
+                                  <span>View Completed Patients ({completedAppointments.length})</span>
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ) : (
+                        displayedAppointments.slice(0, 10).map((apt, idx) => {
+                          const isCompleted = isAppointmentCompleted(apt);
+                          const isInProgress = apt.status === 'In-Room' || apt.status === 'In Progress';
+                          const isWaiting = apt.status === 'Waiting';
 
-                        return (
-                          <tr key={apt.id || idx} className="hover:bg-emerald-50/30 transition-colors">
-                            <td className="py-3 px-3 font-semibold text-slate-700 whitespace-nowrap">
-                              {apt.appointmentTime || apt.slotTime?.split(' - ')[0] || '09:00 AM'}
-                            </td>
-                            <td className="py-3 px-3 min-w-[130px]">
-                              <span className="font-semibold text-slate-900 block truncate">
-                                {apt.patientName}
-                              </span>
-                              <span className="text-[11px] text-slate-400 font-mono block">
-                                {apt.uhid} • {apt.age}y/{apt.gender}
-                              </span>
-                            </td>
-                            <td className="py-3 px-3 text-slate-500 max-w-[170px] truncate">
-                              {apt.chiefComplaints || apt.type || 'Consultation'}
-                            </td>
-                            <td className="py-3 px-3">
-                              <span
-                                className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${isInRoom
-                                    ? 'bg-teal-50 text-teal-800 border-teal-200/80'
-                                    : isWaiting
-                                      ? 'bg-amber-50 text-amber-800 border-amber-200/80'
-                                      : isConfirmed
-                                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200/80'
-                                        : 'bg-purple-50 text-purple-800 border-purple-200/80'
+                          return (
+                            <tr
+                              key={apt.id || idx}
+                              onClick={() => setSelectedAppointment(apt)}
+                              className={`transition-colors border-b cursor-pointer ${
+                                isCompleted
+                                  ? 'bg-slate-50/70 hover:bg-slate-100 border-slate-200/90 text-slate-600'
+                                  : 'bg-white hover:bg-emerald-50/50 border-slate-100/90 text-slate-800'
+                              }`}
+                            >
+                              <td className="py-2.5 px-3 whitespace-nowrap">
+                                <div className="flex items-center gap-1.5">
+                                  {isCompleted && (
+                                    <Check className="w-3.5 h-3.5 text-emerald-600/80 shrink-0" title="Completed slot" />
+                                  )}
+                                  <span className={`text-xs ${isCompleted ? 'font-medium text-slate-500' : 'font-bold text-slate-800'}`}>
+                                    {format30MinSlot(apt)}
+                                  </span>
+                                </div>
+                              </td>
+
+                              <td className="py-2.5 px-3">
+                                <span className={`block truncate max-w-[140px] sm:max-w-[180px] text-xs ${
+                                  isCompleted ? 'font-medium text-slate-700' : 'font-extrabold text-slate-900'
+                                }`}>
+                                  {apt.patientName}
+                                </span>
+                                <span className="text-[10px] text-slate-400 font-mono block truncate">
+                                  {apt.uhid} • {apt.age}y/{apt.gender?.[0] || 'M'}
+                                </span>
+                              </td>
+
+                              <td className="py-2.5 px-3 hidden md:table-cell text-slate-500 text-[11px] truncate max-w-[140px]">
+                                {apt.chiefComplaints || apt.type || 'Consultation'}
+                              </td>
+
+                              <td className="py-2.5 px-3 whitespace-nowrap">
+                                <span
+                                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                                    isCompleted
+                                      ? 'bg-slate-100 text-slate-600 border-slate-200'
+                                      : isInProgress
+                                      ? 'bg-teal-50 text-teal-800 border-teal-200'
+                                      : isWaiting
+                                      ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                      : 'bg-emerald-50 text-emerald-800 border-emerald-200'
                                   }`}
-                              >
-                                {isInRoom ? 'In Progress' : isWaiting ? 'Waiting' : apt.status || 'Confirmed'}
-                              </span>
-                            </td>
-                            <td className="py-3 px-3 text-center">
-                              <button
-                                onClick={() => setSelectedAppointment(apt)}
-                                className="px-3.5 py-1 rounded-lg text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/70 transition-colors cursor-pointer whitespace-nowrap"
-                              >
-                                View
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })}
+                                >
+                                  <span
+                                    className={`w-1.5 h-1.5 rounded-full ${
+                                      isCompleted
+                                        ? 'bg-slate-400'
+                                        : isInProgress
+                                        ? 'bg-teal-600'
+                                        : isWaiting
+                                        ? 'bg-amber-500'
+                                        : 'bg-emerald-600'
+                                    }`}
+                                  />
+                                  <span>
+                                    {isCompleted ? 'Completed' : isInProgress ? 'In Progress' : apt.status || 'Confirmed'}
+                                  </span>
+                                </span>
+                              </td>
+
+                              <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                                <div className="flex items-center justify-end gap-1.5">
+                                  {/* Direct Consultation Action Button */}
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleStartConsultation(apt);
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-2xs transition-colors flex items-center gap-1 cursor-pointer"
+                                    title="Start Consultation"
+                                  >
+                                    <Stethoscope className="w-3 h-3" />
+                                    <span>Consult</span>
+                                  </button>
+
+                                  {/* View Modal Action Button */}
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setSelectedAppointment(apt);
+                                    }}
+                                    className="px-2 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:text-emerald-800 hover:bg-slate-100 border border-slate-200 transition-colors flex items-center gap-1 cursor-pointer"
+                                    title="View Details"
+                                  >
+                                    <Eye className="w-3.5 h-3.5" />
+                                    <span>View</span>
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -822,7 +1064,7 @@ export const DoctorDashboard = () => {
                   <div>
                     <span className="text-slate-400 block text-[11px]">Appointment Slot</span>
                     <strong className="text-slate-800 text-sm font-semibold">
-                      {selectedAppointment.appointmentTime || selectedAppointment.slotTime || '09:30 AM'}
+                      {format30MinSlot(selectedAppointment)}
                     </strong>
                   </div>
                   <div>
@@ -865,24 +1107,47 @@ export const DoctorDashboard = () => {
                 )}
               </div>
 
-              <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-2.5">
-                <button
-                  onClick={() => setSelectedAppointment(null)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
-                >
-                  Close
-                </button>
-                <button
-                  onClick={() => {
-                    startConsultationForPatient(selectedAppointment.patientId);
-                    setSelectedAppointment(null);
-                    handleTabChange('consultation');
-                  }}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 shadow-sm transition-colors cursor-pointer flex items-center gap-1.5"
-                >
-                  <Stethoscope className="w-3.5 h-3.5 text-emerald-200" />
-                  <span>Launch Consultation</span>
-                </button>
+              <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-2.5">
+                <div>
+                  {!isAppointmentCompleted(selectedAppointment) ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (updateAppointmentStatus) {
+                          updateAppointmentStatus(selectedAppointment.id, 'Completed');
+                        }
+                        setSelectedAppointment((prev) => ({ ...prev, status: 'Completed' }));
+                        addToast(`Appointment marked as Completed.`, 'success');
+                      }}
+                      className="px-3 py-1.5 rounded-xl text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition-colors cursor-pointer flex items-center gap-1.5"
+                    >
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Mark as Completed</span>
+                    </button>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Completed</span>
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedAppointment(null)}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleStartConsultation(selectedAppointment)}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 shadow-sm transition-colors cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Stethoscope className="w-3.5 h-3.5 text-emerald-200" />
+                    <span>Launch Consultation</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -985,15 +1250,20 @@ export const DoctorDashboard = () => {
           exit={{ opacity: 0, y: -6 }}
           transition={{ duration: 0.18, ease: 'easeOut' }}
         >
-          {activeTab === 'dashboard' && renderDashboardOverview()}
-          {(activeTab === 'schedule' || activeTab === 'appointments') && <SchedulePage />}
-          {(activeTab === 'emergency' || activeTab === 'emergency-cases') && <EmergencyCasesPage />}
-          {activeTab === 'consultation' && <ConsultationPage />}
-          {activeTab === 'prescriptions' && <PrescriptionsPage />}
-          {(activeTab === 'ipd' || activeTab === 'patients') && <AdmittedPatientsPage />}
-          {(activeTab === 'emr' || activeTab === 'medical-records') && <MedicalRecordsPage />}
-          {(activeTab === 'reports' || activeTab === 'analytics' || activeTab === 'reports-analytics') && <ReportsPage />}
-          {(activeTab === 'profile' || activeTab === 'settings') && <ProfilePage />}
+          <DoctorErrorBoundary
+            key={activeTab}
+            onNavigateDashboard={() => handleTabChange('dashboard')}
+          >
+            {activeTab === 'dashboard' && renderDashboardOverview()}
+            {(activeTab === 'schedule' || activeTab === 'appointments') && <SchedulePage />}
+            {(activeTab === 'emergency' || activeTab === 'emergency-cases') && <EmergencyCasesPage />}
+            {activeTab === 'consultation' && <ConsultationPage />}
+            {activeTab === 'prescriptions' && <PrescriptionsPage />}
+            {(activeTab === 'ipd' || activeTab === 'patients') && <AdmittedPatientsPage />}
+            {(activeTab === 'emr' || activeTab === 'medical-records') && <MedicalRecordsPage />}
+            {(activeTab === 'reports' || activeTab === 'analytics' || activeTab === 'reports-analytics') && <ReportsPage />}
+            {(activeTab === 'profile' || activeTab === 'settings') && <ProfilePage />}
+          </DoctorErrorBoundary>
         </motion.div>
       </AnimatePresence>
     </DoctorLayout>

@@ -122,13 +122,7 @@ export const AdmittedPatientsPage = () => {
 
   // Calculate Metrics from activeAdmitted
   const totalAdmittedCount = activeAdmitted.length || 12;
-  const maleCount =
-    activeAdmitted.filter((p) => (p.gender || '').toLowerCase() === 'male')
-      .length || 7;
-  const femaleCount =
-    activeAdmitted.filter((p) => (p.gender || '').toLowerCase() === 'female')
-      .length || 5;
-  const dischargedCount = 2; // Discharged today metric matching picture
+  const dischargedCount = 2; // Discharged today metric
 
   // Filtered patients based on search
   const filteredPatients = useMemo(() => {
@@ -165,25 +159,6 @@ export const AdmittedPatientsPage = () => {
   const handleOpenEMR = (p) => {
     setSelectedPatientId(p.uhid);
     setActiveTab('emr');
-  };
-
-  // Avatar Color Theme Helper matching picture colors
-  const getAvatarTheme = (index) => {
-    const themes = [
-      { bg: 'bg-[#DBEAFE]', text: 'text-[#1D4ED8]' }, // Blue (RS)
-      { bg: 'bg-[#F3E8FF]', text: 'text-[#7E22CE]' }, // Purple (PS)
-      { bg: 'bg-[#DCFCE7]', text: 'text-[#15803D]' }, // Green (AK)
-      { bg: 'bg-[#FFE4E6]', text: 'text-[#BE123C]' }, // Pink/Rose (SL)
-    ];
-    return themes[index % themes.length];
-  };
-
-  // Get Initials Helper (e.g. "Ravi Kumar S" -> "RS")
-  const getInitials = (name) => {
-    if (!name) return 'PT';
-    const parts = name.trim().split(' ');
-    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   };
 
   // Condition Badge Helper matching picture styling
@@ -390,9 +365,9 @@ export const AdmittedPatientsPage = () => {
       </div>
 
       {/* ========================================================================= */}
-      {/* 2. FOUR SUMMARY METRIC CARDS                                              */}
+      {/* 2. SUMMARY METRIC CARDS                                                   */}
       {/* ========================================================================= */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {/* Card 1: Total Admitted */}
         <div className="bg-gradient-to-br from-white via-blue-50/30 to-blue-50/60 rounded-2xl p-4 sm:p-5 border border-blue-200/90 shadow-2xs hover:shadow-xs hover:border-blue-300 transition-all duration-200 flex items-center gap-4 group">
           <div className="w-12 h-12 rounded-full bg-blue-100/70 text-[#2563EB] border border-blue-200/60 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -408,37 +383,7 @@ export const AdmittedPatientsPage = () => {
           </div>
         </div>
 
-        {/* Card 2: Male */}
-        <div className="bg-gradient-to-br from-white via-emerald-50/30 to-emerald-50/60 rounded-2xl p-4 sm:p-5 border border-emerald-200/90 shadow-2xs hover:shadow-xs hover:border-emerald-300 transition-all duration-200 flex items-center gap-4 group">
-          <div className="w-12 h-12 rounded-full bg-emerald-100/70 text-[#059669] border border-emerald-200/60 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-            <User className="w-6 h-6" />
-          </div>
-          <div>
-            <span className="text-[11px] font-semibold text-slate-500 block leading-tight">
-              Male
-            </span>
-            <span className="text-2xl font-black text-slate-900 mt-1 block leading-none">
-              {maleCount}
-            </span>
-          </div>
-        </div>
-
-        {/* Card 3: Female */}
-        <div className="bg-gradient-to-br from-white via-purple-50/30 to-purple-50/60 rounded-2xl p-4 sm:p-5 border border-purple-200/90 shadow-2xs hover:shadow-xs hover:border-purple-300 transition-all duration-200 flex items-center gap-4 group">
-          <div className="w-12 h-12 rounded-full bg-purple-100/70 text-[#9333EA] border border-purple-200/60 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-            <User className="w-6 h-6" />
-          </div>
-          <div>
-            <span className="text-[11px] font-semibold text-slate-500 block leading-tight">
-              Female
-            </span>
-            <span className="text-2xl font-black text-slate-900 mt-1 block leading-none">
-              {femaleCount}
-            </span>
-          </div>
-        </div>
-
-        {/* Card 4: Discharged Today */}
+        {/* Card 2: Discharged Today */}
         <div className="bg-gradient-to-br from-white via-orange-50/30 to-orange-50/60 rounded-2xl p-4 sm:p-5 border border-orange-200/90 shadow-2xs hover:shadow-xs hover:border-orange-300 transition-all duration-200 flex items-center gap-4 group">
           <div className="w-12 h-12 rounded-full bg-orange-100/70 text-[#EA580C] border border-orange-200/60 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
             <BedDouble className="w-6 h-6" />
@@ -479,14 +424,14 @@ export const AdmittedPatientsPage = () => {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200/90 bg-slate-50/80 text-xs font-bold text-slate-800 tracking-tight">
-                <th className="py-3.5 pl-6 pr-3 w-16">S.No</th>
-                <th className="py-3.5 px-3 min-w-[200px]">Patient Name</th>
-                <th className="py-3.5 px-3 min-w-[120px]">Age / Gender</th>
-                <th className="py-3.5 px-3 min-w-[120px]">UHID</th>
-                <th className="py-3.5 px-3 min-w-[140px]">Admitted On</th>
-                <th className="py-3.5 px-3 min-w-[150px]">Ward / Bed No</th>
-                <th className="py-3.5 px-3 min-w-[150px]">Condition</th>
-                <th className="py-3.5 pr-6 pl-3 w-20 text-center">Actions</th>
+                <th className="py-3.5 pl-6 pr-3 w-16 whitespace-nowrap">S.No</th>
+                <th className="py-3.5 px-3 whitespace-nowrap">Patient Name</th>
+                <th className="py-3.5 px-3 whitespace-nowrap">Age / Gender</th>
+                <th className="py-3.5 px-3 whitespace-nowrap">UHID</th>
+                <th className="py-3.5 px-3 whitespace-nowrap">Admitted On</th>
+                <th className="py-3.5 px-3 whitespace-nowrap">Ward / Bed No</th>
+                <th className="py-3.5 px-3 whitespace-nowrap">Condition</th>
+                <th className="py-3.5 pr-6 pl-3 w-20 text-center whitespace-nowrap">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
@@ -499,7 +444,6 @@ export const AdmittedPatientsPage = () => {
               ) : (
                 paginatedPatients.map((p, idx) => {
                   const sNo = (currentPage - 1) * pageSize + idx + 1;
-                  const avatarTheme = getAvatarTheme(sNo - 1);
                   const isExpanded = expandedPatientId === p.id;
 
                   return (
@@ -516,21 +460,14 @@ export const AdmittedPatientsPage = () => {
                         </td>
 
                         {/* 2. Patient Name with Initials Badge */}
-                        <td className="py-4 px-3">
-                          <div className="flex items-center gap-3">
-                            <div
-                              className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0 shadow-2xs ${avatarTheme.bg} ${avatarTheme.text}`}
-                            >
-                              {getInitials(p.patientName)}
-                            </div>
-                            <span className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
-                              {formatPersonName(p.patientName)}
-                            </span>
-                          </div>
+                        <td className="py-4 px-3 whitespace-nowrap">
+                          <span className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
+                            {formatPersonName(p.patientName)}
+                          </span>
                         </td>
 
                         {/* 3. Age / Gender */}
-                        <td className="py-4 px-3 font-medium text-slate-600">
+                        <td className="py-4 px-3 whitespace-nowrap font-medium text-slate-600">
                           {p.age} / {p.gender}
                         </td>
 
@@ -560,13 +497,13 @@ export const AdmittedPatientsPage = () => {
                         </td>
 
                         {/* 7. Condition Badge */}
-                        <td className="py-4 px-3">
+                        <td className="py-4 px-3 whitespace-nowrap">
                           {renderConditionBadge(p.condition || p.vitals?.cmoGrade)}
                         </td>
 
                         {/* 8. Actions (⋮ Menu) */}
                         <td
-                          className="py-4 pr-6 pl-3 text-center"
+                          className="py-4 pr-6 pl-3 text-center whitespace-nowrap"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <div className="relative inline-block text-left">
