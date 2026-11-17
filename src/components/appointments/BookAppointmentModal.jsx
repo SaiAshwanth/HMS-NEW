@@ -23,7 +23,7 @@ import {
   BadgeAlert,
   ClipboardList,
 } from 'lucide-react';
-import { fetchSpecializations, fetchDoctorsBySpecialization } from '../../services/specialityDoctorService.js';
+import { fetchDepartments, fetchDoctorsBySpecialization } from '../../services/specialityDoctorService.js';
 import { doctorAvailabilityService } from '../../services/doctorAvailabilityService.js';
 import { extractApiError } from '../../portals/superadmin/context/HMSContext.jsx';
 import { formatPersonName, formatDoctorDisplayName } from '../../utils/format.jsx';
@@ -207,13 +207,15 @@ export const BookAppointmentModal = ({
     };
   });
 
-  // PDF step 1: specialities (GET /doctors/specializations), each time the popup opens (or Try again is clicked)
+  // Step 1: specialities = department names (GET /doctors/departments; /doctors/specializations was removed),
+  // each time the popup opens (or Try again is clicked)
   useEffect(() => {
     if (!isOpen) return;
     setSpecialitiesError('');
     setLoadingSpecialities(true);
-    fetchSpecializations()
-      .then((list) => {
+    fetchDepartments()
+      .then((depts) => {
+        const list = depts.map((d) => d.name);
         setSpecialities(list);
         setSpeciality((s) => s || list[0] || '');
       })
@@ -259,7 +261,7 @@ export const BookAppointmentModal = ({
         const want = speciality.trim().toLowerCase();
         const list = all.filter((d) => {
           // Specialization was renamed Department in the DB; read either
-          const own = d.raw?.Specialization ?? d.raw?.specialization ?? d.raw?.Department ?? d.raw?.department ?? d.raw?.specialty;
+          const own = d.raw?.departmentName ?? d.raw?.DepartmentName ?? d.raw?.Specialization ?? d.raw?.specialization ?? d.raw?.Department ?? d.raw?.department;
           return !own || String(own).trim().toLowerCase() === want;
         });
         setDoctors(list);

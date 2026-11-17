@@ -1664,6 +1664,8 @@ export const HMSProvider = ({ children }) => {
       opdCabin: merged.opdCabin || merged.roomNumber || 'OPD Suite 201',
       dutyStatus: 'Inactive',
       registrationNumber: merged.registrationNumber || merged.licenseNumber || null,
+      // PUT /doctor-profiles/:key requires it; the list sends ISO, the API takes YYYY-MM-DD
+      dateOfJoining: String(merged.dateOfJoining || merged.joiningDate || '').slice(0, 10) || null,
     };
 
     try {

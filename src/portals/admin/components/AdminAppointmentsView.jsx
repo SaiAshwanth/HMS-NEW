@@ -321,8 +321,9 @@ const AppointmentDetailModal = ({ appointmentId, onClose }) => {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5 text-xs">
                       {filled.map(([label, value]) => (
                         <div key={label} className="flex justify-between gap-3 border-b border-slate-50 pb-1.5">
-                          <span className="text-slate-500">{label}</span>
-                          <span className="font-semibold text-slate-900 text-right break-words">{String(value)}</span>
+                          <span className="text-slate-500 shrink-0">{label}</span>
+                          {/* min-w-0 + break-all so long unbroken values (guest MRNs) wrap instead of overflowing */}
+                          <span className="font-semibold text-slate-900 text-right min-w-0 break-all">{String(value)}</span>
                         </div>
                       ))}
                     </div>

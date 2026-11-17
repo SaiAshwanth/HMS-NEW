@@ -1,5 +1,6 @@
 import axiosInstance from '../../../axios/axios';
 import { normalizeAppointment } from '../../../services/superAdminAppointmentService.js';
+import { fetchDepartments } from '../../../services/specialityDoctorService.js';
 
 // The appointments API takes dates as DD/MM/YYYY; <input type="date"> gives YYYY-MM-DD
 const toDDMMYYYY = (ymd) => {
@@ -260,13 +261,10 @@ export const adminService = {
   getDoctorsPage: (opts) => getPage('/doctor-profiles', opts, normalizeDoctorRecord),
 
   /**
-   * Unique doctor specializations, A to Z
-   * GET /api/v1/doctors/specializations
+   * Department names for the doctor filter (same names filter[departmentName] matches)
+   * GET /api/v1/doctors/departments
    */
-  getSpecializations: async () => {
-    const res = await axiosInstance.get('/doctors/specializations');
-    return res.data?.data || [];
-  },
+  getSpecializations: async () => (await fetchDepartments()).map((d) => d.name),
 
   /**
    * Active doctors of one speciality (no paging, so the full list comes back)

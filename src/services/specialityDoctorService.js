@@ -129,7 +129,7 @@ export const fetchDoctorsBySpecialization = async (specialization) => {
       .map((doc) => {
         const doctorId = doc.DoctorId ?? doc.doctorId ?? doc.id;
         const doctorName = doc.DoctorName || doc.doctorName || doc.name || `Dr. ${doc.FirstName || doc.firstName || ''} ${doc.LastName || doc.lastName || ''}`.trim();
-        const spec = doc.Specialization || doc.specialization || doc.specialty || specialization;
+        const spec = doc.departmentName || doc.DepartmentName || doc.Specialization || doc.specialization || doc.specialty || specialization;
         const fee = doc.ConsultationFee ?? doc.consultationFee ?? doc.fee;
         const days = doc.AvailableDays ?? doc.availableDays;
         const shift = doc.ShiftTime ?? doc.shiftTime;
