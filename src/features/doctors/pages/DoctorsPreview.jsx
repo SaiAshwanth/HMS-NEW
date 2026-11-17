@@ -182,17 +182,28 @@ export const DoctorsPreviewSection = () => {
     if (Array.isArray(storeDoctors) && storeDoctors.length > 0) {
       const mappedDocs = storeDoctors.map((doc, idx) => {
         const fallbackDoc = DOCTORS_DATA[idx % DOCTORS_DATA.length] || DOCTORS_DATA[0];
-        const specId = (doc.specialization || doc.specialty || doc.department || 'cardiology')
-          .toLowerCase()
-          .replace(/[^a-z]/g, '');
+        const specName =
+          doc.DepartmentName ||
+          doc.departmentName ||
+          doc.Department ||
+          doc.department ||
+          doc.specialization ||
+          doc.specialty ||
+          fallbackDoc.speciality;
+        const specId = specName.toLowerCase().replace(/[^a-z]/g, '');
+        const doctorName = doc.DoctorName || doc.doctorName || doc.name || fallbackDoc.name;
 
         return {
           id: doc.id ?? fallbackDoc.id,
           doctorId: doc.doctorId || doc.DoctorId || fallbackDoc.doctorId,
           username: doc.username || '',
-          name: doc.name || fallbackDoc.name,
-          title: doc.title || `${doc.qualification || fallbackDoc.qualifications?.[0] || 'MBBS'} • ${doc.specialization || doc.specialty || 'Consultant'}`,
-          speciality: doc.specialization || doc.specialty || fallbackDoc.speciality,
+          name: doctorName,
+          title: doc.title || `${doc.qualification || fallbackDoc.qualifications?.[0] || 'MBBS'} • ${specName}`,
+          speciality: specName,
+          specialization: specName,
+          department: specName,
+          DepartmentName: specName,
+          DepartmentId: doc.DepartmentId || doc.departmentId || null,
           specialityId: DEPT_THEMES[specId] ? specId : fallbackDoc.specialityId,
           qualifications: doc.qualifications || fallbackDoc.qualifications,
           experience: Number(doc.experience ?? doc.yearsOfExperience ?? fallbackDoc.experience),
@@ -200,7 +211,7 @@ export const DoctorsPreviewSection = () => {
           rating: Number(doc.rating || fallbackDoc.rating || 4.9),
           availableDays: doc.availableDays || fallbackDoc.availableDays,
           image: doc.image || doc.avatar || fallbackDoc.image,
-          bio: doc.bio || `Specialist with over ${doc.yearsOfExperience || doc.experience || fallbackDoc.experience} years of clinical excellence in ${doc.specialization || doc.specialty || fallbackDoc.speciality}.`,
+          bio: doc.bio || `Specialist with clinical excellence in ${specName}.`,
           quote: doc.quote || fallbackDoc.quote || 'Medicine is the art of restoring health through precision and empathy.',
           keyTreatments: doc.keyTreatments || fallbackDoc.keyTreatments || ['Clinical Consultation', 'Advanced Diagnostics'],
           isChiefConsultant: Boolean(doc.isChiefConsultant ?? fallbackDoc.isChiefConsultant ?? false),

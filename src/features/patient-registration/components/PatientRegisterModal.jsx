@@ -42,21 +42,41 @@ export const PatientRegisterModal = () => {
     return dedupe(rawList)
       .map((d) => {
         const id = String(d.id ?? d.doctorId ?? d.DoctorId ?? '');
-        const name = d.first_name || d.last_name
-          ? `Dr. ${[d.first_name, d.last_name].filter(Boolean).join(' ')}`
-          : (d.name || d.fullName || d.FullName || `Dr. ${id}`);
-        const specialization = d.specialization || d.specialty || d.department || '';
-        const fee = d.consultation_fee ?? d.consultationFee ?? d.ConsultationFee ?? d.fee ?? 500;
+        const rawName =
+          d.DoctorName ||
+          d.doctorName ||
+          d.name ||
+          d.fullName ||
+          d.FullName ||
+          (d.first_name || d.last_name ? [d.first_name, d.last_name].filter(Boolean).join(' ') : `Specialist ${id}`);
+        const name = String(rawName).startsWith('Dr.') ? String(rawName) : `Dr. ${rawName}`;
+        const specialization =
+          d.DepartmentName ||
+          d.departmentName ||
+          d.Department ||
+          d.department ||
+          d.specialization ||
+          d.specialty ||
+          'General Medicine';
+        const deptId = d.DepartmentId ?? d.departmentId ?? null;
+        const fee = d.consultation_fee ?? d.consultationFee ?? d.ConsultationFee ?? d.fee ?? 1000;
         return {
           ...d,
           id,
+          doctorId: id,
+          DoctorId: Number(id) || id,
           name,
+          fullName: name,
           specialization,
           specialty: specialization,
+          department: specialization,
+          DepartmentName: specialization,
+          DepartmentId: deptId,
+          departmentId: deptId,
           first_name: d.first_name || '',
           last_name: d.last_name || '',
           consultationFee: fee,
-          _isLive: Boolean(isLive || d._isLive),
+          _isLive: Boolean(isLive || d._isLive || d.DoctorId !== undefined || d.DepartmentId !== undefined),
         };
       })
       .filter((d) => d.id);
@@ -158,6 +178,17 @@ export const PatientRegisterModal = () => {
     };
   }, [isPatientRegisterModalOpen]);
 
+  // Synchronize live doctors from landingStore whenever updated
+  useEffect(() => {
+    if (Array.isArray(storeDoctors) && storeDoctors.length > 0) {
+      setDoctorsList(formatDoctorList(storeDoctors, true));
+      const dynamicSpecs = [...new Set(storeDoctors.map((d) => d.DepartmentName || d.department || d.specialization).filter(Boolean))];
+      if (dynamicSpecs.length > 0) {
+        setSpecialitiesList(dynamicSpecs);
+      }
+    }
+  }, [storeDoctors]);
+
   // Load Specialities and All Doctors dynamically from landingStore when modal opens
   useEffect(() => {
     if (!isPatientRegisterModalOpen) return;
@@ -167,13 +198,13 @@ export const PatientRegisterModal = () => {
       try {
         setIsLoadingSpecialities(true);
         setIsLoadingDoctors(true);
-        const [specs, docs] = await Promise.all([
-          fetchSpecialities(),
-          fetchDoctors(),
-        ]);
-        if (isMounted) {
-          if (Array.isArray(specs) && specs.length > 0) setSpecialitiesList(specs);
-          if (Array.isArray(docs) && docs.length > 0) setDoctorsList(formatDoctorList(docs, true));
+        const docs = await fetchDoctors(null, true);
+        if (isMounted && Array.isArray(docs) && docs.length > 0) {
+          setDoctorsList(formatDoctorList(docs, true));
+          const dynamicSpecs = [...new Set(docs.map((d) => d.DepartmentName || d.department || d.specialization).filter(Boolean))];
+          if (dynamicSpecs.length > 0) {
+            setSpecialitiesList(dynamicSpecs);
+          }
         }
       } catch (err) {
         console.debug('PatientRegisterModal load note:', err.message);
@@ -189,7 +220,7 @@ export const PatientRegisterModal = () => {
     return () => {
       isMounted = false;
     };
-  }, [isPatientRegisterModalOpen, fetchDoctors, fetchSpecialities]);
+  }, [isPatientRegisterModalOpen, fetchDoctors]);
 
   // Two-way dropdown logic: Handle Department / Speciality selection (Instant Client-side Zero-Network Filter)
   const handleDepartmentChange = (specValue) => {
@@ -208,11 +239,11 @@ export const PatientRegisterModal = () => {
     if (filtered?.length > 0) {
       setDoctorsList(formatDoctorList(filtered, true));
     } else {
-      const fallbackFiltered = initialDoctors.filter((d) => {
-        const s = (d.specialty || d.specialization || d.department || '').toLowerCase();
+      const fallbackFiltered = (storeDoctors?.length > 0 ? storeDoctors : initialDoctors).filter((d) => {
+        const s = (d.DepartmentName || d.specialty || d.specialization || d.department || '').toLowerCase();
         return s.includes(chosenSpec.toLowerCase()) || chosenSpec.toLowerCase().includes(s);
       });
-      setDoctorsList(formatDoctorList(fallbackFiltered.length > 0 ? fallbackFiltered : initialDoctors, false));
+      setDoctorsList(formatDoctorList(fallbackFiltered.length > 0 ? fallbackFiltered : storeDoctors || initialDoctors, true));
     }
   };
 
@@ -1587,7 +1618,7 @@ export const PatientRegisterModal = () => {
                   ) : (
                     <>
                       <CheckCircle2 className="w-4 h-4" />
-                      Register Patient at Lunar Hospitals
+                      at Lunar Hospitals
                     </>
                   )}
                 </button>
