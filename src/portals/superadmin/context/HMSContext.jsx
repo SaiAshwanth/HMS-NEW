@@ -115,7 +115,7 @@ export const normalizeDoctorRecord = (d) => {
   }
 
   const opdTimings = d.opdTimings || `${opdStartTime} - ${opdEndTime}`;
-  const specialty = d.specialization || d.specialty || d.Specialization || 'Cardiology';
+  const specialty = d.departmentName || d.DepartmentName || d.specialization || d.specialty || d.Specialization || 'Cardiology';
   const licenseNumber = d.registrationNumber || d.RegistrationNumber || d.licenseNumber || (doctorId ? `NMC/842${doctorId}/2020` : 'NMC/84210/2020');
   const roomNumber = d.opdCabin || d.OpdCabin || d.roomNumber || (doctorId ? `OPD Suite ${200 + (Number(doctorId) || 1)}` : 'OPD Suite 201');
 
@@ -601,6 +601,7 @@ export const buildDoctorRegistrationPayload = (doctorData) => {
     firstName: (firstName || '').trim(),
     lastName: lastName ? lastName.trim() : null,
     gender: gender || 'Male',
+    departmentId: doctorData.departmentId ?? null,
     specialization: (specialty || specialization || 'Cardiology').trim(),
     yearsOfExperience: Number(experience ?? yearsOfExperience ?? 10),
     qualificationDegree: (qualification || qualificationDegree || 'MBBS').trim(),
@@ -1650,6 +1651,7 @@ export const HMSProvider = ({ children }) => {
       firstName: fName || 'Doctor',
       lastName: lName !== undefined ? lName : null,
       gender: merged.gender || 'Male',
+      departmentId: merged.departmentId ?? null,
       specialization: merged.specialization || merged.specialty || 'General Medicine',
       yearsOfExperience: Number(merged.yearsOfExperience ?? merged.experience ?? 0),
       qualificationDegree: merged.qualificationDegree || merged.qualification || 'MBBS',

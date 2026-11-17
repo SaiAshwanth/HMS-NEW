@@ -345,6 +345,9 @@ export const BookAppointmentModal = ({
     try {
       result = await bookAppointment({
         doctorId,
+        // Booking now requires the doctor's department (Specialization -> Department rename)
+        departmentId:
+          doctorRaw.DepartmentId ?? doctorRaw.departmentId ?? doctorRaw.DepartmentID ?? doctorRaw.Department?.DepartmentId ?? doctorRaw.department?.departmentId,
         patientId: patient.PatientId,
         appointmentDateTime: `${date}T${slot}`,
         appointmentType,

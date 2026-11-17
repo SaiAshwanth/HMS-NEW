@@ -250,7 +250,7 @@ const AppointmentDetailModal = ({ appointmentId, onClose }) => {
       'Doctor',
       [
         ['Name', apt.doctorName ? formatDoctorDisplayName(apt.doctorName) : ''],
-        ['Speciality', pick('Specialization', 'specialization', 'department')],
+        ['Speciality', pick('departmentName', 'DepartmentName', 'Specialization', 'specialization', 'department')],
         ['Consultation Fee', fee !== '' ? `₹${Number(fee).toLocaleString('en-IN')}` : ''],
         ['Doctor ID', pick('doctorId')],
       ],

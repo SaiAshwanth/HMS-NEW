@@ -162,7 +162,7 @@ export const doctorProfileService = {
       firstName: String(payload.firstName || '').trim(),
       lastName: payload.lastName ? String(payload.lastName).trim() : null,
       gender: String(payload.gender || '').trim(),
-      specialization: String(payload.specialization || payload.specialty || '').trim(),
+      departmentId: Number(payload.departmentId) || null,
       yearsOfExperience: Number(payload.yearsOfExperience ?? payload.experience ?? 0),
       qualificationDegree: String(payload.qualificationDegree || payload.qualification || '').trim(),
       phone: cleanPhone,
@@ -179,6 +179,7 @@ export const doctorProfileService = {
       currentlyWorking: isCurrentlyWorking,
       lastWorkingDate: lwd,
       relievingDate: lwd,
+      endOfWorkingDate: lwd,
       username: String(payload.username || '').trim(),
       password: payload.password,
     };
@@ -394,7 +395,7 @@ export const doctorProfileService = {
       gender: String(payload.gender || '').trim(),
       phone: cleanPhone,
       email: String(payload.email || '').trim().toLowerCase(),
-      specialization: String(payload.specialization || payload.specialty || '').trim(),
+      departmentId: Number(payload.departmentId) || null,
       yearsOfExperience: Number(payload.yearsOfExperience ?? payload.experience ?? 0),
       qualificationDegree: String(payload.qualificationDegree || payload.qualification || '').trim(),
       consultationFee: Number(payload.consultationFee || 0),
@@ -404,6 +405,8 @@ export const doctorProfileService = {
       opdCabin: payload.opdCabin !== undefined ? (payload.opdCabin ? String(payload.opdCabin).trim() : null) : (payload.roomNumber || null),
       dutyStatus: mapDutyStatus(payload.dutyStatus || payload.status),
       registrationNumber: payload.registrationNumber !== undefined ? (payload.registrationNumber ? String(payload.registrationNumber).trim() : null) : (payload.licenseNumber || null),
+      dateOfJoining: doj,
+      endOfWorkingDate: lwd,
       doctorCode: payload.doctorCode !== undefined ? payload.doctorCode : null,
     };
 

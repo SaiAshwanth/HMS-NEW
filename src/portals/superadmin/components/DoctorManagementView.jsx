@@ -64,7 +64,7 @@ export const DoctorManagementView = () => {
     const handler = setTimeout(() => {
       const filters = {};
       if (selectedSpecialty !== 'All') {
-        filters['Specialization'] = selectedSpecialty;
+        filters['departmentName'] = selectedSpecialty;
       }
 
       fetchDoctors({
@@ -102,7 +102,7 @@ export const DoctorManagementView = () => {
   const retryFetch = () => {
     const filters = {};
     if (selectedSpecialty !== 'All') {
-      filters['Specialization'] = selectedSpecialty;
+      filters['departmentName'] = selectedSpecialty;
     }
     fetchDoctors({ page: currentPage, pageSize, search: searchQuery, filters });
   };

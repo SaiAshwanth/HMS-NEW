@@ -257,9 +257,10 @@ export const superAdminAppointmentService = {
    * @param {string} [payload.reason]
    * @returns {Promise<Object>} API response { success, message, data }
    */
-  bookAppointment: async ({ doctorId, patientId, appointmentDateTime, appointmentType, reason }) => {
+  bookAppointment: async ({ doctorId, departmentId, patientId, appointmentDateTime, appointmentType, reason }) => {
     const payload = {
       doctorId: Number(doctorId) || doctorId,
+      departmentId: Number(departmentId) || departmentId,
       patientId: Number(patientId) || patientId,
       appointmentDateTime: String(appointmentDateTime).trim(),
     };
