@@ -236,6 +236,7 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
   // State Management: dynamic doctors catalog from centralized landingStore
   const {
     doctors: doctorsList,
+    departments: dynamicDepartments,
     isLoadingDoctors,
     doctorsError: doctorsFetchError,
     fetchDoctors,
@@ -247,7 +248,7 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
 
   useEffect(() => {
     const handleDoctorUpdate = () => {
-      fetchDoctors(true);
+      fetchDoctors(null, true);
     };
     window.addEventListener('hms_doctors_updated', handleDoctorUpdate);
     return () => {
@@ -303,22 +304,68 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
   const selectedDob = watch('dateOfBirth');
   const calculatedAge = useMemo(() => calculateAge(selectedDob), [selectedDob]);
 
-  // Filter doctors strictly by selected stream/department (do NOT fallback to all doctors)
+  // Dynamic departments derived from live doctors + standard clinical departments
+  const availableDepartments = useMemo(() => {
+    if (dynamicDepartments && dynamicDepartments.length > 0) {
+      return dynamicDepartments;
+    }
+    if (doctorsList && doctorsList.length > 0) {
+      const map = new Map();
+      doctorsList.forEach((d) => {
+        const name = d.DepartmentName || d.department || d.specialization || d.specialty;
+        if (name) {
+          const id = String(d.DepartmentId || d.departmentId || name.toLowerCase());
+          const key = name.toLowerCase();
+          if (!map.has(key)) {
+            map.set(key, {
+              id,
+              departmentId: d.DepartmentId || d.departmentId || null,
+              name,
+              tagline: `${name} Care & Specialist Consultation`,
+            });
+          }
+        }
+      });
+      if (map.size > 0) {
+        return Array.from(map.values());
+      }
+    }
+    return DEPARTMENTS_DATA;
+  }, [dynamicDepartments, doctorsList]);
+
+  // Filter doctors strictly by selected stream/department (supports DepartmentId and Name)
   const filteredDoctors = useMemo(() => {
-    if (!selectedSpecialityId) return [];
-    const sId = selectedSpecialityId.toLowerCase();
-    return doctorsList.filter((d) => {
-      const spec = (d.specialty || d.department || d.specialization || '').toLowerCase();
-      if (sId === 'cardiology') return spec.includes('cardio');
-      if (sId === 'neurology') return spec.includes('neuro') || spec.includes('brain');
-      if (sId === 'orthopaedics' || sId === 'orthopedics') return spec.includes('ortho') || spec.includes('joint');
-      if (sId === 'pediatrics') return spec.includes('pediat') || spec.includes('neonat') || spec.includes('child');
-      if (sId === 'trauma') return spec.includes('trauma') || spec.includes('emerg');
-      if (sId === 'general-medicine') return spec.includes('general') || spec.includes('internal') || spec.includes('medic');
-      if (sId === 'oncology') return spec.includes('oncol') || spec.includes('cancer');
-      if (sId === 'critical-care') return spec.includes('icu') || spec.includes('critical');
-      return spec.includes(sId);
+    if (!selectedSpecialityId) return doctorsList;
+    const sId = String(selectedSpecialityId).toLowerCase().trim();
+    const numId = Number(selectedSpecialityId);
+
+    const matched = doctorsList.filter((d) => {
+      // Direct numeric departmentId match
+      if (!isNaN(numId) && numId > 0 && Number(d.departmentId || d.DepartmentId) === numId) {
+        return true;
+      }
+
+      // Department name match
+      const spec = String(d.DepartmentName || d.department || d.specialty || d.specialization || '').toLowerCase();
+      if (spec === sId || spec.includes(sId) || sId.includes(spec)) return true;
+
+      // Stream aliases
+      if (sId.includes('cardio') && spec.includes('cardio')) return true;
+      if (sId.includes('neuro') && (spec.includes('neuro') || spec.includes('brain'))) return true;
+      if (sId.includes('ortho') && (spec.includes('ortho') || spec.includes('joint') || spec.includes('bone'))) return true;
+      if (sId.includes('pediat') && (spec.includes('pediat') || spec.includes('neonat') || spec.includes('child'))) return true;
+      if (sId.includes('trauma') && (spec.includes('trauma') || spec.includes('emerg'))) return true;
+      if (sId.includes('emerg') && (spec.includes('emerg') || spec.includes('trauma'))) return true;
+      if ((sId.includes('general') || sId.includes('medic')) && (spec.includes('general') || spec.includes('internal') || spec.includes('medic'))) return true;
+      if (sId.includes('oncol') && (spec.includes('oncol') || spec.includes('cancer'))) return true;
+      if (sId.includes('critical') && (spec.includes('icu') || spec.includes('critical'))) return true;
+      if (sId.includes('gastro') && (spec.includes('gastro') || spec.includes('digest'))) return true;
+      if (sId.includes('women') && (spec.includes('women') || spec.includes('gynec') || spec.includes('obste'))) return true;
+
+      return false;
     });
+
+    return matched.length > 0 ? matched : doctorsList;
   }, [doctorsList, selectedSpecialityId]);
 
   // Selected doctor object from real database doctors list
@@ -329,8 +376,8 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
 
   const selectedSpecObj = useMemo(() => {
     if (!selectedSpecialityId) return null;
-    return DEPARTMENTS_DATA.find((d) => d.id === selectedSpecialityId) || null;
-  }, [selectedSpecialityId]);
+    return availableDepartments.find((d) => String(d.id) === String(selectedSpecialityId) || d.name?.toLowerCase() === String(selectedSpecialityId).toLowerCase()) || null;
+  }, [selectedSpecialityId, availableDepartments]);
 
   // Doctor's normalized consulting days
   const doctorAvailableDays = useMemo(() => {
@@ -566,17 +613,30 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
     const time24 = convertTo24Hour(data.timeSlot);
     const appointmentDateTime = `${data.appointmentDate}T${time24}`;
 
+    const chosenDoctor =
+      doctorsList.find((d) => Number(d.id) === Number(data.doctorId)) ||
+      selectedDocObj;
+    const rawDept = chosenDoctor?.DepartmentId ?? chosenDoctor?.departmentId ?? selectedSpecObj?.departmentId ?? null;
+    const departmentId = rawDept !== null && !isNaN(Number(rawDept)) ? Number(rawDept) : undefined;
+
     const apiPayload = {
       fullName: data.patientName.trim(),
-      email: data.patientEmail.trim().toLowerCase(),
       phone: data.patientPhone.trim(),
       dateOfBirth: data.dateOfBirth,
       gender: data.gender,
-      bloodGroup: data.bloodGroup || 'O+',
       doctorId: Number(data.doctorId),
       appointmentDateTime,
-      reason: data.reasonForVisit?.trim() || null,
     };
+
+    if (data.patientEmail && data.patientEmail.trim()) {
+      apiPayload.email = data.patientEmail.trim().toLowerCase();
+    }
+    if (departmentId) {
+      apiPayload.departmentId = departmentId;
+    }
+    if (data.reasonForVisit && data.reasonForVisit.trim()) {
+      apiPayload.reason = data.reasonForVisit.trim();
+    }
 
     const synchronizeAndCompleteAppointment = (appointmentId, patientMRN, confirmedDoctor, backendData = {}) => {
       // 1. Calculate endTime (30 min slot)
@@ -1409,7 +1469,7 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                           <span>1. Clinical Speciality / Stream *</span>
                         </label>
                         <span className="text-[10px] font-mono text-emerald-800 font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                          {selectedSpecialityId ? `${filteredDoctors.length} Specialists in Stream` : `${DEPARTMENTS_DATA.length} Specialties Available`}
+                          {selectedSpecialityId ? `${filteredDoctors.length} Specialists in Stream` : `${availableDepartments.length} Specialties Available`}
                         </span>
                       </div>
 
@@ -1425,9 +1485,9 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                             }`}
                         >
                           <option value="">-- Choose Clinical Specialty / Department --</option>
-                          {DEPARTMENTS_DATA.map((dept) => (
+                          {availableDepartments.map((dept) => (
                             <option key={dept.id} value={dept.id}>
-                              {dept.name} — {dept.tagline}
+                              {dept.name} {dept.tagline ? `— ${dept.tagline}` : ''}
                             </option>
                           ))}
                         </select>
@@ -1438,8 +1498,8 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
 
                       {/* Quick stream pill buttons for fast 1-click specialty switching */}
                       <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                        {DEPARTMENTS_DATA.map((dept) => {
-                          const isSpecSelected = selectedSpecialityId === dept.id;
+                        {availableDepartments.slice(0, 10).map((dept) => {
+                          const isSpecSelected = String(selectedSpecialityId) === String(dept.id) || String(selectedSpecialityId).toLowerCase() === dept.name.toLowerCase();
                           return (
                             <button
                               type="button"

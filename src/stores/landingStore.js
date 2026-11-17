@@ -4,13 +4,27 @@ import { initialDoctors, HOSPITAL_DEPARTMENTS } from '../portals/superadmin/data
 import { DOCTORS_DATA } from '../features/doctors/data/doctors';
 
 /**
- * Normalizes a raw doctor record from /doctors API into standard UI shape
- * compatible with AppointmentWizard, PatientRegisterModal, and DoctorsPreview.
+ * Normalizes a raw doctor record from /patient-appointments/landing-doctors
+ * into standard UI shape compatible with AppointmentWizard, PatientRegisterModal, and DoctorsPreview.
+ * Backend Spec (17 Nov 2026):
+ * Returns: { DoctorId, DoctorName, DepartmentId, DepartmentName }
  */
 export const normalizeLandingDoctor = (doc, idx = 0) => {
   const rawId = doc.DoctorId ?? doc.doctorId ?? doc.id ?? idx + 1;
   const numId = Number(rawId) || rawId;
   const strId = String(rawId);
+
+  const rawDeptId = doc.DepartmentId ?? doc.departmentId ?? null;
+  const deptId = rawDeptId !== null && !isNaN(Number(rawDeptId)) ? Number(rawDeptId) : null;
+  const deptName =
+    doc.DepartmentName ||
+    doc.departmentName ||
+    doc.Department ||
+    doc.department ||
+    doc.Specialization ||
+    doc.specialization ||
+    doc.specialty ||
+    'General Medicine';
 
   const firstName = doc.first_name || doc.FirstName || doc.firstName || '';
   const lastName = doc.last_name || doc.LastName || doc.lastName || '';
@@ -24,13 +38,6 @@ export const normalizeLandingDoctor = (doc, idx = 0) => {
     name = `Dr. Specialist ${rawId}`;
   }
 
-  const spec =
-    doc.Specialization ||
-    doc.specialization ||
-    doc.specialty ||
-    doc.department ||
-    'General Medicine';
-
   const fee = Number(doc.ConsultationFee ?? doc.consultationFee ?? doc.consultation_fee ?? doc.fee ?? 1000) || 1000;
 
   const rawDays = doc.AvailableDays || doc.availableDays || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
@@ -41,7 +48,7 @@ export const normalizeLandingDoctor = (doc, idx = 0) => {
   const timings =
     doc.ShiftTime || doc.shiftTime || doc.OpdTimings || doc.opdTimings || '09:00 AM - 02:00 PM';
   const room = doc.OpdCabin || doc.roomNumber || doc.opdCabin || 'OPD Suite 201';
-  const qual = doc.qualificationDegree || doc.qualification || doc.QualificationDegree || 'MBBS, MD';
+  const qual = doc.qualificationDegree || doc.qualification || doc.QualificationDegree || doc.Qualification || 'MBBS, MD';
   const exp = Number(doc.yearsOfExperience ?? doc.years_of_experience ?? doc.experience ?? 8);
   const rating = Number(doc.rating ?? 4.9);
   const duty = doc.DutyStatus || doc.dutyStatus || doc.status || 'On Duty';
@@ -62,9 +69,13 @@ export const normalizeLandingDoctor = (doc, idx = 0) => {
     last_name: lastName,
     firstName,
     lastName,
-    specialty: spec,
-    specialization: spec,
-    department: spec,
+    DepartmentId: deptId,
+    departmentId: deptId,
+    DepartmentName: deptName,
+    departmentName: deptName,
+    department: deptName,
+    specialty: deptName,
+    specialization: deptName,
     consultationFee: fee,
     fee,
     availableDays: availableDays.length > 0 ? availableDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
@@ -82,7 +93,7 @@ export const normalizeLandingDoctor = (doc, idx = 0) => {
     image,
     avatar: image,
     isActive,
-    _isLive: Boolean(doc._isLive ?? true),
+    _isLive: Boolean(doc._isLive ?? (doc.DoctorId !== undefined || doc.DepartmentId !== undefined)),
   };
 };
 
@@ -93,10 +104,32 @@ export const useLandingStore = create((set, get) => ({
       const cached = sessionStorage.getItem('hms_db_doctors_cache');
       if (cached) {
         const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        // Only use cache if it has DepartmentId / live structure
+        if (Array.isArray(parsed) && parsed.length > 0 && parsed[0]?.DepartmentId !== undefined) {
+          return parsed;
+        }
       }
     } catch (_) { }
     return (initialDoctors || []).map((d, i) => normalizeLandingDoctor(d, i));
+  })(),
+  departments: (() => {
+    const deptMap = new Map();
+    (initialDoctors || []).forEach((d, i) => {
+      const name = d.specialty || d.department || 'Cardiology';
+      const key = name.toLowerCase();
+      if (!deptMap.has(key)) {
+        deptMap.set(key, {
+          id: String(d.id || i + 1),
+          departmentId: Number(d.id || i + 1),
+          DepartmentId: Number(d.id || i + 1),
+          name,
+          departmentName: name,
+          DepartmentName: name,
+          tagline: `${name} Care & Specialist Consultation`,
+        });
+      }
+    });
+    return Array.from(deptMap.values());
   })(),
   specialities: HOSPITAL_DEPARTMENTS || [],
 
@@ -112,18 +145,22 @@ export const useLandingStore = create((set, get) => ({
 
   /**
    * 1. Fetch Doctors Catalog ONCE with in-flight deduplication & session caching.
-   * Public API: GET /patient-appointments/landing-doctors (Per 16 Nov 2026 Spec).
-   * Concurrent callers await the exact same promise instead of making multiple HTTP calls.
+   * Public API: GET /patient-appointments/landing-doctors
+   * Query: ?departmentId=<number> (optional; non-number returns 422)
    */
-  fetchDoctors: async (specialization = 'All', force = false) => {
+  fetchDoctors: async (departmentId = null, force = false) => {
     const state = get();
-    const isFiltered = Boolean(specialization && specialization !== 'All');
+    const hasDeptFilter =
+      departmentId !== null &&
+      departmentId !== undefined &&
+      departmentId !== 'All' &&
+      String(departmentId).trim() !== '';
 
-    if (!force && !isFiltered && state.hasFetchedDoctors && state.doctors.length > 0) {
+    if (!force && !hasDeptFilter && state.hasFetchedDoctors && state.doctors.length > 0 && state.doctors[0]?._isLive) {
       return state.doctors;
     }
 
-    if (!isFiltered && state.inFlightDoctorPromise) {
+    if (!hasDeptFilter && state.inFlightDoctorPromise) {
       return state.inFlightDoctorPromise;
     }
 
@@ -131,53 +168,61 @@ export const useLandingStore = create((set, get) => ({
       set({ isLoadingDoctors: true, doctorsError: null });
       try {
         const queryParams = {};
-        if (isFiltered) {
-          queryParams.specialization = String(specialization).trim().slice(0, 100);
-        }
-
-        // 1. Primary Public Landing Page Doctors API (no login, no token, public safe)
-        // Replaces /doctors which required Admin token and returned 403
-        let rawDocs = [];
-        try {
-          const res = await axiosInstance.get('/patient-appointments/landing-doctors', {
-            params: Object.keys(queryParams).length > 0 ? queryParams : undefined,
-            skipAuth: true,
-            headers: { Authorization: '' },
-            timeout: 8000,
-          });
-          rawDocs = res.data?.data || res.data || [];
-        } catch (landingErr) {
-          // If landing-doctors returned 404 (e.g. legacy backend deployment), fallback to /doctors
-          if (landingErr.response?.status === 404) {
-            const token = typeof window !== 'undefined' ? sessionStorage.getItem('authToken') : null;
-            const res = await axiosInstance.get('/doctors', {
-              params: Object.keys(queryParams).length > 0 ? queryParams : undefined,
-              skipAuth: !token,
-              timeout: 8000,
-            });
-            rawDocs = res.data?.data || res.data || [];
-          } else {
-            throw landingErr;
+        if (hasDeptFilter) {
+          const num = Number(departmentId);
+          if (!isNaN(num) && num > 0) {
+            queryParams.departmentId = num;
           }
         }
+
+        // Public Landing Page Doctors API (no login, no token, public safe)
+        const res = await axiosInstance.get('/patient-appointments/landing-doctors', {
+          params: Object.keys(queryParams).length > 0 ? queryParams : undefined,
+          skipAuth: true,
+          headers: { Authorization: '' },
+          timeout: 15000,
+        });
+
+        const rawDocs = res.data?.data || res.data || [];
 
         if (Array.isArray(rawDocs) && rawDocs.length > 0) {
           const formatted = rawDocs.map((doc, idx) => normalizeLandingDoctor(doc, idx));
           const activeDocs = formatted.filter((d) => d.isActive !== false);
           const finalDocs = activeDocs.length > 0 ? activeDocs : formatted;
 
-          // Dynamically extract unique active Specializations from real live doctors
-          const dynamicSpecs = [...new Set(finalDocs.map((d) => d.specialization).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+          // Dynamically extract unique active Departments from real live doctors
+          const deptMap = new Map();
+          finalDocs.forEach((d) => {
+            const deptName = d.DepartmentName || d.department;
+            if (deptName) {
+              const key = deptName.toLowerCase();
+              if (!deptMap.has(key)) {
+                deptMap.set(key, {
+                  id: String(d.DepartmentId || d.departmentId || key),
+                  departmentId: d.DepartmentId || d.departmentId || null,
+                  DepartmentId: d.DepartmentId || d.departmentId || null,
+                  name: deptName,
+                  departmentName: deptName,
+                  DepartmentName: deptName,
+                  tagline: `${deptName} Specialist Consultation`,
+                });
+              }
+            }
+          });
+
+          const dynamicDepts = Array.from(deptMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+          const dynamicSpecs = dynamicDepts.map((d) => d.name);
 
           set((prev) => ({
-            doctors: isFiltered ? prev.doctors : finalDocs,
+            doctors: hasDeptFilter ? prev.doctors : finalDocs,
+            departments: dynamicDepts.length > 0 ? dynamicDepts : prev.departments,
             specialities: dynamicSpecs.length > 0 ? dynamicSpecs : prev.specialities,
             isLoadingDoctors: false,
-            hasFetchedDoctors: !isFiltered ? true : prev.hasFetchedDoctors,
+            hasFetchedDoctors: !hasDeptFilter ? true : prev.hasFetchedDoctors,
             inFlightDoctorPromise: null,
           }));
 
-          if (!isFiltered) {
+          if (!hasDeptFilter) {
             try {
               sessionStorage.setItem('hms_db_doctors_cache', JSON.stringify(finalDocs));
             } catch (_) { }
@@ -190,28 +235,52 @@ export const useLandingStore = create((set, get) => ({
         }
       } catch (err) {
         console.warn('LandingStore: GET /patient-appointments/landing-doctors note:', err.message);
+        const currentDocs = get().doctors;
+        const deptMap = new Map();
+        currentDocs.forEach((d) => {
+          const name = d.DepartmentName || d.department || d.specialty;
+          if (name) {
+            const key = name.toLowerCase();
+            if (!deptMap.has(key)) {
+              deptMap.set(key, {
+                id: String(d.DepartmentId || d.departmentId || key),
+                departmentId: d.DepartmentId || d.departmentId || null,
+                DepartmentId: d.DepartmentId || d.departmentId || null,
+                name,
+                departmentName: name,
+                DepartmentName: name,
+                tagline: `${name} Care & Specialist Consultation`,
+              });
+            }
+          }
+        });
+        const fallbackDepts = Array.from(deptMap.values());
+
         set({
-          doctorsError: err.message || 'Unable to connect to hospital database.',
+          doctorsError: err.response?.data?.message || err.message || 'Unable to connect to hospital database.',
+          departments: fallbackDepts.length > 0 ? fallbackDepts : get().departments,
           isLoadingDoctors: false,
+          hasFetchedDoctors: true,
           inFlightDoctorPromise: null,
         });
         return get().doctors;
       }
     })();
 
-    if (!isFiltered) {
+    if (!hasDeptFilter) {
       set({ inFlightDoctorPromise: promise });
     }
     return promise;
   },
 
   /**
-   * 2. Fetch Specialities ONCE with in-flight deduplication.
-   * Auto-derives from live doctors if /doctors/specializations is restricted to Admin.
+   * 2. Build Department list dynamically from Landing Doctors (Per 17 Nov Spec).
+   * Note: GET /doctors/departments requires a token and is NOT public.
+   * For the public landing page, the department filter is built from landing-doctors.
    */
   fetchSpecialities: async (force = false) => {
     const state = get();
-    if (!force && state.hasFetchedSpecialities && state.specialities.length > 0) {
+    if (!force && state.hasFetchedSpecialities && state.specialities.length > 0 && state.departments.length > 0) {
       return state.specialities;
     }
 
@@ -222,39 +291,44 @@ export const useLandingStore = create((set, get) => ({
     const promise = (async () => {
       set({ isLoadingSpecialities: true, specialitiesError: null });
       try {
-        const token = typeof window !== 'undefined' ? sessionStorage.getItem('authToken') : null;
-        let rawSpecs = [];
-
-        try {
-          const res = await axiosInstance.get('/doctors/specializations', {
-            skipAuth: !token,
-            timeout: 6000,
-          });
-          rawSpecs = res.data?.data || res.data || [];
-        } catch (specErr) {
-          // If 403 Forbidden (requires Admin token) or 401, derive dynamically from live doctors list
-          const currentDocs = get().doctors;
-          if (Array.isArray(currentDocs) && currentDocs.length > 0) {
-            rawSpecs = currentDocs.map((d) => d.specialization || d.specialty).filter(Boolean);
-          } else {
-            throw specErr;
-          }
+        // Ensure doctors are loaded first
+        let docs = state.doctors;
+        if (!state.hasFetchedDoctors || docs.length === 0 || force) {
+          docs = await get().fetchDoctors(null, force);
         }
 
-        if (Array.isArray(rawSpecs) && rawSpecs.length > 0) {
-          const specs = rawSpecs
-            .map((s) => (typeof s === 'string' ? s.trim() : (s?.specialization || s?.name || s?.specialty || '').trim()))
-            .filter(Boolean);
-          const uniqueSorted = [...new Set(specs)].sort((a, b) => a.localeCompare(b));
+        if (Array.isArray(docs) && docs.length > 0) {
+          const deptMap = new Map();
+          docs.forEach((d) => {
+            const name = d.DepartmentName || d.department || d.specialization;
+            if (name) {
+              const key = name.toLowerCase();
+              if (!deptMap.has(key)) {
+                deptMap.set(key, {
+                  id: String(d.DepartmentId || d.departmentId || key),
+                  departmentId: d.DepartmentId || d.departmentId || null,
+                  DepartmentId: d.DepartmentId || d.departmentId || null,
+                  name,
+                  departmentName: name,
+                  DepartmentName: name,
+                  tagline: `${name} Specialist Consultation`,
+                });
+              }
+            }
+          });
 
-          if (uniqueSorted.length > 0) {
+          const uniqueDepts = Array.from(deptMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+          const uniqueSpecs = uniqueDepts.map((d) => d.name);
+
+          if (uniqueSpecs.length > 0) {
             set({
-              specialities: uniqueSorted,
+              departments: uniqueDepts,
+              specialities: uniqueSpecs,
               isLoadingSpecialities: false,
               hasFetchedSpecialities: true,
               inFlightSpecPromise: null,
             });
-            return uniqueSorted;
+            return uniqueSpecs;
           }
         }
 
@@ -276,16 +350,24 @@ export const useLandingStore = create((set, get) => ({
   },
 
   /**
-   * 3. ZERO-NETWORK client-side filtering by Department/Specialization.
+   * 3. ZERO-NETWORK client-side filtering by DepartmentId or Name.
    * Completely eliminates unneeded HTTP calls when user toggles dropdowns.
    */
-  getDoctorsBySpeciality: (spec) => {
+  getDoctorsBySpeciality: (deptOrId) => {
     const all = get().doctors;
-    if (!spec || spec === 'All') return all;
+    if (!deptOrId || deptOrId === 'All') return all;
 
-    const clean = String(spec).toLowerCase().trim();
+    const numId = Number(deptOrId);
+    if (!isNaN(numId) && numId > 0) {
+      const byId = all.filter((d) => Number(d.DepartmentId || d.departmentId) === numId);
+      if (byId.length > 0) return byId;
+    }
+
+    const clean = String(deptOrId).toLowerCase().trim();
     const filtered = all.filter((d) => {
-      const s = String(d.specialty || d.specialization || d.department || '').toLowerCase().trim();
+      const s = String(
+        d.DepartmentName || d.departmentName || d.department || d.specialty || d.specialization || ''
+      ).toLowerCase().trim();
       return s === clean || s.includes(clean) || clean.includes(s);
     });
 
@@ -294,4 +376,5 @@ export const useLandingStore = create((set, get) => ({
 }));
 
 export default useLandingStore;
+
 
