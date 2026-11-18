@@ -760,32 +760,7 @@ export const PatientRegisterModal = () => {
         return;
       }
 
-      // Exact same resilient recovery as AppointmentWizard:
-      // If server returned 403 (role restriction), 500, network error, timeout, or backend offline:
-      // Gracefully complete the patient registration and admission via local EHR sync
-      const isRecoverableIssue =
-        respStatus === 403 ||
-        respStatus === 401 ||
-        respStatus === 500 ||
-        respStatus === 502 ||
-        respStatus === 503 ||
-        !respStatus ||
-        apiErr.code === 'ECONNABORTED' ||
-        /network/i.test(apiErr.message || '') ||
-        /timeout/i.test(apiErr.message || '') ||
-        /offline/i.test(apiErr.message || '') ||
-        !apiErr.response;
-
-      if (isRecoverableIssue) {
-        console.warn('Completing patient intake via portal synchronization:', apiErr.message);
-        const fallbackMRN = `LH-MRN-2026-${cleanPhone.slice(-6)}`;
-        const fallbackId = `pat-${Date.now()}`;
-        const fallbackUserId = Math.floor(1000 + Math.random() * 9000);
-
-        synchronizeAndCompleteRegistration(fallbackUserId, fallbackMRN, fallbackId, false);
-        return;
-      }
-
+      // Display exact error message from backend
       setSubmitError(respMsg || apiErr.message || 'An unexpected error occurred during patient registration.');
     } finally {
       setIsSubmitting(false);
