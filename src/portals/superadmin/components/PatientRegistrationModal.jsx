@@ -3151,6 +3151,8 @@ import { PasswordInput } from './PasswordInput.jsx';
 import { Autocomplete } from './Autocomplete.jsx';
 import axiosInstance from '../../../axios/axios.js';
 
+import { lettersOnly } from '../../../utils/format.jsx';
+
 const DEFAULT_DUPLICATE_MSG =
   'A patient with this name and phone number already exists.';
 
@@ -4175,7 +4177,7 @@ export const PatientRegistrationModal = () => {
                   placeholder="e.g. Ramesh"
                   value={firstName}
                   onChange={event => {
-                    setFirstName(event.target.value);
+                    setFirstName(lettersOnly(event.target.value));
                     clearServerError('firstName');
                     clearServerError('general');
                   }}
@@ -4202,7 +4204,7 @@ export const PatientRegistrationModal = () => {
                   name="lastName"
                   placeholder="e.g. Sharma"
                   value={lastName}
-                  onChange={event => setLastName(event.target.value)}
+                  onChange={event => setLastName(lettersOnly(event.target.value))}
                   className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
                 />
               </div>
@@ -4367,7 +4369,7 @@ export const PatientRegistrationModal = () => {
                   placeholder="e.g. Sunita Sharma"
                   value={relativeName}
                   onChange={event => {
-                    setRelativeName(event.target.value);
+                    setRelativeName(lettersOnly(event.target.value));
                     clearServerError('relativeName');
                   }}
                   className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${

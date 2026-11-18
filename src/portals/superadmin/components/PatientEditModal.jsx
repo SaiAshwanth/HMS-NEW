@@ -15,6 +15,7 @@ import {
 import { useHMS } from '../context/HMSContext.jsx';
 import { HOSPITAL_DEPARTMENTS } from '../data/mockData.js';
 import { PhoneInput } from './PhoneInput.jsx';
+import { lettersOnly } from '../../../utils/format.jsx';
 
 const BLOOD_GROUPS = [
   'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'
@@ -429,7 +430,7 @@ export const PatientEditModal = ({ patient, onClose }) => {
                   placeholder="e.g. Ramesh"
                   value={firstName}
                   onChange={(e) => {
-                    setFirstName(e.target.value);
+                    setFirstName(lettersOnly(e.target.value));
                     if (errors.firstName) setErrors((prev) => ({ ...prev, firstName: '' }));
                   }}
                   className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
@@ -448,7 +449,7 @@ export const PatientEditModal = ({ patient, onClose }) => {
                   placeholder="e.g. Sharma"
                   value={lastName}
                   onChange={(e) => {
-                    setLastName(e.target.value);
+                    setLastName(lettersOnly(e.target.value));
                     if (errors.lastName) setErrors((prev) => ({ ...prev, lastName: '' }));
                   }}
                   className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
@@ -575,7 +576,7 @@ export const PatientEditModal = ({ patient, onClose }) => {
                   placeholder="e.g. Sunita Sharma"
                   value={relativeName}
                   onChange={(e) => {
-                    setRelativeName(e.target.value);
+                    setRelativeName(lettersOnly(e.target.value));
                     if (errors.relativeName) setErrors((prev) => ({ ...prev, relativeName: '' }));
                   }}
                   className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
