@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
 import adminService from '../services/adminService';
+import { AdminBookAppointmentModal } from './AdminBookAppointmentModal';
 import { usePagedList } from '../hooks/usePagedList';
 import { Pagination } from '../../superadmin/components/Pagination.jsx';
 import { extractApiError } from '../../superadmin/context/HMSContext.jsx';
@@ -75,115 +76,6 @@ const splitDateTime = (value) => {
     date: d.toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' }),
     time: d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }),
   };
-};
-
-// Reschedule popup (PATCH /admin/appointments/:id/reschedule), same as the Super Admin one
-const RescheduleModal = ({ appointment, onClose, onDone }) => {
-  const { showToast, logAudit } = useAdmin();
-  const [value, setValue] = useState('');
-  const [error, setError] = useState('');
-  const [saving, setSaving] = useState(false);
-  const current = splitDateTime(appointment.appointmentDateTime);
-
-  const submit = async (e) => {
-    e.preventDefault();
-    if (!value) {
-      setError('New appointment date and time is required.');
-      return;
-    }
-    setSaving(true);
-    setError('');
-    try {
-      const res = await adminService.rescheduleAppointment(appointment.appointmentId, value);
-      showToast('Appointment Rescheduled', res?.message || `Appointment #${appointment.appointmentId} moved to ${value.replace('T', ' ')}.`);
-      logAudit('Appointment', 'Appointment Rescheduled', `Rescheduled appointment #${appointment.appointmentId} to ${value}.`);
-      onDone();
-      onClose();
-    } catch (err) {
-      setError(extractApiError(err, 'Could not reschedule the appointment.').message);
-      setSaving(false);
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
-      <div className="bg-white rounded-xl shadow-2xl border border-slate-200 p-4 sm:p-6 w-full max-w-md flex flex-col max-h-[calc(100dvh-2rem)] overflow-hidden my-auto">
-        <div className="flex items-center justify-between border-b pb-3 shrink-0">
-          <div className="min-w-0 pr-2">
-            <h3 className="text-sm font-bold text-slate-900 truncate">Reschedule Appointment</h3>
-            <span className="text-[10px] text-slate-500 font-mono">PATCH /admin/appointments/{appointment.appointmentId}/reschedule</span>
-          </div>
-          <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600 rounded-md cursor-pointer shrink-0" aria-label="Close">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {error && (
-          <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 flex items-start gap-2 mt-3 shrink-0">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <div className="p-3 bg-slate-50 rounded-lg text-xs space-y-1 border border-slate-100 mt-3 shrink-0">
-          <div className="text-slate-500">
-            Patient: <span className="font-semibold text-slate-800">{formatPersonName(appointment.patientName)}</span>
-          </div>
-          <div className="text-slate-500">
-            Doctor: <span className="font-semibold text-slate-800">{formatDoctorDisplayName(appointment.doctorName)}</span>
-          </div>
-          <div className="text-slate-500">
-            Current time:{' '}
-            <span className="font-mono text-slate-800">
-              {current.date} at {current.time}
-            </span>
-          </div>
-        </div>
-
-        <form onSubmit={submit} className="space-y-3.5 text-xs overflow-y-auto flex-1 min-h-0 pt-3">
-          <div>
-            <label className="font-semibold text-slate-700 block mb-1">
-              New Appointment Date & Time <span className="text-rose-500">*</span>
-            </label>
-            <input
-              type="datetime-local"
-              required
-              step={900}
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-              className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg font-mono"
-            />
-            <p className="text-[11px] text-slate-400 mt-1">Pick a time on the doctor's 15-minute schedule.</p>
-          </div>
-
-          <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-3 border-t shrink-0">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={saving}
-              className="px-3.5 py-2 font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
-            >
-              {saving ? (
-                <>
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  <span>Rescheduling...</span>
-                </>
-              ) : (
-                <span>Confirm Reschedule</span>
-              )}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
 };
 
 // One appointment's details, loaded with GET /admin/appointments/:id when a row is clicked.
@@ -770,8 +662,13 @@ export const AdminAppointmentsView = () => {
       {openAppointmentId && (
         <AppointmentDetailModal appointmentId={openAppointmentId} onClose={() => setOpenAppointmentId(null)} />
       )}
+      {/* Reschedule: the shared Book Appointment popup in reschedule mode (same as Super Admin) */}
       {rescheduleTarget && (
-        <RescheduleModal appointment={rescheduleTarget} onClose={() => setRescheduleTarget(null)} onDone={reload} />
+        <AdminBookAppointmentModal
+          rescheduleAppointment={rescheduleTarget}
+          onRescheduleClose={() => setRescheduleTarget(null)}
+          onRescheduled={reload}
+        />
       )}
     </div>
   );
