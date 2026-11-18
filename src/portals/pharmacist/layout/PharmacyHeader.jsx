@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { Menu, Search, Bell, HelpCircle, ChevronDown, LogOut, User, Settings, Pill, FileText, RotateCcw, Edit3, Save, AlertCircle } from 'lucide-react';
-import { PHARMACY_NAV, isNavActive } from '../constants/pharmacyNav';
 import { usePharmacyStore } from '../store/pharmacyStore';
 import { useClickOutside } from '../hooks/useClickOutside';
 import { timeAgo } from '../utils/date';
@@ -14,17 +13,6 @@ import { useAuth } from '../../../features/auth/hooks/useAuth';
 import { getUserDisplayName, getUserEmail, getUserInitials } from '../../../utils/format.jsx';
 import { cn } from '../../../utils/cn';
 
-const FLAT_NAV = PHARMACY_NAV.flatMap((s) => s.items);
-
-function usePageTitle() {
-  const { pathname } = useLocation();
-  return useMemo(() => {
-    const match = FLAT_NAV.find((item) => isNavActive(item, pathname));
-    // Help lives in the header, not the sidebar, so it has no nav entry.
-    return match?.label || (pathname.startsWith('/portal/pharmacist/help') ? 'Help & Support' : 'Dashboard');
-  }, [pathname]);
-}
-
 const ProfileRow = ({ label, children }) => (
   <div>
     <div className="text-[11px] uppercase tracking-wide text-slate-400 font-semibold mb-0.5">{label}</div>
@@ -33,7 +21,7 @@ const ProfileRow = ({ label, children }) => (
 );
 
 export const PharmacyHeader = ({ onOpenMenu }) => {
-  const title = usePageTitle();
+  // The page title is shown on each page itself, not in the header (it read like a label for the global search).
   // Inventory has its own (server) search under the page title, so the header search is hidden there.
   const hideSearch = useLocation().pathname.startsWith('/portal/pharmacist/inventory');
   const navigate = useNavigate();
@@ -198,10 +186,8 @@ export const PharmacyHeader = ({ onOpenMenu }) => {
           <Menu className="w-5 h-5" />
         </button>
 
-        <h1 className="text-base sm:text-lg font-bold text-slate-900 shrink-0 hidden sm:block">{title}</h1>
-
         {hideSearch ? <div className="flex-1" aria-hidden="true" /> : (
-        <div ref={searchRef} className="relative flex-1 max-w-md ml-auto sm:ml-4">
+        <div ref={searchRef} className="relative flex-1 max-w-md">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             ref={inputRef}

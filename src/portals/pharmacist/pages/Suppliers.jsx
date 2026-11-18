@@ -26,6 +26,8 @@ const toSupplier = (r) => ({
   email: r.Email || '',
   address: r.Address || '',
   status: r.IsActive === false || r.IsActive === 0 ? 'Inactive' : 'Active',
+  // Counted by the database (sp_GetSuppliers, by SupplierId). null while the API doesn't return it.
+  openOrders: r.OpenOrders != null ? Number(r.OpenOrders) : null,
 });
 
 export const Suppliers = () => {
@@ -40,7 +42,8 @@ export const Suppliers = () => {
 
   const load = useCallback(() => {
     setData((d) => ({ ...d, loading: true, error: '' }));
-    Promise.all([invApi.suppliers(), poApi.list({})])
+    // pageSize 0 = every PO (the API pages 25 by default, which left older orders out of the drawer).
+    Promise.all([invApi.suppliers(), poApi.list({ pageSize: 0 })])
       .then(([sup, po]) => setData({ suppliers: sup.map(toSupplier), orders: po.rows.map(toPO), loading: false, error: '' }))
       .catch((e) => setData({ suppliers: [], orders: [], loading: false, error: apiErrorMessage(e, 'Could not load suppliers.') }));
   }, []);
@@ -53,7 +56,9 @@ export const Suppliers = () => {
       .map((s) => {
         // ponytail: matched by name — the PO list has no SupplierId; switch to the id once the API returns it.
         const orders = data.orders.filter((po) => nameKey(po.supplierName) === nameKey(s.name)).sort((a, b) => (a.orderDate < b.orderDate ? 1 : -1));
-        return { ...s, orders, open: orders.filter((po) => OPEN_DB.includes(po.dbStatus)).length, lastOrder: orders[0]?.orderDate };
+        // Open count from the database when it sends one; last order from the full order list
+        // (the SP's LastOrderDate only looks at open orders until the DB team fixes it).
+        return { ...s, orders, open: s.openOrders ?? orders.filter((po) => OPEN_DB.includes(po.dbStatus)).length, lastOrder: orders[0]?.orderDate };
       })
       .filter((s) => {
         if (q && !`${s.name} ${s.contactPerson} ${s.phone} ${s.email}`.toLowerCase().includes(q)) return false;

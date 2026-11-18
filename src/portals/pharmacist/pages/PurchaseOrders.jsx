@@ -12,7 +12,7 @@ import { cn } from '../../../utils/cn';
 import { formatCurrency } from '../utils/pharmacyHelpers';
 
 const poApi = pharmacyService.purchaseOrders;
-// One approval: Approve moves the PO to In Progress (saved as Approved then Ordered, the backend's own steps),
+// One approval: Approve moves the PO to In Progress (saved as Ordered in one call — the backend allows Pending Approval -> Ordered),
 // and Goods Received then makes it Partially Received / Received.
 const STATUSES = ['Pending Approval', 'In Progress', 'Partially Received', 'Received', 'Cancelled'];
 const STATUS_LABEL = { Approved: 'In Progress', Ordered: 'In Progress' };
@@ -152,7 +152,6 @@ const CreatePOModal = ({ open, onClose, prefillMedicineId, onCreated }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const today = new Date().toLocaleDateString('en-CA'); // local date (YYYY-MM-DD), not UTC
   const medicineOf = (id) => medicines.find((m) => String(m.id) === String(id));
 
   // Field-specific update scoped to item ID
@@ -201,9 +200,6 @@ const CreatePOModal = ({ open, onClose, prefillMedicineId, onCreated }) => {
     try {
       const res = await poApi.create({
         supplierId: Number(supplierId),
-        // Not asked on screen. The API still requires it (today or later), so the order date is sent.
-        // ponytail: drop once the backend makes expectedDelivery optional.
-        expectedDelivery: today,
         priority,
         ...(notes.trim() ? { notes: notes.trim() } : {}),
         items: items.map((i) => ({
@@ -451,10 +447,10 @@ export const PurchaseOrders = () => {
     return () => { live = false; };
   }, [activeId, version]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // One click: Pending Approval -> Approved -> Ordered (shown as In Progress), ready for Goods Received.
+  // One click, one call: Pending Approval (or Approved) -> Ordered (shown as In Progress), ready for Goods Received.
+  // A single call keeps it atomic — the PO can't be left half-way at Approved.
   const approve = async (po) => {
     try {
-      if (po.dbStatus === 'Pending Approval') await poApi.setStatus(po.id, 'Approved');
       await poApi.setStatus(po.id, 'Ordered');
       toast(`${po.poNumber} approved — now in progress. Receive it from Goods Received.`, 'success');
     } catch (e) {
