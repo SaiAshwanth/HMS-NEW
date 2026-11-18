@@ -72,6 +72,24 @@ export const fetchSpecializations = async () => {
 };
 
 /**
+ * GET /doctors/departments (SuperAdmin / Admin token)
+ * -> [{ DepartmentId, DepartmentName }]. Doctor create/edit send departmentId, not the name.
+ * @returns {Promise<Array<{id: number, name: string}>>}
+ */
+export const fetchDepartments = async () => {
+  try {
+    const response = await axiosInstance.get('/doctors/departments');
+    const rawData = response.data?.data ?? response.data;
+    if (!Array.isArray(rawData)) return [];
+    return rawData
+      .map((d) => ({ id: d.DepartmentId ?? d.departmentId, name: String(d.DepartmentName ?? d.departmentName ?? '').trim() }))
+      .filter((d) => d.id != null && d.name);
+  } catch (error) {
+    throw formatSpecialityDoctorError(error, 'Failed to load departments from backend.');
+  }
+};
+
+/**
  * API 2 – Get Doctors by Speciality
  * GET /doctors?specialization=<selected speciality>
  *
@@ -111,7 +129,7 @@ export const fetchDoctorsBySpecialization = async (specialization) => {
       .map((doc) => {
         const doctorId = doc.DoctorId ?? doc.doctorId ?? doc.id;
         const doctorName = doc.DoctorName || doc.doctorName || doc.name || `Dr. ${doc.FirstName || doc.firstName || ''} ${doc.LastName || doc.lastName || ''}`.trim();
-        const spec = doc.Specialization || doc.specialization || doc.specialty || specialization;
+        const spec = doc.departmentName || doc.DepartmentName || doc.Specialization || doc.specialization || doc.specialty || specialization;
         const fee = doc.ConsultationFee ?? doc.consultationFee ?? doc.fee;
         const days = doc.AvailableDays ?? doc.availableDays;
         const shift = doc.ShiftTime ?? doc.shiftTime;
@@ -135,6 +153,7 @@ export const fetchDoctorsBySpecialization = async (specialization) => {
 
 export default {
   fetchSpecializations,
+  fetchDepartments,
   fetchDoctorsBySpecialization,
   formatSpecialityDoctorError,
 };

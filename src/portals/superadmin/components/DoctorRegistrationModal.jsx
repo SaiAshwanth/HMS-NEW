@@ -21,7 +21,7 @@ import { PhoneInput } from './PhoneInput.jsx';
 import { TimeRangePicker } from './TimeRangePicker.jsx';
 import { useFormValidation } from '../hooks/useFormValidation.js';
 import { PasswordInput } from './PasswordInput.jsx';
-import { fetchSpecializations } from '../../../services/specialityDoctorService.js';
+import { fetchDepartments } from '../../../services/specialityDoctorService.js';
 import {
   normalizeDoctorValues,
   formatOpdTimings12H,
@@ -108,6 +108,7 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
 
   // Specialities API state
   const [specialities, setSpecialities] = useState([]);
+  const [departments, setDepartments] = useState([]); // [{ id, name }] from GET /doctors/departments
   const [isLoadingSpecialities, setIsLoadingSpecialities] = useState(false);
   const [specialitiesError, setSpecialitiesError] = useState(null);
 
@@ -118,10 +119,12 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
     setIsLoadingSpecialities(true);
     setSpecialitiesError(null);
 
-    fetchSpecializations()
-      .then((data) => {
+    fetchDepartments()
+      .then((depts) => {
         if (isMounted) {
-          setSpecialities(data || []);
+          const data = depts.map((d) => d.name);
+          setDepartments(depts);
+          setSpecialities(data);
           if (data && data.length > 0 && !editingDoctor && !specialty) {
             setSpecialty(data[0]);
           }
@@ -186,7 +189,7 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
       parsedTimings = formatOpdTimings12H(doc.ShiftTime || doc.shiftTime);
     }
 
-    const parsedSpecialty = doc.specialization || doc.specialty || doc.Specialization || 'Cardiology';
+    const parsedSpecialty = doc.departmentName || doc.DepartmentName || doc.specialization || doc.specialty || doc.Specialization || 'Cardiology';
     const parsedGender = doc.gender || doc.Gender || 'Male';
     const parsedQualification = doc.qualificationDegree || doc.qualification || doc.qualification_degree || '';
     const parsedEmail = (doc.email || doc.Email || '').trim().toLowerCase();
@@ -473,6 +476,12 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
       const cleanDoj = dateOfJoining ? dateOfJoining.trim() : null;
       const cleanLwd = currentlyWorking ? null : (lastWorkingDate ? lastWorkingDate.trim() : null);
 
+      // Backend stores the department by id: send departmentId for the chosen name
+      const departmentId =
+        departments.find((d) => d.name.toLowerCase() === specialty.trim().toLowerCase())?.id ??
+        editingDoctor?.departmentId ??
+        null;
+
       if (editingDoctor) {
         const doctorKey = resolveDoctorKey(editingDoctor);
         const result = await updateDoctor(doctorKey, {
@@ -482,6 +491,7 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
           gender,
           specialty: specialty.trim(),
           specialization: specialty.trim(),
+          departmentId,
           experience: Number(experience),
           yearsOfExperience: Number(experience),
           qualification: qualification.trim(),
@@ -518,6 +528,7 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
           gender,
           specialty,
           specialization: specialty,
+          departmentId,
           experience: Number(experience),
           yearsOfExperience: Number(experience),
           qualification: qualification.trim(),
@@ -550,6 +561,7 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
       if (err.fieldErrors) {
         const mappedErrors = { ...err.fieldErrors };
         if (err.fieldErrors.specialization) mappedErrors.specialty = err.fieldErrors.specialization;
+        if (err.fieldErrors.departmentId) mappedErrors.specialty = err.fieldErrors.departmentId;
         if (err.fieldErrors.yearsOfExperience) mappedErrors.experience = err.fieldErrors.yearsOfExperience;
         if (err.fieldErrors.qualificationDegree) mappedErrors.qualification = err.fieldErrors.qualificationDegree;
         if (err.fieldErrors.opdCabin) mappedErrors.roomNumber = err.fieldErrors.opdCabin;

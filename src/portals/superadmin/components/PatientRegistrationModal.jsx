@@ -3449,18 +3449,18 @@ export const PatientRegistrationModal = () => {
     let isMounted = true;
 
     const loadInitialData = async () => {
-      // GET /doctors/specializations
+      // GET /doctors/departments (/doctors/specializations was removed after the Department change)
       setIsLoadingSpecialities(true);
       setSpecialitiesError(null);
 
       try {
-        const response = await axiosInstance.get('/doctors/specializations');
+        const response = await axiosInstance.get('/doctors/departments');
 
         const formattedSpecialities = extractList(response)
           .map(item =>
             typeof item === 'string'
               ? item
-              : item?.specialization || item?.name || item?.specialty || ''
+              : item?.DepartmentName || item?.departmentName || item?.specialization || item?.name || ''
           )
           .filter(Boolean);
 
@@ -3468,7 +3468,7 @@ export const PatientRegistrationModal = () => {
           setSpecialityOptions(formattedSpecialities);
         }
       } catch (error) {
-        console.warn('Could not load /doctors/specializations, using fallback:', error.message);
+        console.warn('Could not load /doctors/departments, using fallback:', error.message);
         if (isMounted) {
           setSpecialitiesError(
             error.response?.data?.message || 'Unable to load specialities.'

@@ -21,7 +21,7 @@ import {
   Edit2
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
-import { HOSPITAL_DEPARTMENTS } from '../data/mockData.js';
+import { fetchDepartments } from '../../../services/specialityDoctorService.js';
 import { Pagination } from './Pagination.jsx';
 import { formatDoctorDisplayName } from '../../../utils/format.jsx';
 
@@ -42,6 +42,13 @@ export const DoctorManagementView = () => {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSpecialty, setSelectedSpecialty] = useState('All');
+  const [departmentNames, setDepartmentNames] = useState([]); // real DB names, so filter[departmentName] matches
+
+  useEffect(() => {
+    fetchDepartments()
+      .then((depts) => setDepartmentNames(depts.map((d) => d.name)))
+      .catch(() => setDepartmentNames([]));
+  }, []);
   const [viewMode, setViewMode] = useState('table');
 
   // Clear module search & reset pending operations when navigating away from Doctor Management
@@ -64,7 +71,7 @@ export const DoctorManagementView = () => {
     const handler = setTimeout(() => {
       const filters = {};
       if (selectedSpecialty !== 'All') {
-        filters['Specialization'] = selectedSpecialty;
+        filters['departmentName'] = selectedSpecialty;
       }
 
       fetchDoctors({
@@ -87,7 +94,7 @@ export const DoctorManagementView = () => {
     setCurrentPage(1);
   };
 
-  const specialties = ['All', ...HOSPITAL_DEPARTMENTS];
+  const specialties = ['All', ...departmentNames];
 
   const totalRecords = doctorPaginationMeta?.total ?? doctors.length;
   const totalPages = Math.max(1, doctorPaginationMeta?.totalPages || Math.ceil(totalRecords / pageSize));
@@ -102,7 +109,7 @@ export const DoctorManagementView = () => {
   const retryFetch = () => {
     const filters = {};
     if (selectedSpecialty !== 'All') {
-      filters['Specialization'] = selectedSpecialty;
+      filters['departmentName'] = selectedSpecialty;
     }
     fetchDoctors({ page: currentPage, pageSize, search: searchQuery, filters });
   };
