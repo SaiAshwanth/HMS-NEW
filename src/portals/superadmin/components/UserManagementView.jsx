@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Users,
   Search,
@@ -135,8 +135,8 @@ export const UserManagementView = () => {
           isActive: activeToFetch,
         });
         if (!isMountedRef.current || reqId !== latestRequestIdRef.current) return;
-        setUsers(response.users);
-        if (response.meta) {
+        setUsers(Array.isArray(response?.users) ? response.users : []);
+        if (response?.meta) {
           setPaginationMeta(response.meta);
         }
       } catch (err) {
@@ -144,6 +144,7 @@ export const UserManagementView = () => {
         const { status, message } = extractApiError(err, 'Failed to fetch users list.');
         setError({ status, message });
         setUsers([]);
+        setPaginationMeta({ total: 0, page: 1, pageSize: sizeToFetch, totalPages: 1 });
         if (status !== 401) {
           showToast('User Management Error', message, 'error');
         }
@@ -166,11 +167,12 @@ export const UserManagementView = () => {
 
   // Lock filter (applied on returned rows if specific filter selected)
   const paginatedUsers = useMemo(() => {
-    const list = Array.isArray(users) ? users : [];
+    const list = (Array.isArray(users) ? users : []).filter(Boolean);
     if (lockFilter === 'All') return list;
     return list.filter((u) => {
-      if (lockFilter === 'Locked') return Boolean(u.IsLocked);
-      if (lockFilter === 'Unlocked') return !u.IsLocked;
+      const isLocked = Boolean(u?.IsLocked ?? u?.isLocked);
+      if (lockFilter === 'Locked') return isLocked;
+      if (lockFilter === 'Unlocked') return !isLocked;
       return true;
     });
   }, [users, lockFilter]);
@@ -187,11 +189,11 @@ export const UserManagementView = () => {
 
   // Summary Metrics
   const metrics = useMemo(() => {
-    const list = Array.isArray(users) ? users : [];
+    const list = (Array.isArray(users) ? users : []).filter(Boolean);
     const total = paginationMeta?.total ?? list.length;
-    const active = list.filter((u) => u.IsActive).length;
-    const inactive = list.length - active;
-    const locked = list.filter((u) => u.IsLocked).length;
+    const active = list.filter((u) => Boolean(u?.IsActive ?? u?.isActive)).length;
+    const inactive = Math.max(0, total - active);
+    const locked = list.filter((u) => Boolean(u?.IsLocked ?? u?.isLocked)).length;
     return { total, active, inactive, locked };
   }, [paginationMeta?.total, users]);
 
@@ -443,15 +445,22 @@ export const UserManagementView = () => {
 
   const exportUsersCSV = () => {
     const headers = 'UserId,Username,Email,Role,IsActive,IsLocked\n';
-    const rows = paginatedUsers.map((u) =>
-      `"${u.UserId}","${u.Username}","${u.Email}","${u.RoleName}","${u.IsActive ? 'Active' : 'Inactive'}","${u.IsLocked ? 'Locked' : 'Unlocked'}"`
-    ).join('\n');
+    const rows = (Array.isArray(paginatedUsers) ? paginatedUsers : []).map((u) => {
+      const id = u?.UserId ?? u?.id ?? '';
+      const username = u?.Username ?? u?.username ?? '';
+      const email = u?.Email ?? u?.email ?? '';
+      const role = u?.RoleName ?? u?.roleName ?? '';
+      const active = (u?.IsActive ?? u?.isActive) ? 'Active' : 'Inactive';
+      const locked = (u?.IsLocked ?? u?.isLocked) ? 'Locked' : 'Unlocked';
+      return `"${id}","${username}","${email}","${role}","${active}","${locked}"`;
+    }).join('\n');
     const blob = new Blob([headers + rows], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = `lunar-hospitals-users-${new Date().toISOString().split('T')[0]}.csv`;
     a.click();
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -662,15 +671,17 @@ export const UserManagementView = () => {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
-                  <th className="py-3.5 px-6 w-[30%] sm:w-[32%]">User / ID</th>
-                  <th className="py-3.5 px-6 w-[30%] sm:w-[28%]">Email</th>
-                  <th className="py-3.5 px-6 w-[16%]">Role</th>
-                  <th className="py-3.5 px-6 w-[12%]">Status</th>
-                  <th className="py-3.5 px-6 w-[12%]">Security</th>
+                  <th className="py-3.5 px-6 w-[28%] sm:w-[30%]">User / ID</th>
+                  <th className="py-3.5 px-6 w-[24%] sm:w-[22%]">Email</th>
+                  <th className="py-3.5 px-4 w-[14%]">Role</th>
+                  <th className="py-3.5 px-4 w-[12%]">Status</th>
+                  <th className="py-3.5 px-4 w-[10%]">Security</th>
+                  <th className="py-3.5 px-6 text-right w-[12%]">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
                 {paginatedUsers.map((u) => {
+                  if (!u) return null;
                   const selfUser = isSelf(u);
                   return (
                     <tr key={u.UserId} className={`hover:bg-slate-50/80 transition-colors ${selfUser ? 'bg-teal-50/20' : ''}`}>
@@ -711,14 +722,14 @@ export const UserManagementView = () => {
                       </td>
 
                       {/* Role */}
-                      <td className="py-3.5 px-6">
+                      <td className="py-3.5 px-4">
                         <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-md border ${getRoleBadge(u.RoleName)}`}>
                           {u.RoleName}
                         </span>
                       </td>
 
                       {/* Active Status */}
-                      <td className="py-3.5 px-6">
+                      <td className="py-3.5 px-4">
                         {u.IsActive ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
                             <CheckCircle2 className="w-3 h-3 text-emerald-600" />
@@ -733,7 +744,7 @@ export const UserManagementView = () => {
                       </td>
 
                       {/* Lock Status */}
-                      <td className="py-3.5 px-6">
+                      <td className="py-3.5 px-4">
                         {u.IsLocked ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
                             <Lock className="w-3 h-3 text-amber-600" />
@@ -745,6 +756,90 @@ export const UserManagementView = () => {
                             Unlocked
                           </span>
                         )}
+                      </td>
+
+                      {/* Actions Column */}
+                      <td className="py-3.5 px-6 text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          {/* View Detail */}
+                          <button
+                            type="button"
+                            onClick={() => handleOpenDetail(u)}
+                            title="View User Dossier"
+                            className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+
+                          {/* Edit Username/Email */}
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEdit(u)}
+                            title="Edit User Profile"
+                            className="p-1.5 text-teal-600 hover:text-teal-800 hover:bg-teal-50 rounded-md transition-colors cursor-pointer"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+
+                          {/* Activate / Deactivate Toggle */}
+                          <button
+                            type="button"
+                            onClick={() => setStatusConfirmUser(u)}
+                            disabled={selfUser}
+                            title={selfUser ? 'Cannot deactivate your own account' : u.IsActive ? 'Deactivate User' : 'Activate User'}
+                            className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                              selfUser
+                                ? 'text-slate-300 cursor-not-allowed'
+                                : u.IsActive
+                                ? 'text-amber-600 hover:text-amber-800 hover:bg-amber-50'
+                                : 'text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50'
+                            }`}
+                          >
+                            {u.IsActive ? <UserX className="w-3.5 h-3.5" /> : <UserCheck className="w-3.5 h-3.5" />}
+                          </button>
+
+                          {/* Lock / Unlock Toggle */}
+                          <button
+                            type="button"
+                            onClick={() => setLockConfirmUser(u)}
+                            disabled={selfUser}
+                            title={selfUser ? 'Cannot lock your own account' : u.IsLocked ? 'Unlock User' : 'Lock User'}
+                            className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                              selfUser
+                                ? 'text-slate-300 cursor-not-allowed'
+                                : u.IsLocked
+                                ? 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                                : 'text-amber-600 hover:text-amber-800 hover:bg-amber-50'
+                            }`}
+                          >
+                            {u.IsLocked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                          </button>
+
+                          {/* Reset Password */}
+                          <button
+                            type="button"
+                            onClick={() => handleOpenPassword(u)}
+                            title="Reset User Password"
+                            className="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-md transition-colors cursor-pointer"
+                          >
+                            <KeyRound className="w-3.5 h-3.5" />
+                          </button>
+
+                          {/* Delete */}
+                          <button
+                            type="button"
+                            onClick={() => setDeleteConfirmUser(u)}
+                            disabled={selfUser}
+                            title={selfUser ? 'Cannot delete your own account' : 'Delete User'}
+                            className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                              selfUser
+                                ? 'text-slate-300 cursor-not-allowed'
+                                : 'text-rose-500 hover:text-rose-700 hover:bg-rose-50'
+                            }`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -826,13 +921,22 @@ export const UserManagementView = () => {
                     <div className="flex justify-between items-center">
                       <span className="text-slate-500 text-[11px]">Registered Date</span>
                       <span className="font-mono text-slate-600 text-[11px]">
-                        {new Date(selectedUserForDetail.CreatedAt).toLocaleString('en-IN', {
-                          year: 'numeric',
-                          month: 'short',
-                          day: 'numeric',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
+                        {(() => {
+                          try {
+                            const d = new Date(selectedUserForDetail.CreatedAt);
+                            return isNaN(d.getTime())
+                              ? String(selectedUserForDetail.CreatedAt)
+                              : d.toLocaleString('en-IN', {
+                                  year: 'numeric',
+                                  month: 'short',
+                                  day: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                });
+                          } catch {
+                            return String(selectedUserForDetail.CreatedAt);
+                          }
+                        })()}
                       </span>
                     </div>
                   )}

@@ -21,6 +21,7 @@ import { PatientDetailModal } from '../components/PatientDetailModal.jsx';
 import { PatientEditModal } from '../components/PatientEditModal.jsx';
 import { DoctorDetailModal } from '../components/DoctorDetailModal.jsx';
 import { CheckCircle2, AlertTriangle, Info, X } from 'lucide-react';
+import { ErrorBoundary } from '../../../components/common/ErrorBoundary.jsx';
 
 const SuperAdminDashboardContent = () => {
   const {
@@ -88,7 +89,9 @@ const SuperAdminDashboardContent = () => {
         {/* Scrollable Viewport Canvas */}
         <main className="flex-1 overflow-y-auto p-3 sm:p-5 md:p-6 lg:p-8 min-w-0">
           <div className="max-w-7xl mx-auto space-y-4 sm:space-y-6 min-w-0 w-full">
-            {renderActiveModule()}
+            <ErrorBoundary key={activeModule}>
+              {renderActiveModule()}
+            </ErrorBoundary>
           </div>
         </main>
       </div>
