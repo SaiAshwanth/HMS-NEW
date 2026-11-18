@@ -21,6 +21,7 @@ import {
 import { useHMS } from '../context/HMSContext.jsx';
 import { doctorAvailabilityService } from '../../../services/doctorAvailabilityService.js';
 import { DoctorAvailabilityModal } from '../../../components/doctors/DoctorAvailabilityModal';
+import { superAdminAppointmentService } from '../../../services/superAdminAppointmentService.js';
 import { formatPersonName, formatDoctorDisplayName } from '../../../utils/format.jsx';
 
 export const DoctorDetailModal = () => {
@@ -31,7 +32,6 @@ export const DoctorDetailModal = () => {
     setIsDoctorModalOpen,
     deactivateDoctor,
     getDoctorDetailsByKey,
-    appointments,
     patients,
     formatINR,
   } = useHMS();
@@ -45,6 +45,9 @@ export const DoctorDetailModal = () => {
   const [loadingAvailability, setLoadingAvailability] = useState(false);
   const [availabilityError, setAvailabilityError] = useState(null);
   const [isScheduleOpen, setIsScheduleOpen] = useState(false); // shared schedule manager (same as Admin)
+  // This doctor's open appointments from the server (GET /superadmin/appointments?doctorId=);
+  // the context list is mock/cached and misses new bookings
+  const [docAppointments, setDocAppointments] = useState([]);
 
   // Deactivation confirmation modal state
   const [showDeactivateConfirm, setShowDeactivateConfirm] = useState(false);
@@ -96,6 +99,25 @@ export const DoctorDetailModal = () => {
       setIsLoadingLive(false);
     }
   }, [key, getDoctorDetailsByKey, selectedDoctorForDetail]);
+
+  useEffect(() => {
+    const doctorId = selectedDoctorForDetail?.DoctorId || selectedDoctorForDetail?.doctorId;
+    setDocAppointments([]);
+    if (!doctorId) return;
+    let alive = true;
+    const OPEN = ['scheduled', 'booked', 'rescheduled', 'in consultation', 'inconsultation'];
+    // ponytail: first 100 rows; enough for a details card, use meta.total if a doctor ever has more
+    superAdminAppointmentService
+      .getAppointments({ doctorId, page: 1, pageSize: 100 })
+      .then((res) => {
+        if (!alive) return;
+        setDocAppointments((res.appointments || []).filter((a) => OPEN.includes(String(a.status || '').toLowerCase())));
+      })
+      .catch(() => alive && setDocAppointments([]));
+    return () => {
+      alive = false;
+    };
+  }, [selectedDoctorForDetail]);
 
   useEffect(() => {
     setLiveDoc(null);
@@ -221,9 +243,6 @@ export const DoctorDetailModal = () => {
   // CASE 4: Doctor Record Found Successfully – Render full standardized details modal
   const doc = liveDoc || selectedDoctorForDetail;
 
-  const docAppointments = appointments.filter(
-    (a) => a.doctorId === doc.id || a.doctorId === doc.DoctorId
-  );
   const assignedPatients = patients.filter(
     (p) => p.assignedDoctorId === doc.id || p.assignedDoctorId === doc.DoctorId
   );

@@ -111,6 +111,8 @@ export const normalizeAppointment = (apt) => {
   const patientName = formatPersonName(rawPatientName);
 
   const department =
+    apt.DepartmentName ??
+    apt.departmentName ??
     apt.Department ??
     apt.department ??
     apt.Specialization ??
