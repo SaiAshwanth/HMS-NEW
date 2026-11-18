@@ -36,6 +36,7 @@ import {
 } from '../../../services/superAdminAppointmentService.js';
 import { formatPersonName, formatDoctorDisplayName } from '../../../utils/format.jsx';
 import { SuperAdminBookAppointmentModal } from './SuperAdminBookAppointmentModal.jsx';
+import { CancelAppointmentModal } from './CancelAppointmentModal.jsx';
 
 export const AppointmentsView = () => {
   const { user: authUser } = useAuth();
@@ -150,6 +151,12 @@ export const AppointmentsView = () => {
   const [statusForm, setStatusForm] = useState({ status: 'Scheduled' });
   const [statusFieldErrors, setStatusFieldErrors] = useState({});
   const [statusGeneralError, setStatusGeneralError] = useState('');
+
+  // Cancel Appointment Confirmation Modal state
+  const [cancelAppointmentItem, setCancelAppointmentItem] = useState(null);
+  const [submittingCancel, setSubmittingCancel] = useState(false);
+  const [cancelError, setCancelError] = useState('');
+  const submittingCancelRef = useRef(false);
 
   // Helper to extract strict backend DoctorId for registered doctors
   // NEVER falls back to UserId or regex digits from doc.id!
@@ -471,6 +478,12 @@ export const AppointmentsView = () => {
       return;
     }
 
+    if (newStatus === 'Cancelled') {
+      setStatusAppointmentItem(null);
+      handleOpenCancelModal(targetApt);
+      return;
+    }
+
     setSubmittingStatus(true);
     setStatusFieldErrors({});
     setStatusGeneralError('');
@@ -519,8 +532,80 @@ export const AppointmentsView = () => {
     }
   };
 
+  // Open Cancel Confirmation Modal
+  const handleOpenCancelModal = (apt) => {
+    setCancelAppointmentItem(apt);
+    setCancelError('');
+  };
+
+  // Close Cancel Confirmation Modal (Keep Appointment)
+  const handleCloseCancelModal = () => {
+    if (submittingCancel) return;
+    setCancelAppointmentItem(null);
+    setCancelError('');
+  };
+
+  // Confirm Cancel Appointment (PATCH /superadmin/appointments/:id/status with 'Cancelled')
+  const handleConfirmCancelAppointment = async () => {
+    if (submittingCancelRef.current || submittingCancel || !cancelAppointmentItem) return;
+    submittingCancelRef.current = true;
+    setSubmittingCancel(true);
+    setCancelError('');
+
+    try {
+      const res = await superAdminAppointmentService.updateAppointmentStatus(
+        cancelAppointmentItem.id,
+        'Cancelled'
+      );
+
+      if (showToast) {
+        showToast(
+          'Appointment Cancelled',
+          res?.message || `Appointment #${cancelAppointmentItem.tokenNumber || cancelAppointmentItem.id} has been cancelled.`,
+          'success'
+        );
+      }
+      if (logAudit) {
+        logAudit(
+          'Clinical',
+          'SuperAdmin Cancelled Appointment',
+          `Cancelled consultation token #${cancelAppointmentItem.tokenNumber || cancelAppointmentItem.id}`
+        );
+      }
+
+      const cancelledId = cancelAppointmentItem.id;
+      setCancelAppointmentItem(null);
+
+      // If detail modal is open for this appointment, update its status
+      if (detailAppointment && detailAppointment.id === cancelledId) {
+        setDetailAppointment((prev) => ({ ...prev, status: 'Cancelled', Status: 'Cancelled' }));
+      }
+
+      await fetchAppointments();
+    } catch (err) {
+      const parsed = extractApiError(err, 'Failed to cancel appointment.');
+      setCancelError(parsed.message);
+
+      if (parsed.status === 404) {
+        setCancelAppointmentItem(null);
+        await fetchAppointments();
+      }
+
+      if (showToast) {
+        showToast('Cancellation Failed', parsed.message, 'error');
+      }
+    } finally {
+      submittingCancelRef.current = false;
+      setSubmittingCancel(false);
+    }
+  };
+
   // Quick Status change inline button handler
   const handleQuickStatusChange = async (apt, newStatus) => {
+    if (newStatus === 'Cancelled') {
+      handleOpenCancelModal(apt);
+      return;
+    }
     try {
       const res = await superAdminAppointmentService.updateAppointmentStatus(apt.id, newStatus);
       if (showToast) {
@@ -1029,11 +1114,11 @@ export const AppointmentsView = () => {
                             </button>
                           )}
 
-                          {/* Quick Status: Cancel */}
+                          {/* Cancel Appointment Button -> opens confirmation modal */}
                           {!isCompleted && !isCancelled && (
                             <button
-                              onClick={() => handleQuickStatusChange(apt, 'Cancelled')}
-                              className="px-2 py-1 text-[11px] font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-md transition-colors"
+                              onClick={() => handleOpenCancelModal(apt)}
+                              className="px-2 py-1 text-[11px] font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-md transition-colors cursor-pointer"
                             >
                               Cancel
                             </button>
@@ -1398,6 +1483,18 @@ export const AppointmentsView = () => {
           </div>
         </div>
       )}
+
+      {/* =========================================================================
+          MODAL 5: Cancel Appointment Confirmation Modal
+      ========================================================================= */}
+      <CancelAppointmentModal
+        isOpen={Boolean(cancelAppointmentItem)}
+        appointment={cancelAppointmentItem}
+        onClose={handleCloseCancelModal}
+        onConfirm={handleConfirmCancelAppointment}
+        isLoading={submittingCancel}
+        errorMessage={cancelError}
+      />
     </div>
   );
 };
