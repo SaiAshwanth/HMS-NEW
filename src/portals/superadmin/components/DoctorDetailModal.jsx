@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
 import { doctorAvailabilityService } from '../../../services/doctorAvailabilityService.js';
+import { DoctorAvailabilityModal } from '../../../components/doctors/DoctorAvailabilityModal';
 import { formatPersonName, formatDoctorDisplayName } from '../../../utils/format.jsx';
 
 export const DoctorDetailModal = () => {
@@ -43,6 +44,7 @@ export const DoctorDetailModal = () => {
   const [availabilitySlots, setAvailabilitySlots] = useState([]);
   const [loadingAvailability, setLoadingAvailability] = useState(false);
   const [availabilityError, setAvailabilityError] = useState(null);
+  const [isScheduleOpen, setIsScheduleOpen] = useState(false); // shared schedule manager (same as Admin)
 
   // Deactivation confirmation modal state
   const [showDeactivateConfirm, setShowDeactivateConfirm] = useState(false);
@@ -617,6 +619,14 @@ export const DoctorDetailModal = () => {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                onClick={() => setIsScheduleOpen(true)}
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors cursor-pointer"
+              >
+                <Calendar className="w-3.5 h-3.5 text-teal-600" />
+                <span>Manage Schedule</span>
+              </button>
+              <button
+                type="button"
                 onClick={handleEdit}
                 className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors cursor-pointer shadow-sm"
               >
@@ -634,6 +644,14 @@ export const DoctorDetailModal = () => {
           </div>
         </div>
       </div>
+
+      {/* Add / edit / delete the bookable weekly schedule (POST/PUT/DELETE /doctor-availability) */}
+      <DoctorAvailabilityModal
+        isOpen={isScheduleOpen}
+        onClose={() => setIsScheduleOpen(false)}
+        doctor={liveDoc || selectedDoctorForDetail}
+        onAvailabilityChanged={loadDoctorDetails}
+      />
 
       {/* Confirmation Alert Before Deactivating */}
       {showDeactivateConfirm && (
