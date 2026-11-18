@@ -11,7 +11,8 @@ import {
 import { useAdmin } from '../context/AdminContext';
 
 export const AdminInventoryView = () => {
-  const { inventoryItems, searchQuery, setSearchQuery } = useAdmin();
+  const { inventoryItems } = useAdmin();
+  const [searchQuery, setSearchQuery] = useState(''); // local: each page searches on its own
   const [categoryFilter, setCategoryFilter] = useState('All');
 
   const categories = ['All', ...new Set(inventoryItems.map((i) => i.category).filter(Boolean))];
@@ -91,6 +92,13 @@ export const AdminInventoryView = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
+              {filteredItems.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="py-10 text-center text-slate-400">
+                    No inventory items found.
+                  </td>
+                </tr>
+              )}
               {filteredItems.map((item) => (
                 <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
                   <td className="py-3.5 px-4 font-mono font-semibold text-slate-900">

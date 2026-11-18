@@ -3,8 +3,8 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 
 /**
  * Route guard component that verifies active session authentication and role authorization.
- * Prevents unauthorized access and ensures users cannot access another role's
- * portal simply by changing the URL.
+ * Prevents unauthorized access and locks the browser back button so authenticated users
+ * cannot leave their portal via browser navigation (they must use the portal's Logout button).
  */
 export const ProtectedRoute = ({ children, allowedRole, allowedRoles }) => {
   const location = useLocation();
@@ -20,6 +20,14 @@ export const ProtectedRoute = ({ children, allowedRole, allowedRoles }) => {
   })() : null;
 
   useEffect(() => {
+    // Capture the current portal URL
+    const portalUrl = window.location.href;
+
+    // Trap backward navigation by pushing an identical history state entry upon portal load/route change
+    try {
+      window.history.pushState(null, '', portalUrl);
+    } catch {}
+
     const verifyAuth = () => {
       const activeToken = sessionStorage.getItem('authToken');
       if (!activeToken) {
@@ -33,7 +41,7 @@ export const ProtectedRoute = ({ children, allowedRole, allowedRoles }) => {
           const currentUser = rawUser ? JSON.parse(rawUser) : null;
           const userRole = currentUser?.role;
           const expectedRoles = allowedRoles || (allowedRole ? [allowedRole] : []);
-          
+
           const isRoleMatch = expectedRoles.some(
             (r) =>
               r === userRole ||
@@ -46,8 +54,8 @@ export const ProtectedRoute = ({ children, allowedRole, allowedRoles }) => {
               userRole === 'superadmin' || userRole === 'super_admin'
                 ? '/portal/super_admin'
                 : userRole
-                ? `/portal/${userRole}`
-                : '/login';
+                  ? `/portal/${userRole}`
+                  : '/login';
             navigate(targetPortal, { replace: true });
           }
         } catch {
@@ -56,25 +64,43 @@ export const ProtectedRoute = ({ children, allowedRole, allowedRoles }) => {
       }
     };
 
+    // Lock back button: When user clicks Back in the browser while logged into any portal,
+    // re-push the portal URL to lock navigation so they cannot exit the portal via browser back.
+    const handlePopState = () => {
+      const activeToken = sessionStorage.getItem('authToken');
+      if (activeToken) {
+        try {
+          window.history.pushState(null, '', portalUrl);
+        } catch {}
+        verifyAuth();
+      } else {
+        navigate('/login', { replace: true });
+      }
+    };
+
     // Protect against browser back button / bfcache (Back-Forward Cache) restoration
     const handlePageShow = (event) => {
       if (event.persisted || !sessionStorage.getItem('authToken')) {
         verifyAuth();
+      } else {
+        try {
+          window.history.pushState(null, '', portalUrl);
+        } catch {}
       }
     };
 
     window.addEventListener('pageshow', handlePageShow);
-    window.addEventListener('popstate', verifyAuth);
+    window.addEventListener('popstate', handlePopState);
     window.addEventListener('storage', verifyAuth);
     window.addEventListener('auth-change', verifyAuth);
 
     return () => {
       window.removeEventListener('pageshow', handlePageShow);
-      window.removeEventListener('popstate', verifyAuth);
+      window.removeEventListener('popstate', handlePopState);
       window.removeEventListener('storage', verifyAuth);
       window.removeEventListener('auth-change', verifyAuth);
     };
-  }, [navigate, allowedRole, allowedRoles]);
+  }, [navigate, allowedRole, allowedRoles, location.pathname, location.search]);
 
   if (!token) {
     return <Navigate to="/login" replace state={{ from: location }} />;
@@ -95,8 +121,8 @@ export const ProtectedRoute = ({ children, allowedRole, allowedRoles }) => {
         userRole === 'superadmin' || userRole === 'super_admin'
           ? '/portal/super_admin'
           : userRole
-          ? `/portal/${userRole}`
-          : '/login';
+            ? `/portal/${userRole}`
+            : '/login';
       return <Navigate to={targetPortal} replace />;
     }
   }

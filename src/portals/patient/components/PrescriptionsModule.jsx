@@ -2,6 +2,7 @@ import React, { useState, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePatient } from '../context/PatientContext';
+import { patientService } from '../services/patientService';
 import {
   Heart, Plus, Search, Filter, Calendar, Clock,
   FileText, ShieldCheck, CheckCircle2, AlertCircle,
@@ -19,79 +20,199 @@ const ff = "'Plus Jakarta Sans', system-ui, -apple-system, sans-serif";
 const ffMono = "'JetBrains Mono', 'Fira Code', monospace";
 
 const PrescriptionsModule = () => {
-  const { prescriptions = [], addPrescription, deletePrescription, toggleMedicationActive, setActiveTab } = usePatient();
+  const {
+    documents = [],
+    uploadDocument,
+    hasProfile,
+    setActiveTab,
+    fetchDocuments,
+    isLoadingDocuments
+  } = usePatient();
 
-  const [activeFilter, setActiveFilter] = useState('all'); // 'all', 'hospital', 'patient', 'active'
+  const [activeFilter, setActiveFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [selectedRxForSlip, setSelectedRxForSlip] = useState(null);
   const [showRefillSuccess, setShowRefillSuccess] = useState(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+  const [uploadSuccessMsg, setUploadSuccessMsg] = useState('');
 
   // Hidden File Input Ref & Selected File State
   const fileInputRef = useRef(null);
   const [selectedPrescriptionFile, setSelectedPrescriptionFile] = useState(null);
 
-  // Handle System File Explorer Selection
-  const handleFileSelect = (e) => {
+  // Prescriptions state loaded from localStorage
+  const [localPrescriptions, setLocalPrescriptions] = useState(() => {
+    try {
+      const saved = localStorage.getItem('care_patient_rx_list');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  // Combine local prescriptions with prescription documents from backend
+  const prescriptions = useMemo(() => {
+    const rxDocs = (documents || [])
+      .filter((d) => d.documentType === 'Prescription')
+      .map((d) => ({
+        id: `RX-DOC-${d.documentId || d.id}`,
+        prescriptionNumber: `RX-DOC-${d.documentId || 'FILE'}`,
+        type: 'hospital',
+        doctorName: 'Hospital Clinical Team',
+        doctorSpecialty: 'Prescription Records',
+        doctorDepartment: 'CareSphere Pharmacy & Clinical EHR',
+        date: d.uploadedAt || 'Recent',
+        validUntil: 'Active',
+        status: 'Active',
+        diagnosis: d.documentName || 'Prescribed Medical Regimen',
+        patientNotes: `Uploaded digital prescription record (${d.documentSource || 'Present'}). Available for download.`,
+        documentId: d.documentId,
+        fileName: d.fileName,
+        medications: [
+          {
+            id: `doc-med-${d.documentId}`,
+            name: d.documentName || 'Prescribed Medication',
+            dosage: 'As Directed',
+            form: 'Document Record',
+            frequency: 'See Attached Rx',
+            timing: 'Follow Clinical Instructions',
+            duration: 'Active',
+            instructions: 'Refer to original medical file for dosage schedule.',
+            isActive: true,
+            refillsLeft: 1
+          }
+        ]
+      }));
+
+    return [...rxDocs, ...localPrescriptions];
+  }, [documents, localPrescriptions]);
+
+  const addPrescription = (newRx) => {
+    const rxItem = {
+      id: `RX-${Date.now()}`,
+      prescriptionNumber: `EXT-RX-${Math.floor(10000 + Math.random() * 90000)}`,
+      type: 'patient',
+      status: 'Active',
+      ...newRx
+    };
+    setLocalPrescriptions((prev) => {
+      const updated = [rxItem, ...prev];
+      try {
+        localStorage.setItem('care_patient_rx_list', JSON.stringify(updated));
+      } catch (e) {}
+      return updated;
+    });
+  };
+
+  const deletePrescription = (rxId) => {
+    setLocalPrescriptions((prev) => {
+      const updated = prev.filter((rx) => rx.id !== rxId);
+      try {
+        localStorage.setItem('care_patient_rx_list', JSON.stringify(updated));
+      } catch (e) {}
+      return updated;
+    });
+  };
+
+  const toggleMedicationActive = (rxId, medId) => {
+    setLocalPrescriptions((prev) => {
+      const updated = prev.map((rx) => {
+        if (rx.id !== rxId) return rx;
+        const updatedMeds = (rx.medications || []).map((m) =>
+          m.id === medId ? { ...m, isActive: !m.isActive } : m
+        );
+        return { ...rx, medications: updatedMeds };
+      });
+      try {
+        localStorage.setItem('care_patient_rx_list', JSON.stringify(updated));
+      } catch (e) {}
+      return updated;
+    });
+  };
+
+  // Handle Document Download / View with Bearer token
+  const handleDownloadFile = async (docId, fileName) => {
+    try {
+      const res = await patientService.downloadDocument(docId, fileName);
+      window.open(res.objectUrl, '_blank');
+    } catch (err) {
+      alert(err.message || 'Failed to open document file.');
+    }
+  };
+
+  // Handle System File Explorer Selection with Multipart Upload
+  const handleFileSelect = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    setUploadError('');
+    setUploadSuccessMsg('');
+
+    // Profile requirement validation
+    if (hasProfile === false) {
+      setUploadError('Patient profile must be created before you can upload documents.');
+      e.target.value = '';
+      return;
+    }
 
     // Validate allowed file formats: PDF, JPG, JPEG, PNG
     const allowedExtensions = ['pdf', 'jpg', 'jpeg', 'png'];
     const fileExt = file.name.split('.').pop().toLowerCase();
     if (!allowedExtensions.includes(fileExt)) {
-      alert('Please select a valid prescription file format (PDF, JPG, JPEG, or PNG).');
+      setUploadError('Invalid file format. Please upload a PDF, JPG, JPEG, or PNG file.');
+      e.target.value = '';
       return;
     }
 
-    const fileObj = {
-      name: file.name,
-      size: (file.size / (1024 * 1024) >= 1)
-        ? (file.size / (1024 * 1024)).toFixed(2) + ' MB'
-        : (file.size / 1024).toFixed(1) + ' KB',
-      type: file.type || fileExt.toUpperCase(),
-      ext: fileExt.toUpperCase(),
-      uploadedAt: new Date().toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
-      }),
-      url: URL.createObjectURL(file),
-      file: file
-    };
+    // Validate file size: up to 5 MB
+    const maxSizeBytes = 5 * 1024 * 1024;
+    if (file.size > maxSizeBytes) {
+      setUploadError(`File is too large (${(file.size / (1024 * 1024)).toFixed(1)} MB). Maximum allowed size is 5 MB.`);
+      e.target.value = '';
+      return;
+    }
 
-    setSelectedPrescriptionFile(fileObj);
+    const fileSizeStr = (file.size / (1024 * 1024) >= 1)
+      ? (file.size / (1024 * 1024)).toFixed(2) + ' MB'
+      : (file.size / 1024).toFixed(1) + ' KB';
 
-    // Save as external prescription in patient history
-    addPrescription({
-      doctorName: 'External Medical Practitioner',
-      clinicOrHospital: 'Previous Health Center / Patient Upload',
-      date: new Date().toISOString().split('T')[0],
-      diagnosis: 'Previous Prescription Document',
-      patientNotes: `Uploaded previous medical prescription file: ${file.name}`,
-      attachmentName: file.name,
-      attachmentSize: fileObj.size,
-      attachmentUrl: fileObj.url,
-      medications: [
-        {
-          id: `med-${Date.now()}`,
-          name: 'Prescription Medication Course',
-          dosage: 'Refer attached document',
-          form: fileExt === 'pdf' ? 'PDF Document' : 'Prescription Scan',
-          frequency: 'As prescribed',
-          timing: 'As per doctor guidance',
-          duration: 'Document Record',
-          instructions: `Document: ${file.name}`,
-          isActive: true,
-        }
-      ],
-      validUntil: 'Historical Record',
-    });
+    setIsUploading(true);
+    try {
+      const form = new FormData();
+      form.append('documentName', file.name.replace(/\.[^/.]+$/, ''));
+      form.append('documentType', 'Prescription');
+      form.append('documentSource', 'Past');
+      form.append('file', file); // Field name MUST be "file"
 
-    // Reset input so same file can be selected again if needed
-    e.target.value = '';
+      const res = await uploadDocument(form);
+
+      const fileObj = {
+        name: file.name,
+        size: fileSizeStr,
+        type: file.type || fileExt.toUpperCase(),
+        ext: fileExt.toUpperCase(),
+        documentId: res?.data?.DocumentId,
+        uploadedAt: new Date().toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit'
+        }),
+        url: URL.createObjectURL(file),
+        file: file
+      };
+
+      setSelectedPrescriptionFile(fileObj);
+      setUploadSuccessMsg(`Prescription document "${file.name}" uploaded successfully!`);
+    } catch (err) {
+      setUploadError(err.message || 'Failed to upload document. Please try again.');
+    } finally {
+      setIsUploading(false);
+      e.target.value = '';
+    }
   };
 
   // New Prescription Form State for Patient
@@ -151,6 +272,39 @@ const PrescriptionsModule = () => {
   const activeMedsCount = prescriptions.reduce((acc, p) => {
     return acc + (p.medications?.filter((m) => m.isActive)?.length || 0);
   }, 0);
+
+  // Dynamic daily schedule derived from active prescriptions
+  const scheduleSlots = useMemo(() => {
+    const morning = [];
+    const afternoon = [];
+    const evening = [];
+    const night = [];
+
+    (prescriptions || []).forEach((rx) => {
+      (rx.medications || []).forEach((med) => {
+        if (!med.isActive) return;
+        const timing = (med.timing || med.frequency || '').toLowerCase();
+        const item = {
+          name: `${med.name} ${med.dosage || ''}`.trim(),
+          instructions: med.instructions || `${med.form || 'Tablet'} · ${med.timing || med.frequency || 'As Prescribed'}`
+        };
+
+        if (timing.includes('morning') || timing.includes('breakfast') || timing.includes('am')) {
+          morning.push(item);
+        } else if (timing.includes('afternoon') || timing.includes('lunch') || timing.includes('midday') || timing.includes('noon')) {
+          afternoon.push(item);
+        } else if (timing.includes('evening') || timing.includes('dinner')) {
+          evening.push(item);
+        } else if (timing.includes('night') || timing.includes('bedtime') || timing.includes('pm')) {
+          night.push(item);
+        } else {
+          morning.push(item);
+        }
+      });
+    });
+
+    return { morning, afternoon, evening, night };
+  }, [prescriptions]);
 
   // Add Medication Row in Modal
   const handleAddMedicationRow = () => {
@@ -258,32 +412,32 @@ const PrescriptionsModule = () => {
     <div className="space-y-6" style={{ fontFamily: ff }}>
 
       {/* ── HEADER & TOP ACTIONS ── */}
-      <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-xs relative overflow-hidden">
+      <div className="bg-white rounded-3xl p-4 sm:p-8 border border-slate-200/80 shadow-xs relative overflow-hidden">
         {/* Background glow decoration */}
         <div className="absolute top-0 right-0 w-96 h-96 bg-teal-500/5 rounded-full blur-3xl pointer-events-none" />
         
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-6 relative z-10">
           <div>
             <div className="flex items-center gap-2 mb-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-50 text-teal-700 text-[10.5px] font-mono font-bold tracking-wider uppercase border border-teal-200/60">
-                <ShieldCheck className="w-3.5 h-3.5 text-teal-600" />
-                LUNAR HOSPITALS · DIGITAL RX & PHARMACY
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-50 text-teal-700 text-[10px] sm:text-[10.5px] font-mono font-bold tracking-wider uppercase border border-teal-200/60 truncate max-w-full">
+                <ShieldCheck className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                <span className="truncate">LUNAR HOSPITALS · DIGITAL RX & PHARMACY</span>
               </span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+            <h1 className="text-xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
               Prescriptions & Medications
             </h1>
-            <p className="text-slate-500 text-sm mt-1 max-w-2xl">
+            <p className="text-slate-500 text-xs sm:text-sm mt-1 max-w-2xl">
               Access your official medical prescriptions issued by Lunar Hospitals doctors, track active daily dosages, or upload and store your previous medical prescriptions.
             </p>
           </div>
 
           {/* Quick Action Buttons */}
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
             <button
               type="button"
               onClick={() => setActiveTab('dashboard')}
-              className="px-4 py-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 hover:text-teal-700 font-bold text-xs uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer"
+              className="w-full sm:w-auto px-4 py-2.5 sm:py-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 hover:text-teal-700 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer"
             >
               <Home className="w-4 h-4 text-teal-600" />
               <span>Back to Home</span>
@@ -303,14 +457,60 @@ const PrescriptionsModule = () => {
               whileTap={{ scale: 0.98 }}
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="px-5 py-3 rounded-xl text-white font-bold text-xs uppercase tracking-wider flex items-center gap-2 shadow-md cursor-pointer transition-all"
+              className="w-full sm:w-auto px-5 py-2.5 sm:py-3 rounded-xl text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-md cursor-pointer transition-all"
               style={{ background: `linear-gradient(135deg, ${TEAL}, ${TEAL_DARK})` }}
             >
               <Plus className="w-4 h-4" />
-              Add Previous Prescription
+              <span>Add Previous Prescription</span>
             </motion.button>
           </div>
         </div>
+
+        {/* ── PROFILE REQUIREMENT WARNING BANNER ── */}
+        {hasProfile === false && (
+          <div className="mt-4 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <strong className="block text-sm font-bold text-amber-950 mb-0.5">Profile Required to Upload Medical Records</strong>
+              Please complete your patient profile details before uploading previous prescriptions and documents.
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('profile')}
+              className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-xs uppercase tracking-wide shrink-0 transition-colors cursor-pointer"
+            >
+              Complete Profile →
+            </button>
+          </div>
+        )}
+
+        {/* ── ERROR & SUCCESS ALERTS ── */}
+        {uploadError && (
+          <div className="mt-4 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
+              <span>{uploadError}</span>
+            </div>
+            <button onClick={() => setUploadError('')} className="text-rose-500 hover:text-rose-700 text-xs font-bold cursor-pointer">Dismiss</button>
+          </div>
+        )}
+
+        {uploadSuccessMsg && (
+          <div className="mt-4 p-3.5 rounded-2xl bg-teal-50 border border-teal-200 text-teal-800 text-xs font-semibold flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-teal-600 shrink-0" />
+              <span>{uploadSuccessMsg}</span>
+            </div>
+            <button onClick={() => setUploadSuccessMsg('')} className="text-teal-600 hover:text-teal-800 text-xs font-bold cursor-pointer">Dismiss</button>
+          </div>
+        )}
+
+        {/* ── UPLOADING SPINNER STATE ── */}
+        {isUploading && (
+          <div className="mt-4 p-4 rounded-2xl bg-teal-50/50 border border-teal-100 flex items-center justify-center gap-3 text-xs font-bold text-teal-800 font-mono">
+            <span className="w-4 h-4 border-2 border-teal-600 border-t-transparent rounded-full animate-spin" />
+            UPLOADING PRESCRIPTION DOCUMENT TO EHR STORAGE...
+          </div>
+        )}
 
         {/* ── SELECTED / UPLOADED FILE DISPLAY BANNER ── */}
         <AnimatePresence>
@@ -319,44 +519,44 @@ const PrescriptionsModule = () => {
               initial={{ opacity: 0, y: -10, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="mt-6 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-teal-50/90 via-emerald-50/50 to-teal-50/30 border-2 border-teal-500/40 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              className="mt-5 sm:mt-6 p-3.5 sm:p-5 rounded-xl sm:rounded-2xl bg-gradient-to-r from-teal-50/90 via-emerald-50/50 to-teal-50/30 border-2 border-teal-500/40 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4"
             >
-              <div className="flex items-center gap-3.5">
-                <div className="w-12 h-12 rounded-2xl bg-teal-600 text-white flex items-center justify-center shrink-0 shadow-md">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-teal-600 text-white flex items-center justify-center shrink-0 shadow-md">
                   {selectedPrescriptionFile.ext === 'PDF' ? (
-                    <FileText className="w-6 h-6" />
+                    <FileText className="w-5 h-5 sm:w-6 sm:h-6" />
                   ) : (
-                    <Upload className="w-6 h-6" />
+                    <Upload className="w-5 h-5 sm:w-6 sm:h-6" />
                   )}
                 </div>
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[11px] font-bold text-teal-800 bg-teal-100/90 px-2.5 py-0.5 rounded-full font-mono uppercase tracking-wider flex items-center gap-1 border border-teal-200">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-teal-700" /> Selected File
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                    <span className="text-[10px] sm:text-[11px] font-bold text-teal-800 bg-teal-100/90 px-2 sm:px-2.5 py-0.5 rounded-full font-mono uppercase tracking-wider flex items-center gap-1 border border-teal-200">
+                      <CheckCircle2 className="w-3 h-3 text-teal-700" /> Selected File
                     </span>
-                    <span className="text-[11px] font-mono text-slate-500 font-semibold">
+                    <span className="text-[10px] sm:text-[11px] font-mono text-slate-500 font-semibold">
                       {selectedPrescriptionFile.size} · {selectedPrescriptionFile.ext}
                     </span>
                   </div>
-                  <div className="flex items-center gap-2 mt-1">
-                    <span className="text-xs font-mono font-bold text-slate-400 uppercase">Selected File Name:</span>
-                    <h4 className="text-sm sm:text-base font-extrabold text-teal-950 break-all font-mono">
+                  <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                    <span className="text-[11px] font-mono font-bold text-slate-400 uppercase">Selected:</span>
+                    <h4 className="text-xs sm:text-base font-extrabold text-teal-950 break-all font-mono">
                       {selectedPrescriptionFile.name}
                     </h4>
                   </div>
-                  <p className="text-xs text-slate-500 mt-0.5">
+                  <p className="text-[11px] text-slate-500 mt-0.5">
                     Uploaded on {selectedPrescriptionFile.uploadedAt} · Stored in your medical records
                   </p>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 self-end sm:self-center">
+              <div className="flex flex-wrap items-center gap-2 self-stretch sm:self-center justify-end">
                 {selectedPrescriptionFile.url && (
                   <a
                     href={selectedPrescriptionFile.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                    className="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
                   >
                     <ExternalLink className="w-3.5 h-3.5" /> View File
                   </a>
@@ -364,14 +564,14 @@ const PrescriptionsModule = () => {
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Upload className="w-3.5 h-3.5 text-teal-600" /> Replace
                 </button>
                 <button
                   type="button"
                   onClick={() => setSelectedPrescriptionFile(null)}
-                  className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-white/80 transition-colors cursor-pointer"
+                  className="p-1.5 sm:p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-white/80 transition-colors cursor-pointer"
                   title="Dismiss banner"
                 >
                   <X className="w-4 h-4" />
@@ -382,121 +582,154 @@ const PrescriptionsModule = () => {
         </AnimatePresence>
 
         {/* ── STATS ROW ── */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 mt-6 pt-6 border-t border-slate-100">
-          <div className="p-4 rounded-2xl bg-teal-50/50 border border-teal-100/80">
-            <div className="flex items-center gap-2 text-teal-700 text-xs font-semibold mb-1">
-              <Pill className="w-4 h-4 text-teal-600" />
-              Active Daily Meds
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 mt-5 sm:mt-6 pt-5 sm:pt-6 border-t border-slate-100">
+          <div className="p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-teal-50/50 border border-teal-100/80">
+            <div className="flex items-center gap-1.5 text-teal-700 text-[11px] sm:text-xs font-semibold mb-1">
+              <Pill className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+              <span className="truncate">Active Meds</span>
             </div>
-            <div className="text-2xl font-black text-slate-900">{activeMedsCount}</div>
-            <div className="text-[11px] text-slate-500 mt-0.5">Currently active courses</div>
+            <div className="text-xl sm:text-2xl font-black text-slate-900">{activeMedsCount}</div>
+            <div className="text-[10px] sm:text-[11px] text-slate-500 mt-0.5 truncate">Currently active</div>
           </div>
 
-          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
-            <div className="flex items-center gap-2 text-slate-700 text-xs font-semibold mb-1">
-              <Building2 className="w-4 h-4 text-teal-600" />
-              Doctor Prescriptions
+          <div className="p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-slate-50 border border-slate-200/70">
+            <div className="flex items-center gap-1.5 text-slate-700 text-[11px] sm:text-xs font-semibold mb-1">
+              <Building2 className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+              <span className="truncate">Doctor Prescriptions</span>
             </div>
-            <div className="text-2xl font-black text-slate-900">{hospitalRxCount}</div>
-            <div className="text-[11px] text-slate-500 mt-0.5">Verified Lunar Digital Rx</div>
+            <div className="text-xl sm:text-2xl font-black text-slate-900">{hospitalRxCount}</div>
+            <div className="text-[10px] sm:text-[11px] text-slate-500 mt-0.5 truncate">Verified Lunar Digital Rx</div>
           </div>
 
-          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
-            <div className="flex items-center gap-2 text-slate-700 text-xs font-semibold mb-1">
-              <Upload className="w-4 h-4 text-cyan-600" />
-              Patient Added
+          <div className="p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-slate-50 border border-slate-200/70">
+            <div className="flex items-center gap-1.5 text-slate-700 text-[11px] sm:text-xs font-semibold mb-1">
+              <Upload className="w-3.5 h-3.5 text-cyan-600 shrink-0" />
+              <span className="truncate">Patient Added</span>
             </div>
-            <div className="text-2xl font-black text-slate-900">{patientRxCount}</div>
-            <div className="text-[11px] text-slate-500 mt-0.5">Previous external records</div>
+            <div className="text-xl sm:text-2xl font-black text-slate-900">{patientRxCount}</div>
+            <div className="text-[10px] sm:text-[11px] text-slate-500 mt-0.5 truncate">Previous external records</div>
           </div>
 
-          <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-100/80">
-            <div className="flex items-center gap-2 text-emerald-700 text-xs font-semibold mb-1">
-              <CheckCircle className="w-4 h-4 text-emerald-600" />
-              Pharmacy Status
+          <div className="p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-emerald-50/50 border border-emerald-100/80">
+            <div className="flex items-center gap-1.5 text-emerald-700 text-[11px] sm:text-xs font-semibold mb-1">
+              <CheckCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span className="truncate">Pharmacy Status</span>
             </div>
-            <div className="text-sm font-bold text-emerald-900 mt-1">Ready for Refill</div>
-            <div className="text-[11px] text-emerald-700 mt-0.5">Direct Lunar Dispatch</div>
+            <div className="text-xs sm:text-sm font-bold text-emerald-900 mt-1 truncate">Ready for Refill</div>
+            <div className="text-[10px] sm:text-[11px] text-emerald-700 mt-0.5 truncate">Direct Lunar Dispatch</div>
           </div>
         </div>
       </div>
 
       {/* ── DAILY TIMELINE / DOSE SCHEDULE HIGHLIGHT ── */}
-      <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-xs space-y-4">
-        <div className="flex items-center justify-between">
+      <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-slate-200/80 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-1.5">
           <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-teal-600" />
+            <Clock className="w-4 h-4 text-teal-600 shrink-0" />
             <h3 className="text-xs font-mono font-bold text-slate-800 uppercase tracking-wider">
               Today's Medication Dosage Schedule
             </h3>
           </div>
-          <span className="text-xs font-semibold text-slate-400">
+          <span className="text-[11px] sm:text-xs font-semibold text-slate-400">
             {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
           </span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {/* Morning */}
-          <div className="p-4 rounded-2xl bg-amber-50/40 border border-amber-200/70 space-y-2">
+          <div className="p-3.5 sm:p-4 rounded-xl sm:rounded-2xl bg-amber-50/40 border border-amber-200/70 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-amber-500" /> Morning
               </span>
               <span className="text-[10.5px] font-mono text-amber-700">08:00 AM</span>
             </div>
-            <div className="bg-white/80 p-2.5 rounded-xl border border-amber-100 text-xs">
-              <div className="font-bold text-slate-900">Telmisartan 40mg</div>
-              <div className="text-[11px] text-slate-500">1 Tab · Before Breakfast</div>
-            </div>
+            {scheduleSlots.morning.length > 0 ? (
+              scheduleSlots.morning.map((m, idx) => (
+                <div key={idx} className="bg-white/80 p-2.5 rounded-xl border border-amber-100 text-xs">
+                  <div className="font-bold text-slate-900">{m.name}</div>
+                  <div className="text-[11px] text-slate-500">{m.instructions}</div>
+                </div>
+              ))
+            ) : (
+              <div className="p-2.5 rounded-xl bg-white/60 border border-amber-100 text-xs text-slate-400 italic">
+                No scheduled morning dosage
+              </div>
+            )}
           </div>
 
           {/* Afternoon */}
-          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2">
+          <div className="p-3.5 sm:p-4 rounded-xl sm:rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-slate-400" /> Afternoon
               </span>
               <span className="text-[10.5px] font-mono text-slate-500">01:30 PM</span>
             </div>
-            <div className="p-2.5 rounded-xl bg-white border border-slate-100 text-xs text-slate-400 italic">
-              No scheduled midday dosage
-            </div>
+            {scheduleSlots.afternoon.length > 0 ? (
+              scheduleSlots.afternoon.map((m, idx) => (
+                <div key={idx} className="bg-white/80 p-2.5 rounded-xl border border-slate-200 text-xs">
+                  <div className="font-bold text-slate-900">{m.name}</div>
+                  <div className="text-[11px] text-slate-500">{m.instructions}</div>
+                </div>
+              ))
+            ) : (
+              <div className="p-2.5 rounded-xl bg-white border border-slate-100 text-xs text-slate-400 italic">
+                No scheduled midday dosage
+              </div>
+            )}
           </div>
 
           {/* Evening */}
-          <div className="p-4 rounded-2xl bg-cyan-50/40 border border-cyan-200/70 space-y-2">
+          <div className="p-3.5 sm:p-4 rounded-xl sm:rounded-2xl bg-cyan-50/40 border border-cyan-200/70 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-cyan-900 flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-cyan-500" /> Evening
               </span>
               <span className="text-[10.5px] font-mono text-cyan-700">06:00 PM</span>
             </div>
-            <div className="bg-white/80 p-2.5 rounded-xl border border-cyan-100 text-xs">
-              <div className="font-bold text-slate-900">Hydrocortisone 1%</div>
-              <div className="text-[11px] text-slate-500">Apply thin layer to affected skin</div>
-            </div>
+            {scheduleSlots.evening.length > 0 ? (
+              scheduleSlots.evening.map((m, idx) => (
+                <div key={idx} className="bg-white/80 p-2.5 rounded-xl border border-cyan-100 text-xs">
+                  <div className="font-bold text-slate-900">{m.name}</div>
+                  <div className="text-[11px] text-slate-500">{m.instructions}</div>
+                </div>
+              ))
+            ) : (
+              <div className="p-2.5 rounded-xl bg-white/60 border border-cyan-100 text-xs text-slate-400 italic">
+                No scheduled evening dosage
+              </div>
+            )}
           </div>
 
           {/* Night */}
-          <div className="p-4 rounded-2xl bg-indigo-50/40 border border-indigo-200/70 space-y-2">
+          <div className="p-3.5 sm:p-4 rounded-xl sm:rounded-2xl bg-indigo-50/40 border border-indigo-200/70 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-indigo-900 flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-indigo-500" /> Night / Bedtime
               </span>
               <span className="text-[10.5px] font-mono text-indigo-700">09:30 PM</span>
             </div>
-            <div className="bg-white/80 p-2.5 rounded-xl border border-indigo-100 text-xs">
-              <div className="font-bold text-slate-900">Atorvastatin 20mg</div>
-              <div className="text-[11px] text-slate-500">1 Tab · After Dinner with water</div>
-            </div>
+            {scheduleSlots.night.length > 0 ? (
+              scheduleSlots.night.map((m, idx) => (
+                <div key={idx} className="bg-white/80 p-2.5 rounded-xl border border-indigo-100 text-xs">
+                  <div className="font-bold text-slate-900">{m.name}</div>
+                  <div className="text-[11px] text-slate-500">{m.instructions}</div>
+                </div>
+              ))
+            ) : (
+              <div className="p-2.5 rounded-xl bg-white/60 border border-indigo-100 text-xs text-slate-400 italic">
+                No scheduled night dosage
+              </div>
+            )}
           </div>
         </div>
       </div>
 
       {/* ── SEARCH & FILTER CONTROLS ── */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-4">
         {/* Filter Pills */}
-        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+        <div className="flex overflow-x-auto max-w-full pb-1 scrollbar-none items-center gap-2 w-full sm:w-auto">
           {[
             { id: 'all', label: `All (${totalPrescriptions})` },
             { id: 'hospital', label: `Doctor Prescribed (${hospitalRxCount})` },
@@ -506,7 +739,7 @@ const PrescriptionsModule = () => {
             <button
               key={tab.id}
               onClick={() => setActiveFilter(tab.id)}
-              className={`px-4 py-2 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+              className={`px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
                 activeFilter === tab.id
                   ? 'bg-teal-700 text-white shadow-sm'
                   : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
@@ -560,34 +793,34 @@ const PrescriptionsModule = () => {
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.98 }}
-                className="bg-white rounded-3xl border border-slate-200/80 shadow-xs hover:shadow-md transition-all overflow-hidden"
+                className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/80 shadow-xs hover:shadow-md transition-all overflow-hidden"
               >
                 {/* Prescription Card Header */}
-                <div className={`p-5 sm:p-6 border-b ${isHospital ? 'bg-gradient-to-r from-teal-50/40 via-white to-slate-50/30 border-slate-100' : 'bg-slate-50/60 border-slate-200/80'}`}>
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div className="flex items-start gap-3.5">
+                <div className={`p-4 sm:p-6 border-b ${isHospital ? 'bg-gradient-to-r from-teal-50/40 via-white to-slate-50/30 border-slate-100' : 'bg-slate-50/60 border-slate-200/80'}`}>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+                    <div className="flex items-start gap-3">
                       {isHospital ? (
                         <img
                           src={rx.doctorAvatar || 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&w=400&q=80'}
                           alt={rx.doctorName}
-                          className="w-12 h-12 rounded-2xl object-cover border border-teal-200/80 shadow-xs shrink-0"
+                          className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl object-cover border border-teal-200/80 shadow-xs shrink-0"
                         />
                       ) : (
-                        <div className="w-12 h-12 rounded-2xl bg-cyan-100 text-cyan-800 flex items-center justify-center font-bold text-sm shrink-0">
+                        <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-cyan-100 text-cyan-800 flex items-center justify-center font-bold text-sm shrink-0">
                           <Upload className="w-5 h-5 text-cyan-700" />
                         </div>
                       )}
 
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-base font-bold text-slate-900">{rx.doctorName}</h3>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                          <h3 className="text-sm sm:text-base font-bold text-slate-900 truncate">{rx.doctorName}</h3>
                           
                           {isHospital ? (
-                            <span className="px-2.5 py-0.5 rounded-full bg-teal-100 text-teal-800 text-[10.5px] font-mono font-bold tracking-wide">
+                            <span className="px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 text-[10px] sm:text-[10.5px] font-mono font-bold tracking-wide">
                               Verified Lunar Doctor
                             </span>
                           ) : (
-                            <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10.5px] font-mono font-bold tracking-wide">
+                            <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] sm:text-[10.5px] font-mono font-bold tracking-wide">
                               Patient Uploaded (External)
                             </span>
                           )}
@@ -607,26 +840,26 @@ const PrescriptionsModule = () => {
                           {rx.doctorSpecialty || rx.clinicOrHospital || 'Specialist Consultation'} · {rx.doctorDepartment || 'General Medicine'}
                         </p>
 
-                        <div className="flex items-center gap-3 text-[11px] text-slate-400 font-mono mt-1">
-                          <span>Rx No: <strong className="text-slate-600">{rx.prescriptionNumber || rx.id}</strong></span>
+                        <div className="flex flex-wrap items-center gap-2 text-[10.5px] sm:text-[11px] text-slate-400 font-mono mt-1">
+                          <span>Rx: <strong className="text-slate-600 font-semibold">{rx.prescriptionNumber || rx.id}</strong></span>
                           <span>•</span>
-                          <span>Issued: <strong className="text-slate-600">{rx.date}</strong></span>
+                          <span>Issued: <strong className="text-slate-600 font-semibold">{rx.date}</strong></span>
                         </div>
                       </div>
                     </div>
 
                     {/* Header Controls */}
-                    <div className="flex items-center gap-2 self-end sm:self-center">
+                    <div className="flex items-center gap-2 self-stretch sm:self-center justify-end">
                       {isHospital ? (
                         <button
                           onClick={() => setSelectedRxForSlip(rx)}
-                          className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
+                          className="w-full sm:w-auto justify-center px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
                         >
                           <FileText className="w-3.5 h-3.5 text-teal-600" />
-                          Digital Rx Slip
+                          <span>Digital Rx Slip</span>
                         </button>
                       ) : (
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
                           {rx.attachmentName && (
                             <button
                               onClick={() => alert(`Opening attached file: ${rx.attachmentName}`)}
@@ -653,8 +886,8 @@ const PrescriptionsModule = () => {
                 </div>
 
                 {/* Diagnosis & Advice banner */}
-                <div className="px-5 sm:px-6 py-3 bg-slate-50/50 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-2 text-slate-700">
+                <div className="px-4 sm:px-6 py-2.5 sm:py-3 bg-slate-50/50 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-slate-700">
                     <span className="font-bold text-slate-900">Diagnosis / Indication:</span>
                     <span className="text-teal-800 font-semibold bg-teal-50 px-2 py-0.5 rounded border border-teal-100">
                       {rx.diagnosis}
@@ -662,48 +895,48 @@ const PrescriptionsModule = () => {
                   </div>
 
                   {rx.validUntil && (
-                    <span className="text-slate-400 font-mono text-[11px]">
+                    <span className="text-slate-400 font-mono text-[10.5px] sm:text-[11px]">
                       Valid Until: <strong className="text-slate-600">{rx.validUntil}</strong>
                     </span>
                   )}
                 </div>
 
                 {/* Medications Table / List */}
-                <div className="p-5 sm:p-6 space-y-4">
-                  <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-slate-400">
+                <div className="p-4 sm:p-6 space-y-3 sm:space-y-4">
+                  <div className="text-[10.5px] sm:text-[11px] font-mono font-bold uppercase tracking-wider text-slate-400">
                     Prescribed Medications ({rx.medications?.length || 0})
                   </div>
 
-                  <div className="space-y-3">
+                  <div className="space-y-2.5 sm:space-y-3">
                     {rx.medications?.map((med, mIdx) => (
                       <div
                         key={med.id || mIdx}
-                        className={`p-4 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                        className={`p-3.5 sm:p-4 rounded-xl sm:rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 ${
                           med.isActive
                             ? 'bg-white border-teal-200/80 shadow-xs'
                             : 'bg-slate-50/60 border-slate-200 text-slate-500'
                         }`}
                       >
-                        <div className="flex items-start gap-3">
-                          <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+                        <div className="flex items-start gap-2.5 sm:gap-3">
+                          <div className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
                             med.isActive ? 'bg-teal-500 text-white shadow-xs' : 'bg-slate-200 text-slate-500'
                           }`}>
                             <Pill className="w-4 h-4" />
                           </div>
 
                           <div>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <h4 className="text-sm font-bold text-slate-900">{med.name}</h4>
-                              <span className="text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+                            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                              <h4 className="text-xs sm:text-sm font-bold text-slate-900">{med.name}</h4>
+                              <span className="text-[11px] sm:text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
                                 {med.dosage}
                               </span>
-                              <span className="text-[10.5px] font-mono px-2 py-0.5 rounded bg-teal-50 text-teal-800 font-semibold">
+                              <span className="text-[10px] sm:text-[10.5px] font-mono px-2 py-0.5 rounded bg-teal-50 text-teal-800 font-semibold">
                                 {med.form || 'Tablet'}
                               </span>
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 mt-1.5">
-                              <span><strong>Frequency:</strong> {med.frequency}</span>
+                            <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-[11px] sm:text-xs text-slate-600 mt-1 sm:mt-1.5">
+                              <span><strong>Freq:</strong> {med.frequency}</span>
                               <span>•</span>
                               <span><strong>Timing:</strong> {med.timing}</span>
                               <span>•</span>
@@ -711,7 +944,7 @@ const PrescriptionsModule = () => {
                             </div>
 
                             {med.instructions && (
-                              <p className="text-[11.5px] text-slate-500 mt-1.5 italic bg-slate-50/80 p-1.5 rounded-lg">
+                              <p className="text-[11px] sm:text-[11.5px] text-slate-500 mt-1 sm:mt-1.5 italic bg-slate-50/80 p-1.5 rounded-lg">
                                 💡 {med.instructions}
                               </p>
                             )}
@@ -719,9 +952,9 @@ const PrescriptionsModule = () => {
                         </div>
 
                         {/* Status Toggle & Refill Info */}
-                        <div className="flex items-center gap-3 sm:self-center self-end shrink-0">
+                        <div className="flex flex-wrap items-center gap-2 sm:self-center self-stretch justify-between sm:justify-end shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
                           {med.refillsLeft !== undefined && (
-                            <span className="text-[11px] font-mono font-bold text-slate-500 bg-slate-100 px-2 py-1 rounded-lg">
+                            <span className="text-[10.5px] sm:text-[11px] font-mono font-bold text-slate-500 bg-slate-100 px-2 py-1 rounded-lg">
                               {med.refillsLeft} Refills Left
                             </span>
                           )}
@@ -743,31 +976,31 @@ const PrescriptionsModule = () => {
 
                   {/* Doctor's Advice / Patient Notes */}
                   {(rx.advice || rx.patientNotes) && (
-                    <div className="p-3.5 rounded-2xl bg-teal-50/40 border border-teal-100 text-xs text-slate-700 space-y-1">
-                      <span className="font-bold text-teal-900 block font-mono text-[10.5px] uppercase tracking-wider">
+                    <div className="p-3 sm:p-3.5 rounded-xl sm:rounded-2xl bg-teal-50/40 border border-teal-100 text-xs text-slate-700 space-y-1">
+                      <span className="font-bold text-teal-900 block font-mono text-[10px] sm:text-[10.5px] uppercase tracking-wider">
                         {isHospital ? "Doctor's Clinical Advice & Lifestyle Guidelines:" : "Patient Notes & History:"}
                       </span>
-                      <p>{rx.advice || rx.patientNotes}</p>
+                      <p className="leading-relaxed">{rx.advice || rx.patientNotes}</p>
                     </div>
                   )}
 
                   {/* Refill Button for Hospital Prescriptions */}
                   {isHospital && (
-                    <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
+                    <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3">
                       <div className="flex items-center gap-2 text-xs text-slate-500">
-                        <Building2 className="w-3.5 h-3.5 text-teal-600" />
-                        <span>Fulfillment: <strong>{rx.pharmacyStatus || 'Lunar Central Pharmacy'}</strong></span>
+                        <Building2 className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                        <span className="truncate">Fulfillment: <strong>{rx.pharmacyStatus || 'Lunar Central Pharmacy'}</strong></span>
                       </div>
 
                       <div className="flex items-center gap-2">
                         {showRefillSuccess === rx.id ? (
-                          <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200 flex items-center gap-1.5 animate-in fade-in">
+                          <span className="w-full sm:w-auto text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200 flex items-center justify-center gap-1.5 animate-in fade-in">
                             <CheckCircle2 className="w-3.5 h-3.5" /> Pharmacy Dispatch Request Sent!
                           </span>
                         ) : (
                           <button
                             onClick={() => triggerRefill(rx.id)}
-                            className="px-4 py-2 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
+                            className="w-full sm:w-auto justify-center px-4 py-2 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
                           >
                             <RefreshCw className="w-3.5 h-3.5" />
                             Request Pharmacy Refill
@@ -788,35 +1021,35 @@ const PrescriptionsModule = () => {
       ══════════════════════════════════════════════════════════════════════ */}
       <AnimatePresence>
         {isAddModalOpen && (
-          <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
+          <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-5">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-3xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-auto"
+              className="w-full max-w-3xl bg-white rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-auto max-h-[92vh] flex flex-col"
             >
               {/* Modal Header */}
-              <div className="bg-[#0B132B] px-6 py-5 text-white flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-teal-600 flex items-center justify-center text-white">
+              <div className="bg-[#0B132B] px-4 sm:px-6 py-3.5 sm:py-5 text-white flex items-center justify-between shrink-0">
+                <div className="flex items-center gap-2.5 sm:gap-3">
+                  <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-teal-600 flex items-center justify-center text-white shrink-0">
                     <Plus className="w-5 h-5" />
                   </div>
                   <div>
-                    <h2 className="text-base sm:text-lg font-bold">Add Previous Prescription</h2>
-                    <p className="text-xs text-slate-300">Upload external clinical records or past medical prescriptions</p>
+                    <h2 className="text-sm sm:text-lg font-bold">Add Previous Prescription</h2>
+                    <p className="text-[11px] sm:text-xs text-slate-300">Upload external clinical records or past medical prescriptions</p>
                   </div>
                 </div>
 
                 <button
                   onClick={() => setIsAddModalOpen(false)}
-                  className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 transition-all cursor-pointer"
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 transition-all cursor-pointer shrink-0"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
               {/* Form Content */}
-              <form onSubmit={handleFormSubmit} className="p-6 sm:p-8 space-y-6 max-h-[75vh] overflow-y-auto">
+              <form onSubmit={handleFormSubmit} className="p-4 sm:p-8 space-y-5 overflow-y-auto max-h-[calc(92vh-120px)]">
                 {formError && (
                   <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2">
                     <AlertCircle className="w-4 h-4 shrink-0" />
@@ -1070,18 +1303,18 @@ const PrescriptionsModule = () => {
                 </div>
 
                 {/* Modal Footer Buttons */}
-                <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-3">
+                <div className="pt-4 border-t border-slate-100 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 sm:gap-3">
                   <button
                     type="button"
                     onClick={() => setIsAddModalOpen(false)}
-                    className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition-colors cursor-pointer"
+                    className="w-full sm:w-auto text-center px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition-colors cursor-pointer"
                   >
                     Cancel
                   </button>
 
                   <button
                     type="submit"
-                    className="px-6 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs uppercase tracking-wide flex items-center gap-2 shadow-sm transition-all cursor-pointer"
+                    className="w-full sm:w-auto justify-center px-6 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs uppercase tracking-wide flex items-center gap-2 shadow-sm transition-all cursor-pointer"
                   >
                     <CheckCircle2 className="w-4 h-4" /> Save Prescription
                   </button>
@@ -1097,25 +1330,25 @@ const PrescriptionsModule = () => {
       ══════════════════════════════════════════════════════════════════════ */}
       <AnimatePresence>
         {selectedRxForSlip && (
-          <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
+          <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-5">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-auto"
+              className="w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-auto max-h-[90vh] flex flex-col"
             >
               {/* Slip Header */}
-              <div className="p-6 bg-slate-900 text-white flex items-center justify-between">
+              <div className="p-4 sm:p-6 bg-slate-900 text-white flex items-center justify-between shrink-0">
                 <div>
-                  <div className="text-[10.5px] font-mono text-teal-400 font-bold tracking-widest uppercase">
+                  <div className="text-[9.5px] sm:text-[10.5px] font-mono text-teal-400 font-bold tracking-widest uppercase">
                     LUNAR HOSPITALS · INSTITUTE OF ADVANCED MEDICINE
                   </div>
-                  <h3 className="text-lg font-bold text-white mt-0.5">
+                  <h3 className="text-base sm:text-lg font-bold text-white mt-0.5">
                     Official Digital Prescription (Rx)
                   </h3>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   <button
                     onClick={() => window.print()}
                     className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white cursor-pointer"
@@ -1133,9 +1366,9 @@ const PrescriptionsModule = () => {
               </div>
 
               {/* Slip Body */}
-              <div className="p-6 sm:p-8 space-y-6 text-sm text-slate-800">
+              <div className="p-4 sm:p-8 space-y-6 text-sm text-slate-800 overflow-y-auto">
                 {/* Doctor & Hospital Details */}
-                <div className="flex justify-between items-start border-b border-slate-200 pb-4">
+                <div className="flex flex-col sm:flex-row justify-between items-start gap-3 sm:gap-4 border-b border-slate-200 pb-4">
                   <div>
                     <h4 className="font-bold text-base text-slate-900">{selectedRxForSlip.doctorName}</h4>
                     <p className="text-xs text-slate-600">{selectedRxForSlip.doctorSpecialty}</p>
@@ -1143,7 +1376,7 @@ const PrescriptionsModule = () => {
                     <p className="text-[11px] text-slate-400 font-mono mt-1">Reg No: LH-MCI-489201</p>
                   </div>
 
-                  <div className="text-right font-mono text-xs text-slate-500 space-y-0.5">
+                  <div className="text-left sm:text-right font-mono text-xs text-slate-500 space-y-0.5">
                     <div>Rx No: <strong>{selectedRxForSlip.prescriptionNumber}</strong></div>
                     <div>Date: <strong>{selectedRxForSlip.date}</strong></div>
                     <div>Valid Until: <strong>{selectedRxForSlip.validUntil}</strong></div>
@@ -1151,37 +1384,37 @@ const PrescriptionsModule = () => {
                 </div>
 
                 {/* Patient Summary & Diagnosis */}
-                <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200/80 space-y-1 text-xs">
+                <div className="bg-slate-50 p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 space-y-1 text-xs">
                   <div className="font-bold text-slate-900">Diagnosis / Clinical Notes:</div>
-                  <p className="text-slate-700 font-medium">{selectedRxForSlip.diagnosis}</p>
+                  <p className="text-slate-700 font-medium leading-relaxed">{selectedRxForSlip.diagnosis}</p>
                 </div>
 
                 {/* Medication Table */}
                 <div className="space-y-3">
                   <div className="text-xs font-mono font-bold uppercase tracking-wider text-teal-800 flex items-center gap-1.5">
-                    <Pill className="w-4 h-4 text-teal-600" />
+                    <Pill className="w-4 h-4 text-teal-600 shrink-0" />
                     Prescribed Medication Regimen
                   </div>
 
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
+                  <div className="overflow-x-auto -mx-1 px-1">
+                    <table className="w-full min-w-[460px] text-left text-xs">
                       <thead>
                         <tr className="border-b border-slate-200 text-slate-400 uppercase font-mono text-[10px]">
-                          <th className="pb-2">Medicine</th>
-                          <th className="pb-2">Dosage</th>
-                          <th className="pb-2">Frequency</th>
-                          <th className="pb-2">Duration</th>
-                          <th className="pb-2">Instructions</th>
+                          <th className="pb-2 px-2">Medicine</th>
+                          <th className="pb-2 px-2">Dosage</th>
+                          <th className="pb-2 px-2">Frequency</th>
+                          <th className="pb-2 px-2">Duration</th>
+                          <th className="pb-2 px-2">Instructions</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
                         {selectedRxForSlip.medications?.map((m, i) => (
                           <tr key={i} className="text-slate-800">
-                            <td className="py-2.5 font-bold">{m.name}</td>
-                            <td className="py-2.5 font-mono">{m.dosage}</td>
-                            <td className="py-2.5">{m.frequency}</td>
-                            <td className="py-2.5">{m.duration}</td>
-                            <td className="py-2.5 text-slate-500 italic">{m.instructions || 'As directed'}</td>
+                            <td className="py-2.5 px-2 font-bold">{m.name}</td>
+                            <td className="py-2.5 px-2 font-mono">{m.dosage}</td>
+                            <td className="py-2.5 px-2">{m.frequency}</td>
+                            <td className="py-2.5 px-2">{m.duration}</td>
+                            <td className="py-2.5 px-2 text-slate-500 italic">{m.instructions || 'As directed'}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -1191,22 +1424,22 @@ const PrescriptionsModule = () => {
 
                 {/* Doctor's Advice */}
                 {selectedRxForSlip.advice && (
-                  <div className="p-4 rounded-2xl bg-teal-50/50 border border-teal-100 text-xs text-slate-700">
+                  <div className="p-3.5 sm:p-4 rounded-2xl bg-teal-50/50 border border-teal-100 text-xs text-slate-700">
                     <span className="font-bold text-teal-900 block mb-1">Doctor's Advice & Care Plan:</span>
-                    <p>{selectedRxForSlip.advice}</p>
+                    <p className="leading-relaxed">{selectedRxForSlip.advice}</p>
                   </div>
                 )}
 
                 {/* Footer Signature & Verification */}
-                <div className="pt-4 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
+                <div className="pt-4 border-t border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-slate-500">
                   <div>
                     <span className="inline-flex items-center gap-1 text-emerald-700 font-bold">
-                      <ShieldCheck className="w-4 h-4" /> Cryptographically Verified Digital Rx
+                      <ShieldCheck className="w-4 h-4 shrink-0" /> Cryptographically Verified Digital Rx
                     </span>
                     <p className="text-[10px] text-slate-400 mt-0.5">Lunar Hospitals Integrated EHR System</p>
                   </div>
 
-                  <div className="text-right">
+                  <div className="text-left sm:text-right">
                     <div className="font-mono font-bold text-slate-800">{selectedRxForSlip.doctorName}</div>
                     <div className="text-[10px] text-slate-400 italic">Digitally Signed & Certified</div>
                   </div>

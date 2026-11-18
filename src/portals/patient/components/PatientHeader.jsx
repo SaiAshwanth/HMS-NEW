@@ -5,10 +5,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePatient } from '../context/PatientContext';
+import { formatPersonName } from '../../../utils/format.jsx';
 import { Link } from 'react-router-dom';
 import {
   Bell, LogOut, CheckCheck, FileText, Calendar,
-  CreditCard, Shield, ChevronDown, User, Clock, Home,
+  CreditCard, Shield, ChevronDown, User, Home, Menu,
 } from 'lucide-react';
 
 const TEAL = '#0D9488';
@@ -17,50 +18,37 @@ const CYAN = '#0891B2';
 const dropdownVariants = {
   hidden: { opacity: 0, y: -8, scale: 0.96 },
   visible: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.2, ease: [0.4, 0, 0.2, 1] } },
-  exit:   { opacity: 0, y: -6, scale: 0.97, transition: { duration: 0.14 } },
+  exit: { opacity: 0, y: -6, scale: 0.97, transition: { duration: 0.14 } },
 };
 
 const tabTitles = {
-  dashboard:     'Patient Overview',
-  book:          'Book Consultation',
-  appointments:  'My Appointments',
+  dashboard: 'Patient Overview',
+  book: 'Book Consultation',
+  appointments: 'My Appointments',
   prescriptions: 'Prescriptions & Meds',
-  reports:       'Medical Records',
-  payments:      'Billing & Invoices',
-  profile:       'Patient Profile',
-};
-
-// ── Real-time clock ────────────────────────────────────────────────────────────
-const LiveClock = () => {
-  const [time, setTime] = useState(new Date());
-  useEffect(() => {
-    const id = setInterval(() => setTime(new Date()), 1000);
-    return () => clearInterval(id);
-  }, []);
-  const hh = time.getHours().toString().padStart(2, '0');
-  const mm = time.getMinutes().toString().padStart(2, '0');
-  const ss = time.getSeconds().toString().padStart(2, '0');
-  return (
-    <div style={{
-      display: 'flex', alignItems: 'center', gap: 5,
-      fontFamily: 'monospace', fontSize: 11.5, letterSpacing: '0.12em',
-      color: '#64748B', fontWeight: 600,
-    }}>
-      <Clock size={12} color="#0D9488" />
-      <span>{hh}:{mm}<span style={{ opacity: 0.6 }}>:{ss}</span></span>
-    </div>
-  );
+  reports: 'Medical Records',
+  payments: 'Billing & Invoices',
+  profile: 'Patient Profile',
 };
 
 // ── PatientHeader ──────────────────────────────────────────────────────────────
 const PatientHeader = () => {
-  const { patient, notifications, markAllNotificationsRead, logoutUser, activeTab, setActiveTab } = usePatient();
+  const {
+    patient = {},
+    notifications = [],
+    markAllNotificationsRead,
+    logoutUser,
+    activeTab,
+    setActiveTab,
+    setIsMobileSidebarOpen,
+    toggleMobileSidebar,
+  } = usePatient();
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const notifRef = useRef(null);
   const profileRef = useRef(null);
 
-  const unread = notifications.filter((n) => !n.read).length;
+  const unread = (notifications || []).filter((n) => !n.read).length;
 
   // Close dropdowns on outside click
   useEffect(() => {
@@ -98,50 +86,72 @@ const PatientHeader = () => {
       }}
     >
       {/* ── Left: breadcrumb ── */}
-      <div className="patient-header-left" style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-        <div
+      <div className="patient-header-left" style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: '1 1 auto' }}>
+        {/* Mobile Hamburger Menu Toggle */}
+        <motion.button
+          whileHover={{ scale: 1.05 }}
+          whileTap={{ scale: 0.95 }}
+          onClick={() => setIsMobileSidebarOpen(true)}
+          className="patient-mobile-menu-btn"
+          type="button"
+          aria-label="Open navigation menu"
           style={{
-            width: 32, height: 32, borderRadius: 8, flexShrink: 0,
-            background: '#F0FDFA', border: '1px solid #CCFBF1',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            width: 36,
+            height: 36,
+            borderRadius: 10,
+            background: '#F0FDFA',
+            border: '1px solid #CCFBF1',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: TEAL,
+            cursor: 'pointer',
+            flexShrink: 0,
+            boxShadow: '0 1px 3px rgba(13,148,136,0.1)',
           }}
         >
-          <Shield size={15} color={TEAL} />
+          <Menu size={18} strokeWidth={2.2} />
+        </motion.button>
+
+        <div
+          className="hidden sm:flex"
+          style={{
+            width: 30, height: 30, borderRadius: 8, flexShrink: 0,
+            background: '#F0FDFA', border: '1px solid #CCFBF1',
+            alignItems: 'center', justifyContent: 'center',
+          }}
+        >
+          <Shield size={14} color={TEAL} />
         </div>
-        <div>
-          <div style={{ fontSize: 9, fontFamily: 'monospace', letterSpacing: '0.16em', color: TEAL, textTransform: 'uppercase', lineHeight: 1, fontWeight: 700 }}>
-            Lunar Hospitals · Patient
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 8.5, fontFamily: 'monospace', letterSpacing: '0.14em', color: TEAL, textTransform: 'uppercase', lineHeight: 1, fontWeight: 700 }}>
+            Lunar Hospitals
           </div>
-          <h2 style={{ fontSize: 14, fontWeight: 700, color: '#0F172A', margin: 0, lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '38vw' }}>
+          <h2 style={{ fontSize: 13, fontWeight: 700, color: '#0F172A', margin: 0, lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '35vw' }}>
             {tabTitles[activeTab] || 'Portal'}
           </h2>
         </div>
       </div>
 
       {/* ── Right: clock + actions ── */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-
-        {/* Clock */}
-        <div className="hidden md:flex">
-          <LiveClock />
-        </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
 
         {/* Back to Home Button (Opens Patient Dashboard) */}
         {activeTab !== 'dashboard' && (
           <button
             type="button"
             onClick={() => setActiveTab('dashboard')}
+            title="Back to Dashboard"
             style={{
               display: 'inline-flex',
               alignItems: 'center',
-              gap: 6,
-              padding: '6px 13px',
+              gap: 5,
+              padding: '7px 12px',
               borderRadius: 20,
-              fontSize: 11,
+              fontSize: 10.5,
               fontFamily: 'monospace',
               fontWeight: 700,
               textTransform: 'uppercase',
-              letterSpacing: '0.08em',
+              letterSpacing: '0.06em',
               background: '#F0FDFA',
               border: '1px solid #CCFBF1',
               color: TEAL,
@@ -159,28 +169,42 @@ const PatientHeader = () => {
             }}
           >
             <Home size={13} />
-            <span>Back to Home</span>
+            <span className="hidden sm:inline">Back to Home</span>
           </button>
         )}
 
-        {/* Quick book */}
+        {/* Highlighted Book Appointment CTA */}
         <motion.button
-          whileHover={{ scale: 1.03 }}
-          whileTap={{ scale: 0.97 }}
+          whileHover={{
+            scale: 1.05,
+            boxShadow: '0 6px 20px rgba(13,148,136,0.48), 0 0 0 3px rgba(20,184,166,0.3)',
+          }}
+          whileTap={{ scale: 0.95 }}
           onClick={() => setActiveTab('book')}
-          className="hidden md:flex"
+          className="flex items-center"
+          title="Book an Appointment"
           style={{
-            alignItems: 'center', gap: 6, padding: '7px 14px',
-            borderRadius: 20, fontSize: 11,
-            fontFamily: 'monospace', fontWeight: 700,
-            textTransform: 'uppercase', letterSpacing: '0.12em',
-            background: `linear-gradient(135deg, ${TEAL}, ${CYAN})`,
-            border: 'none', color: '#fff',
-            boxShadow: '0 2px 10px rgba(13,148,136,0.25)', cursor: 'pointer',
+            alignItems: 'center',
+            gap: 7,
+            padding: '9px 18px',
+            borderRadius: 24,
+            fontSize: 12,
+            fontFamily: 'monospace',
+            fontWeight: 800,
+            textTransform: 'uppercase',
+            letterSpacing: '0.08em',
+            background: 'linear-gradient(135deg, #0D9488 0%, #0891B2 60%, #0284C7 100%)',
+            border: '1.5px solid rgba(255, 255, 255, 0.45)',
+            color: '#FFFFFF',
+            boxShadow: '0 4px 14px rgba(13,148,136,0.38), 0 0 0 2px rgba(13,148,136,0.18)',
+            cursor: 'pointer',
+            transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+            flexShrink: 0,
           }}
         >
-          <Calendar size={13} />
-          Book
+          <Calendar size={15} strokeWidth={2.4} style={{ filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.15))' }} />
+          <span className="hidden sm:inline">Book Appointment</span>
+          <span className="sm:hidden">Book</span>
         </motion.button>
 
         {/* Notifications */}
@@ -309,11 +333,11 @@ const PatientHeader = () => {
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               fontSize: 12.5, fontWeight: 800, color: '#fff',
             }}>
-              {patient.fullName?.charAt(0) || 'P'}
+              {patient?.fullName?.charAt(0) || 'P'}
             </div>
             <div className="hidden lg:block" style={{ textAlign: 'left' }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#0F172A', lineHeight: 1 }}>{patient.fullName?.split(' ')[0]}</div>
-              <div style={{ fontSize: 9.5, color: '#64748B', fontFamily: 'monospace', marginTop: 2 }}>{patient.id}</div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: '#0F172A', lineHeight: 1 }}>{patient?.fullName?.split(' ')[0]}</div>
+              <div style={{ fontSize: 9.5, color: '#64748B', fontFamily: 'monospace', marginTop: 2 }}>{patient?.id}</div>
             </div>
             <ChevronDown size={13} color="#64748B" />
           </motion.button>
@@ -323,7 +347,7 @@ const PatientHeader = () => {
               <motion.div
                 variants={dropdownVariants} initial="hidden" animate="visible" exit="exit"
                 style={{
-                  position: 'absolute', right: 0, top: 46, width: 220,
+                  position: 'absolute', right: 0, top: 46, width: 220, maxWidth: 'min(220px, calc(100vw - 24px))',
                   background: '#FFFFFF',
                   border: '1px solid #E2E8F0',
                   borderRadius: 14, boxShadow: '0 12px 36px rgba(15,23,42,0.12)',
@@ -331,8 +355,8 @@ const PatientHeader = () => {
                 }}
               >
                 <div style={{ padding: '10px 12px', borderBottom: '1px solid #F1F5F9', marginBottom: 4 }}>
-                  <p style={{ fontSize: 12.5, fontWeight: 700, color: '#0F172A', margin: '0 0 2px' }}>{patient.fullName}</p>
-                  <p style={{ fontSize: 10.5, color: '#64748B', fontFamily: 'monospace', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{patient.email}</p>
+                  <p style={{ fontSize: 12.5, fontWeight: 700, color: '#0F172A', margin: '0 0 2px' }}>{formatPersonName(patient?.fullName)}</p>
+                  <p style={{ fontSize: 10.5, color: '#64748B', fontFamily: 'monospace', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{patient?.email}</p>
                 </div>
                 {[
                   { icon: User, label: 'View Profile', tab: 'profile' },
@@ -375,11 +399,14 @@ const PatientHeader = () => {
       </div>
       <style>{`
         .patient-header-left {
-          padding-left: 48px;
+          padding-left: 0;
+        }
+        .patient-mobile-menu-btn {
+          display: flex !important;
         }
         @media (min-width: 1024px) {
-          .patient-header-left {
-            padding-left: 0 !important;
+          .patient-mobile-menu-btn {
+            display: none !important;
           }
         }
       `}</style>
@@ -388,3 +415,4 @@ const PatientHeader = () => {
 };
 
 export default PatientHeader;
+

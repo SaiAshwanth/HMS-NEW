@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatDoctorDisplayName } from '../../../../utils/format.jsx';
 import { useDoctorStore } from '../../stores/useDoctorStore';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -13,6 +14,7 @@ import {
   ExternalLink,
   ChevronRight,
   Shield,
+  Pill,
   Activity,
 } from 'lucide-react';
 
@@ -27,10 +29,12 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
     admittedPatients,
     activeEmergencyCase,
     notifications,
+    prescriptions,
     logout,
   } = useDoctorStore();
 
-  const todayAppointments = appointments.filter((a) => a.appointmentDate === '2026-09-22');
+  const todayIso = new Date().toISOString().split('T')[0];
+  const todayAppointments = appointments.filter((a) => a.appointmentDate === todayIso);
   const unreadAlerts = notifications.filter((n) => !n.read && n.priority === 'critical').length;
 
   const navItems = [
@@ -44,7 +48,7 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
       id: 'schedule',
       label: 'Schedule & Reminders',
       icon: CalendarDays,
-      badge: todayAppointments.length,
+      badge: todayAppointments.length > 0 ? todayAppointments.length : null,
       badgeColor: 'bg-teal-50 text-teal-800 border-teal-200',
     },
     {
@@ -63,6 +67,13 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
       icon: BedDouble,
       badge: admittedPatients.length,
       badgeColor: 'bg-sky-50 text-sky-800 border-sky-200',
+    },
+    {
+      id: 'prescriptions',
+      label: 'Prescriptions',
+      icon: Pill,
+      badge: prescriptions?.length > 0 ? prescriptions.length : null,
+      badgeColor: 'bg-teal-50 text-teal-800 border-teal-200',
     },
     {
       id: 'emr',
@@ -130,15 +141,15 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
             </div>
             <div className="min-w-0 flex-1">
               <h4 className="font-extrabold text-xs text-slate-900 truncate">
-                {activeDoctor.name}
+                {formatDoctorDisplayName(activeDoctor.name)}
               </h4>
               <p className="text-[11px] text-teal-700 font-semibold truncate">
-                {activeDoctor.department}
+                {activeDoctor.specialization || activeDoctor.department || 'Cardiology'}
               </p>
               <div className="flex items-center gap-1.5 mt-0.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                 <span className="text-[10px] font-semibold text-emerald-800">
-                  {activeDoctor.status}
+                  {activeDoctor.dutyStatus || activeDoctor.status || 'On Duty'}
                 </span>
               </div>
             </div>
@@ -202,7 +213,7 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
         <button
           onClick={() => {
             logout();
-            navigate('/login');
+            navigate('/login', { replace: true });
           }}
           className="flex items-center gap-2.5 w-full px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer"
         >

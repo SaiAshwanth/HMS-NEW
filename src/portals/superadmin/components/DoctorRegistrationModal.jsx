@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   X,
   Stethoscope,
@@ -11,12 +11,52 @@ import {
   Award,
   CheckCircle2,
   CalendarCheck,
+  Calendar,
   User,
+  Loader2,
+  AlertCircle
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
-import { HOSPITAL_DEPARTMENTS } from '../data/mockData.js';
 import { PhoneInput } from './PhoneInput.jsx';
 import { TimeRangePicker } from './TimeRangePicker.jsx';
+import { useFormValidation } from '../hooks/useFormValidation.js';
+import { PasswordInput } from './PasswordInput.jsx';
+import { fetchSpecializations } from '../../../services/specialityDoctorService.js';
+import {
+  normalizeDoctorValues,
+  formatOpdTimings12H,
+  validateOpdTimings,
+  validateIndianMobile,
+  formatDateInput,
+  validateEmploymentDates,
+  parseTime,
+  formatTime,
+  timeToMinutes,
+  parseTimeRangeTo24H,
+  convertTo24Hour,
+  mapDutyStatus,
+  resolveDoctorKey,
+  buildDoctorUpdatePayload
+} from '../utils/doctorFormValidation.js';
+
+export {
+  normalizeDoctorValues,
+  formatOpdTimings12H,
+  validateOpdTimings,
+  validateIndianMobile,
+  formatDateInput,
+  validateEmploymentDates,
+  parseTime,
+  formatTime,
+  timeToMinutes,
+  parseTimeRangeTo24H,
+  convertTo24Hour,
+  mapDutyStatus,
+  resolveDoctorKey,
+  buildDoctorUpdatePayload
+};
+
+export const editSnapshot = (v) => JSON.stringify(normalizeDoctorValues(v));
 
 export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {}) => {
   const {
@@ -40,6 +80,11 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
 
+  // Employment Details
+  const [dateOfJoining, setDateOfJoining] = useState('');
+  const [currentlyWorking, setCurrentlyWorking] = useState(true);
+  const [lastWorkingDate, setLastWorkingDate] = useState('');
+
   // Additional Indian HMS properties
   const [consultationFee, setConsultationFee] = useState(1000); // in INR ₹
   const [roomNumber, setRoomNumber] = useState('OPD Suite 201');
@@ -53,55 +98,210 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
-  const [errors, setErrors] = useState({});
+  // Snapshot of original normalized doctor profile values (for change detection in edit mode)
+  const [initialSnapshot, setInitialSnapshot] = useState(null);
+
+  // Backend (server-side) field errors; client-side errors are derived live below
+  const [serverErrors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [initialEditSnapshot, setInitialEditSnapshot] = useState(null); // edit mode: values the form opened with
+
+  // Specialities API state
+  const [specialities, setSpecialities] = useState([]);
+  const [isLoadingSpecialities, setIsLoadingSpecialities] = useState(false);
+  const [specialitiesError, setSpecialitiesError] = useState(null);
+
+  // Fetch specialities when modal opens
+  useEffect(() => {
+    if (!isDoctorModalOpen) return;
+    let isMounted = true;
+    setIsLoadingSpecialities(true);
+    setSpecialitiesError(null);
+
+    fetchSpecializations()
+      .then((data) => {
+        if (isMounted) {
+          setSpecialities(data || []);
+          if (data && data.length > 0 && !editingDoctor && !specialty) {
+            setSpecialty(data[0]);
+          }
+        }
+      })
+      .catch((err) => {
+        if (isMounted) {
+          setSpecialitiesError(err.message || 'Failed to load specialities');
+        }
+      })
+      .finally(() => {
+        if (isMounted) setIsLoadingSpecialities(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isDoctorModalOpen]);
+
+  // Form initialization tracking to avoid overwriting live user edits on re-renders
+  const initializedDoctorKeyRef = useRef(null);
+
+  const applyDoctorToForm = useCallback((doc) => {
+    if (!doc) return;
+    const rawName = doc.name || '';
+    const cleanName = rawName.replace(/^Dr\.?\s*/i, '').trim();
+    const nameParts = cleanName.split(' ');
+    const parsedFirst = doc.firstName || doc.first_name || doc.FirstName || nameParts[0] || '';
+    const parsedLast = doc.lastName !== undefined && doc.lastName !== null
+      ? doc.lastName
+      : doc.last_name || doc.LastName || nameParts.slice(1).join(' ') || '';
+    const parsedPhone = doc.phone
+      ? String(doc.phone).replace('+91', '').replace(/\D/g, '').slice(-10)
+      : '';
+    const parsedFee =
+      doc.consultationFee !== undefined && doc.consultationFee !== null
+        ? Number(doc.consultationFee)
+        : (doc.ConsultationFee !== undefined && doc.ConsultationFee !== null ? Number(doc.ConsultationFee) : 1000);
+    const rawExp =
+      doc.yearsOfExperience !== undefined && doc.yearsOfExperience !== null
+        ? doc.yearsOfExperience
+        : doc.experience !== undefined && doc.experience !== null
+        ? doc.experience
+        : (doc.years_of_experience ?? 10);
+    const parsedExp = Number(rawExp) || 0;
+
+    let parsedDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+    const rawDays = doc.availableDays ?? doc.AvailableDays ?? doc.selectedDays;
+    if (Array.isArray(rawDays) && rawDays.length > 0) {
+      parsedDays = rawDays;
+    } else if (typeof rawDays === 'string') {
+      const splitDays = rawDays.split(',').map((s) => s.trim()).filter(Boolean);
+      if (splitDays.length > 0) parsedDays = splitDays;
+    }
+
+    let parsedTimings = '09:00 AM - 02:00 PM';
+    if (doc.opdTimings) {
+      parsedTimings = formatOpdTimings12H(doc.opdTimings);
+    } else if (doc.opdStartTime && doc.opdEndTime) {
+      parsedTimings = formatOpdTimings12H(`${doc.opdStartTime} - ${doc.opdEndTime}`);
+    } else if (doc.ShiftTime || doc.shiftTime) {
+      parsedTimings = formatOpdTimings12H(doc.ShiftTime || doc.shiftTime);
+    }
+
+    const parsedSpecialty = doc.specialization || doc.specialty || doc.Specialization || 'Cardiology';
+    const parsedGender = doc.gender || doc.Gender || 'Male';
+    const parsedQualification = doc.qualificationDegree || doc.qualification || doc.qualification_degree || '';
+    const parsedEmail = (doc.email || doc.Email || '').trim().toLowerCase();
+    const parsedRoom = doc.opdCabin || doc.roomNumber || doc.OpdCabin || 'OPD Suite 201';
+    const parsedLicense = doc.registrationNumber || doc.licenseNumber || doc.RegistrationNumber || '';
+    const parsedStatus = mapDutyStatus(doc.dutyStatus || doc.status || doc.DutyStatus);
+
+    const existingDate =
+      doc.dateOfJoining ||
+      doc.joiningDate ||
+      doc.joinedDate ||
+      doc.doj ||
+      doc.DOJ ||
+      doc.createdAt ||
+      doc.rawCreatedAt;
+    const parsedDoj = existingDate
+      ? formatDateInput(existingDate)
+      : formatDateInput(new Date());
+
+    const parsedCurrentlyWorking =
+      doc.currentlyWorking !== undefined && doc.currentlyWorking !== null
+        ? Boolean(doc.currentlyWorking)
+        : doc.isCurrentlyWorking !== undefined && doc.isCurrentlyWorking !== null
+        ? Boolean(doc.isCurrentlyWorking)
+        : !(doc.lastWorkingDate || doc.relievingDate || doc.dateOfRelieving);
+    const parsedLastWorkingDate = parsedCurrentlyWorking
+      ? ''
+      : formatDateInput(
+          doc.lastWorkingDate ||
+          doc.relievingDate ||
+          doc.dateOfRelieving ||
+          ''
+        );
+
+    setFirstName(parsedFirst);
+    setLastName(parsedLast);
+    setGender(parsedGender);
+    setSpecialty(parsedSpecialty);
+    setExperience(parsedExp);
+    setQualification(parsedQualification);
+    setPhone(parsedPhone);
+    setEmail(parsedEmail);
+    setDateOfJoining(parsedDoj);
+    setCurrentlyWorking(parsedCurrentlyWorking);
+    setLastWorkingDate(parsedLastWorkingDate);
+    setConsultationFee(parsedFee);
+    setRoomNumber(parsedRoom);
+    setLicenseNumber(parsedLicense);
+    setOpdTimings(parsedTimings);
+    setSelectedDays(parsedDays);
+    setStatus(parsedStatus);
+    setUsername(doc.username || '');
+    setPassword('');
+    setConfirmPassword('');
+    setErrors({});
+
+    const initialData = {
+      firstName: parsedFirst,
+      lastName: parsedLast,
+      gender: parsedGender,
+      specialty: parsedSpecialty,
+      experience: parsedExp,
+      qualification: parsedQualification,
+      phone: parsedPhone,
+      email: parsedEmail,
+      consultationFee: parsedFee,
+      roomNumber: parsedRoom,
+      licenseNumber: parsedLicense,
+      status: parsedStatus,
+      selectedDays: parsedDays,
+      opdTimings: parsedTimings,
+      dateOfJoining: parsedDoj,
+      currentlyWorking: parsedCurrentlyWorking,
+      lastWorkingDate: parsedLastWorkingDate,
+    };
+    const norm = normalizeDoctorValues(initialData);
+    setInitialSnapshot(norm);
+    setInitialEditSnapshot(JSON.stringify(norm));
+  }, []);
 
   // Populate form when editing an existing doctor; reset when registering
   useEffect(() => {
-    if (!isDoctorModalOpen) return;
+    if (!isDoctorModalOpen) {
+      initializedDoctorKeyRef.current = null;
+      setInitialSnapshot(null);
+      setInitialEditSnapshot(null);
+      return;
+    }
+
+    const currentKey = editingDoctor
+      ? (resolveDoctorKey(editingDoctor) || editingDoctor.id || editingDoctor.DoctorId || editingDoctor.doctorId || editingDoctor.username || 'editing')
+      : 'new';
+
+    // Prevent overwriting user's in-progress typing if modal is already open for this doctor
+    if (initializedDoctorKeyRef.current === currentKey) {
+      return;
+    }
+    initializedDoctorKeyRef.current = currentKey;
 
     if (editingDoctor) {
-      const rawName = editingDoctor.name || '';
-      const cleanName = rawName.replace(/^Dr\.?\s*/i, '').trim();
-      const nameParts = cleanName.split(' ');
-      const parsedFirst = editingDoctor.firstName || nameParts[0] || '';
-      const parsedLast = editingDoctor.lastName || nameParts.slice(1).join(' ') || '';
-
-      setFirstName(parsedFirst);
-      setLastName(parsedLast);
-      setGender(editingDoctor.gender || '');
-      setSpecialty(editingDoctor.specialty || 'Cardiology');
-      setExperience(editingDoctor.experience !== undefined ? editingDoctor.experience : 10);
-      setQualification(editingDoctor.qualification || '');
-      setPhone(
-        editingDoctor.phone
-          ? editingDoctor.phone.replace('+91', '').replace(/[^0-9]/g, '').slice(-10)
-          : ''
-      );
-      setEmail(editingDoctor.email || '');
-      setConsultationFee(editingDoctor.consultationFee !== undefined ? editingDoctor.consultationFee : 1000);
-      setRoomNumber(editingDoctor.roomNumber || 'OPD Suite 201');
-      setLicenseNumber(editingDoctor.licenseNumber || '');
-      setOpdTimings(editingDoctor.opdTimings || '09:00 AM - 02:00 PM');
-      setSelectedDays(
-        Array.isArray(editingDoctor.availableDays) && editingDoctor.availableDays.length > 0
-          ? editingDoctor.availableDays
-          : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']
-      );
-      setStatus(editingDoctor.status || 'On Duty');
-      setUsername(editingDoctor.username || '');
-      setPassword('');
-      setConfirmPassword('');
-      setErrors({});
+      applyDoctorToForm(editingDoctor);
     } else {
+      setInitialSnapshot(null);
+      setInitialEditSnapshot(null);
       setFirstName('');
       setLastName('');
       setGender('');
-      setSpecialty('Cardiology');
+      setSpecialty(specialities[0] || 'Cardiology');
       setExperience(10);
       setQualification('');
       setPhone('');
       setEmail('');
+      setDateOfJoining(formatDateInput(new Date()));
+      setCurrentlyWorking(true);
+      setLastWorkingDate('');
       setConsultationFee(1000);
       setRoomNumber('OPD Suite 201');
       setLicenseNumber('');
@@ -113,7 +313,132 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
       setConfirmPassword('');
       setErrors({});
     }
-  }, [editingDoctor, isDoctorModalOpen]);
+  }, [editingDoctor, isDoctorModalOpen, applyDoctorToForm, specialities]);
+
+  // Current normalized representation of form values
+  const currentNormalizedValues = useMemo(() => {
+    return normalizeDoctorValues({
+      firstName,
+      lastName,
+      gender,
+      specialty,
+      experience,
+      qualification,
+      phone,
+      email,
+      consultationFee,
+      roomNumber,
+      licenseNumber,
+      status,
+      selectedDays,
+      opdTimings,
+      dateOfJoining,
+      currentlyWorking,
+      lastWorkingDate,
+    });
+  }, [
+    firstName,
+    lastName,
+    gender,
+    specialty,
+    experience,
+    qualification,
+    phone,
+    email,
+    consultationFee,
+    roomNumber,
+    licenseNumber,
+    status,
+    selectedDays,
+    opdTimings,
+    dateOfJoining,
+    currentlyWorking,
+    lastWorkingDate,
+  ]);
+
+  // Track if any field has been modified compared to original snapshot
+  const isChanged = useMemo(() => {
+    if (!editingDoctor || !initialSnapshot) return false;
+    const current = currentNormalizedValues;
+    const allKeys = new Set([...Object.keys(initialSnapshot), ...Object.keys(current)]);
+    for (const key of allKeys) {
+      if (current[key] !== initialSnapshot[key]) {
+        return true;
+      }
+    }
+    return false;
+  }, [editingDoctor, initialSnapshot, currentNormalizedValues]);
+
+  // Edit mode: true once any editable field differs from what the form opened with
+  const isEditDirty = isChanged;
+
+  // Live client-side validation of the current values (order = visual order in the form)
+  const clientErrors = {};
+  if (!firstName.trim()) clientErrors.firstName = 'First name is required';
+  if (!gender) clientErrors.gender = 'Gender is required (Male, Female, or Other)';
+  if (!specialty || !specialty.trim()) clientErrors.specialty = 'Medical department / speciality is required';
+  if (experience === '' || experience === null || experience === undefined) clientErrors.experience = 'Experience is required';
+  else if (isNaN(Number(experience)) || Number(experience) < 0 || Number(experience) > 70) clientErrors.experience = 'Experience must be between 0 and 70 years';
+  if (!qualification.trim()) clientErrors.qualification = 'Medical qualification is required';
+
+  const phoneError = validateIndianMobile(phone);
+  if (phoneError) clientErrors.phone = phoneError;
+
+  if (!email.trim()) clientErrors.email = 'Official email is required';
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) clientErrors.email = 'Enter a valid email address';
+
+  // Employment Details validation
+  if (!dateOfJoining || !dateOfJoining.trim()) {
+    clientErrors.dateOfJoining = 'Date of Joining is required';
+  }
+  if (!currentlyWorking) {
+    if (!lastWorkingDate || !lastWorkingDate.trim()) {
+      clientErrors.lastWorkingDate = 'Last Working Day / Date of Relieving is required';
+    } else if (dateOfJoining && lastWorkingDate.trim() < dateOfJoining.trim()) {
+      clientErrors.lastWorkingDate = 'Relieving date cannot be earlier than Date of Joining';
+    }
+  }
+
+  if (consultationFee === '' || consultationFee === null || consultationFee === undefined) clientErrors.consultationFee = 'Consultation fee is required';
+  else if (isNaN(Number(consultationFee)) || Number(consultationFee) < 0) clientErrors.consultationFee = 'Consultation fee cannot be negative';
+
+  if (!selectedDays || !Array.isArray(selectedDays) || selectedDays.length === 0) {
+    clientErrors.selectedDays = 'Select at least one OPD day';
+  }
+
+  const opdTimingError = validateOpdTimings(opdTimings);
+  if (opdTimingError) {
+    clientErrors.opdTimings = opdTimingError;
+  }
+
+  if (!editingDoctor) {
+    if (!username.trim()) clientErrors.username = 'Username is required';
+    else if (username.trim().length < 3 || username.trim().length > 50) clientErrors.username = 'Username must be 3-50 characters';
+    if (!password) clientErrors.password = 'Password is required';
+    else if (password.length < 6) clientErrors.password = 'Password must be at least 6 characters';
+    if (!confirmPassword) clientErrors.confirmPassword = 'Please confirm the password';
+    else if (confirmPassword !== password) clientErrors.confirmPassword = 'Passwords do not match';
+  } else if (password) {
+    if (password.length < 6) clientErrors.password = 'Password must be at least 6 characters';
+    if (confirmPassword !== password) clientErrors.confirmPassword = 'Passwords do not match';
+  }
+
+
+  // Form validity check for button enable/disable and submit prevention
+  const isFormValid = Object.keys(clientErrors).length === 0 && !isSubmitting;
+
+  // Save changes button disabled status:
+  // - In edit mode: disabled initially, disabled if no changes made, disabled if invalid, disabled while submitting
+  // - In register mode: disabled if invalid or while submitting
+  const isSaveDisabled = isSubmitting || !isFormValid || (Boolean(editingDoctor) && !isChanged);
+
+  const {
+    formRef,
+    errors,
+    markTouched,
+    markDirty,
+    attemptSubmit,
+  } = useFormValidation({ isOpen: isDoctorModalOpen, clientErrors, serverErrors });
 
   if (!isDoctorModalOpen) return null;
 
@@ -125,10 +450,9 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
   const daysOfWeek = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
   const toggleDay = (day) => {
+    markTouched('selectedDays');
     if (selectedDays.includes(day)) {
-      if (selectedDays.length > 1) {
-        setSelectedDays(selectedDays.filter((d) => d !== day));
-      }
+      setSelectedDays(selectedDays.filter((d) => d !== day));
     } else {
       setSelectedDays([...selectedDays, day]);
     }
@@ -136,67 +460,86 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const newErrors = {};
 
-    if (!firstName.trim()) newErrors.firstName = 'First name is required';
-    if (!gender) newErrors.gender = 'Gender is required (Male, Female, or Other)';
-    if (!qualification.trim()) newErrors.qualification = 'Medical qualification is required';
-    if (phone.length !== 10) newErrors.phone = 'Enter a valid 10-digit mobile number';
-    if (!email.trim()) newErrors.email = 'Official email is required';
-    if (experience < 0) newErrors.experience = 'Experience cannot be negative';
-
-    if (!editingDoctor) {
-      if (username.trim().length < 3 || username.trim().length > 50) newErrors.username = 'Username must be 3-50 characters';
-      if (!password || password.length < 6) newErrors.password = 'Password must be at least 6 characters';
-      if (confirmPassword !== password) newErrors.confirmPassword = 'Passwords do not match';
-    } else if (password) {
-      if (password.length < 6) newErrors.password = 'Password must be at least 6 characters';
-      if (confirmPassword !== password) newErrors.confirmPassword = 'Passwords do not match';
-    }
-
-    if (Object.keys(newErrors).length > 0) {
-      setErrors(newErrors);
-      return;
-    }
+    // Edit: nothing changed, nothing to save
+    if (editingDoctor && !isChanged) return;
+    // attemptSubmit runs first so an invalid edit highlights and focuses the problem field
+    if (!attemptSubmit() || !isFormValid) return;
 
     setIsSubmitting(true);
     try {
+      const timings24 = parseTimeRangeTo24H(opdTimings);
+      const cleanPhoneDigits = String(phone).replace(/\D/g, '').slice(-10);
+      const cleanDoj = dateOfJoining ? dateOfJoining.trim() : null;
+      const cleanLwd = currentlyWorking ? null : (lastWorkingDate ? lastWorkingDate.trim() : null);
+
       if (editingDoctor) {
-        await updateDoctor(editingDoctor.id, {
+        const doctorKey = resolveDoctorKey(editingDoctor);
+        const result = await updateDoctor(doctorKey, {
           name: `Dr. ${firstName.trim()}${lastName.trim() ? ` ${lastName.trim()}` : ''}`,
           firstName: firstName.trim(),
-          lastName: lastName.trim(),
+          lastName: lastName.trim() || null,
           gender,
-          specialty,
+          specialty: specialty.trim(),
+          specialization: specialty.trim(),
           experience: Number(experience),
+          yearsOfExperience: Number(experience),
           qualification: qualification.trim(),
-          phone: `+91 ${phone}`,
-          email: email.trim(),
+          qualificationDegree: qualification.trim(),
+          phone: cleanPhoneDigits,
+          email: email.trim().toLowerCase(),
           consultationFee: Number(consultationFee),
           availableDays: selectedDays,
+          opdStartTime: timings24.opdStartTime,
+          opdEndTime: timings24.opdEndTime,
           opdTimings,
-          roomNumber: roomNumber.trim(),
-          status,
-          licenseNumber: licenseNumber.trim(),
+          roomNumber: roomNumber.trim() || null,
+          opdCabin: roomNumber.trim() || null,
+          status: mapDutyStatus(status),
+          dutyStatus: mapDutyStatus(status),
+          licenseNumber: licenseNumber.trim() || null,
+          registrationNumber: licenseNumber.trim() || null,
+          doctorCode: editingDoctor.doctorCode || null,
+          dateOfJoining: cleanDoj,
+          joiningDate: cleanDoj,
+          currentlyWorking,
+          lastWorkingDate: cleanLwd,
+          relievingDate: cleanLwd,
         });
-        handleClose();
+
+        if (result?.freshDoctor) {
+          applyDoctorToForm(result.freshDoctor);
+        }
       } else {
         await registerDoctor({
           name: `Dr. ${firstName.trim()}${lastName.trim() ? ` ${lastName.trim()}` : ''}`,
           firstName: firstName.trim(),
-          lastName: lastName.trim(),
+          lastName: lastName.trim() || null,
           gender,
           specialty,
+          specialization: specialty,
           experience: Number(experience),
+          yearsOfExperience: Number(experience),
           qualification: qualification.trim(),
-          phone: `+91 ${phone}`,
-          email: email.trim(),
+          qualificationDegree: qualification.trim(),
+          phone: `+91 ${cleanPhoneDigits}`,
+          email: email.trim().toLowerCase(),
           consultationFee: Number(consultationFee),
           availableDays: selectedDays,
+          opdStartTime: timings24.opdStartTime,
+          opdEndTime: timings24.opdEndTime,
           opdTimings,
           roomNumber: roomNumber.trim(),
-          status,
-          licenseNumber: licenseNumber.trim() || `KMC/${Math.floor(10000 + Math.random() * 90000)}/2016`,
+          opdCabin: roomNumber.trim(),
+          status: mapDutyStatus(status),
+          dutyStatus: mapDutyStatus(status),
+          licenseNumber: licenseNumber.trim() || null,
+          registrationNumber: licenseNumber.trim() || null,
+          dateOfJoining: cleanDoj,
+          joiningDate: cleanDoj,
+          currentlyWorking,
+          lastWorkingDate: cleanLwd,
+          relievingDate: cleanLwd,
           username: username.trim(),
           password,
         });
@@ -212,6 +555,10 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
         if (err.fieldErrors.opdCabin) mappedErrors.roomNumber = err.fieldErrors.opdCabin;
         if (err.fieldErrors.dutyStatus) mappedErrors.status = err.fieldErrors.dutyStatus;
         if (err.fieldErrors.registrationNumber) mappedErrors.licenseNumber = err.fieldErrors.registrationNumber;
+        if (err.fieldErrors.joiningDate) mappedErrors.dateOfJoining = err.fieldErrors.joiningDate;
+        if (err.fieldErrors.dateOfJoining) mappedErrors.dateOfJoining = err.fieldErrors.dateOfJoining;
+        if (err.fieldErrors.relievingDate) mappedErrors.lastWorkingDate = err.fieldErrors.relievingDate;
+        if (err.fieldErrors.lastWorkingDate) mappedErrors.lastWorkingDate = err.fieldErrors.lastWorkingDate;
         setErrors((prev) => ({ ...prev, ...mappedErrors }));
       }
     } finally {
@@ -221,18 +568,18 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
-      <div className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-6">
+      <div className="relative w-full max-w-4xl bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col max-h-[calc(100dvh-2rem)] overflow-hidden my-auto">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 bg-slate-900 text-white border-b border-slate-800">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-teal-600 flex items-center justify-center text-white">
-              <Stethoscope className="w-5 h-5" />
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 bg-slate-900 text-white border-b border-slate-800 shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 pr-2">
+            <div className="w-8 sm:w-9 h-8 sm:h-9 rounded-xl bg-teal-600 flex items-center justify-center text-white shrink-0">
+              <Stethoscope className="w-4 sm:w-5 h-4 sm:h-5" />
             </div>
-            <div>
-              <h2 className="text-base font-bold text-white leading-tight">
+            <div className="min-w-0">
+              <h2 className="text-sm sm:base font-bold text-white leading-tight truncate">
                 {editingDoctor ? 'Edit Doctor Profile · Lunar Hospitals' : 'Doctor Registration · Lunar Hospitals'}
               </h2>
-              <p className="text-xs text-slate-300">
+              <p className="text-[11px] sm:text-xs text-slate-300 truncate">
                 {editingDoctor
                   ? `Editing Specialist Physician (${editingDoctor.doctorCode || editingDoctor.name})`
                   : 'Register Specialist Physician & Faculty (NMC / State Council)'}
@@ -241,14 +588,21 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
           </div>
           <button
             onClick={handleClose}
-            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-5 max-h-[82vh] overflow-y-auto">
+        <form
+          ref={formRef}
+          noValidate
+          onSubmit={handleSubmit}
+          onBlur={markTouched}
+          onChange={markDirty}
+          className="p-4 sm:p-6 space-y-5 overflow-y-auto flex-1 min-h-0"
+        >
           {/* Main Credentials */}
           <div className="space-y-4">
             <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
@@ -265,17 +619,17 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                 </label>
                 <input
                   type="text"
+                  name="firstName"
                   required
                   maxLength={50}
                   placeholder="e.g. Radhakrishnan"
                   value={firstName}
                   onChange={(e) => {
                     setFirstName(e.target.value);
-                    if (errors.firstName) setErrors((prev) => ({ ...prev, firstName: '' }));
+                    if (serverErrors.firstName) setErrors((prev) => ({ ...prev, firstName: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.firstName ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.firstName ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
                 {errors.firstName && <p className="text-[11px] text-rose-500 mt-1">{errors.firstName}</p>}
               </div>
@@ -300,14 +654,14 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                   Gender <span className="text-rose-500">*</span>
                 </label>
                 <select
+                  name="gender"
                   value={gender}
                   onChange={(e) => {
                     setGender(e.target.value);
-                    if (errors.gender) setErrors((prev) => ({ ...prev, gender: '' }));
+                    if (serverErrors.gender) setErrors((prev) => ({ ...prev, gender: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-medium ${
-                    errors.gender ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-200 focus:border-teal-600 text-slate-800'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-medium ${errors.gender ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-200 focus:border-teal-600 text-slate-800'
+                    }`}
                 >
                   <option value="">Select Gender</option>
                   <option value="Male">Male</option>
@@ -318,20 +672,55 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Medical Department / Speciality <span className="text-rose-500">*</span>
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Medical Department / Speciality <span className="text-rose-500">*</span>
+                  </label>
+                  {isLoadingSpecialities && (
+                    <span className="text-[10px] text-teal-600 flex items-center gap-1 font-medium">
+                      <Loader2 className="w-3 h-3 animate-spin" /> Loading...
+                    </span>
+                  )}
+                </div>
                 <select
+                  name="specialty"
                   value={specialty}
-                  onChange={(e) => setSpecialty(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 font-medium"
+                  disabled={isLoadingSpecialities}
+                  onChange={(e) => {
+                    setSpecialty(e.target.value);
+                    if (serverErrors.specialty) setErrors((prev) => ({ ...prev, specialty: '' }));
+                  }}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-medium ${
+                    errors.specialty || specialitiesError ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  } ${isLoadingSpecialities ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
                 >
-                  {HOSPITAL_DEPARTMENTS.map((dept) => (
-                    <option key={dept} value={dept}>
-                      {dept}
-                    </option>
-                  ))}
+                  {isLoadingSpecialities ? (
+                    <option value="">Loading specialities from server...</option>
+                  ) : specialitiesError ? (
+                    <option value="">Error loading specialities</option>
+                  ) : specialities.length === 0 ? (
+                    <option value="">No specialities available</option>
+                  ) : (
+                    <>
+                      <option value="">Select Speciality</option>
+                      {specialty && !specialities.includes(specialty) && (
+                        <option value={specialty}>{specialty}</option>
+                      )}
+                      {specialities.map((dept) => (
+                        <option key={dept} value={dept}>
+                          {dept}
+                        </option>
+                      ))}
+                    </>
+                  )}
                 </select>
+                {errors.specialty && <p className="text-[11px] text-rose-500 mt-1">{errors.specialty}</p>}
+                {specialitiesError && (
+                  <p className="text-[11px] text-rose-500 mt-1 flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{specialitiesError}</span>
+                  </p>
+                )}
               </div>
 
               <div>
@@ -340,14 +729,20 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                 </label>
                 <input
                   type="number"
+                  name="experience"
                   min="0"
                   max="60"
                   required
                   placeholder="e.g. 14"
                   value={experience}
-                  onChange={(e) => setExperience(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 font-mono"
+                  onChange={(e) => {
+                    setExperience(e.target.value);
+                    if (serverErrors.experience) setErrors((prev) => ({ ...prev, experience: '' }));
+                  }}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-mono ${errors.experience ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
+                {errors.experience && <p className="text-[11px] text-rose-500 mt-1">{errors.experience}</p>}
               </div>
 
               <div>
@@ -356,16 +751,16 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                 </label>
                 <input
                   type="text"
+                  name="qualification"
                   required
                   placeholder="e.g. MBBS, MD (Medicine), DM (Cardiology, AIIMS)"
                   value={qualification}
                   onChange={(e) => {
                     setQualification(e.target.value);
-                    if (errors.qualification) setErrors((prev) => ({ ...prev, qualification: '' }));
+                    if (serverErrors.qualification) setErrors((prev) => ({ ...prev, qualification: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.qualification ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.qualification ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
                 {errors.qualification && <p className="text-[11px] text-rose-500 mt-1">{errors.qualification}</p>}
               </div>
@@ -375,10 +770,11 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                   Phone Number (+91) <span className="text-rose-500">*</span>
                 </label>
                 <PhoneInput
+                  name="phone"
                   value={phone}
                   onChange={(digits) => {
                     setPhone(digits);
-                    if (errors.phone) setErrors((prev) => ({ ...prev, phone: '' }));
+                    if (serverErrors.phone) setErrors((prev) => ({ ...prev, phone: '' }));
                   }}
                   error={errors.phone}
                 />
@@ -391,19 +787,105 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                 </label>
                 <input
                   type="email"
+                  name="email"
                   required
                   maxLength={150}
                   placeholder="doctor.name@lunarhospitals.in"
                   value={email}
                   onChange={(e) => {
                     setEmail(e.target.value);
-                    if (errors.email) setErrors((prev) => ({ ...prev, email: '' }));
+                    if (serverErrors.email) setErrors((prev) => ({ ...prev, email: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.email ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.email ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
                 {errors.email && <p className="text-[11px] text-rose-500 mt-1">{errors.email}</p>}
+              </div>
+            </div>
+          </div>
+
+          {/* Section: Employment Details */}
+          <div className="pt-2">
+            <div className="flex items-center gap-2 pb-2 mb-3 border-b border-slate-100">
+              <span className="text-xs font-bold text-teal-800 uppercase tracking-wider flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-teal-600"></span>
+                Employment Details
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              {/* Date of Joining (DOJ) */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Date of Joining <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <Calendar className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="date"
+                    name="dateOfJoining"
+                    required
+                    value={dateOfJoining}
+                    onChange={(e) => {
+                      setDateOfJoining(e.target.value);
+                      if (serverErrors.dateOfJoining) setErrors((prev) => ({ ...prev, dateOfJoining: '' }));
+                    }}
+                    className={`w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-medium ${
+                      errors.dateOfJoining ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-200 focus:border-teal-600 text-slate-800'
+                    }`}
+                  />
+                </div>
+                {errors.dateOfJoining && <p className="text-[11px] text-rose-500 mt-1">{errors.dateOfJoining}</p>}
+              </div>
+
+              {/* Last Working Day / Date of Relieving (positioned beside Date of Joining in same row) */}
+              {!currentlyWorking ? (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Last Working Day / Date of Relieving <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <Calendar className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="date"
+                      name="lastWorkingDate"
+                      required={!currentlyWorking}
+                      min={dateOfJoining || undefined}
+                      value={lastWorkingDate}
+                      onChange={(e) => {
+                        setLastWorkingDate(e.target.value);
+                        if (serverErrors.lastWorkingDate) setErrors((prev) => ({ ...prev, lastWorkingDate: '' }));
+                      }}
+                      className={`w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-medium ${
+                        errors.lastWorkingDate ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-200 focus:border-teal-600 text-slate-800'
+                      }`}
+                    />
+                  </div>
+                  {errors.lastWorkingDate && <p className="text-[11px] text-rose-500 mt-1">{errors.lastWorkingDate}</p>}
+                </div>
+              ) : (
+                <div className="hidden sm:block" />
+              )}
+
+              {/* Currently Working Checkbox Row */}
+              <div className="sm:col-span-2 pt-1">
+                <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    name="currentlyWorking"
+                    checked={currentlyWorking}
+                    onChange={(e) => {
+                      const isChecked = e.target.checked;
+                      setCurrentlyWorking(isChecked);
+                      if (isChecked) {
+                        setLastWorkingDate('');
+                        if (serverErrors.lastWorkingDate) setErrors((prev) => ({ ...prev, lastWorkingDate: '' }));
+                      }
+                    }}
+                    className="w-4 h-4 text-teal-600 rounded border-slate-300 focus:ring-teal-500 cursor-pointer"
+                  />
+                  <span className="text-xs font-semibold text-slate-700">Currently Working</span>
+                </label>
               </div>
             </div>
           </div>
@@ -426,13 +908,19 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 text-xs font-bold">₹</span>
                   <input
                     type="number"
+                    name="consultationFee"
                     min="0"
                     step="50"
                     value={consultationFee}
-                    onChange={(e) => setConsultationFee(Number(e.target.value))}
-                    className="w-full pl-7 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 font-mono font-bold"
+                    onChange={(e) => {
+                      setConsultationFee(e.target.value);
+                      if (serverErrors.consultationFee) setErrors((prev) => ({ ...prev, consultationFee: '' }));
+                    }}
+                    className={`w-full pl-7 pr-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-mono font-bold ${errors.consultationFee ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                      }`}
                   />
                 </div>
+                {errors.consultationFee && <p className="text-[11px] text-rose-500 mt-1">{errors.consultationFee}</p>}
               </div>
 
               <div>
@@ -460,13 +948,13 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                   <option value="On Duty">On Duty</option>
                   <option value="Available">Available</option>
                   <option value="In Surgery">In Surgery</option>
-                  <option value="On Leave">On Leave</option>
+                  <option value="Off Duty">Off Duty</option>
                 </select>
               </div>
 
               <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Available OPD Days
+                  Available OPD Days <span className="text-rose-500">*</span>
                 </label>
                 <div className="flex flex-wrap gap-1.5">
                   {daysOfWeek.map((day) => {
@@ -476,24 +964,40 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                         type="button"
                         key={day}
                         onClick={() => toggleDay(day)}
-                        className={`px-2.5 py-1 text-xs font-semibold rounded-md border transition-colors ${
-                          isSelected
-                            ? 'bg-teal-600 text-white border-teal-600'
-                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                        }`}
+                        className={`px-2.5 py-1 text-xs font-semibold rounded-md border transition-colors cursor-pointer ${isSelected
+                          ? 'bg-teal-600 text-white border-teal-600'
+                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                          }`}
                       >
                         {day}
                       </button>
                     );
                   })}
                 </div>
+                {errors.selectedDays && (
+                  <p className="text-[11px] text-rose-500 mt-1">{errors.selectedDays}</p>
+                )}
               </div>
 
               <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  OPD Timings Slot
+                  OPD Timings Slot <span className="text-rose-500">*</span>
                 </label>
-                <TimeRangePicker value={opdTimings} onChange={setOpdTimings} />
+                <TimeRangePicker
+                  value={opdTimings}
+                  onChange={(val) => {
+                    setOpdTimings(val);
+                    markTouched('opdTimings');
+                    if (serverErrors.opdTimings) setErrors((prev) => ({ ...prev, opdTimings: '' }));
+                  }}
+                  error={Boolean(errors.opdTimings)}
+                />
+                {errors.opdTimings && (
+                  <p className="text-[11px] text-rose-500 mt-1 flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{errors.opdTimings}</span>
+                  </p>
+                )}
               </div>
 
               <div className="sm:col-span-3">
@@ -517,7 +1021,7 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
               <div className="flex items-center gap-2 pb-2 mb-3 border-b border-slate-200">
                 <span className="text-xs font-bold text-teal-800 uppercase tracking-wider flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-teal-600"></span>
-                  Doctor Portal Login Credentials
+                  Doctor Registration
                 </span>
               </div>
 
@@ -528,6 +1032,7 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                   </label>
                   <input
                     type="text"
+                    name="username"
                     required
                     minLength={3}
                     maxLength={50}
@@ -535,11 +1040,10 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                     value={username}
                     onChange={(e) => {
                       setUsername(e.target.value);
-                      if (errors.username) setErrors((prev) => ({ ...prev, username: '' }));
+                      if (serverErrors.username) setErrors((prev) => ({ ...prev, username: '' }));
                     }}
-                    className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                      errors.username ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                    }`}
+                    className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.username ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                      }`}
                   />
                   {errors.username && <p className="text-[11px] text-rose-500 mt-1">{errors.username}</p>}
                 </div>
@@ -548,18 +1052,17 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Password <span className="text-rose-500">*</span>
                   </label>
-                  <input
-                    type="password"
+                  <PasswordInput
+                    name="password"
                     required
                     placeholder="Min. 6 characters"
                     value={password}
                     onChange={(e) => {
                       setPassword(e.target.value);
-                      if (errors.password) setErrors((prev) => ({ ...prev, password: '' }));
+                      if (serverErrors.password) setErrors((prev) => ({ ...prev, password: '' }));
                     }}
-                    className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                      errors.password ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                    }`}
+                    className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.password ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                      }`}
                   />
                   {errors.password && <p className="text-[11px] text-rose-500 mt-1">{errors.password}</p>}
                 </div>
@@ -568,18 +1071,17 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Confirm Password <span className="text-rose-500">*</span>
                   </label>
-                  <input
-                    type="password"
+                  <PasswordInput
+                    name="confirmPassword"
                     required
                     placeholder="Re-enter password"
                     value={confirmPassword}
                     onChange={(e) => {
                       setConfirmPassword(e.target.value);
-                      if (errors.confirmPassword) setErrors((prev) => ({ ...prev, confirmPassword: '' }));
+                      if (serverErrors.confirmPassword) setErrors((prev) => ({ ...prev, confirmPassword: '' }));
                     }}
-                    className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                      errors.confirmPassword ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                    }`}
+                    className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.confirmPassword ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                      }`}
                   />
                   {errors.confirmPassword && <p className="text-[11px] text-rose-500 mt-1">{errors.confirmPassword}</p>}
                 </div>
@@ -598,26 +1100,30 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
           )}
 
           {/* Action Buttons */}
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 sm:gap-3 pt-4 border-t border-slate-100 shrink-0">
             <button
               type="button"
               onClick={handleClose}
               disabled={isSubmitting}
-              className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
+              className="w-full sm:w-auto px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors disabled:opacity-50 cursor-pointer text-center"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
-              className="inline-flex items-center gap-2 px-5 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
+disabled={isSaveDisabled}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
-              <CheckCircle2 className="w-4 h-4" />
+              {isSubmitting ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4" />
+              )}
               {isSubmitting
                 ? 'Saving...'
                 : editingDoctor
-                ? 'Save Doctor Changes'
-                : 'Register Doctor at Lunar Hospitals'}
+                  ? 'Save Doctor Changes'
+                  : 'Register Doctor'}
             </button>
           </div>
         </form>
@@ -625,3 +1131,4 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
     </div>
   );
 };
+

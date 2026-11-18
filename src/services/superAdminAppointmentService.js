@@ -1,9 +1,10 @@
 import axiosInstance from '../axios/axios.js';
+import { formatPersonName, formatDoctorDisplayName } from '../utils/format.jsx';
 
 /**
  * Super Admin Appointment Management API Service
  * Integrates all 5 documented endpoints under /superadmin/appointments
- * Base URL: http://10.10.10.142:5000/api/v1
+ * Base URL: https://w827bccp-5000.inc1.devtunnels.ms/api/v1
  * Strict Role Requirement: SuperAdmin Bearer token
  */
 
@@ -97,15 +98,17 @@ export const normalizeAppointment = (apt) => {
   const status = apt.Status ?? apt.status ?? 'Scheduled';
   const reason = apt.Reason ?? apt.reason ?? '';
 
-  const doctorName =
+  const rawDoctorName =
     apt.DoctorName ??
     apt.doctorName ??
     (apt.DoctorFirstName ? `${apt.DoctorFirstName} ${apt.DoctorLastName || ''}`.trim() : (doctorId ? `Dr. #${doctorId}` : 'Physician Assigned'));
+  const doctorName = formatDoctorDisplayName(rawDoctorName);
 
-  const patientName =
+  const rawPatientName =
     apt.PatientName ??
     apt.patientName ??
     (apt.PatientFirstName ? `${apt.PatientFirstName} ${apt.PatientLastName || ''}`.trim() : (patientId ? `Patient #${patientId}` : 'Patient'));
+  const patientName = formatPersonName(rawPatientName);
 
   const department =
     apt.Department ??
@@ -157,25 +160,33 @@ export const superAdminAppointmentService = {
    * @returns {Promise<{ appointments: Array, message: string, raw: any }>}
    */
   getAppointments: async (filters = {}, options = {}) => {
-    const params = {};
+    const queryParams = new URLSearchParams();
 
-    if (filters.fromDate) {
-      params.fromDate = filters.fromDate;
+    const page = filters.page != null ? Math.max(1, Number(filters.page) || 1) : 1;
+    const pageSize = filters.pageSize != null ? Math.min(100, Math.max(1, Number(filters.pageSize) || 10)) : 10;
+    queryParams.set('page', String(page));
+    queryParams.set('pageSize', String(pageSize));
+
+    if (filters.search && String(filters.search).trim()) {
+      queryParams.set('search', String(filters.search).trim());
     }
-    if (filters.toDate) {
-      params.toDate = filters.toDate;
+    if (filters.fromDate && String(filters.fromDate).trim()) {
+      queryParams.set('fromDate', String(filters.fromDate).trim());
+    }
+    if (filters.toDate && String(filters.toDate).trim()) {
+      queryParams.set('toDate', String(filters.toDate).trim());
     }
     if (filters.doctorId !== undefined && filters.doctorId !== null && filters.doctorId !== '' && filters.doctorId !== 'All') {
-      params.doctorId = filters.doctorId;
+      queryParams.set('doctorId', String(filters.doctorId).trim());
     }
     if (filters.patientId !== undefined && filters.patientId !== null && filters.patientId !== '' && filters.patientId !== 'All') {
-      params.patientId = filters.patientId;
+      queryParams.set('patientId', String(filters.patientId).trim());
     }
     if (filters.status && filters.status !== 'All') {
-      params.status = filters.status;
+      queryParams.set('status', String(filters.status).trim());
     }
 
-    const requestKey = JSON.stringify(params);
+    const requestKey = queryParams.toString();
 
     // Prevent duplicate concurrent requests with identical filter parameters
     if (inFlightAppointmentRequests.has(requestKey) && !options?.force) {
@@ -185,13 +196,22 @@ export const superAdminAppointmentService = {
     const requestPromise = (async () => {
       try {
         const { force, ...axiosOpts } = options;
-        const response = await axiosInstance.get('/superadmin/appointments', { params, ...axiosOpts });
+        const response = await axiosInstance.get(`/superadmin/appointments?${requestKey}`, axiosOpts);
         const data = response.data;
         const rawList = Array.isArray(data?.data) ? data.data : (Array.isArray(data) ? data : []);
         const appointments = rawList.map(normalizeAppointment);
 
+        const meta = data?.meta || {
+          total: appointments.length,
+          page,
+          pageSize,
+          totalPages: Math.max(1, Math.ceil(appointments.length / pageSize)),
+          overallTotal: appointments.length,
+        };
+
         return {
           appointments,
+          meta,
           message: data?.message || `${appointments.length} appointment(s) found.`,
           raw: data,
         };
@@ -237,12 +257,14 @@ export const superAdminAppointmentService = {
    * @param {string} [payload.reason]
    * @returns {Promise<Object>} API response { success, message, data }
    */
-  bookAppointment: async ({ doctorId, patientId, appointmentDateTime, reason }) => {
+  bookAppointment: async ({ doctorId, patientId, appointmentDateTime, appointmentType, reason }) => {
     const payload = {
       doctorId: Number(doctorId) || doctorId,
       patientId: Number(patientId) || patientId,
       appointmentDateTime: String(appointmentDateTime).trim(),
     };
+    // OPD (default), Follow Up, Video Consultation, Emergency (Booking APIs PDF, 16 Nov)
+    if (appointmentType) payload.appointmentType = appointmentType;
 
     if (reason !== undefined && reason !== null && String(reason).trim() !== '') {
       payload.reason = String(reason).trim();
@@ -287,7 +309,7 @@ export const superAdminAppointmentService = {
    * }
    *
    * @param {string|number} id - AppointmentId
-   * @param {string} status - New status string (e.g. 'Completed', 'Scheduled', 'Cancelled', 'In-Consultation')
+   * @param {string} status - New status string (Scheduled, Booked, In Consultation, Completed, Cancelled, NoShow, Rescheduled)
    * @returns {Promise<Object>} API response { success, message, data }
    */
   updateAppointmentStatus: async (id, status) => {

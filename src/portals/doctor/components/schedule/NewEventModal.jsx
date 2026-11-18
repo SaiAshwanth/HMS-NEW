@@ -1,32 +1,35 @@
 import React, { useState, useEffect } from 'react';
 import { EVENT_TYPES } from '../../data/mockScheduleData';
+import { useDoctorStore } from '../../stores/useDoctorStore';
 import { X, Calendar, Clock, MapPin, User, FileText, Bell, Plus } from 'lucide-react';
 
 export const NewEventModal = ({
   isOpen,
   onClose,
   onAddEvent,
-  initialDate = '2026-09-28',
+  initialDate,
   initialStartTime = '09:00',
   initialEndTime = '10:00',
 }) => {
   if (!isOpen) return null;
 
+  const { activeDoctor } = useDoctorStore();
+  const todayIso = new Date().toISOString().split('T')[0];
   const [title, setTitle] = useState('');
   const [type, setType] = useState('consultation');
-  const [date, setDate] = useState(initialDate);
+  const [date, setDate] = useState(initialDate || todayIso);
   const [startTime, setStartTime] = useState(initialStartTime);
   const [endTime, setEndTime] = useState(initialEndTime);
   const [allDay, setAllDay] = useState(false);
   const [patientName, setPatientName] = useState('');
   const [patientId, setPatientId] = useState('');
-  const [location, setLocation] = useState('Room 4');
+  const [location, setLocation] = useState(activeDoctor?.opdCabin || 'OPD Suite 201');
   const [notes, setNotes] = useState('');
   const [reminder, setReminder] = useState('30m');
   const [error, setError] = useState('');
 
   useEffect(() => {
-    setDate(initialDate || '2026-09-28');
+    setDate(initialDate || new Date().toISOString().split('T')[0]);
     setStartTime(initialStartTime || '09:00');
     setEndTime(initialEndTime || '10:00');
     setTitle('');
@@ -52,7 +55,7 @@ export const NewEventModal = ({
       allDay,
       patientName: patientName.trim() || null,
       patientId: patientId.trim() || (patientName ? `P-${Math.floor(100 + Math.random() * 900)}` : null),
-      location: location.trim() || 'OPD Suite 302',
+      location: location.trim() || activeDoctor?.opdCabin || 'OPD Suite 201',
       status: 'Scheduled',
       notes: notes.trim(),
       reminder,

@@ -35,6 +35,7 @@ export const EmergencyCaseModal = () => {
     callWaitingPatient,
     notifyOpdDelay,
     setActiveTab,
+    activeDoctor,
   } = useDoctorStore();
 
   const [delayMinutes, setDelayMinutes] = useState(15);
@@ -338,7 +339,7 @@ export const EmergencyCaseModal = () => {
                     <h5 className="text-xs font-black text-slate-900 flex items-center gap-2">
                       <span>OPD Waiting Queue Status</span>
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200">
-                        {waitingPatients.length} Waiting in Suite 302
+                        {waitingPatients.length} Waiting in {activeDoctor?.opdCabin || 'OPD'}
                       </span>
                     </h5>
                     <p className="text-[11px] text-slate-500">
@@ -385,7 +386,7 @@ export const EmergencyCaseModal = () => {
                             </span>
                           </td>
                           <td className="py-2.5 px-3 font-mono text-slate-600">
-                            {apt.appointmentTime || apt.slotTime?.split(' - ')[0] || '10:00 AM'}
+                            {apt.slotTime || apt.appointmentTime || '10:00 AM - 10:30 AM'}
                           </td>
                           <td className="py-2.5 px-3 text-slate-500 max-w-[150px] truncate">
                             {apt.chiefComplaints || apt.type || 'Consultation'}

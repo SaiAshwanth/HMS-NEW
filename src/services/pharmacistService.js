@@ -2,7 +2,7 @@ import axiosInstance from '../axios/axios.js';
 
 /**
  * Service for CareSphere HIMS Pharmacist APIs
- * Base URL: http://10.10.10.142:5000/api/v1
+ * Base URL: https://w827bccp-5000.inc1.devtunnels.ms/api/v1
  *
  * Implements:
  * 1. POST   /pharmacist-auth/register  (Super Admin: creates login account and profile in one call)
@@ -34,7 +34,7 @@ export const extractPharmacistApiError = (error, defaultMsg = 'An unexpected err
   if (!status) {
     if (error?.message === 'Network Error' || error?.code === 'ERR_NETWORK') {
       message =
-        'Network Error: Unable to reach backend server at http://10.10.10.142:5000. Verify the backend server is running and reachable.';
+        'Network Error: Unable to reach backend server at https://w827bccp-5000.inc1.devtunnels.ms. Verify the backend server is running and reachable.';
     } else {
       message = error?.message || defaultMsg;
     }
@@ -238,13 +238,40 @@ export const pharmacistService = {
    * Auth: SuperAdmin token
    * Returns: Array of pharmacists with PharmacistId, UserId, name, phone, email, ShiftStartTime, ShiftEndTime
    */
-  getPharmacists: async () => {
-    const response = await axiosInstance.get('/superadmin/pharmacists');
+  getPharmacists: async (options = {}) => {
+    const { search = '', page = 1, pageSize = 10, ...filters } = options;
+    const queryParams = new URLSearchParams();
+    const p = Math.max(1, Number(page) || 1);
+    const ps = Math.min(100, Math.max(1, Number(pageSize) || 10));
+    queryParams.set('page', String(p));
+    queryParams.set('pageSize', String(ps));
+
+    if (search && String(search).trim()) {
+      queryParams.set('search', String(search).trim());
+    }
+
+    for (const [key, value] of Object.entries(filters)) {
+      if (value !== undefined && value !== null && value !== '' && value !== 'All') {
+        queryParams.set(key, String(value).trim());
+      }
+    }
+
+    const response = await axiosInstance.get(`/superadmin/pharmacists?${queryParams.toString()}`);
     const data = response.data;
-    const list = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
+    const rawList = Array.isArray(data?.data) ? data.data : (Array.isArray(data) ? data : []);
+
+    const meta = data?.meta || {
+      total: rawList.length,
+      page: p,
+      pageSize: ps,
+      totalPages: Math.max(1, Math.ceil(rawList.length / ps)),
+      overallTotal: rawList.length,
+    };
+
     return {
-      pharmacists: list,
-      message: data?.message || `${list.length} pharmacist(s) retrieved.`,
+      pharmacists: rawList,
+      meta,
+      message: data?.message || `${rawList.length} pharmacist(s) found.`,
       raw: data,
     };
   },

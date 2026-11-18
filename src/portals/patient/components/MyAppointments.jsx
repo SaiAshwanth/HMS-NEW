@@ -1,44 +1,264 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { usePatient } from '../context/PatientContext';
-import { Calendar, Clock, Video, MapPin, FileText, XCircle, RefreshCw, X, ArrowRight, Home } from 'lucide-react';
+import { patientService } from '../services/patientService';
+import { formatSlotTo12h } from './BookAppointment';
+import { Calendar, Clock, Video, MapPin, FileText, XCircle, RefreshCw, X, ArrowRight, Home, AlertCircle, CheckCircle2 } from 'lucide-react';
 
 const PRIMARY = '#0D9488';
 const PRIMARY_DARK = '#0F766E';
 const ff = "'Plus Jakarta Sans', system-ui, sans-serif";
 
+const formatSlotTo24h = (dateStr, slotStr) => {
+  if (!dateStr || !slotStr) return `${dateStr || ''}T10:00`;
+  const clean = String(slotStr).trim();
+  const timeMatch = clean.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (timeMatch) {
+    const h = timeMatch[1].padStart(2, '0');
+    const m = timeMatch[2];
+    return `${dateStr}T${h}:${m}`;
+  }
+  const match = clean.match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
+  if (match) {
+    let h = parseInt(match[1], 10);
+    const m = match[2];
+    const period = match[3].toUpperCase();
+    if (period === 'PM' && h < 12) h += 12;
+    if (period === 'AM' && h === 12) h = 0;
+    const h24 = String(h).padStart(2, '0');
+    return `${dateStr}T${h24}:${m}`;
+  }
+  return `${dateStr}T${clean}`;
+};
 
 const MyAppointments = () => {
-  const { appointments, cancelAppointment, rescheduleAppointment, setActiveTab } = usePatient();
-  const [activeFilter, setActiveFilter] = useState('Upcoming');
-  const [rescheduleModalAppt, setRescheduleModalAppt] = useState(null);
-  const [newRescheduleDate, setNewRescheduleDate] = useState(() => new Date().toISOString().split('T')[0]);
-  const [newRescheduleTime, setNewRescheduleTime] = useState('02:00 PM');
+  const {
+    appointments = [],
+    cancelAppointment,
+    rescheduleAppointment,
+    fetchAppointments,
+    isLoadingAppointments,
+    setActiveTab,
+    doctors = []
+  } = usePatient();
+  const [activeFilter, setActiveFilter] = useState('All');
+  const [cancellingId, setCancellingId] = useState(null);
+  const [cancelError, setCancelError] = useState('');
+  const [cancelModalAppt, setCancelModalAppt] = useState(null);
   const [summaryNotesAppt, setSummaryNotesAppt] = useState(null);
 
-  const filteredAppointments = appointments.filter((apt) => {
-    if (activeFilter === 'Upcoming') return apt.status === 'Upcoming';
-    if (activeFilter === 'Completed') return apt.status === 'Completed';
-    if (activeFilter === 'Cancelled') return apt.status === 'Cancelled';
-    return true;
-  });
+  // Reschedule state
+  const [rescheduleModalAppt, setRescheduleModalAppt] = useState(null);
+  const [newRescheduleDate, setNewRescheduleDate] = useState('');
+  const [newRescheduleSlot, setNewRescheduleSlot] = useState('');
+  const [rescheduleSlots, setRescheduleSlots] = useState([]);
+  const [isLoadingRescheduleSlots, setIsLoadingRescheduleSlots] = useState(false);
+  const [isRescheduling, setIsRescheduling] = useState(false);
+  const [rescheduleError, setRescheduleError] = useState('');
+  const [rescheduleNoSlotsMsg, setRescheduleNoSlotsMsg] = useState('');
+  const [rescheduleSuccessMsg, setRescheduleSuccessMsg] = useState('');
 
-  const handleConfirmReschedule = (e) => {
+  const handleOpenReschedule = (apt) => {
+    setRescheduleError('');
+    setRescheduleSuccessMsg('');
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowStr = tomorrow.toISOString().split('T')[0];
+    setRescheduleModalAppt(apt);
+    setNewRescheduleDate(tomorrowStr);
+    setNewRescheduleSlot('');
+    setRescheduleSlots([]);
+  };
+
+  // Fetch live 15-minute slots for doctor and selected new date
+  // Specification: API 2 GET /api/v1/doctor-availability/{DoctorId}/slots?date=YYYY-MM-DD
+  // Show only the times where SlotStatus is Available.
+  // Doctor not working that day: "data": [] (show "No slots on this day")
+  useEffect(() => {
+    if (!rescheduleModalAppt || !newRescheduleDate) return;
+
+    let isMounted = true;
+    const fetchSlots = async () => {
+      setIsLoadingRescheduleSlots(true);
+      setRescheduleNoSlotsMsg('');
+      setRescheduleError('');
+      try {
+        const docId =
+          rescheduleModalAppt.DoctorId ||
+          rescheduleModalAppt.doctorId ||
+          doctors.find(
+            (d) =>
+              d.name?.toLowerCase() === rescheduleModalAppt.doctorName?.toLowerCase() ||
+              d.specialty?.toLowerCase() === (rescheduleModalAppt.doctorSpecialty || rescheduleModalAppt.specialization)?.toLowerCase()
+          )?.id;
+
+        if (!docId) {
+          setRescheduleNoSlotsMsg('Doctor details could not be identified for slot lookup.');
+          return;
+        }
+
+        const slots = await patientService.getDoctorSlots(docId, newRescheduleDate);
+        if (!isMounted) return;
+
+        // Doctor not working that day
+        if (!slots || slots.length === 0) {
+          setRescheduleSlots([]);
+          setRescheduleNoSlotsMsg('No slots on this day');
+          setNewRescheduleSlot('');
+          return;
+        }
+
+        const isToday = newRescheduleDate === new Date().toISOString().split('T')[0];
+        const now = new Date();
+        const currentHour = now.getHours();
+        const currentMinute = now.getMinutes();
+
+        // Filter: Keep ONLY Available slots. If today, filter out past slots to prevent 400
+        const availableOnly = (slots || [])
+          .filter((s) => {
+            const status = (s.SlotStatus || s.slotStatus || '').trim().toLowerCase();
+            if (status !== 'available') return false;
+
+            const rawTime = (s.SlotTime || s.slotTime || '').trim();
+            if (isToday && rawTime) {
+              const [h, m] = rawTime.split(':').map(Number);
+              if (h < currentHour || (h === currentHour && m <= currentMinute)) {
+                return false;
+              }
+            }
+            return true;
+          })
+          .map((s) => {
+            const rawTime = (s.SlotTime || s.slotTime || '').slice(0, 5); // Ensure HH:mm
+            const display12h = formatSlotTo12h(rawTime);
+            return { rawTime, display12h };
+          });
+
+        setRescheduleSlots(availableOnly);
+
+        if (availableOnly.length === 0) {
+          setRescheduleNoSlotsMsg('No available slots on this day. Please pick another date.');
+          setNewRescheduleSlot('');
+        } else {
+          setNewRescheduleSlot(availableOnly[0].rawTime);
+        }
+      } catch (err) {
+        if (!isMounted) return;
+        setRescheduleSlots([]);
+        setRescheduleNoSlotsMsg(err.message || 'Unable to load slots for this date. Please pick another date.');
+      } finally {
+        if (isMounted) setIsLoadingRescheduleSlots(false);
+      }
+    };
+
+    fetchSlots();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [rescheduleModalAppt, newRescheduleDate, doctors]);
+
+  // Handle Confirm Reschedule
+  // Specification: API 3 PATCH /api/v1/patient-appointments/{AppointmentId}/reschedule
+  // Payload: { newAppointmentDateTime: "dateTslotTime" } (e.g. 2026-11-23T10:00)
+  // On success reload API 1: appointment shows new time and Status Rescheduled
+  const handleConfirmReschedule = async (e) => {
     e.preventDefault();
     if (!rescheduleModalAppt) return;
-    rescheduleAppointment(rescheduleModalAppt.id, newRescheduleDate, newRescheduleTime);
-    setRescheduleModalAppt(null);
+    if (!newRescheduleSlot) {
+      setRescheduleError('Please select an available time slot.');
+      return;
+    }
+
+    setIsRescheduling(true);
+    setRescheduleError('');
+    setRescheduleSuccessMsg('');
+
+    try {
+      // Ensure SlotTime is 24h HH:mm format
+      let slotTimeClean = newRescheduleSlot.trim();
+      if (/^\d{1,2}:\d{2}$/.test(slotTimeClean)) {
+        const [h, m] = slotTimeClean.split(':');
+        slotTimeClean = `${h.padStart(2, '0')}:${m}`;
+      } else {
+        const converted = formatSlotTo24h(newRescheduleDate, slotTimeClean);
+        slotTimeClean = converted.split('T')[1] || '10:00';
+      }
+
+      const newAppointmentDateTime = `${newRescheduleDate}T${slotTimeClean}`;
+
+      if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(newAppointmentDateTime)) {
+        throw new Error('appointmentDateTime must look like 2026-10-20T10:30.');
+      }
+
+      const oldId = rescheduleModalAppt.rawId || rescheduleModalAppt.appointmentId || rescheduleModalAppt.id;
+      const cleanId = String(oldId).replace(/^APT-/i, '');
+
+      // Call API 3 PATCH /api/v1/patient-appointments/{AppointmentId}/reschedule
+      const res = await rescheduleAppointment(cleanId, newAppointmentDateTime);
+
+      setRescheduleSuccessMsg(
+        res?.message || `Appointment successfully rescheduled to ${newRescheduleDate} at ${formatSlotTo12h(slotTimeClean)}.`
+      );
+
+      // Reload API 1
+      await fetchAppointments({ force: true });
+
+      setTimeout(() => {
+        setRescheduleModalAppt(null);
+        setRescheduleSuccessMsg('');
+      }, 1400);
+    } catch (err) {
+      setRescheduleError(err.message || 'Failed to reschedule appointment. Please try again.');
+    } finally {
+      setIsRescheduling(false);
+    }
+  };
+
+  const filteredAppointments = (appointments || []).filter((apt) => {
+    if (!apt) return false;
+    if (activeFilter === 'All') return true;
+    if (activeFilter === 'Scheduled') return apt.status === 'Scheduled' || apt.status === 'Rescheduled' || apt.status === 'Upcoming';
+    if (activeFilter === 'Rescheduled') return apt.status === 'Rescheduled';
+    if (activeFilter === 'Completed') return apt.status === 'Completed';
+    if (activeFilter === 'Cancelled') return apt.status === 'Cancelled';
+    return apt.status === activeFilter;
+  });
+
+  const handleOpenCancel = (apt) => {
+    setCancelError('');
+    setCancelModalAppt(apt);
+  };
+
+  const handleConfirmCancel = async () => {
+    if (!cancelModalAppt) return;
+    setCancelError('');
+
+    const idToCancel = cancelModalAppt.rawId || cancelModalAppt.appointmentId || cancelModalAppt.id;
+    setCancellingId(idToCancel);
+    try {
+      await cancelAppointment(idToCancel);
+      await fetchAppointments({ force: true });
+      setCancelModalAppt(null);
+    } catch (err) {
+      setCancelError(err.message || 'Failed to cancel appointment. Please try again.');
+    } finally {
+      setCancellingId(null);
+    }
   };
 
   const statusStyle = (status) => {
-    if (status === 'Upcoming') return { color: PRIMARY, background: `${PRIMARY}12` };
-    if (status === 'Completed') return { color: '#0D9488', background: '#CCFBF1' };
+    if (status === 'Scheduled' || status === 'Upcoming') return { color: PRIMARY, background: `${PRIMARY}12` };
+    if (status === 'Rescheduled') return { color: '#0891B2', background: '#E0F2FE' };
+    if (status === 'Completed') return { color: '#059669', background: '#D1FAE5' };
+    if (status === 'NoShow') return { color: '#D97706', background: '#FEF3C7' };
     return { color: '#E11D48', background: '#FFF1F2' };
   };
 
+  const canCancel = (status) => status === 'Scheduled' || status === 'Rescheduled' || status === 'Upcoming';
+
   return (
     <div className="space-y-6" style={{ fontFamily: ff, color: '#0F172A' }}>
-
 
       {/* Header & Filter Tabs */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -52,227 +272,523 @@ const MyAppointments = () => {
             MY APPOINTMENTS
           </h2>
           <p className="text-sm text-slate-500 mt-0.5">
-            Manage consultations, review past notes, or reschedule dates.
+            Manage your hospital consultations, track appointment status, or review past visits.
           </p>
         </div>
 
         {/* Actions & Filter Pills */}
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setActiveTab('dashboard')}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:text-teal-700 hover:border-teal-300 hover:bg-teal-50/50 text-xs font-bold font-mono uppercase tracking-wider transition-all shadow-2xs cursor-pointer"
-          >
-            <Home className="w-3.5 h-3.5 text-teal-600" />
-            <span>Back to Home</span>
-          </button>
-
-          <div className="flex bg-white p-1 rounded-xl border border-slate-200/80 shadow-xs">
-          {['Upcoming', 'Completed', 'Cancelled'].map((tab) => (
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto">
+          <div className="flex items-center gap-2">
             <button
-              key={tab}
-              onClick={() => setActiveFilter(tab)}
-              className="px-4 py-2 text-[10.5px] font-mono font-bold rounded-lg uppercase tracking-wide transition-all cursor-pointer"
-              style={
-                activeFilter === tab
-                  ? { background: PRIMARY, color: 'white' }
-                  : { color: '#64748b' }
-              }
+              type="button"
+              onClick={() => fetchAppointments({ force: true })}
+              disabled={isLoadingAppointments}
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:text-teal-700 hover:border-teal-300 text-[11px] sm:text-xs font-bold font-mono uppercase tracking-wider transition-all shadow-2xs cursor-pointer disabled:opacity-50"
+              title="Refresh Appointments"
             >
-              {tab}
+              <RefreshCw className={`w-3.5 h-3.5 text-teal-600 ${isLoadingAppointments ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
             </button>
-          ))}
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('dashboard')}
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:text-teal-700 hover:border-teal-300 hover:bg-teal-50/50 text-[11px] sm:text-xs font-bold font-mono uppercase tracking-wider transition-all shadow-2xs cursor-pointer"
+            >
+              <Home className="w-3.5 h-3.5 text-teal-600" />
+              <span>Home</span>
+            </button>
+          </div>
+
+          <div className="flex overflow-x-auto max-w-full scrollbar-none bg-white p-1 rounded-xl border border-slate-200/80 shadow-xs">
+            {['All', 'Scheduled', 'Rescheduled', 'Completed', 'Cancelled'].map((tab) => (
+              <button
+                key={tab}
+                onClick={() => setActiveFilter(tab)}
+                className="px-3 sm:px-4 py-1.5 sm:py-2 text-[10px] sm:text-[10.5px] font-mono font-bold rounded-lg uppercase tracking-wide whitespace-nowrap transition-all cursor-pointer"
+                style={
+                  activeFilter === tab
+                    ? { background: PRIMARY, color: 'white' }
+                    : { color: '#64748b' }
+                }
+              >
+                {tab}
+              </button>
+            ))}
           </div>
         </div>
       </div>
 
+      {/* Cancel Error Alert */}
+      {cancelError && (
+        <div className="bg-rose-50 border border-rose-200 text-rose-700 p-3.5 rounded-xl text-xs font-semibold flex items-center justify-between">
+          <span>{cancelError}</span>
+          <button onClick={() => setCancelError('')} className="text-rose-500 hover:text-rose-700 text-xs font-bold">Dismiss</button>
+        </div>
+      )}
+
       {/* Appointment Cards */}
-      {filteredAppointments.length === 0 ? (
-        <div className="bg-white p-12 rounded-2xl border border-slate-200/80 text-center space-y-4">
+      {isLoadingAppointments && appointments.length === 0 ? (
+        <div className="bg-white p-8 sm:p-12 rounded-2xl border border-slate-200/80 text-center space-y-3">
+          <div className="w-8 h-8 border-2 border-teal-500 border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-xs font-mono font-bold text-slate-500 uppercase tracking-wider">Fetching Appointments...</p>
+        </div>
+      ) : filteredAppointments.length === 0 ? (
+        <div className="bg-white p-8 sm:p-12 rounded-2xl border border-slate-200/80 text-center space-y-4">
           <div
-            className="w-16 h-16 rounded-full flex items-center justify-center mx-auto"
+            className="w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center mx-auto"
             style={{ background: `${PRIMARY}12` }}
           >
-            <Calendar className="w-8 h-8" style={{ color: PRIMARY }} />
+            <Calendar className="w-7 h-7 sm:w-8 sm:h-8" style={{ color: PRIMARY }} />
           </div>
           <div>
-            <h3 className="text-lg font-extrabold uppercase tracking-tight" style={{ color: '#0F172A' }}>
-              No {activeFilter} Appointments
+            <h3 className="text-base sm:text-lg font-extrabold uppercase tracking-tight" style={{ color: '#0F172A' }}>
+              No {activeFilter === 'All' ? '' : activeFilter} Appointments
             </h3>
-            <p className="text-sm text-slate-400 mt-1 max-w-sm mx-auto">
+            <p className="text-xs sm:text-sm text-slate-400 mt-1 max-w-sm mx-auto">
               You do not have any appointments under the "{activeFilter}" filter right now.
             </p>
           </div>
-          {activeFilter === 'Upcoming' && (
-            <button
-              onClick={() => setActiveTab('book')}
-              className="text-white font-mono font-bold py-2.5 px-6 rounded-full text-[10.5px] uppercase tracking-[0.12em] transition-colors cursor-pointer inline-flex items-center gap-2 group"
-              style={{ background: PRIMARY }}
-              onMouseEnter={e => e.currentTarget.style.background = PRIMARY_DARK}
-              onMouseLeave={e => e.currentTarget.style.background = PRIMARY}
-            >
-              BOOK NEW APPOINTMENT <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
-            </button>
-          )}
+          <button
+            onClick={() => setActiveTab('book')}
+            className="w-full sm:w-auto justify-center text-white font-mono font-bold py-2.5 px-6 rounded-full text-[10.5px] uppercase tracking-[0.12em] transition-colors cursor-pointer inline-flex items-center gap-2 group"
+            style={{ background: PRIMARY }}
+            onMouseEnter={e => e.currentTarget.style.background = PRIMARY_DARK}
+            onMouseLeave={e => e.currentTarget.style.background = PRIMARY}
+          >
+            BOOK NEW APPOINTMENT <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+          </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4">
-          {filteredAppointments.map((apt) => (
-            <div
-              key={apt.id}
-              className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs hover:shadow-md transition-all flex flex-col md:flex-row md:items-center justify-between gap-6"
-            >
-              <div className="flex items-start gap-4">
-                <img
-                  src={apt.doctorAvatar}
-                  alt={apt.doctorName}
-                  className="w-16 h-16 rounded-xl object-cover border border-slate-200"
-                />
-                <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <span
-                      className="text-[9.5px] font-mono font-bold px-2 py-0.5 rounded-md"
-                      style={{ color: PRIMARY, background: `${PRIMARY}10` }}
-                    >
-                      {apt.id}
-                    </span>
-                    <span
-                      className="text-[9.5px] font-mono font-extrabold px-2 py-0.5 rounded-md uppercase tracking-wide"
-                      style={statusStyle(apt.status)}
-                    >
-                      {apt.status}
-                    </span>
-                  </div>
-                  <h3 className="font-extrabold text-base text-slate-900">{apt.doctorName}</h3>
-                  <p className="text-xs font-bold" style={{ color: PRIMARY }}>{apt.doctorSpecialty}</p>
+          {filteredAppointments.map((apt) => {
+            const isCancelling = cancellingId === (apt.rawId || apt.appointmentId || apt.id);
 
-                  <div className="flex flex-wrap items-center gap-4 mt-2 text-[11px] font-semibold text-slate-500">
-                    <div className="flex items-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5" style={{ color: PRIMARY }} />
-                      <span>{apt.date} at {apt.time}</span>
+            return (
+              <div
+                key={apt.id || apt.rawId}
+                className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200/80 shadow-xs hover:shadow-md transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6"
+              >
+                <div className="flex items-start gap-3 sm:gap-4">
+                  <img
+                    src={apt.doctorAvatar}
+                    alt={apt.doctorName}
+                    className="w-12 h-12 sm:w-16 sm:h-16 rounded-xl object-cover border border-slate-200 shrink-0"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 sm:gap-2 mb-1 flex-wrap">
+                      <span
+                        className="text-[9.5px] font-mono font-bold px-2 py-0.5 rounded-md"
+                        style={{ color: PRIMARY, background: `${PRIMARY}10` }}
+                      >
+                        {apt.id}
+                      </span>
+                      <span
+                        className="text-[9.5px] font-mono font-extrabold px-2 py-0.5 rounded-md uppercase tracking-wide"
+                        style={statusStyle(apt.status)}
+                      >
+                        {apt.status}
+                      </span>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      {apt.mode === 'Video Call' ? (
-                        <Video className="w-3.5 h-3.5" style={{ color: PRIMARY }} />
-                      ) : (
-                        <MapPin className="w-3.5 h-3.5" style={{ color: PRIMARY }} />
+                    <h3 className="font-extrabold text-sm sm:text-base text-slate-900 truncate">{apt.doctorName}</h3>
+                    <p className="text-xs font-bold" style={{ color: PRIMARY }}>{apt.doctorSpecialty}</p>
+
+                    <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 sm:gap-4 mt-2 text-[11px] font-semibold text-slate-500">
+                      <div className="flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 shrink-0" style={{ color: PRIMARY }} />
+                        <span>{apt.date} at {apt.time}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        {apt.mode === 'Video Call' ? (
+                          <Video className="w-3.5 h-3.5 shrink-0" style={{ color: PRIMARY }} />
+                        ) : (
+                          <MapPin className="w-3.5 h-3.5 shrink-0" style={{ color: PRIMARY }} />
+                        )}
+                        <span className="truncate">{apt.location}</span>
+                      </div>
+                      {apt.reason && (
+                        <div className="w-full text-slate-600 text-xs mt-1 bg-slate-50 p-2 rounded-lg border border-slate-100 break-words">
+                          <strong>Reason:</strong> {apt.reason}
+                        </div>
                       )}
-                      <span>{apt.location}</span>
                     </div>
                   </div>
                 </div>
-              </div>
 
-              {/* Actions */}
-              <div className="flex flex-wrap items-center gap-2 pt-4 md:pt-0 border-t md:border-0 border-slate-100">
-                {apt.status === 'Upcoming' && (
-                  <>
-                    {apt.mode === 'Video Call' && (
+                {/* Actions: Reschedule & Cancel buttons for Scheduled & Rescheduled */}
+                <div className="flex flex-wrap items-center gap-2 pt-3 md:pt-0 border-t md:border-0 border-slate-100">
+                  {canCancel(apt.status) && (
+                    <>
                       <button
-                        onClick={() => alert(`Launching Virtual Video Telehealth Room for Appointment ${apt.id}...`)}
-                        className="text-white font-mono font-bold px-3.5 py-2 rounded-full text-[10px] uppercase tracking-wide flex items-center gap-1.5 transition-colors cursor-pointer"
-                        style={{ background: '#059669' }}
-                        onMouseEnter={e => e.currentTarget.style.background = '#047857'}
-                        onMouseLeave={e => e.currentTarget.style.background = '#059669'}
+                        type="button"
+                        onClick={() => handleOpenReschedule(apt)}
+                        className="w-full sm:w-auto justify-center bg-teal-50 hover:bg-teal-100 text-teal-700 font-mono font-semibold px-4 py-2.5 sm:py-2 rounded-full text-[10px] uppercase tracking-wide flex items-center gap-1.5 transition-colors cursor-pointer border border-teal-200 shadow-2xs"
+                        title="Reschedule Appointment"
                       >
-                        <Video className="w-3.5 h-3.5" /> JOIN CALL
+                        <Calendar className="w-3.5 h-3.5 text-teal-600" /> RESCHEDULE
                       </button>
-                    )}
+
+                      <button
+                        type="button"
+                        onClick={() => handleOpenCancel(apt)}
+                        disabled={isCancelling}
+                        className="w-full sm:w-auto justify-center bg-rose-50 hover:bg-rose-100 text-rose-700 font-mono font-semibold px-4 py-2.5 sm:py-2 rounded-full text-[10px] uppercase tracking-wide flex items-center gap-1.5 transition-colors cursor-pointer border border-rose-200 disabled:opacity-50 shadow-2xs"
+                      >
+                        {isCancelling ? (
+                          <>
+                            <span className="w-3 h-3 border-2 border-rose-600 border-t-transparent rounded-full animate-spin" />
+                            CANCELLING...
+                          </>
+                        ) : (
+                          <>
+                            <XCircle className="w-3.5 h-3.5" /> CANCEL APPOINTMENT
+                          </>
+                        )}
+                      </button>
+                    </>
+                  )}
+                  {apt.status === 'Completed' && (
                     <button
-                      onClick={() => { setRescheduleModalAppt(apt); setNewRescheduleDate(apt.date); setNewRescheduleTime(apt.time); }}
-                      className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-mono font-semibold px-3.5 py-2 rounded-full text-[10px] uppercase tracking-wide flex items-center gap-1.5 transition-colors cursor-pointer border border-slate-200"
+                      onClick={() => setSummaryNotesAppt(apt)}
+                      className="w-full sm:w-auto justify-center font-mono font-bold px-4 py-2.5 sm:py-2 rounded-full text-[10px] uppercase tracking-wide flex items-center gap-1.5 transition-colors cursor-pointer border"
+                      style={{ color: PRIMARY, borderColor: PRIMARY, background: 'transparent' }}
+                      onMouseEnter={e => { e.currentTarget.style.background = PRIMARY; e.currentTarget.style.color = 'white'; }}
+                      onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = PRIMARY; }}
                     >
-                      <RefreshCw className="w-3.5 h-3.5" style={{ color: PRIMARY }} /> RESCHEDULE
+                      <FileText className="w-3.5 h-3.5" /> VIEW DOCTOR NOTES
                     </button>
-                    <button
-                      onClick={() => { if (confirm(`Cancel appointment ${apt.id}?`)) cancelAppointment(apt.id); }}
-                      className="bg-rose-50 hover:bg-rose-100 text-rose-700 font-mono font-semibold px-3.5 py-2 rounded-full text-[10px] uppercase tracking-wide flex items-center gap-1.5 transition-colors cursor-pointer border border-rose-200"
-                    >
-                      <XCircle className="w-3.5 h-3.5" /> CANCEL
-                    </button>
-                  </>
-                )}
-                {apt.status === 'Completed' && (
-                  <button
-                    onClick={() => setSummaryNotesAppt(apt)}
-                    className="font-mono font-bold px-4 py-2 rounded-full text-[10px] uppercase tracking-wide flex items-center gap-1.5 transition-colors cursor-pointer border"
-                    style={{ color: PRIMARY, borderColor: PRIMARY, background: 'transparent' }}
-                    onMouseEnter={e => { e.currentTarget.style.background = PRIMARY; e.currentTarget.style.color = 'white'; }}
-                    onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = PRIMARY; }}
-                  >
-                    <FileText className="w-3.5 h-3.5" /> VIEW DOCTOR NOTES
-                  </button>
-                )}
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
       {/* Reschedule Modal */}
       {rescheduleModalAppt && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200/80 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-4 sm:p-6 shadow-2xl border border-slate-200/80 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center pb-3 border-b border-slate-100">
-              <h3 className="font-extrabold uppercase tracking-tight text-slate-900">RESCHEDULE APPOINTMENT</h3>
-              <button onClick={() => setRescheduleModalAppt(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-full bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-700">
+                  <Calendar className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold uppercase tracking-tight text-slate-900 text-sm sm:text-base">RESCHEDULE APPOINTMENT</h3>
+                  <p className="text-[10px] font-mono font-semibold text-slate-400">#{rescheduleModalAppt.rawId || rescheduleModalAppt.id}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRescheduleModalAppt(null)}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer p-1 rounded-lg hover:bg-slate-100 transition-colors"
+              >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <p className="text-sm text-slate-500">Change date & time for <strong style={{ color: PRIMARY }}>{rescheduleModalAppt.doctorName}</strong>.</p>
+
+            {/* Current Appointment Snapshot */}
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-between text-xs">
+              <div>
+                <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 block font-bold">Current Booking</span>
+                <span className="font-bold text-slate-900">{rescheduleModalAppt.doctorName}</span>
+                <span className="text-slate-500 block text-[11px]">{rescheduleModalAppt.date} at {rescheduleModalAppt.time}</span>
+              </div>
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-teal-100/70 text-teal-800">
+                {rescheduleModalAppt.doctorSpecialty || rescheduleModalAppt.specialization}
+              </span>
+            </div>
+
+            {/* Error & Success Banners */}
+            {rescheduleError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2 font-medium">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{rescheduleError}</span>
+              </div>
+            )}
+            {rescheduleSuccessMsg && (
+              <div className="p-3 rounded-xl bg-teal-50 border border-teal-200 text-teal-800 text-xs flex items-center gap-2 font-medium">
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-teal-600" />
+                <span>{rescheduleSuccessMsg}</span>
+              </div>
+            )}
+
             <form onSubmit={handleConfirmReschedule} className="space-y-4">
               <div>
-                <label className="block text-[10.5px] font-mono font-bold text-slate-700 uppercase tracking-[0.15em] mb-1.5">New Date</label>
+                <label className="block text-[10.5px] font-mono font-bold text-slate-700 uppercase tracking-[0.15em] mb-1.5">
+                  Select New Consultation Date
+                </label>
                 <input
                   type="date"
                   required
                   min={new Date().toISOString().split('T')[0]}
                   value={newRescheduleDate}
                   onChange={(e) => setNewRescheduleDate(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 text-sm focus:outline-none focus:ring-2"
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 cursor-pointer"
                 />
               </div>
+
               <div>
-                <label className="block text-[10.5px] font-mono font-bold text-slate-700 uppercase tracking-[0.15em] mb-1.5">New Time Slot</label>
-                <select
-                  value={newRescheduleTime}
-                  onChange={(e) => setNewRescheduleTime(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 text-sm focus:outline-none"
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-[10.5px] font-mono font-bold text-slate-700 uppercase tracking-[0.15em]">
+                    Select New 15-Min Slot
+                  </label>
+                  {isLoadingRescheduleSlots && (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-mono text-teal-600">
+                      <RefreshCw className="w-3 h-3 animate-spin" /> Checking slots...
+                    </span>
+                  )}                  {!isLoadingRescheduleSlots && rescheduleSlots.length > 0 && (
+                    <span className="text-[10px] font-mono font-bold text-teal-700">
+                      {rescheduleSlots.length} Available
+                    </span>
+                  )}
+                </div>
+
+                {isLoadingRescheduleSlots ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 py-2">
+                    {[...Array(6)].map((_, i) => (
+                      <div key={i} className="h-9 rounded-xl bg-slate-100 animate-pulse border border-slate-200/50" />
+                    ))}
+                  </div>
+                ) : rescheduleNoSlotsMsg ? (
+                  <div className="p-3.5 rounded-xl border border-amber-200 bg-amber-50/80 text-amber-900 space-y-2 text-xs">
+                    <p className="font-semibold text-amber-950">{rescheduleNoSlotsMsg}</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const d = new Date(newRescheduleDate);
+                        d.setDate(d.getDate() + 1);
+                        setNewRescheduleDate(d.toISOString().split('T')[0]);
+                      }}
+                      className="px-3 py-1 rounded-lg bg-amber-200/90 hover:bg-amber-300 text-amber-950 font-mono font-bold text-[10px] uppercase tracking-wide cursor-pointer"
+                    >
+                      Check Next Day →
+                    </button>
+                  </div>
+                ) : rescheduleSlots.length === 0 ? (
+                  <p className="text-xs text-slate-400 py-2">No slots on this day. Please pick another date.</p>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-48 overflow-y-auto pr-1 scrollbar-thin">
+                    {rescheduleSlots.map((slot) => {
+                      const isSelected = newRescheduleSlot === slot.rawTime || newRescheduleSlot === slot.display12h;
+                      return (
+                        <button
+                          key={slot.rawTime}
+                          type="button"
+                          onClick={() => setNewRescheduleSlot(slot.rawTime)}
+                          className="py-2.5 px-3 rounded-xl text-[10.5px] font-mono font-bold border transition-all cursor-pointer flex items-center justify-center gap-1.5 active:scale-[0.98]"
+                          style={
+                            isSelected
+                              ? { background: PRIMARY, color: 'white', borderColor: PRIMARY, boxShadow: '0 2px 8px rgba(13,148,136,0.25)' }
+                              : { background: 'white', color: '#334155', borderColor: '#e2e8f0' }
+                          }
+                        >
+                          <Clock className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">{slot.display12h}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setRescheduleModalAppt(null)}
+                  disabled={isRescheduling}
+                  className="px-4 py-2.5 rounded-full border border-slate-200 text-slate-600 hover:text-slate-800 font-mono font-bold text-[10.5px] uppercase tracking-wide cursor-pointer disabled:opacity-50"
                 >
-                  <option value="09:30 AM">09:30 AM</option>
-                  <option value="11:00 AM">11:00 AM</option>
-                  <option value="02:00 PM">02:00 PM</option>
-                  <option value="04:30 PM">04:30 PM</option>
-                </select>
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isRescheduling || !newRescheduleSlot || isLoadingRescheduleSlots}
+                  className="text-white font-mono font-bold py-2.5 px-6 rounded-full text-[10.5px] uppercase tracking-wide cursor-pointer disabled:opacity-50 flex items-center gap-2 active:scale-[0.98]"
+                  style={{ background: PRIMARY }}
+                  onMouseEnter={e => { if (!isRescheduling && newRescheduleSlot) e.currentTarget.style.background = PRIMARY_DARK; }}
+                  onMouseLeave={e => e.currentTarget.style.background = PRIMARY}
+                >
+                  {isRescheduling ? (
+                    <>
+                      <span className="w-3 h-3 border-2 border-white/50 border-t-white rounded-full animate-spin" />
+                      Rescheduling...
+                    </>
+                  ) : (
+                    <>Confirm Reschedule</>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Cancellation Confirmation Pop-up Modal */}
+      {cancelModalAppt && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 overflow-y-auto animate-in fade-in duration-150">
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200/80 space-y-4 max-h-[92vh] overflow-y-auto">
+            {/* Header */}
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-rose-50 border border-rose-200/80 flex items-center justify-center shrink-0 text-rose-600">
+                  <AlertCircle className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold uppercase tracking-tight text-slate-900 text-base sm:text-lg">
+                    Cancel Appointment?
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Please reverify the details below before cancelling.
+                  </p>
+                </div>
               </div>
               <button
-                type="submit"
-                className="w-full text-white font-mono font-bold py-3 px-6 rounded-full text-[10.5px] uppercase tracking-[0.12em] cursor-pointer"
-                style={{ background: PRIMARY }}
-                onMouseEnter={e => e.currentTarget.style.background = PRIMARY_DARK}
-                onMouseLeave={e => e.currentTarget.style.background = PRIMARY}
+                type="button"
+                onClick={() => {
+                  if (!cancellingId) {
+                    setCancelModalAppt(null);
+                    setCancelError('');
+                  }
+                }}
+                disabled={Boolean(cancellingId)}
+                className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer transition-colors disabled:opacity-50"
+                title="Close"
               >
-                CONFIRM RESCHEDULE
+                <X className="w-5 h-5" />
               </button>
-            </form>
+            </div>
+
+            {/* Error inside modal if cancellation fails */}
+            {cancelError && (
+              <div className="bg-rose-50 border border-rose-200 text-rose-700 p-3 rounded-xl text-xs font-semibold flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                <span>{cancelError}</span>
+              </div>
+            )}
+
+            {/* Reverification Card */}
+            <div className="bg-slate-50 rounded-xl p-3.5 sm:p-4 border border-slate-200/80 space-y-3">
+              <div className="flex items-center gap-3">
+                <img
+                  src={cancelModalAppt.doctorAvatar}
+                  alt={cancelModalAppt.doctorName}
+                  className="w-12 h-12 rounded-xl object-cover border border-slate-200 shrink-0"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 mb-0.5">
+                    <span
+                      className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded"
+                      style={{ color: PRIMARY, background: `${PRIMARY}12` }}
+                    >
+                      {cancelModalAppt.id}
+                    </span>
+                    <span className="text-[9px] font-mono font-extrabold px-1.5 py-0.5 rounded uppercase tracking-wide bg-amber-50 text-amber-700 border border-amber-200/60">
+                      {cancelModalAppt.status}
+                    </span>
+                  </div>
+                  <h4 className="font-extrabold text-sm text-slate-900 truncate">
+                    {cancelModalAppt.doctorName}
+                  </h4>
+                  <p className="text-xs font-semibold" style={{ color: PRIMARY }}>
+                    {cancelModalAppt.doctorSpecialty}
+                  </p>
+                </div>
+              </div>
+
+              {/* Consultation Date & Time details */}
+              <div className="pt-2.5 border-t border-slate-200/70 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-600">
+                <div className="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200/60 shadow-2xs">
+                  <Calendar className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                  <span className="font-semibold text-slate-700">{cancelModalAppt.date}</span>
+                </div>
+                <div className="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200/60 shadow-2xs">
+                  <Clock className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                  <span className="font-semibold text-slate-700">{cancelModalAppt.time}</span>
+                </div>
+              </div>
+
+              {/* Location or Mode */}
+              {cancelModalAppt.location && (
+                <div className="flex items-center gap-2 text-[11px] text-slate-500 pt-0.5">
+                  {cancelModalAppt.mode === 'Video Call' ? (
+                    <Video className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                  ) : (
+                    <MapPin className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                  )}
+                  <span className="truncate">{cancelModalAppt.location}</span>
+                </div>
+              )}
+
+              {/* Reason */}
+              {cancelModalAppt.reason && (
+                <div className="text-[11px] text-slate-600 bg-white p-2.5 rounded-lg border border-slate-200/60 break-words leading-relaxed">
+                  <span className="font-bold text-slate-800">Reason for visit: </span>
+                  {cancelModalAppt.reason}
+                </div>
+              )}
+            </div>
+
+            {/* Warning Callout Notice */}
+            <div className="bg-amber-50/80 border border-amber-200/90 rounded-xl p-3 text-[11px] text-amber-900 leading-relaxed flex items-start gap-2">
+              <span className="text-amber-600 font-bold shrink-0 mt-0.5">⚠️</span>
+              <div>
+                Cancelling will permanently release this consultation slot back to the clinic. If you only wish to change your appointment date or time, you can close this and click <span className="font-bold text-teal-800">Reschedule</span> instead.
+              </div>
+            </div>
+
+            {/* Footer Buttons */}
+            <div className="flex flex-col-reverse sm:flex-row items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setCancelModalAppt(null);
+                  setCancelError('');
+                }}
+                disabled={Boolean(cancellingId)}
+                className="w-full sm:w-auto px-4 py-2.5 rounded-full border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-mono font-bold text-[10.5px] uppercase tracking-wide cursor-pointer transition-colors disabled:opacity-50 text-center"
+              >
+                Keep Appointment
+              </button>
+
+              <button
+                type="button"
+                onClick={handleConfirmCancel}
+                disabled={Boolean(cancellingId)}
+                className="w-full sm:w-auto px-5 py-2.5 rounded-full bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-mono font-bold text-[10.5px] uppercase tracking-wide cursor-pointer transition-all disabled:opacity-50 flex items-center justify-center gap-2 shadow-sm shadow-rose-200"
+              >
+                {cancellingId ? (
+                  <>
+                    <span className="w-3 h-3 border-2 border-white/50 border-t-white rounded-full animate-spin" />
+                    <span>Cancelling...</span>
+                  </>
+                ) : (
+                  <>
+                    <XCircle className="w-3.5 h-3.5" />
+                    <span>Yes, Cancel Appointment</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       )}
 
       {/* Summary Notes Modal */}
       {summaryNotesAppt && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200/80 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-4 sm:p-6 shadow-2xl border border-slate-200/80 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center pb-3 border-b border-slate-100">
-              <h3 className="font-extrabold uppercase tracking-tight text-slate-900">CONSULTATION NOTES</h3>
-              <button onClick={() => setSummaryNotesAppt(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+              <h3 className="font-extrabold uppercase tracking-tight text-slate-900 text-base sm:text-lg">CONSULTATION NOTES</h3>
+              <button onClick={() => setSummaryNotesAppt(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer p-1">
                 <X className="w-5 h-5" />
               </button>
             </div>
             <div className="space-y-2 text-sm">
-              <p className="font-bold" style={{ color: PRIMARY }}>{summaryNotesAppt.doctorName} • {summaryNotesAppt.doctorSpecialty}</p>
+              <p className="font-bold text-xs sm:text-sm" style={{ color: PRIMARY }}>{summaryNotesAppt.doctorName} • {summaryNotesAppt.doctorSpecialty}</p>
               <p className="text-slate-500 text-xs font-mono">Date: {summaryNotesAppt.date}</p>
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/70 text-slate-700 leading-relaxed font-mono text-xs">
+              <div className="p-3 sm:p-4 rounded-xl bg-slate-50 border border-slate-200/70 text-slate-700 leading-relaxed font-mono text-xs break-words">
                 {summaryNotesAppt.summaryNotes || 'No physician notes filed.'}
               </div>
             </div>

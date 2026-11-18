@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useDoctorStore } from '../stores/useDoctorStore';
+import { formatPersonName } from '../../../utils/format.jsx';
 import { WardRoundModal } from '../components/ipd/WardRoundModal';
 import {
   BedDouble,
@@ -19,16 +20,59 @@ import {
   Activity,
   AlertTriangle,
   X,
+  Trash2,
 } from 'lucide-react';
 
+const formatDisplayDate = (d) => {
+  const date = d instanceof Date ? d : new Date(d);
+  if (isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+};
+
+const formatIsoDate = (d) => {
+  const date = d instanceof Date ? d : new Date(d);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
 export const AdmittedPatientsPage = () => {
-  const { admittedPatients, setActiveTab, setSelectedPatientId, addToast } =
+  const { admittedPatients, setActiveTab, setSelectedPatientId, addToast, activeDoctor } =
     useDoctorStore();
 
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedDate, setSelectedDate] = useState('07 Oct 2026');
+  const [selectedDate, setSelectedDate] = useState(() => formatDisplayDate(new Date()));
+  const [selectedIsoDate, setSelectedIsoDate] = useState(() => formatIsoDate(new Date()));
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
+
+  // Quick date options dynamically generated based on today
+  const quickDateOptions = useMemo(() => {
+    const today = new Date();
+    const options = [];
+    for (let i = 0; i < 5; i++) {
+      const d = new Date(today);
+      d.setDate(today.getDate() - i);
+      const display = formatDisplayDate(d);
+      const label =
+        i === 0
+          ? `Today (${display})`
+          : i === 1
+          ? `Yesterday (${display})`
+          : display;
+      options.push({
+        label,
+        display,
+        iso: formatIsoDate(d),
+      });
+    }
+    return options;
+  }, []);
 
   // Pagination state (8 patients per page matching the picture model)
   const [currentPage, setCurrentPage] = useState(1);
@@ -56,19 +100,33 @@ export const AdmittedPatientsPage = () => {
     diagnosis: '',
   });
 
-  // Calculate Metrics from admittedPatients
-  const totalAdmittedCount = admittedPatients.length || 12;
-  const maleCount =
-    admittedPatients.filter((p) => (p.gender || '').toLowerCase() === 'male')
-      .length || 7;
-  const femaleCount =
-    admittedPatients.filter((p) => (p.gender || '').toLowerCase() === 'female')
-      .length || 5;
-  const dischargedCount = 2; // Discharged today metric matching picture
+  // Ensure test patient 'ravi' (UHID171438) is permanently removed from store on mount
+  React.useEffect(() => {
+    useDoctorStore.setState((state) => ({
+      admittedPatients: state.admittedPatients.filter(
+        (p) =>
+          p.uhid !== 'UHID171438' &&
+          (p.patientName || '').toLowerCase().trim() !== 'ravi'
+      ),
+    }));
+  }, []);
+
+  // Filter out any temporary test patient 'ravi' from display
+  const activeAdmitted = useMemo(() => {
+    return admittedPatients.filter(
+      (p) =>
+        p.uhid !== 'UHID171438' &&
+        (p.patientName || '').toLowerCase().trim() !== 'ravi'
+    );
+  }, [admittedPatients]);
+
+  // Calculate Metrics from activeAdmitted
+  const totalAdmittedCount = activeAdmitted.length || 12;
+  const dischargedCount = 2; // Discharged today metric
 
   // Filtered patients based on search
   const filteredPatients = useMemo(() => {
-    return admittedPatients.filter((p) => {
+    return activeAdmitted.filter((p) => {
       if (!searchQuery.trim()) return true;
       const q = searchQuery.toLowerCase();
       const matchName = (p.patientName || '').toLowerCase().includes(q);
@@ -78,7 +136,7 @@ export const AdmittedPatientsPage = () => {
       const matchDiagnosis = (p.diagnosis || '').toLowerCase().includes(q);
       return matchName || matchUhid || matchWard || matchBed || matchDiagnosis;
     });
-  }, [admittedPatients, searchQuery]);
+  }, [activeAdmitted, searchQuery]);
 
   // Paginated patients for current page
   const totalPages = Math.ceil(filteredPatients.length / pageSize) || 1;
@@ -87,29 +145,20 @@ export const AdmittedPatientsPage = () => {
     return filteredPatients.slice(startIndex, startIndex + pageSize);
   }, [filteredPatients, currentPage, pageSize]);
 
+  // Handle removing / discharging a patient
+  const handleRemovePatient = (patientId, patientName) => {
+    useDoctorStore.setState((state) => ({
+      admittedPatients: state.admittedPatients.filter(
+        (p) => p.id !== patientId && p.uhid !== patientId
+      ),
+    }));
+    addToast(`${patientName || 'Patient'} removed from admitted list.`, 'success');
+  };
+
   // Navigate to patient's Medical Records EMR
   const handleOpenEMR = (p) => {
     setSelectedPatientId(p.uhid);
     setActiveTab('emr');
-  };
-
-  // Avatar Color Theme Helper matching picture colors
-  const getAvatarTheme = (index) => {
-    const themes = [
-      { bg: 'bg-[#DBEAFE]', text: 'text-[#1D4ED8]' }, // Blue (RS)
-      { bg: 'bg-[#F3E8FF]', text: 'text-[#7E22CE]' }, // Purple (PS)
-      { bg: 'bg-[#DCFCE7]', text: 'text-[#15803D]' }, // Green (AK)
-      { bg: 'bg-[#FFE4E6]', text: 'text-[#BE123C]' }, // Pink/Rose (SL)
-    ];
-    return themes[index % themes.length];
-  };
-
-  // Get Initials Helper (e.g. "Ravi Kumar S" -> "RS")
-  const getInitials = (name) => {
-    if (!name) return 'PT';
-    const parts = name.trim().split(' ');
-    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   };
 
   // Condition Badge Helper matching picture styling
@@ -158,14 +207,14 @@ export const AdmittedPatientsPage = () => {
       age: Number(newAdmissionData.age) || 45,
       gender: newAdmissionData.gender,
       bloodGroup: 'B+',
-      admissionDate: '07 Oct 2026',
+      admissionDate: formatDisplayDate(new Date()),
       admissionTime: '04:00 PM',
       admissionType: 'Emergency / Admitted',
       room: newAdmissionData.ward,
       bedNumber: newAdmissionData.bedNumber,
       condition: newAdmissionData.condition,
       diagnosis: newAdmissionData.diagnosis || 'Under initial observation and clinical workup.',
-      attendingDoctor: 'Dr. Samatha Arora',
+      attendingDoctor: activeDoctor?.name || 'Dr. Medical Specialist',
       primaryNurse: 'Staff Nurse Maria Teresa',
       vitals: {
         hr: '76 bpm',
@@ -253,29 +302,62 @@ export const AdmittedPatientsPage = () => {
             >
               <Calendar className="w-4 h-4 text-slate-400" />
               <span>{selectedDate}</span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+              <ChevronDown
+                className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
+                  isDatePickerOpen ? 'rotate-180' : ''
+                }`}
+              />
             </button>
 
             {isDatePickerOpen && (
-              <div className="absolute right-0 top-11 bg-white rounded-xl shadow-xl border border-slate-200/90 py-1.5 z-30 w-44 text-xs font-semibold">
-                {['08 Oct 2026', '07 Oct 2026', '06 Oct 2026', '05 Oct 2026'].map(
-                  (d) => (
+              <div className="absolute right-0 top-11 bg-white rounded-xl shadow-xl border border-slate-200/90 py-2.5 px-3 z-30 w-64 text-xs font-semibold">
+                <div className="mb-2.5 pb-2.5 border-b border-slate-100">
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                    Select Date, Month & Year
+                  </label>
+                  <input
+                    type="date"
+                    value={selectedIsoDate}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val) {
+                        const [y, m, d] = val.split('-').map(Number);
+                        const pickedDate = new Date(y, m - 1, d);
+                        setSelectedIsoDate(val);
+                        setSelectedDate(formatDisplayDate(pickedDate));
+                        setIsDatePickerOpen(false);
+                      }
+                    }}
+                    className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 cursor-pointer"
+                  />
+                </div>
+
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1 px-1">
+                  Quick Select
+                </div>
+                <div className="space-y-0.5">
+                  {quickDateOptions.map((opt) => (
                     <button
-                      key={d}
+                      key={opt.iso}
                       type="button"
                       onClick={() => {
-                        setSelectedDate(d);
+                        setSelectedDate(opt.display);
+                        setSelectedIsoDate(opt.iso);
                         setIsDatePickerOpen(false);
                       }}
-                      className={`w-full px-3 py-1.5 text-left transition-colors ${selectedDate === d
+                      className={`w-full px-2.5 py-1.5 rounded-lg text-left text-xs transition-colors flex items-center justify-between cursor-pointer ${
+                        selectedDate === opt.display
                           ? 'bg-blue-50 text-blue-700 font-bold'
-                          : 'text-slate-700 hover:bg-slate-50'
-                        }`}
+                          : 'text-slate-700 hover:bg-slate-50 font-medium'
+                      }`}
                     >
-                      {d}
+                      <span>{opt.label}</span>
+                      {selectedDate === opt.display && (
+                        <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                      )}
                     </button>
-                  )
-                )}
+                  ))}
+                </div>
               </div>
             )}
           </div>
@@ -283,9 +365,9 @@ export const AdmittedPatientsPage = () => {
       </div>
 
       {/* ========================================================================= */}
-      {/* 2. FOUR SUMMARY METRIC CARDS                                              */}
+      {/* 2. SUMMARY METRIC CARDS                                                   */}
       {/* ========================================================================= */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {/* Card 1: Total Admitted */}
         <div className="bg-gradient-to-br from-white via-blue-50/30 to-blue-50/60 rounded-2xl p-4 sm:p-5 border border-blue-200/90 shadow-2xs hover:shadow-xs hover:border-blue-300 transition-all duration-200 flex items-center gap-4 group">
           <div className="w-12 h-12 rounded-full bg-blue-100/70 text-[#2563EB] border border-blue-200/60 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -301,37 +383,7 @@ export const AdmittedPatientsPage = () => {
           </div>
         </div>
 
-        {/* Card 2: Male */}
-        <div className="bg-gradient-to-br from-white via-emerald-50/30 to-emerald-50/60 rounded-2xl p-4 sm:p-5 border border-emerald-200/90 shadow-2xs hover:shadow-xs hover:border-emerald-300 transition-all duration-200 flex items-center gap-4 group">
-          <div className="w-12 h-12 rounded-full bg-emerald-100/70 text-[#059669] border border-emerald-200/60 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-            <User className="w-6 h-6" />
-          </div>
-          <div>
-            <span className="text-[11px] font-semibold text-slate-500 block leading-tight">
-              Male
-            </span>
-            <span className="text-2xl font-black text-slate-900 mt-1 block leading-none">
-              {maleCount}
-            </span>
-          </div>
-        </div>
-
-        {/* Card 3: Female */}
-        <div className="bg-gradient-to-br from-white via-purple-50/30 to-purple-50/60 rounded-2xl p-4 sm:p-5 border border-purple-200/90 shadow-2xs hover:shadow-xs hover:border-purple-300 transition-all duration-200 flex items-center gap-4 group">
-          <div className="w-12 h-12 rounded-full bg-purple-100/70 text-[#9333EA] border border-purple-200/60 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-            <User className="w-6 h-6" />
-          </div>
-          <div>
-            <span className="text-[11px] font-semibold text-slate-500 block leading-tight">
-              Female
-            </span>
-            <span className="text-2xl font-black text-slate-900 mt-1 block leading-none">
-              {femaleCount}
-            </span>
-          </div>
-        </div>
-
-        {/* Card 4: Discharged Today */}
+        {/* Card 2: Discharged Today */}
         <div className="bg-gradient-to-br from-white via-orange-50/30 to-orange-50/60 rounded-2xl p-4 sm:p-5 border border-orange-200/90 shadow-2xs hover:shadow-xs hover:border-orange-300 transition-all duration-200 flex items-center gap-4 group">
           <div className="w-12 h-12 rounded-full bg-orange-100/70 text-[#EA580C] border border-orange-200/60 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
             <BedDouble className="w-6 h-6" />
@@ -372,14 +424,14 @@ export const AdmittedPatientsPage = () => {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200/90 bg-slate-50/80 text-xs font-bold text-slate-800 tracking-tight">
-                <th className="py-3.5 pl-6 pr-3 w-16">S.No</th>
-                <th className="py-3.5 px-3 min-w-[200px]">Patient Name</th>
-                <th className="py-3.5 px-3 min-w-[120px]">Age / Gender</th>
-                <th className="py-3.5 px-3 min-w-[120px]">UHID</th>
-                <th className="py-3.5 px-3 min-w-[140px]">Admitted On</th>
-                <th className="py-3.5 px-3 min-w-[150px]">Ward / Bed No</th>
-                <th className="py-3.5 px-3 min-w-[150px]">Condition</th>
-                <th className="py-3.5 pr-6 pl-3 w-20 text-center">Actions</th>
+                <th className="py-3.5 pl-6 pr-3 w-16 whitespace-nowrap">S.No</th>
+                <th className="py-3.5 px-3 whitespace-nowrap">Patient Name</th>
+                <th className="py-3.5 px-3 whitespace-nowrap">Age / Gender</th>
+                <th className="py-3.5 px-3 whitespace-nowrap">UHID</th>
+                <th className="py-3.5 px-3 whitespace-nowrap">Admitted On</th>
+                <th className="py-3.5 px-3 whitespace-nowrap">Ward / Bed No</th>
+                <th className="py-3.5 px-3 whitespace-nowrap">Condition</th>
+                <th className="py-3.5 pr-6 pl-3 w-20 text-center whitespace-nowrap">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
@@ -392,7 +444,6 @@ export const AdmittedPatientsPage = () => {
               ) : (
                 paginatedPatients.map((p, idx) => {
                   const sNo = (currentPage - 1) * pageSize + idx + 1;
-                  const avatarTheme = getAvatarTheme(sNo - 1);
                   const isExpanded = expandedPatientId === p.id;
 
                   return (
@@ -409,21 +460,14 @@ export const AdmittedPatientsPage = () => {
                         </td>
 
                         {/* 2. Patient Name with Initials Badge */}
-                        <td className="py-4 px-3">
-                          <div className="flex items-center gap-3">
-                            <div
-                              className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0 shadow-2xs ${avatarTheme.bg} ${avatarTheme.text}`}
-                            >
-                              {getInitials(p.patientName)}
-                            </div>
-                            <span className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
-                              {p.patientName}
-                            </span>
-                          </div>
+                        <td className="py-4 px-3 whitespace-nowrap">
+                          <span className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
+                            {formatPersonName(p.patientName)}
+                          </span>
                         </td>
 
                         {/* 3. Age / Gender */}
-                        <td className="py-4 px-3 font-medium text-slate-600">
+                        <td className="py-4 px-3 whitespace-nowrap font-medium text-slate-600">
                           {p.age} / {p.gender}
                         </td>
 
@@ -435,7 +479,7 @@ export const AdmittedPatientsPage = () => {
                         {/* 5. Admitted On (Two lines: Date & Time) */}
                         <td className="py-4 px-3">
                           <div className="font-medium text-slate-800">
-                            {p.admissionDate || '06 Oct 2026'}
+                            {p.admissionDate || formatDisplayDate(new Date())}
                           </div>
                           <div className="text-[11px] text-slate-400 font-mono mt-0.5">
                             {p.admissionTime || '10:30 AM'}
@@ -453,13 +497,13 @@ export const AdmittedPatientsPage = () => {
                         </td>
 
                         {/* 7. Condition Badge */}
-                        <td className="py-4 px-3">
+                        <td className="py-4 px-3 whitespace-nowrap">
                           {renderConditionBadge(p.condition || p.vitals?.cmoGrade)}
                         </td>
 
                         {/* 8. Actions (⋮ Menu) */}
                         <td
-                          className="py-4 pr-6 pl-3 text-center"
+                          className="py-4 pr-6 pl-3 text-center whitespace-nowrap"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <div className="relative inline-block text-left">
@@ -524,10 +568,21 @@ export const AdmittedPatientsPage = () => {
                                       'info'
                                     );
                                   }}
-                                  className="w-full px-3 py-2 text-left hover:bg-slate-50 text-slate-600 flex items-center gap-2 border-t border-slate-100"
+                                  className="w-full px-3 py-2 text-left hover:bg-slate-50 text-slate-600 flex items-center gap-2 border-t border-slate-100 cursor-pointer"
                                 >
                                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                                   <span>Discharge Evaluation</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenActionMenuId(null);
+                                    handleRemovePatient(p.id, p.patientName);
+                                  }}
+                                  className="w-full px-3 py-2 text-left hover:bg-rose-50 text-rose-600 flex items-center gap-2 border-t border-slate-100 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5 text-rose-500" />
+                                  <span>Remove from Admitted</span>
                                 </button>
                               </div>
                             )}

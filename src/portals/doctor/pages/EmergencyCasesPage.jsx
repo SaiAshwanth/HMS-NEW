@@ -38,6 +38,7 @@ export const EmergencyCasesPage = () => {
     setActiveTab,
     setSelectedPatientId,
     admittedPatients,
+    activeDoctor,
   } = useDoctorStore();
 
   const [delayMinutes, setDelayMinutes] = useState(15);
@@ -114,11 +115,11 @@ export const EmergencyCasesPage = () => {
                     isAttended ? 'bg-emerald-600' : 'bg-rose-600 animate-ping'
                   }`}
                 />
-                {isAttended ? 'Case Attended by Cardiologist' : 'Level 1 Immediate Resuscitation'}
+                {isAttended ? `Case Attended by ${activeDoctor?.specialization || 'Attending Specialist'}` : 'Level 1 Immediate Resuscitation'}
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Code STEMI casualty protocols, live resuscitation telemetry, and queue coordination • Dr. Samatha Arora
+              Code STEMI casualty protocols, live resuscitation telemetry, and queue coordination • {activeDoctor?.name || 'Attending Physician'}
             </p>
           </div>
         </div>
@@ -206,7 +207,7 @@ export const EmergencyCasesPage = () => {
           <h3 className="text-2xl font-black text-slate-900">{waitingPatients.length} Waiting</h3>
           <p className="text-[11px] font-semibold text-amber-800 flex items-center gap-1">
             <BellRing className="w-3 h-3 text-amber-600" />
-            <span>Suite 302 queue notified</span>
+            <span>{activeDoctor?.opdCabin || 'OPD'} queue notified</span>
           </p>
         </div>
       </div>
@@ -445,7 +446,7 @@ export const EmergencyCasesPage = () => {
                 </span>
               </div>
               <p className="text-xs text-slate-500 font-medium">
-                Live queue waiting outside Clinic Suite 302 while emergency case is being prioritized
+                Live queue waiting outside Clinic {activeDoctor?.opdCabin || 'OPD'} while emergency case is being prioritized
               </p>
             </div>
           </div>
@@ -455,7 +456,7 @@ export const EmergencyCasesPage = () => {
               Clinic Status:
             </span>
             <span className="px-3 py-1 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 shadow-2xs">
-              Suite 302 Queue Active
+              {activeDoctor?.opdCabin || 'OPD'} Queue Active
             </span>
           </div>
         </div>
@@ -528,7 +529,7 @@ export const EmergencyCasesPage = () => {
 
                     {/* Slot */}
                     <td className="py-3 px-4 text-slate-700 font-mono font-semibold whitespace-nowrap">
-                      {apt.appointmentTime || apt.slotTime?.split(' - ')[0] || '10:00 AM'}
+                      {apt.slotTime || apt.appointmentTime || '10:00 AM - 10:30 AM'}
                     </td>
 
                     {/* Complaint */}

@@ -12,7 +12,8 @@ import {
 import { useAdmin } from '../context/AdminContext';
 
 export const AdminPharmacyView = () => {
-  const { pharmacyItems, formatINR, searchQuery, setSearchQuery } = useAdmin();
+  const { pharmacyItems, formatINR } = useAdmin();
+  const [searchQuery, setSearchQuery] = useState(''); // local: each page searches on its own
   const [categoryFilter, setCategoryFilter] = useState('All');
 
   const categories = ['All', ...new Set(pharmacyItems.map((p) => p.category).filter(Boolean))];
@@ -92,6 +93,13 @@ export const AdminPharmacyView = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
+              {filteredItems.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="py-10 text-center text-slate-400">
+                    No pharmacy items found.
+                  </td>
+                </tr>
+              )}
               {filteredItems.map((item) => (
                 <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
                   <td className="py-3.5 px-4 font-mono font-semibold text-slate-900">

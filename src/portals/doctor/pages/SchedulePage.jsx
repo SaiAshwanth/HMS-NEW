@@ -2,14 +2,19 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useDoctorStore } from '../stores/useDoctorStore';
 import { EVENT_TYPES, INITIAL_SCHEDULE_EVENTS } from '../data/mockScheduleData';
+import { appointmentToScheduleEvent } from '../services/doctorService';
 import { EventDetailsDrawer } from '../components/schedule/EventDetailsDrawer';
 import { NewEventModal } from '../components/schedule/NewEventModal';
 import { RescheduleModal } from '../components/schedule/RescheduleModal';
 import { DayEventsModal } from '../components/schedule/DayEventsModal';
 import { RemindersPopover } from '../components/schedule/RemindersPopover';
+import { DatePickerPopover } from '../components/schedule/DatePickerPopover';
+import { CancelBookingModal } from '../components/schedule/CancelBookingModal';
 import {
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  RefreshCw,
   Plus,
   Bell,
   Search,
@@ -25,9 +30,15 @@ import {
   Download,
   Check,
   X,
-  AlertOctagon,
-  Stethoscope,
 } from 'lucide-react';
+
+const formatDatePill = (d) => {
+  const dateObj = d instanceof Date && !isNaN(d.getTime()) ? d : new Date();
+  const day = dateObj.getDate();
+  const month = dateObj.toLocaleDateString('en-GB', { month: 'short' });
+  const year = dateObj.getFullYear();
+  return `${day} ${month} ${year}`;
+};
 
 export const SchedulePage = ({
   embedded = false,
@@ -39,8 +50,11 @@ export const SchedulePage = ({
     startConsultationForPatient,
     activeDoctor,
     setActiveTab,
-    activeEmergencyCase,
-    attendEmergencyCase,
+    appointments,
+    fetchAppointments,
+    loadingAppointments,
+    cancelAppointment,
+    updateAppointmentStatus,
   } = useDoctorStore();
 
   // View mode: 'day' (default from model design), 'week', 'month'
@@ -52,14 +66,70 @@ export const SchedulePage = ({
     localStorage.setItem('doctor_schedule_view', viewMode);
   }, [viewMode]);
 
-  // Current selected anchor date (Default: Thursday, Oct 8, 2026)
-  const [currentDate, setCurrentDate] = useState(() => new Date(2026, 9, 8)); // Oct is month 9 in JS (0-indexed)
+  // Format date helper: YYYY-MM-DD
+  const formatIsoDate = (d) => {
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
 
-  // Mini calendar month browsing state
-  const [miniCalMonth, setMiniCalMonth] = useState(() => new Date(2026, 9, 1));
+  // Current selected anchor date (Default: Dynamic today's date)
+  const [currentDate, setCurrentDate] = useState(() => new Date());
 
-  // Events collection
-  const [events, setEvents] = useState(INITIAL_SCHEDULE_EVENTS);
+  // Calendar popover open/close state
+  const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
+
+
+  // Events collection - initialized from localStorage (merged with INITIAL_SCHEDULE_EVENTS)
+  const [events, setEvents] = useState(() => {
+    try {
+      const saved = localStorage.getItem('doctor_schedule_events_v2');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const savedIds = new Set(parsed.map((e) => String(e.id)));
+          return [...parsed, ...INITIAL_SCHEDULE_EVENTS.filter((e) => !savedIds.has(String(e.id)))];
+        }
+      }
+    } catch {}
+    return INITIAL_SCHEDULE_EVENTS;
+  });
+
+  // Keep localStorage updated when events state changes
+  useEffect(() => {
+    try {
+      localStorage.setItem('doctor_schedule_events_v2', JSON.stringify(events));
+    } catch {}
+  }, [events]);
+
+  // Real-time synchronization when an appointment is booked from landing page
+  useEffect(() => {
+    const handleAppointmentBooked = () => {
+      try {
+        const saved = localStorage.getItem('doctor_schedule_events_v2');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          const savedIds = new Set(parsed.map((e) => String(e.id)));
+          setEvents([...parsed, ...INITIAL_SCHEDULE_EVENTS.filter((e) => !savedIds.has(String(e.id)))]);
+        }
+        const targetDate = localStorage.getItem('doctor_schedule_target_date');
+        if (targetDate) {
+          const [y, m, d] = targetDate.split('-').map(Number);
+          if (!isNaN(y) && !isNaN(m) && !isNaN(d)) {
+            setCurrentDate(new Date(y, m - 1, d));
+          }
+        }
+      } catch {}
+    };
+
+    window.addEventListener('storage', handleAppointmentBooked);
+    window.addEventListener('hms_appointment_booked', handleAppointmentBooked);
+    return () => {
+      window.removeEventListener('storage', handleAppointmentBooked);
+      window.removeEventListener('hms_appointment_booked', handleAppointmentBooked);
+    };
+  }, []);
 
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState('');
@@ -82,12 +152,13 @@ export const SchedulePage = ({
   // Interactive Modals and Drawers
   const [activeEventDrawer, setActiveEventDrawer] = useState(null);
   const [isNewEventModalOpen, setIsNewEventModalOpen] = useState(false);
-  const [newEventDefaults, setNewEventDefaults] = useState({
-    date: '2026-10-08',
+  const [newEventDefaults, setNewEventDefaults] = useState(() => ({
+    date: formatIsoDate(new Date()),
     startTime: '09:00',
     endTime: '09:30',
-  });
+  }));
   const [rescheduleTarget, setRescheduleTarget] = useState(null);
+  const [cancelBookingTarget, setCancelBookingTarget] = useState(null);
   const [dayEventsTarget, setDayEventsTarget] = useState({
     isOpen: false,
     date: '',
@@ -96,15 +167,13 @@ export const SchedulePage = ({
 
   // Reminders Popover & Bell state
   const [isRemindersOpen, setIsRemindersOpen] = useState(false);
-  const [unreadRemindersCount, setUnreadRemindersCount] = useState(3);
 
-  // Format date helper: YYYY-MM-DD
-  const formatIsoDate = (d) => {
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  };
+  // Date-wise live appointments fetch: triggered whenever the selected date or active doctor changes
+  useEffect(() => {
+    if (fetchAppointments && currentDate) {
+      fetchAppointments(currentDate);
+    }
+  }, [currentDate, fetchAppointments, activeDoctor]);
 
   const currentDateIso = useMemo(() => formatIsoDate(currentDate), [currentDate]);
 
@@ -116,9 +185,56 @@ export const SchedulePage = ({
     }));
   };
 
-  // Filtered Events
-  const filteredEvents = useMemo(() => {
+  // Filter events for the active doctor (or general hospital events without doctorId)
+  const baseDoctorEvents = useMemo(() => {
+    if (!activeDoctor?.id) return events;
     return events.filter((ev) => {
+      if (!ev.doctorId) return true;
+      return (
+        String(ev.doctorId) === String(activeDoctor.id) ||
+        String(ev.doctorId) === String(activeDoctor.DoctorId)
+      );
+    });
+  }, [events, activeDoctor]);
+
+  // Transform dynamic appointments from GET /doctor-appointments into calendar events
+  const dynamicAppointmentEvents = useMemo(() => {
+    if (!Array.isArray(appointments) || appointments.length === 0) return [];
+    return appointments.map(appointmentToScheduleEvent).filter(Boolean);
+  }, [appointments]);
+
+  // Combined events: Live appointments for the selected date take full precedence.
+  // Custom non-mock events (e.g. user-created meetings) are retained, but NEVER mock appointments.
+  const allDoctorEvents = useMemo(() => {
+    const userCustomEvents = events.filter(
+      (e) => !String(e.id).startsWith('evt-oct8-') && !e.isAppointment
+    );
+    return [...dynamicAppointmentEvents, ...userCustomEvents];
+  }, [dynamicAppointmentEvents, events]);
+
+  // Reminders Popover list for active doctor
+  const remindersList = useMemo(() => {
+    return allDoctorEvents
+      .filter(
+        (ev) =>
+          ev.reminder ||
+          ev.type === 'consultation' ||
+          ev.status === 'Scheduled' ||
+          ev.status === 'Confirmed'
+      )
+      .sort((a, b) => {
+        if (a.date !== b.date) return (a.date || '').localeCompare(b.date || '');
+        return (a.startTime || '').localeCompare(b.startTime || '');
+      });
+  }, [allDoctorEvents]);
+
+  const unreadRemindersCount = useMemo(() => {
+    return remindersList.filter((r) => !r.isRead).length;
+  }, [remindersList]);
+
+  // Filtered Events based on type and search query
+  const filteredEvents = useMemo(() => {
+    return allDoctorEvents.filter((ev) => {
       if (!selectedTypes[ev.type]) return false;
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase();
@@ -132,7 +248,7 @@ export const SchedulePage = ({
       }
       return true;
     });
-  }, [events, selectedTypes, searchQuery]);
+  }, [allDoctorEvents, selectedTypes, searchQuery]);
 
   // Events for the selected date
   const selectedDateEvents = useMemo(() => {
@@ -143,7 +259,7 @@ export const SchedulePage = ({
 
   // Total patient appointments count for the selected day
   const patientsTodayCount = useMemo(() => {
-    return selectedDateEvents.filter((e) => e.patientName).length || 8;
+    return selectedDateEvents.filter((e) => e.patientName).length;
   }, [selectedDateEvents]);
 
   // Date Navigation handlers
@@ -168,13 +284,14 @@ export const SchedulePage = ({
   };
 
   const handleToday = () => {
-    setCurrentDate(new Date(2026, 9, 8)); // Jump to Oct 8, 2026
-    setMiniCalMonth(new Date(2026, 9, 1));
+    const now = new Date();
+    setCurrentDate(now);
   };
 
   // Label for the date selector pill
   const datePillLabel = useMemo(() => {
-    const isToday = currentDateIso === '2026-10-08';
+    const todayIso = formatIsoDate(new Date());
+    const isToday = currentDateIso === todayIso;
     const monthShort = currentDate.toLocaleDateString('en-US', { month: 'short' });
     const day = currentDate.getDate();
     const year = currentDate.getFullYear();
@@ -207,71 +324,6 @@ export const SchedulePage = ({
     return remMins > 0 ? `${hrs}h ${remMins}m` : `${hrs}h`;
   };
 
-  // Mini Calendar Generation Matrix
-  const miniCalMatrix = useMemo(() => {
-    const year = miniCalMonth.getFullYear();
-    const month = miniCalMonth.getMonth();
-
-    const firstDay = new Date(year, month, 1);
-    const lastDay = new Date(year, month + 1, 0);
-
-    const startDayIndex = firstDay.getDay(); // 0 is Sun
-    const totalDays = lastDay.getDate();
-
-    const prevMonthLastDay = new Date(year, month, 0).getDate();
-    const cells = [];
-
-    // Prev month filler
-    for (let i = startDayIndex - 1; i >= 0; i--) {
-      const d = prevMonthLastDay - i;
-      const prevDate = new Date(year, month - 1, d);
-      const iso = formatIsoDate(prevDate);
-      cells.push({
-        dayNum: d,
-        iso,
-        dateObj: prevDate,
-        isCurrentMonth: false,
-      });
-    }
-
-    // Current month days
-    for (let d = 1; d <= totalDays; d++) {
-      const dateObj = new Date(year, month, d);
-      const iso = formatIsoDate(dateObj);
-      cells.push({
-        dayNum: d,
-        iso,
-        dateObj,
-        isCurrentMonth: true,
-      });
-    }
-
-    // Next month filler (pad to 35)
-    let nextDay = 1;
-    while (cells.length < 35) {
-      const nextDate = new Date(year, month + 1, nextDay);
-      const iso = formatIsoDate(nextDate);
-      cells.push({
-        dayNum: nextDay,
-        iso,
-        dateObj: nextDate,
-        isCurrentMonth: false,
-      });
-      nextDay++;
-    }
-
-    return cells;
-  }, [miniCalMonth]);
-
-  // Mini Calendar Navigation
-  const handleMiniCalPrevMonth = () => {
-    setMiniCalMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
-  };
-
-  const handleMiniCalNextMonth = () => {
-    setMiniCalMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1));
-  };
-
   // Event Mutations
   const handleAddEvent = (newEvent) => {
     setEvents((prev) => [newEvent, ...prev]);
@@ -300,10 +352,21 @@ export const SchedulePage = ({
   };
 
   const handleCancelEvent = (event) => {
-    if (window.confirm(`Are you sure you want to cancel "${event.title}"?`)) {
-      handleUpdateEvent(event.id, { status: 'Cancelled' });
-      addToast(`Booking for "${event.title}" cancelled`, 'info');
+    setCancelBookingTarget(event);
+  };
+
+  const handleConfirmCancelBooking = (eventId, reason) => {
+    setEvents((prev) =>
+      prev.map((e) => (e.id === eventId ? { ...e, status: 'Cancelled', cancellationReason: reason } : e))
+    );
+    if (cancelAppointment) {
+      cancelAppointment(eventId, reason);
+    } else if (updateAppointmentStatus) {
+      updateAppointmentStatus(eventId, 'Cancelled');
     }
+    const targetTitle = cancelBookingTarget?.patientName || cancelBookingTarget?.title || 'Appointment';
+    addToast(`Booking for "${targetTitle}" has been cancelled successfully`, 'info');
+    setCancelBookingTarget(null);
   };
 
   // Helper for patient avatar or initials
@@ -367,8 +430,9 @@ export const SchedulePage = ({
       data: ev,
     }));
 
+    const todayIso = formatIsoDate(new Date());
     const isTargetDate =
-      currentDateIso === '2026-10-08' || selectedDateEvents.length > 0;
+      currentDateIso === todayIso || selectedDateEvents.length > 0;
 
     if (isTargetDate) {
       items.push({
@@ -457,11 +521,11 @@ export const SchedulePage = ({
         <div className="lg:col-span-4 xl:col-span-3 space-y-4">
           {/* Card 1: Doctor Profile Card */}
           <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-xs flex flex-col items-center text-center">
-            {/* Doctor Photo - Dr. Samatha Arora */}
+            {/* Doctor Photo */}
             <div className="relative">
               <img
                 src={activeDoctor?.avatar || '/assets/doctor-profile.png'}
-                alt="Dr. Samatha Arora"
+                alt={activeDoctor?.name || 'Doctor'}
                 onError={(e) => {
                   e.currentTarget.src = '/assets/doctor-profile.png';
                 }}
@@ -471,20 +535,27 @@ export const SchedulePage = ({
 
             {/* Doctor Name & Designation */}
             <h2 className="text-base font-black text-slate-900 mt-3 tracking-tight">
-              {activeDoctor?.name || 'Dr. Samatha Arora'}
+              {activeDoctor?.name || 'Dr. Medical Specialist'}
             </h2>
             <p className="text-xs font-semibold text-emerald-600 mt-0.5">
-              Cardiologist
+              {activeDoctor?.specialization || 'Consultant Specialist'}
             </p>
 
             {/* On Duty Status Badge */}
             <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200/60">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              <span>On Duty</span>
+              <span className={`w-1.5 h-1.5 rounded-full ${activeDoctor?.dutyStatus === 'On Duty' ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
+              <span>{activeDoctor?.dutyStatus || 'On Duty'}</span>
+            </div>
+
+            {/* OPD Cabin & Shift Time Strip */}
+            <div className="mt-2 text-[11px] text-slate-500 font-medium">
+              <span>{activeDoctor?.opdCabin || 'OPD Suite 201'}</span>
+              <span className="mx-1.5">•</span>
+              <span className="font-mono text-slate-700 font-semibold">{activeDoctor?.opdStartTime || '09:00'} - {activeDoctor?.opdEndTime || '14:00'}</span>
             </div>
 
             {/* Stats Row */}
-            <div className="w-full mt-4 pt-3.5 border-t border-slate-100 grid grid-cols-2 text-center divide-x divide-slate-100">
+            <div className="w-full mt-3 pt-3 border-t border-slate-100 grid grid-cols-2 text-center divide-x divide-slate-100">
               <div>
                 <div className="text-base font-black text-slate-900">
                   {patientsTodayCount}
@@ -516,155 +587,6 @@ export const SchedulePage = ({
               <span>Send Message</span>
             </button>
           </div>
-
-          {/* Card 2: Mini Month Calendar Widget */}
-          <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-xs space-y-3.5">
-            {/* Month Header with < > Navigation */}
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold text-slate-900">
-                {miniCalMonth.toLocaleDateString('en-US', {
-                  month: 'long',
-                  year: 'numeric',
-                })}
-              </h3>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={handleMiniCalPrevMonth}
-                  aria-label="Previous Month"
-                  className="w-6 h-6 rounded-lg hover:bg-slate-100 text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
-                >
-                  <ChevronLeft className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleMiniCalNextMonth}
-                  aria-label="Next Month"
-                  className="w-6 h-6 rounded-lg hover:bg-slate-100 text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
-                >
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-
-            {/* Days of Week Header */}
-            <div className="grid grid-cols-7 text-center">
-              {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((day) => (
-                <span
-                  key={day}
-                  className="text-[11px] font-bold text-slate-400 py-1"
-                >
-                  {day}
-                </span>
-              ))}
-            </div>
-
-            {/* Days Grid */}
-            <div className="grid grid-cols-7 gap-y-1 text-center">
-              {miniCalMatrix.map((cell, idx) => {
-                const isSelected = cell.iso === currentDateIso;
-                const hasEvents = events.some(
-                  (e) => e.date === cell.iso && e.status !== 'Cancelled'
-                );
-
-                return (
-                  <button
-                    key={`${cell.iso}-${idx}`}
-                    type="button"
-                    onClick={() => {
-                      setCurrentDate(cell.dateObj);
-                    }}
-                    className={`h-7 w-7 mx-auto rounded-full text-xs font-medium flex items-center justify-center transition-all relative cursor-pointer ${
-                      isSelected
-                        ? 'bg-[#10B981] text-white font-black shadow-xs ring-2 ring-emerald-200'
-                        : cell.isCurrentMonth
-                        ? 'text-slate-700 hover:bg-slate-100'
-                        : 'text-slate-300 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span>{cell.dayNum}</span>
-                    {hasEvents && !isSelected && (
-                      <span className="w-1 h-1 rounded-full bg-emerald-500 absolute bottom-0.5 left-1/2 -translate-x-1/2" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Card 3: Active Emergency Case Alert (Below Calendar & Schedule) */}
-          {activeEmergencyCase && (
-            <div className="bg-gradient-to-br from-rose-50/80 via-white to-red-50/40 rounded-3xl p-4.5 border-2 border-rose-200/90 shadow-xs space-y-3 relative overflow-hidden">
-              <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-rose-600 to-red-600" />
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-xl bg-rose-600 text-white flex items-center justify-center shadow-xs">
-                    <AlertOctagon className="w-4 h-4 animate-pulse" />
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-black uppercase text-rose-700 tracking-wider">
-                      Emergency Alert
-                    </span>
-                    <h4 className="text-xs font-black text-slate-900 leading-tight">
-                      Code STEMI Triage
-                    </h4>
-                  </div>
-                </div>
-                <span
-                  className={`text-[9px] font-extrabold px-2 py-0.5 rounded-full border ${
-                    activeEmergencyCase.status === 'Attended'
-                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                      : 'bg-rose-100 text-rose-800 border-rose-200 animate-pulse'
-                  }`}
-                >
-                  {activeEmergencyCase.status === 'Attended' ? 'Attended' : 'Casualty Bay 03'}
-                </span>
-              </div>
-
-              <div className="bg-white p-3 rounded-2xl border border-rose-100 space-y-1 text-xs">
-                <div className="flex items-center justify-between">
-                  <strong className="text-slate-900 font-bold">
-                    {activeEmergencyCase.patientName}
-                  </strong>
-                  <span className="text-[10px] text-slate-400 font-mono">
-                    {activeEmergencyCase.age}y/{activeEmergencyCase.gender}
-                  </span>
-                </div>
-                <p className="text-[11px] text-rose-700 font-semibold truncate">
-                  {activeEmergencyCase.condition}
-                </p>
-                <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1 border-t border-slate-50 font-mono">
-                  <span>BP: {activeEmergencyCase.vitals.bp}</span>
-                  <span className="text-rose-600 font-bold">SpO2: {activeEmergencyCase.vitals.spo2}</span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                {activeEmergencyCase.status !== 'Attended' ? (
-                  <button
-                    type="button"
-                    onClick={attendEmergencyCase}
-                    className="w-full py-2 px-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold flex items-center justify-center gap-1 shadow-2xs transition-all cursor-pointer"
-                  >
-                    <Stethoscope className="w-3.5 h-3.5" />
-                    <span>Attend Now</span>
-                  </button>
-                ) : (
-                  <div className="w-full py-2 px-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold text-center">
-                    ✓ In OT/CCU
-                  </div>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('emergency')}
-                  className="w-full py-2 px-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer shadow-2xs"
-                >
-                  <span>View Case</span>
-                  <ArrowRight className="w-3 h-3 text-slate-400" />
-                </button>
-              </div>
-            </div>
-          )}
         </div>
 
         {/* ======================================================================= */}
@@ -674,33 +596,62 @@ export const SchedulePage = ({
           {/* Top Controls: [📅 Today, Oct 8, 2026] on Left + [Day | Week | Month] on Right */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-5">
             {/* Unified Date Navigator Pill */}
-            <div className="inline-flex items-center bg-white border border-slate-200/90 rounded-2xl shadow-2xs overflow-hidden">
+            <div className="relative inline-flex items-center z-30">
+              <div className="inline-flex items-center bg-white border border-slate-200/90 rounded-2xl shadow-2xs overflow-hidden">
+                <button
+                  type="button"
+                  onClick={handlePrevDay}
+                  aria-label="Previous day"
+                  className="px-2.5 py-2 hover:bg-slate-50 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer border-r border-slate-100"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  data-datepicker-trigger="true"
+                  onClick={() => setIsDatePickerOpen((prev) => !prev)}
+                  className="px-4 py-2 hover:bg-slate-50 text-slate-800 text-xs font-semibold inline-flex items-center gap-2.5 transition-colors cursor-pointer group select-none"
+                  title="Click to open calendar"
+                >
+                  <CalendarIcon className="w-4 h-4 text-slate-500 group-hover:text-emerald-700 transition-colors" />
+                  <span className="font-semibold text-slate-800 tracking-tight">{formatDatePill(currentDate)}</span>
+                  <ChevronDown className={`w-3.5 h-3.5 text-slate-500 transition-transform duration-200 ${isDatePickerOpen ? 'rotate-180 text-emerald-700' : ''}`} />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleNextDay}
+                  aria-label="Next day"
+                  className="px-2.5 py-2 hover:bg-slate-50 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer border-l border-slate-100"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Refresh live appointments button */}
               <button
                 type="button"
-                onClick={handlePrevDay}
-                aria-label="Previous day"
-                className="px-2.5 py-2 hover:bg-slate-50 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer border-r border-slate-100"
+                onClick={() => {
+                  if (fetchAppointments) fetchAppointments(currentDate);
+                }}
+                disabled={loadingAppointments}
+                title="Refresh live appointments for selected date"
+                className="ml-2.5 p-2 rounded-2xl bg-white border border-slate-200/90 hover:bg-emerald-50 text-slate-500 hover:text-emerald-700 shadow-2xs transition-colors cursor-pointer"
               >
-                <ChevronLeft className="w-4 h-4" />
+                <RefreshCw className={`w-4 h-4 ${loadingAppointments ? 'animate-spin text-emerald-600' : ''}`} />
               </button>
 
-              <button
-                type="button"
-                onClick={handleToday}
-                className="px-4 py-2 hover:bg-slate-50 text-slate-800 text-xs font-bold inline-flex items-center gap-2 transition-colors cursor-pointer"
-              >
-                <CalendarIcon className="w-3.5 h-3.5 text-emerald-600" />
-                <span>{datePillLabel}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleNextDay}
-                aria-label="Next day"
-                className="px-2.5 py-2 hover:bg-slate-50 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer border-l border-slate-100"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
+              {/* Calendar Popover */}
+              <DatePickerPopover
+                isOpen={isDatePickerOpen}
+                onClose={() => setIsDatePickerOpen(false)}
+                selectedDate={currentDate}
+                onSelectDate={(newDate) => {
+                  setCurrentDate(newDate);
+                }}
+                events={events}
+              />
             </div>
 
             {/* View Switcher: Day | Week | Month + Reminders Bell */}
@@ -748,11 +699,21 @@ export const SchedulePage = ({
                 <RemindersPopover
                   isOpen={isRemindersOpen}
                   onClose={() => setIsRemindersOpen(false)}
+                  reminders={remindersList}
+                  unreadCount={unreadRemindersCount}
                   onSelectEvent={(ev) => {
                     setIsRemindersOpen(false);
+                    if (ev.date) {
+                      const [y, m, d] = ev.date.split('-').map(Number);
+                      if (!isNaN(y) && !isNaN(m) && !isNaN(d)) {
+                        setCurrentDate(new Date(y, m - 1, d));
+                      }
+                    }
                     setActiveEventDrawer(ev);
                   }}
-                  events={events}
+                  onMarkAllRead={() => {
+                    setEvents((prev) => prev.map((e) => ({ ...e, isRead: true })));
+                  }}
                 />
               </div>
             </div>
@@ -887,10 +848,12 @@ export const SchedulePage = ({
                         {/* Appointment Card */}
                         <div
                           onClick={() => setActiveEventDrawer(ev)}
-                          className={`flex-1 bg-white rounded-2xl p-3.5 sm:p-4 border transition-all duration-150 flex items-center justify-between gap-3 shadow-2xs cursor-pointer relative ${
+                          className={`flex-1 rounded-2xl p-3.5 sm:p-4 border transition-all duration-150 flex items-center justify-between gap-3 shadow-2xs cursor-pointer relative ${
                             isInProgress
                               ? 'border-[#10B981] ring-1 ring-[#10B981]/30 bg-white'
-                              : 'border-slate-200/90 hover:border-emerald-300 hover:shadow-xs'
+                              : isCompleted
+                              ? 'bg-slate-50/90 border-slate-200/90 hover:bg-slate-100/80 text-slate-600'
+                              : 'bg-white border-slate-200/90 hover:border-emerald-300 hover:shadow-xs'
                           }`}
                         >
                           {/* Left: Patient Avatar & Details */}
@@ -932,49 +895,66 @@ export const SchedulePage = ({
                               </button>
 
                               {openCardMenuId === ev.id && (
-                                <div
-                                  onClick={(e) => e.stopPropagation()}
-                                  className="absolute right-0 top-8 w-44 bg-white rounded-xl shadow-xl border border-slate-200/90 py-1.5 z-30 text-xs font-semibold"
-                                >
-                                  <button
-                                    onClick={() => {
+                                <>
+                                  <div
+                                    className="fixed inset-0 z-20"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
                                       setOpenCardMenuId(null);
-                                      setActiveEventDrawer(ev);
                                     }}
-                                    className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                                  />
+                                  <div
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="absolute right-0 top-8 w-44 bg-white rounded-xl shadow-xl border border-slate-200/90 py-1.5 z-30 text-xs font-semibold"
                                   >
-                                    View Details
-                                  </button>
-                                  {ev.patientId && (
                                     <button
-                                      onClick={() => {
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
                                         setOpenCardMenuId(null);
-                                        startConsultationForPatient(ev.patientId);
+                                        setActiveEventDrawer(ev);
                                       }}
-                                      className="w-full px-3 py-1.5 text-left text-emerald-700 hover:bg-emerald-50 flex items-center gap-2"
+                                      className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
                                     >
-                                      Start Consultation
+                                      View Details
                                     </button>
-                                  )}
-                                  <button
-                                    onClick={() => {
-                                      setOpenCardMenuId(null);
-                                      setRescheduleTarget(ev);
-                                    }}
-                                    className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2"
-                                  >
-                                    Reschedule
-                                  </button>
-                                  <button
-                                    onClick={() => {
-                                      setOpenCardMenuId(null);
-                                      handleCancelEvent(ev);
-                                    }}
-                                    className="w-full px-3 py-1.5 text-left text-rose-600 hover:bg-rose-50 flex items-center gap-2"
-                                  >
-                                    Cancel Booking
-                                  </button>
-                                </div>
+                                    {ev.patientId && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setOpenCardMenuId(null);
+                                          startConsultationForPatient(ev.patientId);
+                                        }}
+                                        className="w-full px-3 py-1.5 text-left text-emerald-700 hover:bg-emerald-50 flex items-center gap-2 cursor-pointer"
+                                      >
+                                        Start Consultation
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setOpenCardMenuId(null);
+                                        setRescheduleTarget(ev);
+                                      }}
+                                      className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                                    >
+                                      Reschedule
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setOpenCardMenuId(null);
+                                        handleCancelEvent(ev);
+                                      }}
+                                      className="w-full px-3 py-1.5 text-left text-rose-600 hover:bg-rose-50 flex items-center gap-2 cursor-pointer font-bold"
+                                    >
+                                      Cancel Booking
+                                    </button>
+                                  </div>
+                                </>
                               )}
                             </div>
                           </div>
@@ -997,7 +977,7 @@ export const SchedulePage = ({
                   const sun = new Date(curr);
                   sun.setDate(curr.getDate() - day + i);
                   const iso = formatIsoDate(sun);
-                  const isToday = iso === '2026-10-08';
+                  const isToday = iso === formatIsoDate(new Date());
                   const isSelected = iso === currentDateIso;
                   const dayEvents = filteredEvents.filter(
                     (e) => e.date === iso && e.status !== 'Cancelled'
@@ -1086,7 +1066,7 @@ export const SchedulePage = ({
                     month: 'short',
                     day: 'numeric',
                   });
-                  const isToday = dateStr === '2026-10-08';
+                  const isToday = dateStr === formatIsoDate(new Date());
 
                   return (
                     <div key={dateStr} className="space-y-2">
@@ -1182,6 +1162,14 @@ export const SchedulePage = ({
         onClose={() => setRescheduleTarget(null)}
         onConfirmReschedule={handleConfirmReschedule}
         allEvents={events}
+      />
+
+      {/* 3b. Cancel Booking Modal */}
+      <CancelBookingModal
+        event={cancelBookingTarget}
+        isOpen={Boolean(cancelBookingTarget)}
+        onClose={() => setCancelBookingTarget(null)}
+        onConfirmCancel={handleConfirmCancelBooking}
       />
 
       {/* 4. Day Events Modal */}

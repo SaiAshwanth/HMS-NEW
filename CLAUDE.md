@@ -14,7 +14,7 @@ There is no test runner, lint script, or type checker configured in this project
 
 ## Architecture
 
-This is a React 19 + Vite marketing/portal site for "LUNAR Hospitals" (working name `hms-vite-jsx`), styled with Tailwind v4 (via `@tailwindcss/vite`, imported through `src/styles/globals.css` — no `tailwind.config.js`). A real backend is being integrated role-by-role (see Auth below); most portal dashboard data is still mocked/static.
+This is a React 19 + Vite marketing/portal site for "LUNAR Hospitals" (working name `hms-vite-jsx`), styled with Tailwind v4 (via `@tailwindcss/vite`, imported through `src/styles/globals.css` — no `tailwind.config.js`). A real backend is being integrated one role at a time (see Auth below). Some portal data now comes from the API and some is still mock data from `src/portals/<role>/data/`.
 
 ### Routing split: public site vs. portals
 
@@ -26,9 +26,20 @@ Role strings used throughout (route segments, `RoleSelector`, `authService`) are
 
 ### Auth: real backend, per-role endpoints
 
-`src/axios/axios.js` creates a shared `axiosInstance` (`baseURL` currently hardcoded to a LAN dev IP) whose request interceptor attaches `Authorization: Bearer <token>` from `sessionStorage.authToken`. `authService.login` (`src/features/auth/services/authService.js`) branches on role and calls a different endpoint per role (`/api/v1/auth/superadmin-login`, `/api/v1/auth/admin-login`, `/api/v1/auth/staff-login`, `/api/v1/pharmacist-auth/login`, `/api/v1/doctor-auth/login`, `/api/v1/patient-auth/login`) — each with a slightly different response envelope (`StatusCode`/`Message` vs `success`/`message`, `token` vs `accessToken`, nested `staff`/`pharmacist`/`doctor`/`patient` objects) that it normalizes into `{ user, token, refreshToken?, message }`. `useAuth` (`src/features/auth/hooks/useAuth.js`) calls this and persists `authToken`/`refreshToken` to `sessionStorage` on login, clearing them on logout — so auth state does survive a reload within axios's eyes, but there's no React-side rehydration of `user` on mount yet.
+`src/axios/axios.js` creates the shared `axiosInstance`. Its `baseURL` is `VITE_API_BASE_URL` (with a LAN dev IP as the fallback) and already ends in `/api/v1`, so the request interceptor strips a leading `/api/v1` from request URLs. Callers may write paths either way. The interceptor attaches `Authorization: Bearer <sessionStorage.authToken>`, except on URLs containing `login`/`register`/`forgot-password` or when a request sets `skipAuth: true`. The response interceptor handles any non-auth 401 by clearing the session and hard-redirecting to `/login`. `authService.login` (`src/features/auth/services/authService.js`) branches on role and calls a different endpoint per role (`/api/v1/auth/superadmin-login`, `/api/v1/auth/admin-login`, `/api/v1/auth/staff-login`, `/api/v1/pharmacist-auth/login`, `/api/v1/doctor-auth/login`, `/api/v1/patient-auth/login`) — each with a slightly different response envelope (`StatusCode`/`Message` vs `success`/`message`, `token` vs `accessToken`, nested `staff`/`pharmacist`/`doctor`/`patient` objects) that it normalizes into `{ user, token, refreshToken?, message }`. `useAuth` (`src/features/auth/hooks/useAuth.js`) calls this and saves `authToken`, `refreshToken` and `authUser` (JSON) to `sessionStorage`; it also rehydrates `user` from `authUser` on mount. Portal routes are wrapped in `ProtectedRoute` (`src/components/auth/ProtectedRoute.jsx`), which checks the token and `authUser.role` and redirects a user with the wrong role to their own portal. The backend may return `superadmin` or `super_admin`, and the guard treats them as the same role. Several portal stores and pages read `authUser` directly from `sessionStorage`, so keep its shape stable.
 
 When adding or changing login behavior for a role, edit the matching branch in `authService.js` only — don't touch other roles' branches, since each mirrors a distinct, already-shipped backend contract.
+
+### Portal data layer
+
+Each portal has its own way of handling state, so check the portal's folder before adding API calls:
+- **Super admin:** the `HMSContext` context, plus the `superAdmin*` services in `src/services/`
+- **Admin:** the `AdminContext` context and `adminService`
+- **Patient:** the `PatientContext` context
+- **Doctor:** the `useDoctorStore` Zustand store
+- **Pharmacist:** the `pharmacyStore` Zustand store and `pharmacyService`
+
+API calls shared across portals live in `src/services/`. All of them go through `axiosInstance`. The super admin registration modals share live validation through `src/portals/superadmin/hooks/useFormValidation.js` and `FormValidationAlert`, not through react-hook-form.
 
 ### Feature-based structure
 
@@ -41,4 +52,6 @@ Code lives under `src/features/<domain>/` (e.g. `appointments`, `auth`, `campus`
 
 ### Working with this codebase
 
-Some files still carry large blocks of commented-out earlier versions of the code above the live implementation — `src/features/auth/services/authService.js` and `src/constants/navigation.jsx` currently do this. When editing these files, verify which block is the active export before making changes, and feel free to delete the dead commented block if you're already touching the file. (`src/app/App.jsx` has already been cleaned up this way — use it as the reference for what "clean" looks like.)
+`src/constants/navigation.jsx` still has commented-out earlier code above the live implementation. Before editing it, check which block is the active export, and delete the dead block if you're already changing the file. `src/app/App.jsx` and `authService.js` have already been cleaned up this way.
+
+`node_modules/.vite/deps/_metadata.json` is tracked in git by mistake. Vite rewrites it, so don't include it in commits.

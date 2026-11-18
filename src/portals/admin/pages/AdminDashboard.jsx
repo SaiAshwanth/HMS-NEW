@@ -9,15 +9,19 @@ import { AdminDoctorsView } from '../components/AdminDoctorsView';
 import { AdminPharmacistsView } from '../components/AdminPharmacistsView';
 import { AdminAppointmentsView } from '../components/AdminAppointmentsView';
 import { AdminBillingView } from '../components/AdminBillingView';
-import { AdminPharmacyView } from '../components/AdminPharmacyView';
-import { AdminLaboratoryView } from '../components/AdminLaboratoryView';
-import { AdminRadiologyView } from '../components/AdminRadiologyView';
+// Clinical & Diagnostics section hidden for now
+// import { AdminPharmacyView } from '../components/AdminPharmacyView';
+// import { AdminLaboratoryView } from '../components/AdminLaboratoryView';
+// import { AdminRadiologyView } from '../components/AdminRadiologyView';
 import { AdminInventoryView } from '../components/AdminInventoryView';
 import { AdminReportsView } from '../components/AdminReportsView';
 import { AdminSettingsView } from '../components/AdminSettingsView';
 import { AdminPatientDetailModal } from '../components/AdminPatientDetailModal';
 import { AdminDoctorDetailModal } from '../components/AdminDoctorDetailModal';
 import { AdminPharmacistDetailModal } from '../components/AdminPharmacistDetailModal';
+import { AdminRegistrationModals } from '../components/AdminRegistrationModals';
+// Admin Book Appointment popup (POST /admin/appointments)
+import { AdminBookAppointmentModal } from '../components/AdminBookAppointmentModal';
 import { CheckCircle2, AlertTriangle, Info, X } from 'lucide-react';
 
 const AdminDashboardContent = () => {
@@ -59,12 +63,13 @@ const AdminDashboardContent = () => {
         return <AdminAppointmentsView />;
       case 'billing':
         return <AdminBillingView />;
-      case 'pharmacy':
-        return <AdminPharmacyView />;
-      case 'laboratory':
-        return <AdminLaboratoryView />;
-      case 'radiology':
-        return <AdminRadiologyView />;
+      // Clinical & Diagnostics section hidden for now
+      // case 'pharmacy':
+      //   return <AdminPharmacyView />;
+      // case 'laboratory':
+      //   return <AdminLaboratoryView />;
+      // case 'radiology':
+      //   return <AdminRadiologyView />;
       case 'inventory':
         return <AdminInventoryView />;
       case 'reports':
@@ -98,6 +103,8 @@ const AdminDashboardContent = () => {
       <AdminPatientDetailModal />
       <AdminDoctorDetailModal />
       <AdminPharmacistDetailModal />
+      <AdminRegistrationModals />
+      <AdminBookAppointmentModal />
 
       {/* Toast Alert Feedback */}
       {toast && (

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { EVENT_TYPES } from '../../data/mockScheduleData';
+import { useDoctorStore } from '../../stores/useDoctorStore';
 import {
   X,
   Clock,
@@ -28,6 +29,7 @@ export const EventDetailsDrawer = ({
 }) => {
   if (!isOpen || !event) return null;
 
+  const { activeDoctor } = useDoctorStore();
   const typeConfig = EVENT_TYPES[event.type] || EVENT_TYPES.consultation;
   const [notes, setNotes] = useState(event.notes || '');
   const [reminder, setReminder] = useState(event.reminder || '30m');
@@ -258,7 +260,7 @@ export const EventDetailsDrawer = ({
                   <input type="checkbox" checked readOnly className="rounded text-[#1E40AF]" />
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-gray-700 font-medium">Email Alert (dr.samatha@lunarhospitals.com)</span>
+                  <span className="text-gray-700 font-medium">Email Alert ({activeDoctor?.email || 'doctor@lunarhospitals.com'})</span>
                   <input
                     type="checkbox"
                     checked={emailAlerts}
@@ -290,32 +292,13 @@ export const EventDetailsDrawer = ({
 
           {/* Footer Actions */}
           <div className="p-6 border-t border-gray-200 bg-gray-50/70 space-y-2">
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                onClick={() => onReschedule(event)}
-                className="py-2.5 px-3 bg-white hover:bg-gray-50 border border-gray-300 rounded-lg text-xs font-bold text-gray-800 transition-colors flex items-center justify-center gap-1.5 shadow-2xs"
-              >
-                <RotateCcw className="w-3.5 h-3.5 text-gray-600" />
-                <span>Reschedule</span>
-              </button>
-
-              {event.status !== 'Completed' ? (
-                <button
-                  onClick={() => handleStatusChange('Completed')}
-                  className="py-2.5 px-3 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-xs"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Mark Done</span>
-                </button>
-              ) : (
-                <button
-                  onClick={() => handleStatusChange('Scheduled')}
-                  className="py-2.5 px-3 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1.5"
-                >
-                  <span>Re-open</span>
-                </button>
-              )}
-            </div>
+            <button
+              onClick={() => onReschedule(event)}
+              className="w-full py-2.5 px-3 bg-white hover:bg-gray-50 border border-gray-300 rounded-lg text-xs font-bold text-gray-800 transition-colors flex items-center justify-center gap-1.5 shadow-2xs"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-gray-600" />
+              <span>Reschedule</span>
+            </button>
 
             {event.status !== 'Cancelled' && (
               <button

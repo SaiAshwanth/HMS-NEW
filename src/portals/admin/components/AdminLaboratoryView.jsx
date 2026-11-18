@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatPersonName } from '../../../utils/format.jsx';
 import {
   FlaskConical,
   Search,
@@ -13,7 +14,8 @@ import {
 import { useAdmin } from '../context/AdminContext';
 
 export const AdminLaboratoryView = () => {
-  const { labOrders, searchQuery, setSearchQuery } = useAdmin();
+  const { labOrders } = useAdmin();
+  const [searchQuery, setSearchQuery] = useState(''); // local: each page searches on its own
   const [priorityFilter, setPriorityFilter] = useState('All');
 
   const priorities = ['All', 'Routine', 'Urgent', 'STAT'];
@@ -100,6 +102,13 @@ export const AdminLaboratoryView = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
+              {filteredOrders.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="py-10 text-center text-slate-400">
+                    No lab orders found.
+                  </td>
+                </tr>
+              )}
               {filteredOrders.map((order) => (
                 <tr key={order.id} className="hover:bg-slate-50/80 transition-colors">
                   <td className="py-3.5 px-4 font-mono font-semibold text-slate-900">
@@ -110,7 +119,7 @@ export const AdminLaboratoryView = () => {
                     <div className="text-[11px] text-slate-500 mt-0.5">{order.category} · {order.sampleType}</div>
                   </td>
                   <td className="py-3.5 px-3">
-                    <div className="font-semibold text-slate-800">{order.patientName}</div>
+                    <div className="font-semibold text-slate-800">{formatPersonName(order.patientName)}</div>
                     <div className="text-[10px] text-slate-400 font-mono">ID: #{order.patientId}</div>
                   </td>
                   <td className="py-3.5 px-3 text-slate-700 font-medium">

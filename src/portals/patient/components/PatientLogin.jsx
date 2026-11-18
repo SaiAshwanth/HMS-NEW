@@ -8,7 +8,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { usePatient } from '../context/PatientContext';
 import { useAuth } from '../../../features/auth/hooks/useAuth';
 import ForgotPasswordModal from './ForgotPasswordModal';
-import { Lock, Mail, User, Shield, ArrowRight, AlertCircle, Eye, EyeOff, Activity, Home } from 'lucide-react';
+import { Lock, Mail, Phone, Shield, ArrowRight, AlertCircle, Eye, EyeOff, Activity, Home } from 'lucide-react';
 import AtmosphericBackground from './AtmosphericBackground';
 
 const TEAL = '#0D9488';
@@ -61,6 +61,7 @@ const PatientLogin = () => {
   const navigate = useNavigate();
   const { login } = useAuth();
   const { loginUser, setActiveTab } = usePatient();
+  const [loginMethod, setLoginMethod] = useState('email');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -68,24 +69,40 @@ const PatientLogin = () => {
   const [errorMsg, setErrorMsg] = useState('');
   const [isForgotOpen, setIsForgotOpen] = useState(false);
 
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isLoading) return;
     setErrorMsg('');
     if (!identifier.trim()) {
-      setErrorMsg('Please enter your username or registered email address.');
+      setErrorMsg(`Please enter your ${loginMethod === 'email' ? 'username or email address' : 'mobile number'}.`);
       return;
     }
-    if (!password || password.length < 6) {
+    if (!password) {
+      setErrorMsg('Please enter your password.');
+      return;
+    }
+    if (password.length < 6) {
       setErrorMsg('Password must be at least 6 characters.');
       return;
     }
+    
     setIsLoading(true);
     try {
-      await login(identifier.trim(), password, 'patient');
-      loginUser(identifier.trim(), password);
-      setActiveTab('dashboard');
+      await loginUser(identifier.trim(), password);
+      if (window.location.pathname !== '/portal/patient') {
+        navigate('/portal/patient', { replace: true });
+      }
     } catch (err) {
-      setErrorMsg(err.message || 'Invalid username/email or password.');
+      if (err.status === 401) {
+        setErrorMsg(err.message || 'Invalid username/email or password.');
+      } else if (err.status === 403) {
+        setErrorMsg(err.message || 'Your account is inactive or access is forbidden. Please contact hospital administration.');
+      } else if (err.status === 423) {
+        setErrorMsg(err.message || 'Your account is locked. Please contact support to unlock your account.');
+      } else {
+        setErrorMsg(err.message || 'Authentication failed. Please verify your credentials.');
+      }
     } finally {
       setIsLoading(false);
     }
@@ -100,51 +117,44 @@ const PatientLogin = () => {
         initial={{ opacity: 0, y: 24, scale: 0.96 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.4, ease: [0.4, 0, 0.2, 1] }}
-        style={{
-          position: 'relative', zIndex: 1,
-          width: '100%', maxWidth: 430, margin: '16px',
-          background: '#FFFFFF',
-          border: '1px solid #E2E8F0',
-          borderRadius: 24,
-          boxShadow: '0 20px 45px -10px rgba(15,23,42,0.1), 0 4px 16px rgba(15,23,42,0.04)',
-          overflow: 'hidden',
-        }}
+        className="w-full max-w-[430px] mx-3 sm:mx-4 my-4 relative z-10 bg-white border border-slate-200 rounded-3xl shadow-xl overflow-hidden"
       >
         {/* Top accent bar */}
         <div style={{ height: 4, background: `linear-gradient(90deg, ${TEAL}, ${CYAN})` }} />
 
-        <div style={{ padding: '32px 32px 28px' }}>
+        <div className="p-5 sm:p-8">
           {/* Logo & Back to Home */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 26 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 22 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <motion.div
                 animate={{ boxShadow: [`0 0 0 0 rgba(13,148,136,0.35)`, `0 0 0 8px rgba(13,148,136,0)`, `0 0 0 0 rgba(13,148,136,0.35)`] }}
                 transition={{ duration: 2.5, repeat: Infinity }}
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 shadow-xs"
                 style={{
-                  width: 42, height: 42, borderRadius: 12,
+                  width: 38, height: 38, borderRadius: 12,
                   background: `linear-gradient(135deg, ${TEAL}, ${CYAN})`,
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                   boxShadow: '0 2px 8px rgba(13,148,136,0.25)',
+                  flexShrink: 0,
                 }}
               >
-                <Activity size={20} color="#fff" strokeWidth={2.2} />
+                <Activity size={18} color="#fff" strokeWidth={2.2} />
               </motion.div>
               <div>
-                <div style={{ fontSize: 16, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em', lineHeight: 1 }}>
+                <div style={{ fontSize: 15, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em', lineHeight: 1 }}>
                   LUNAR<span style={{ color: TEAL }}>HEALTH</span>
                 </div>
-                <div style={{ fontSize: 9, fontFamily: ffMono, letterSpacing: '0.15em', color: '#64748B', textTransform: 'uppercase', marginTop: 3, fontWeight: 600 }}>Patient Portal</div>
+                <div style={{ fontSize: 8.5, fontFamily: ffMono, letterSpacing: '0.12em', color: '#64748B', textTransform: 'uppercase', marginTop: 3, fontWeight: 600 }}>Patient Portal</div>
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => navigate('/')}
+            <Link
+              to="/"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 5,
-                padding: '6px 11px',
+                padding: '6px 10px',
                 borderRadius: 10,
                 fontSize: 10.5,
                 fontFamily: ffMono,
@@ -155,7 +165,9 @@ const PatientLogin = () => {
                 background: '#F8FAFC',
                 border: '1px solid #E2E8F0',
                 cursor: 'pointer',
+                textDecoration: 'none',
                 transition: 'all 0.15s ease',
+                flexShrink: 0,
               }}
               onMouseEnter={(e) => {
                 e.currentTarget.style.color = TEAL;
@@ -169,33 +181,66 @@ const PatientLogin = () => {
               }}
             >
               <Home size={12} color={TEAL} />
-              <span>Back to Home</span>
-            </button>
+              <span className="hidden sm:inline">Back to Home</span>
+              <span className="sm:hidden">Home</span>
+            </Link>
           </div>
 
           {/* Heading */}
-          <div style={{ marginBottom: 24 }}>
-            <h1 style={{ fontSize: 23, fontWeight: 800, color: '#0F172A', margin: '0 0 6px', letterSpacing: '-0.025em', lineHeight: 1.2 }}>
+          <div style={{ marginBottom: 20 }}>
+            <h1 style={{ fontSize: 21, fontWeight: 800, color: '#0F172A', margin: '0 0 4px', letterSpacing: '-0.025em', lineHeight: 1.2 }}>
               Welcome back
             </h1>
-            <p style={{ fontSize: 13, color: '#64748B', margin: 0 }}>
+            <p style={{ fontSize: 12.5, color: '#64748B', margin: 0 }}>
               Sign in to access your health records and appointments
             </p>
+          </div>
+
+
+          {/* Method toggle */}
+          <div style={{
+            display: 'flex', gap: 4, padding: 4,
+            background: '#F1F5F9', borderRadius: 14,
+            marginBottom: 20,
+          }}>
+            {[
+              { id: 'email', label: 'Username / Email', icon: Mail },
+              { id: 'phone', label: 'Mobile No.', icon: Phone }
+            ].map((m) => (
+              <motion.button
+                key={m.id}
+                type="button"
+                onClick={() => { setLoginMethod(m.id); setIdentifier(''); setErrorMsg(''); }}
+                whileTap={{ scale: 0.97 }}
+                style={{
+                  flex: 1, padding: '9px', borderRadius: 10, border: 'none', cursor: 'pointer',
+                  fontSize: 11, fontFamily: ffMono, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em',
+                  background: loginMethod === m.id ? '#FFFFFF' : 'transparent',
+                  color: loginMethod === m.id ? '#0F172A' : '#64748B',
+                  boxShadow: loginMethod === m.id ? '0 2px 6px rgba(15,23,42,0.08)' : 'none',
+                  transition: 'all 0.18s ease',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+                }}
+              >
+                <m.icon size={13} color={loginMethod === m.id ? TEAL : '#64748B'} />
+                {m.label}
+              </motion.button>
+            ))}
           </div>
 
           {/* Form */}
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div>
               <label htmlFor="login-identifier" style={{ fontSize: 10, fontFamily: ffMono, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.12em', color: '#475569', display: 'block', marginBottom: 7 }}>
-                Username or Registered Email
+                {loginMethod === 'email' ? 'Username or Email Address' : 'Mobile Number'}
               </label>
               <GlassInput
                 id="login-identifier"
-                type="text"
+                type={loginMethod === 'email' ? 'text' : 'tel'}
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
-                placeholder="e.g. patient11 or patient@example.com"
-                icon={User}
+                placeholder={loginMethod === 'email' ? 'Username or you@example.com' : '+91 9000000011'}
+                icon={loginMethod === 'email' ? Mail : Phone}
               />
             </div>
             <div>
@@ -298,7 +343,7 @@ const PatientLogin = () => {
         </div>
       </motion.div>
 
-      {isForgotOpen && <ForgotPasswordModal onClose={() => setIsForgotOpen(false)} />}
+      {isForgotOpen && <ForgotPasswordModal isOpen={isForgotOpen} onClose={() => setIsForgotOpen(false)} />}
     </div>
   );
 };

@@ -1,14 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import adminService from '../services/adminService';
-import {
-  INITIAL_APPOINTMENTS,
-  INITIAL_BILLING,
-  INITIAL_PHARMACY_ITEMS,
-  INITIAL_LAB_ORDERS,
-  INITIAL_RADIOLOGY_ORDERS,
-  INITIAL_INVENTORY,
-  INITIAL_AUDIT_LOGS,
-} from '../data/adminData';
 import { useAuth } from '../../../features/auth/hooks/useAuth';
 import { getUserDisplayName, formatRoleLabel } from '../../../utils/format.jsx';
 
@@ -23,6 +14,7 @@ export const AdminProvider = ({ children }) => {
 
   // Primary API-driven states
   const [patients, setPatients] = useState([]);
+  const [patientsTotal, setPatientsTotal] = useState(0);
   const [loadingPatients, setLoadingPatients] = useState(true);
   const [patientsError, setPatientsError] = useState(null);
   const [patientsStatus, setPatientsStatus] = useState(null);
@@ -37,19 +29,28 @@ export const AdminProvider = ({ children }) => {
   const [pharmacistsError, setPharmacistsError] = useState(null);
   const [pharmacistsStatus, setPharmacistsStatus] = useState(null);
 
-  // Management modules states
-  const [appointments, setAppointments] = useState(INITIAL_APPOINTMENTS);
-  const [billingRecords, setBillingRecords] = useState(INITIAL_BILLING);
-  const [pharmacyItems, setPharmacyItems] = useState(INITIAL_PHARMACY_ITEMS);
-  const [labOrders, setLabOrders] = useState(INITIAL_LAB_ORDERS);
-  const [radiologyOrders, setRadiologyOrders] = useState(INITIAL_RADIOLOGY_ORDERS);
-  const [inventoryItems, setInventoryItems] = useState(INITIAL_INVENTORY);
-  const [auditLogs, setAuditLogs] = useState(INITIAL_AUDIT_LOGS);
+  // Management modules states (no backend endpoints yet, so these start empty)
+  const [appointments, setAppointments] = useState([]);
+  const [billingRecords, setBillingRecords] = useState([]);
+  const [pharmacyItems, setPharmacyItems] = useState([]);
+  const [labOrders, setLabOrders] = useState([]);
+  const [radiologyOrders, setRadiologyOrders] = useState([]);
+  const [inventoryItems, setInventoryItems] = useState([]);
+  const [auditLogs, setAuditLogs] = useState([]);
 
   // Selected item detail modals
   const [selectedPatient, setSelectedPatient] = useState(null);
+  const [patientToEdit, setPatientToEdit] = useState(null);
   const [selectedDoctor, setSelectedDoctor] = useState(null);
   const [selectedPharmacist, setSelectedPharmacist] = useState(null);
+
+  // Patient registration modal (shared with the Super Admin portal)
+  const [isPatientModalOpen, setIsPatientModalOpen] = useState(false);
+
+  // Book Appointment modal; appointmentsVersion bumps after each booking so the Appointments list reloads
+  const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
+  const [bookingPatient, setBookingPatient] = useState(null); // set when booking from a Patient Management row
+  const [appointmentsVersion, setAppointmentsVersion] = useState(0);
 
   // Toast feedback
   const [toast, setToast] = useState(null);
@@ -92,20 +93,15 @@ export const AdminProvider = ({ children }) => {
     setAuditLogs((prev) => [newLog, ...prev]);
   }, [user]);
 
-  // Fetch Patients from GET /admin-profile/patients
+  // Fetch Patients from GET /admin-profile/patients: the newest 10 (dashboard "recent" list) plus the overall count.
+  // The Patient Management table pages through the rest itself.
   const fetchPatients = useCallback(async () => {
     setLoadingPatients(true);
     setPatientsError(null);
     try {
-      const response = await adminService.getPatients();
-      // Handle response envelope: { success, data: [...] } or array
-      const data = Array.isArray(response?.data)
-        ? response.data
-        : Array.isArray(response)
-        ? response
-        : [];
-      
-      setPatients(data);
+      const { items, overallTotal } = await adminService.getPatientsPage({ page: 1, pageSize: 10 });
+      setPatients(items);
+      setPatientsTotal(overallTotal);
       setPatientsStatus(200);
     } catch (err) {
       const status = err.response?.status;
@@ -122,7 +118,7 @@ export const AdminProvider = ({ children }) => {
     }
   }, []);
 
-  // Fetch Doctors from GET /admin-profile/doctors
+  // Fetch Doctors from GET /doctor-profiles
   const fetchDoctors = useCallback(async () => {
     setLoadingDoctors(true);
     setDoctorsError(null);
@@ -183,60 +179,6 @@ export const AdminProvider = ({ children }) => {
     }
   }, []);
 
-  // Fetch Single Patient Details: GET /admin-profile/patients/:key
-  const fetchPatientDetail = useCallback(async (key) => {
-    try {
-      const response = await adminService.getPatientByKey(key);
-      return response?.data || response;
-    } catch (err) {
-      console.error('Failed to fetch patient detail for key:', key, err);
-      // Fallback to local item if already in list
-      return (
-        patients.find(
-          (p) =>
-            String(p.PatientId) === String(key) ||
-            String(p.UserId) === String(key) ||
-            p.Username === key
-        ) || null
-      );
-    }
-  }, [patients]);
-
-  // Fetch Single Doctor Details: GET /admin-profile/doctors/:key
-  const fetchDoctorDetail = useCallback(async (key) => {
-    try {
-      const response = await adminService.getDoctorByKey(key);
-      return response?.data || response;
-    } catch (err) {
-      console.error('Failed to fetch doctor detail for key:', key, err);
-      return (
-        doctors.find(
-          (d) =>
-            String(d.DoctorId) === String(key) ||
-            d.DoctorName === key
-        ) || null
-      );
-    }
-  }, [doctors]);
-
-  // Fetch Single Pharmacist Details: GET /admin-profile/pharmacists/:key
-  const fetchPharmacistDetail = useCallback(async (key) => {
-    try {
-      const response = await adminService.getPharmacistByKey(key);
-      return response?.data || response;
-    } catch (err) {
-      console.error('Failed to fetch pharmacist detail for key:', key, err);
-      return (
-        pharmacists.find(
-          (p) =>
-            String(p.pharmacistId || p.PharmacistId || p.id) === String(key) ||
-            p.name === key ||
-            p.username === key
-        ) || null
-      );
-    }
-  }, [pharmacists]);
-
   // Refetch all API data
   const refetchAll = useCallback(() => {
     fetchPatients();
@@ -259,15 +201,17 @@ export const AdminProvider = ({ children }) => {
     searchQuery,
     setSearchQuery,
 
-    // Patients
+    // Patients (newest 10) and the overall patient count
     patients,
+    patientsTotal,
     loadingPatients,
     patientsError,
     patientsStatus,
     fetchPatients,
-    fetchPatientDetail,
     selectedPatient,
     setSelectedPatient,
+    patientToEdit,
+    setPatientToEdit,
 
     // Doctors
     doctors,
@@ -275,7 +219,6 @@ export const AdminProvider = ({ children }) => {
     doctorsError,
     doctorsStatus,
     fetchDoctors,
-    fetchDoctorDetail,
     selectedDoctor,
     setSelectedDoctor,
 
@@ -285,9 +228,18 @@ export const AdminProvider = ({ children }) => {
     pharmacistsError,
     pharmacistsStatus,
     fetchPharmacists,
-    fetchPharmacistDetail,
     selectedPharmacist,
     setSelectedPharmacist,
+
+    // Registration modals
+    isPatientModalOpen,
+    setIsPatientModalOpen,
+    isBookingModalOpen,
+    setIsBookingModalOpen,
+    bookingPatient,
+    setBookingPatient,
+    appointmentsVersion,
+    setAppointmentsVersion,
 
     // Modules data
     appointments,

@@ -1,90 +1,158 @@
-
 import axios from 'axios';
 
 // 1. Base API URL
-const BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || 'http://192.168.0.110:5000/api/v1'; // backend base only - no /health or other path after /api/v1
- 
+// Set VITE_API_BASE_URL in .env to point at a different backend.
+const rawBaseUrl =
+  import.meta.env.VITE_API_BASE_URL ||
+  'http://192.168.0.110:5000/api/v1';
+// 'https://w827bccp-5000.inc1.devtunnels.ms/api/v1';
+// 'https://4pcz775c-5000.inc1.devtunnels.ms/api/v1';
+// 'http://localhost:5000/api/v1';
 
-// 2. Create Axios instance
+const cleanBaseUrl = (rawBaseUrl || '').trim().replace(/\/+$/, '');
+const BASE_URL = cleanBaseUrl.endsWith('/api/v1')
+  ? cleanBaseUrl
+  : `${cleanBaseUrl}/api/v1`;
+
+// Create Axios instance
 const axiosInstance = axios.create({
-  baseURL: BASE_URL,
+  baseURL: BASE_URL.replace(/\/+$/, ''),
   headers: {
     'Content-Type': 'application/json',
     'ngrok-skip-browser-warning': 'true',
   },
 });
 
-// 3. Request interceptor: normalize URL and attach token
-
+// Request interceptor
 axiosInstance.interceptors.request.use(
   (config) => {
-    // Prevent duplicate /api/v1 prefixes
+    // Remove duplicate /api/v1 from endpoint
     if (typeof config.url === 'string') {
       config.url = config.url.replace(/^\/api\/v1(?=\/|$)/, '');
     }
-
-    // Skip authentication only when explicitly requested
     const shouldSkipAuth =
       config.skipAuth === true ||
       config.headers?.Authorization === false ||
       config.headers?.Authorization === null ||
       config.headers?.Authorization === '';
-
     if (shouldSkipAuth) {
       delete config.headers.Authorization;
       delete config.headers.skipAuth;
       return config;
     }
-
-    // Get the current session token
-    const token =
-      typeof window !== 'undefined'
-        ? sessionStorage.getItem('authToken')
-        : null;
-
+    const token = sessionStorage.getItem('authToken');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     } else {
       delete config.headers.Authorization;
     }
-
     return config;
   },
   (error) => Promise.reject(error)
 );
 
+// In-flight GET request deduplication map
+const inFlightGetRequests = new Map();
+// Short-term response cache (protects against StrictMode remounts and rapid repeated triggers)
+const getResponseCache = new Map();
+const CACHE_TTL_MS = 5000;
 
-// 4. Response interceptor: handle authentication and network errors
+// Helper to construct a unique deduplication key
+export const getRequestDedupeKey = (config) => {
+  const method = (config.method || 'get').toLowerCase();
+  const url = (config.url || '').replace(/^\/api\/v1(?=\/|$)/, '');
+  const params = config.params ? JSON.stringify(config.params) : '';
+  const auth = config.headers?.Authorization || config.headers?.authorization || '';
+  return `${method}:${url}:${params}:${auth}`;
+};
+
+// Clear in-flight and cache maps (e.g., on logout or cache reset)
+export const clearInFlightRequests = () => {
+  inFlightGetRequests.clear();
+  getResponseCache.clear();
+};
+
+// Resolve default adapter safely across environments
+const defaultAdapter =
+  typeof axiosInstance.defaults.adapter === 'function'
+    ? axiosInstance.defaults.adapter
+    : typeof axios.getAdapter === 'function'
+      ? axios.getAdapter(axiosInstance.defaults.adapter || ['xhr', 'http'])
+      : axios.defaults.adapter;
+
+// Wrap adapter to deduplicate identical concurrent in-flight GET requests and cache short-term
+axiosInstance.defaults.adapter = function (config) {
+  const method = (config.method || 'get').toLowerCase();
+  const isGet = method === 'get';
+  const force = Boolean(config.forceRefresh);
+
+  // Invalidate matching cached responses on mutation requests
+  if (!isGet) {
+    const targetUrl = (config.url || '').replace(/^\/api\/v1(?=\/|$)/, '');
+    const baseResource = targetUrl.split('?')[0].split('/')[1] || '';
+    for (const key of getResponseCache.keys()) {
+      if (key.includes(targetUrl) || (baseResource && key.includes(`/${baseResource}`))) {
+        getResponseCache.delete(key);
+      }
+    }
+    return defaultAdapter(config);
+  }
+
+  if (config.skipDedupe) {
+    return defaultAdapter(config);
+  }
+
+  const key = getRequestDedupeKey(config);
+
+  // 1. Check if cached response is still fresh (unless explicitly forced)
+  if (!force && getResponseCache.has(key)) {
+    const entry = getResponseCache.get(key);
+    if (Date.now() - entry.time < CACHE_TTL_MS) {
+      return Promise.resolve(entry.response);
+    }
+    getResponseCache.delete(key);
+  }
+
+  // 2. Check if identical request is currently in flight
+  if (inFlightGetRequests.has(key)) {
+    return inFlightGetRequests.get(key);
+  }
+
+  // 3. Dispatch single network request and cache resolved response
+  const requestPromise = defaultAdapter(config)
+    .then((response) => {
+      getResponseCache.set(key, { time: Date.now(), response });
+      return response;
+    })
+    .finally(() => {
+      inFlightGetRequests.delete(key);
+    });
+
+  inFlightGetRequests.set(key, requestPromise);
+  return requestPromise;
+};
+
+// Response interceptor
 axiosInstance.interceptors.response.use(
   (response) => response,
   (error) => {
     const requestUrl = error.config?.url || '';
-
     const isAuthEndpoint =
       /(^|\/)(login|register)(\/|$|\?)/i.test(requestUrl);
-
     if (
       error.response?.status === 401 &&
-      !isAuthEndpoint &&
-      typeof window !== 'undefined'
+      !isAuthEndpoint
     ) {
+      clearInFlightRequests();
       sessionStorage.removeItem('authToken');
       sessionStorage.removeItem('refreshToken');
       sessionStorage.removeItem('authUser');
-
-      // Only redirect when the current page is not already the login page
       if (window.location.pathname !== '/login') {
         window.location.href = '/login';
       }
-    } else if (error.message === 'Network Error' || !error.response) {
-      error.networkDiagnostic =
-        'The backend is unreachable or the network connection was interrupted. Check the API URL, backend status, and network access.';
     }
-
     return Promise.reject(error);
   }
 );
 
 export default axiosInstance;
- 

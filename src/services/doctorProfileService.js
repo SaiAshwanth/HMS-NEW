@@ -1,17 +1,18 @@
 import axiosInstance from '../axios/axios.js';
+import { mapDutyStatus } from '../portals/superadmin/utils/doctorFormValidation.js';
 
 /**
  * Doctor Profile API Service
- * Integrates all documented endpoints from CareSphere HIMS Doctor APIs:
- * Base URL: http://10.10.10.142:5000/api/v1
+ * Integrates all documented endpoints from CareSphere HIMS: Doctor APIs:
+ * Base URL: https://w827bccp-5000.inc1.devtunnels.ms/api/v1
  *
  * Documented Endpoints:
  * 1. POST   /doctor-auth/register  (Super Admin creates doctor account and profile in one request)
  * 2. POST   /doctor-auth/login     (Doctor login using { usernameOrEmail, password })
  * 3. GET    /doctor-profile        (Fetch the authenticated doctor's own profile)
  * 4. PUT    /doctor-profile        (Update the authenticated doctor's complete profile)
- * 5. GET    /doctor-profiles       (Super Admin lists doctors)
- * 6. GET    /doctor-profiles/:key  (Super Admin retrieves a doctor by DoctorId or username)
+ * 5. GET    /doctor-profiles       (Super Admin lists all doctors)
+ * 6. GET    /doctor-profiles/:key  (Super Admin retrieves one doctor by DoctorId or username)
  * 7. PUT    /doctor-profiles/:key  (Super Admin updates a doctor's profile)
  * 8. DELETE /doctor-profiles/:key  (Super Admin deletes a doctor)
  *
@@ -24,7 +25,7 @@ import axiosInstance from '../axios/axios.js';
  */
 
 /**
- * Converts any time string (e.g. "09:00 AM", "2:00 PM", "14:00") into HH:mm 24-hour format
+ * Converts any time string (e.g. "09:00 AM", "2:00 PM", "14:00", "09:00") into HH:mm 24-hour format
  * @param {string} timeStr
  * @returns {string} HH:mm
  */
@@ -49,13 +50,13 @@ export const convertTo24Hour = (timeStr) => {
 };
 
 /**
- * Parses a range string like "09:00 AM - 02:00 PM" or "09:00 - 14:00" into { startTime, endTime } in HH:mm
+ * Parses a range string like "09:00 AM - 02:00 PM", "09:00-14:00", or "09:00 – 14:00" into { opdStartTime, opdEndTime } in HH:mm
  * @param {string} rangeStr
  * @returns {{ opdStartTime: string, opdEndTime: string }}
  */
 export const parseTimeRangeTo24H = (rangeStr) => {
   if (!rangeStr) return { opdStartTime: '09:00', opdEndTime: '14:00' };
-  const parts = String(rangeStr).split(/\s*-\s*/);
+  const parts = String(rangeStr).split(/\s*[-–—]\s*/);
   if (parts.length >= 2) {
     return {
       opdStartTime: convertTo24Hour(parts[0]) || '09:00',
@@ -85,23 +86,24 @@ export const extractDoctorApiError = (error, defaultMsg = 'An unexpected error o
   if (!status) {
     if (error?.message === 'Network Error' || error?.code === 'ERR_NETWORK') {
       message =
-        'Network Error: Unable to reach backend server at http://10.10.10.142:5000. Verify the backend server is running and reachable.';
+        'Network Error: Unable to reach backend server at https://w827bccp-5000.inc1.devtunnels.ms. Verify the backend server is running and reachable.';
     } else {
       message = error?.message || defaultMsg;
     }
   } else if (status === 401) {
-    message = data?.message || 'Authentication required (HTTP 401). Please log in again.';
+    message = data?.message || 'Authentication session missing or expired (HTTP 401). Please log in again.';
   } else if (status === 403) {
-    message = data?.message || 'Access denied (HTTP 403): Doctor / SuperAdmin privileges required.';
+    message = data?.message || 'Access denied (HTTP 403): Wrong role or insufficient permissions for this route.';
   } else if (status === 404) {
-    message = data?.message || 'Doctor account or profile not found (HTTP 404).';
+    message = data?.message || 'Doctor not found or route does not exist (HTTP 404). Check ID and base URL (/api/v1).';
   } else if (status === 409) {
-    message = data?.message || 'A doctor with this username, email, or phone already exists (HTTP 409 Conflict).';
+    message = data?.message || 'A doctor with this username, email, or phone number already exists (HTTP 409 Conflict).';
   } else if (status === 422) {
-    message = data?.message || 'Validation failed (HTTP 422). Please correct the highlighted fields.';
+    const errorDetails = Object.values(fieldErrors).join(', ');
+    message = errorDetails ? `Validation failed (HTTP 422): ${errorDetails}` : (data?.message || 'Validation failed (HTTP 422). Please correct highlighted form fields.');
   } else if (status === 423) {
-    message = data?.message || 'This doctor account is currently locked (HTTP 423).';
-  } else if (status === 500) {
+    message = data?.message || 'This doctor account is locked (HTTP 423). Please contact the administrator.';
+  } else if (status >= 500) {
     message = 'Internal server error (HTTP 500). Please try again later.';
   }
 
@@ -144,13 +146,17 @@ export const doctorProfileService = {
     // Normalize availableDays to Array
     let availableDays = payload.availableDays;
     if (typeof availableDays === 'string') {
-      availableDays = availableDays.split(',').map((d) => d.trim()).filter(Boolean);
+      availableDays = availableDays.split(',').map((d) => d.trim()).filter((d) => Boolean(d) && !['Sun', 'Sunday'].includes(d));
     }
     if (!Array.isArray(availableDays)) {
       availableDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
     }
 
     const cleanPhone = String(payload.phone || '').replace(/^\+91\s*/, '').trim();
+
+    const doj = payload.dateOfJoining || payload.joiningDate || null;
+    const isCurrentlyWorking = payload.currentlyWorking !== undefined ? Boolean(payload.currentlyWorking) : true;
+    const lwd = isCurrentlyWorking ? null : (payload.lastWorkingDate || payload.relievingDate || null);
 
     const requestBody = {
       firstName: String(payload.firstName || '').trim(),
@@ -168,6 +174,11 @@ export const doctorProfileService = {
       opdCabin: payload.opdCabin || payload.roomNumber || 'OPD Suite 201',
       dutyStatus: payload.dutyStatus || payload.status || 'On Duty',
       registrationNumber: payload.registrationNumber || payload.licenseNumber || null,
+      dateOfJoining: doj,
+      joiningDate: doj,
+      currentlyWorking: isCurrentlyWorking,
+      lastWorkingDate: lwd,
+      relievingDate: lwd,
       username: String(payload.username || '').trim(),
       password: payload.password,
     };
@@ -193,10 +204,13 @@ export const doctorProfileService = {
 
     return {
       doctorId: doctorId ? String(doctorId) : null,
+      DoctorId: doctorId ? String(doctorId) : null,
       userId: userId ? String(userId) : null,
-      username: innerData?.Username || innerData?.username || requestBody.username,
+      UserId: userId ? String(userId) : null,
+      username: innerData?.Username || innerData?.username || resData?.Username || requestBody.username,
+      Username: innerData?.Username || innerData?.username || resData?.Username || requestBody.username,
       email: innerData?.Email || innerData?.email || requestBody.email,
-      message: resData?.message || innerData?.Message || 'Doctor registered successfully.',
+      message: resData?.message || innerData?.Message || resData?.Message || 'Doctor registered successfully.',
       raw: resData,
       payload: requestBody,
     };
@@ -246,11 +260,15 @@ export const doctorProfileService = {
 
     let availableDays = payload.availableDays;
     if (typeof availableDays === 'string') {
-      availableDays = availableDays.split(',').map((d) => d.trim()).filter(Boolean);
+      availableDays = availableDays.split(',').map((d) => d.trim()).filter((d) => Boolean(d) && !['Sun', 'Sunday'].includes(d));
     }
 
     const opdStartTime = payload.opdStartTime ? convertTo24Hour(payload.opdStartTime) : undefined;
     const opdEndTime = payload.opdEndTime ? convertTo24Hour(payload.opdEndTime) : undefined;
+
+    const doj = payload.dateOfJoining || payload.joiningDate || null;
+    const isCurrentlyWorking = payload.currentlyWorking !== undefined ? Boolean(payload.currentlyWorking) : true;
+    const lwd = isCurrentlyWorking ? null : (payload.lastWorkingDate || payload.relievingDate || null);
 
     const requestBody = {
       firstName: String(payload.firstName || '').trim(),
@@ -262,12 +280,17 @@ export const doctorProfileService = {
       phone: cleanPhone,
       email: String(payload.email || '').trim(),
       consultationFee: Number(payload.consultationFee || 0),
-      availableDays: Array.isArray(availableDays) ? availableDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+      availableDays: (Array.isArray(availableDays) ? availableDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']).filter((d) => !['Sun', 'Sunday'].includes(d)),
       opdStartTime: opdStartTime || '09:00',
       opdEndTime: opdEndTime || '14:00',
       opdCabin: payload.opdCabin || payload.roomNumber || 'OPD Suite 201',
       dutyStatus: payload.dutyStatus || payload.status || 'On Duty',
       registrationNumber: payload.registrationNumber || payload.licenseNumber || null,
+      dateOfJoining: doj,
+      joiningDate: doj,
+      currentlyWorking: isCurrentlyWorking,
+      lastWorkingDate: lwd,
+      relievingDate: lwd,
     };
 
     const response = await axiosInstance.put('/doctor-profile', requestBody);
@@ -280,15 +303,49 @@ export const doctorProfileService = {
    * Auth: SuperAdmin token
    * Returns: Array of doctors
    */
-  getDoctorProfiles: async () => {
-    const response = await axiosInstance.get('/doctor-profiles');
+  getDoctorProfiles: async (options = {}) => {
+    const { search = '', page = 1, pageSize = 10, filters = {}, ...otherFilters } = options;
+    const combinedFilters = { ...filters, ...otherFilters };
+
+    const queryParams = new URLSearchParams();
+    const p = Math.max(1, Number(page) || 1);
+    const ps = Math.min(100, Math.max(1, Number(pageSize) || 10));
+    queryParams.set('page', String(p));
+    queryParams.set('pageSize', String(ps));
+
+    if (search && String(search).trim()) {
+      queryParams.set('search', String(search).trim());
+    }
+
+    for (const [key, value] of Object.entries(combinedFilters)) {
+      if (value !== undefined && value !== null && value !== '' && value !== 'All') {
+        const filterKey = key.startsWith('filter[') ? key : `filter[${key}]`;
+        queryParams.set(filterKey, String(value).trim());
+      }
+    }
+
+    const response = await axiosInstance.get(`/doctor-profiles?${queryParams.toString()}`);
     const resData = response.data;
-    const list = Array.isArray(resData?.data)
-      ? resData.data
-      : Array.isArray(resData)
-      ? resData
-      : [];
-    return list;
+    const list =
+      resData?.data?.doctors ||
+      resData?.doctors ||
+      (Array.isArray(resData?.data) ? resData.data : null) ||
+      (Array.isArray(resData) ? resData : []);
+
+    const meta = resData?.meta || {
+      total: list.length,
+      page: p,
+      pageSize: ps,
+      totalPages: Math.max(1, Math.ceil(list.length / ps)),
+      overallTotal: list.length,
+    };
+
+    return {
+      doctors: Array.isArray(list) ? list : [],
+      meta,
+      message: resData?.message || `${list.length} doctor(s) found.`,
+      raw: resData,
+    };
   },
 
   /**
@@ -317,33 +374,44 @@ export const doctorProfileService = {
       throw new Error('DoctorId or username is required to update doctor profile.');
     }
 
-    const cleanPhone = String(payload.phone || '').replace(/^\+91\s*/, '').trim();
+    const cleanPhone = String(payload.phone || '').replace(/^\+91\s*/, '').replace(/\D/g, '').slice(-10);
 
     let availableDays = payload.availableDays;
     if (typeof availableDays === 'string') {
-      availableDays = availableDays.split(',').map((d) => d.trim()).filter(Boolean);
+      availableDays = availableDays.split(',').map((d) => d.trim()).filter((d) => Boolean(d) && !['Sun', 'Sunday'].includes(d));
     }
 
     const opdStartTime = payload.opdStartTime ? convertTo24Hour(payload.opdStartTime) : undefined;
     const opdEndTime = payload.opdEndTime ? convertTo24Hour(payload.opdEndTime) : undefined;
 
+    const doj = payload.dateOfJoining || payload.joiningDate || null;
+    const isCurrentlyWorking = payload.currentlyWorking !== undefined ? Boolean(payload.currentlyWorking) : true;
+    const lwd = isCurrentlyWorking ? null : (payload.lastWorkingDate || payload.relievingDate || null);
+
     const requestBody = {
       firstName: String(payload.firstName || '').trim(),
-      lastName: payload.lastName ? String(payload.lastName).trim() : null,
+      lastName: payload.lastName && String(payload.lastName).trim() ? String(payload.lastName).trim() : null,
       gender: String(payload.gender || '').trim(),
+      phone: cleanPhone,
+      email: String(payload.email || '').trim().toLowerCase(),
       specialization: String(payload.specialization || payload.specialty || '').trim(),
       yearsOfExperience: Number(payload.yearsOfExperience ?? payload.experience ?? 0),
       qualificationDegree: String(payload.qualificationDegree || payload.qualification || '').trim(),
-      phone: cleanPhone,
-      email: String(payload.email || '').trim(),
       consultationFee: Number(payload.consultationFee || 0),
-      availableDays: Array.isArray(availableDays) ? availableDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+      availableDays: (Array.isArray(availableDays) ? availableDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']).filter((d) => !['Sun', 'Sunday'].includes(d)),
       opdStartTime: opdStartTime || '09:00',
       opdEndTime: opdEndTime || '14:00',
-      opdCabin: payload.opdCabin || payload.roomNumber || 'OPD Suite 201',
-      dutyStatus: payload.dutyStatus || payload.status || 'On Duty',
-      registrationNumber: payload.registrationNumber || payload.licenseNumber || null,
+      opdCabin: payload.opdCabin !== undefined ? (payload.opdCabin ? String(payload.opdCabin).trim() : null) : (payload.roomNumber || null),
+      dutyStatus: mapDutyStatus(payload.dutyStatus || payload.status),
+      registrationNumber: payload.registrationNumber !== undefined ? (payload.registrationNumber ? String(payload.registrationNumber).trim() : null) : (payload.licenseNumber || null),
+      doctorCode: payload.doctorCode !== undefined ? payload.doctorCode : null,
     };
+
+    if (process.env.NODE_ENV !== 'production' || import.meta.env?.DEV) {
+      console.log(`[Doctor Profile API] PUT /doctor-profiles/${key}`);
+      console.log(`[Doctor Profile API] Key:`, key);
+      console.log(`[Doctor Profile API] Complete payload JSON:`, JSON.stringify(requestBody, null, 2));
+    }
 
     const response = await axiosInstance.put(`/doctor-profiles/${encodeURIComponent(key)}`, requestBody);
     return response.data;

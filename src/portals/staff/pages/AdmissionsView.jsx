@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { formatPersonName, formatDoctorDisplayName } from '../../../utils/format.jsx';
 import { BedSingle, Eye } from 'lucide-react';
 import { Card, PageHeader, StatusBadge, Button, IconButton, SelectField, Modal } from '../components/ui';
 import { AdmissionFormModal } from '../components/StaffForms';
@@ -77,11 +78,11 @@ export function AdmissionsView({ admissions, setAdmissions, patients, onAddActiv
               {filtered.map((a) => (
                 <tr key={a.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60">
                   <td className="py-3 px-4 font-mono text-xs text-slate-500">{a.id}</td>
-                  <td className="py-3 px-4 font-semibold text-slate-800 whitespace-nowrap">{a.patient}</td>
+                  <td className="py-3 px-4 font-semibold text-slate-800 whitespace-nowrap">{formatPersonName(a.patient)}</td>
                   <td className="py-3 px-4 text-slate-500 whitespace-nowrap">{a.ward}</td>
                   <td className="py-3 px-4 text-slate-500">{a.room}</td>
                   <td className="py-3 px-4 text-slate-500 whitespace-nowrap">{a.department}</td>
-                  <td className="py-3 px-4 text-slate-500 whitespace-nowrap">{a.doctor}</td>
+                  <td className="py-3 px-4 text-slate-500 whitespace-nowrap">{formatDoctorDisplayName(a.doctor)}</td>
                   <td className="py-3 px-4 text-slate-500 whitespace-nowrap">{a.admissionDate}</td>
                   <td className="py-3 px-4"><StatusBadge status={a.status} /></td>
                   <td className="py-3 px-4 text-right">
@@ -102,11 +103,11 @@ export function AdmissionsView({ admissions, setAdmissions, patients, onAddActiv
             <div className="space-y-3 text-sm">
               {[
                 ['Admission ID', viewAdmission.id],
-                ['Patient', viewAdmission.patient],
+                ['Patient', formatPersonName(viewAdmission.patient)],
                 ['Ward', viewAdmission.ward],
                 ['Room/Bed', viewAdmission.room],
                 ['Department', viewAdmission.department],
-                ['Doctor', viewAdmission.doctor],
+                ['Doctor', formatDoctorDisplayName(viewAdmission.doctor)],
                 ['Admission Date', viewAdmission.admissionDate],
               ].map(([label, value]) => (
                 <div key={label} className="flex items-center justify-between border-b border-slate-50 pb-2 last:border-0">
