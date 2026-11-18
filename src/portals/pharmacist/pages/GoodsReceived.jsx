@@ -41,6 +41,7 @@ const ReceiveDrawer = ({ open, po, onClose, onReceived }) => {
   const pendingItems = po ? po.items.filter((item) => item.dueQty > 0) : [];
   const updateLine = (itemId, patch) => setLines((prev) => ({ ...prev, [itemId]: { ...prev[itemId], ...patch } }));
   const today = new Date().toLocaleDateString('en-CA'); // local date (YYYY-MM-DD), not UTC
+  const tomorrow = (() => { const d = new Date(); d.setDate(d.getDate() + 1); return d.toLocaleDateString('en-CA'); })(); // earliest expiry the picker offers
 
   // Per-line problems. A line received as 0 needs nothing else (it simply hasn't arrived).
   // Batch numbers already in the database are checked by the server (409 message).
@@ -135,7 +136,7 @@ const ReceiveDrawer = ({ open, po, onClose, onReceived }) => {
                 </div>
                 <div>
                   <label htmlFor={`re-${item.id}`} className="block text-[11px] font-semibold text-slate-600 mb-1">Expiry date</label>
-                  <input id={`re-${item.id}`} type="date" min={today} max="9999-12-31" value={l.expiryDate || ''} onChange={(e) => updateLine(item.id, { expiryDate: e.target.value })} disabled={skipped} aria-invalid={!!p.expiryDate} className={cn(recvInput, 'disabled:bg-slate-100 disabled:text-slate-400', p.expiryDate && recvBad)} />
+                  <input id={`re-${item.id}`} type="date" min={tomorrow} max="9999-12-31" value={l.expiryDate || ''} onChange={(e) => updateLine(item.id, { expiryDate: e.target.value })} disabled={skipped} aria-invalid={!!p.expiryDate} className={cn(recvInput, 'disabled:bg-slate-100 disabled:text-slate-400', p.expiryDate && recvBad)} />
                   {p.expiryDate && <p className="mt-1 text-[11px] font-medium text-rose-700">{p.expiryDate}</p>}
                 </div>
                 <div>

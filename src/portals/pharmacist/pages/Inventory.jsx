@@ -14,9 +14,9 @@ import { formatDate, daysUntil } from '../utils/date';
 import { cn } from '../../../utils/cn';
 import { downloadCsv } from '../utils/csv';
 
-// "Critical" is an Inventory-only refinement of Low Stock (shared helpers are
-// used by other pages, so they stay untouched).
-const STATUSES = ['In Stock', 'Low Stock', 'Critical', 'Out of Stock', 'Expiring Soon', 'Expired'];
+const STATUSES = ['In Stock', 'Low Stock', 'Out of Stock', 'Expiring Soon', 'Expired'];
+// Client-side sort for the merged Low Stock list (same keys as the server's sortBy).
+const SORT_VAL = { name: (m) => m.name.toLowerCase(), stock: (m) => m.stock, expiry: (m) => m.nearestExpiry || '9999-12-31', status: (m) => m.name.toLowerCase() };
 // 'Dispensed' is intentionally not a manual type — dispensing goes through the
 // Dispensing workflow so it is tied to a prescription.
 // New stock arrives via Purchase Orders → Receive goods; these cover losses, returns and count fixes.
@@ -73,6 +73,16 @@ const toMedicineDetail = (d) => ({
     ids: (d.onOrder || []).map((o) => o.po_number),
   },
 });
+
+// "Low Stock" = the server's Low Stock + Critical rows (sp_GetMedicines still splits them).
+// Deduped by id in case the server's Low Stock filter already includes Critical.
+// ponytail: loads both lists in full (small); drop once the SP returns only Low Stock.
+const fetchLowStock = (params) =>
+  Promise.all(['Low Stock', 'Critical'].map((s) => invApi.medicines({ ...params, status: s, pageNumber: 1, pageSize: 0 })))
+    .then((parts) => {
+      const seen = new Set();
+      return parts.flatMap((p) => p.rows).filter((r) => !seen.has(String(r.id)) && seen.add(String(r.id)));
+    });
 
 const toMovement = (m) => ({ date: m.created_at, type: m.display_type, qty: m.movement_quantity, note: m.note, batch: m.batch_number });
 
@@ -256,20 +266,33 @@ const SINGLE_UNITS = ['tablet', 'capsule']; // counted one by one, no size
 const MEASURES = ['ml', 'L', 'mg', 'g', 'mcg', 'IU', 'doses', 'puffs', 'tablets', 'capsules', 'units'];
 // The form fills in the stock unit by itself (Syrup -> Bottle, ml). Matched by keyword, so related and newly
 // added forms work too: "Eye ointment" -> Tube, "Nasal spray" / "Suspension" -> Bottle. First match wins.
+// `units` = the stock units that form can come in; picking any other standard unit changes the form.
+const INJECTABLE_UNITS = ['Vial', 'Ampoule', 'Prefilled Syringe', 'Bottle'];
 const FORM_STOCK_RULES = [
-  [/tablet/i, { unit: 'Tablet' }],
-  [/capsule/i, { unit: 'Capsule' }],
-  [/inhaler|rotacap/i, { unit: 'Inhaler', measure: 'doses' }],
-  [/ampoule/i, { unit: 'Ampoule', measure: 'ml' }],
-  [/injection|vial/i, { unit: 'Vial', measure: 'ml' }],
-  [/cream|ointment|gel|paste/i, { unit: 'Tube', measure: 'g' }],
-  [/sachet|powder|granule/i, { unit: 'Sachet', measure: 'g' }],
-  [/syrup|suspension|solution|drop|lotion|spray|liquid|mouthwash|elixir|linctus|oil|shampoo|infusion/i, { unit: 'Bottle', measure: 'ml' }],
+  [/tablet/i, { unit: 'Tablet', units: ['Tablet'] }],
+  [/capsule/i, { unit: 'Capsule', units: ['Capsule'] }],
+  [/inhaler|rotacap/i, { unit: 'Inhaler', measure: 'doses', units: ['Inhaler'] }],
+  [/ampoule/i, { unit: 'Ampoule', measure: 'ml', units: INJECTABLE_UNITS }],
+  [/injection|vial/i, { unit: 'Vial', measure: 'ml', units: INJECTABLE_UNITS }],
+  [/cream|ointment|gel|paste/i, { unit: 'Tube', measure: 'g', units: ['Tube', 'Jar', 'Bottle'] }],
+  [/sachet|powder|granule/i, { unit: 'Sachet', measure: 'g', units: ['Sachet', 'Jar', 'Bottle'] }],
+  [/syrup|suspension|solution|drop|lotion|spray|liquid|mouthwash|elixir|linctus|oil|shampoo|infusion/i, { unit: 'Bottle', measure: 'ml', units: ['Bottle'] }],
 ];
 const stockForForm = (form) => FORM_STOCK_RULES.find(([re]) => re.test(form || ''))?.[1] || null;
 const isSingleUnit = (unit) => SINGLE_UNITS.includes(String(unit || '').trim().toLowerCase());
 // Usual measure for each container, so switching Tube (g) -> Bottle gives ml, not g.
 const MEASURE_FOR_UNIT = { Bottle: 'ml', Vial: 'ml', Ampoule: 'ml', 'Prefilled Syringe': 'ml', Tube: 'g', Jar: 'g', Sachet: 'g', Inhaler: 'doses' };
+// Form to switch to when the chosen stock unit can't hold the current form (Tablet + Vial -> Injection).
+const FORM_FOR_UNIT = { Tablet: 'Tablet', Capsule: 'Capsule', Bottle: 'Syrup', Vial: 'Injection', Ampoule: 'Injection', 'Prefilled Syringe': 'Injection', Tube: 'Cream', Jar: 'Cream', Sachet: 'Sachet', Inhaler: 'Inhaler' };
+// Can this form come in this stock unit? Unknown forms and custom units are never overruled.
+const fitsUnit = (form, unit) => {
+  const s = stockForForm(form);
+  return !s || !FORM_FOR_UNIT[unit] || s.units.includes(unit);
+};
+// Form after picking a stock unit: keep the current form if it fits, else go back to the form the
+// user last chose (Lotion -> Tablet -> Bottle gives Lotion again), else the unit's usual form.
+export const formForUnit = (form, pickedForm, unit) =>
+  fitsUnit(form, unit) ? form : fitsUnit(pickedForm, unit) ? pickedForm : FORM_FOR_UNIT[unit];
 // What a form is counted in: 'tablet' / 'capsule' (solids), 'liquid' (ml), 'other' or null (unknown form).
 // A syrup can't be counted in tablets; tablets in a bottle are counted in tablets.
 const formKind = (form) => {
@@ -366,9 +389,10 @@ const AddMedicineModal = ({ open, onClose, onAdded, lookups, reloadLookup, initi
 
   // The form fills in the stock unit (Syrup -> Bottle, ml); the user can still change it.
   // A form no rule knows clears the unit, so a leftover unit from the previous form is never kept by mistake.
+  // pickedForm = the form the user (or the name) chose, so a stock-unit round trip can restore it.
   function stockFor(form) {
     const s = stockForForm(form);
-    return s ? { form, stockUnit: s.unit, measure: s.measure || 'ml', size: '' } : { form, stockUnit: '', size: '' };
+    return s ? { form, pickedForm: form, stockUnit: s.unit, measure: s.measure || 'ml', size: '' } : { form, pickedForm: form, stockUnit: '', size: '' };
   }
   React.useEffect(() => {
     if (open) {
@@ -387,11 +411,15 @@ const AddMedicineModal = ({ open, onClose, onAdded, lookups, reloadLookup, initi
     const form = formFromName(name);
     setF((prev) => (form && form !== prev.form ? { ...prev, name, ...stockFor(form) } : { ...prev, name }));
   };
+  // Picking a stock unit sets its usual measure (Bottle/Vial -> ml, Tube -> g) and, when the
+  // current form can't come in that unit (Tablet -> Vial), switches the form to match (Injection).
   const setStockUnit = (u) => setF((prev) => {
-    const kind = formKind(prev.form);
-    // Tablets in a bottle are counted in tablets; otherwise use the container's usual measure.
-    const measure = isSolidKind(kind) && !isSingleUnit(u) ? `${kind}s` : MEASURE_FOR_UNIT[u] || prev.measure;
-    return { ...prev, stockUnit: u, measure, size: isSingleUnit(u) ? '' : prev.size };
+    const form = formForUnit(prev.form, prev.pickedForm, u);
+    const kind = formKind(form);
+    // Measure: the container's usual one (Bottle -> ml, Tube -> g); a custom container (e.g. Pouch)
+    // holding tablets is counted in tablets; otherwise the form's own measure.
+    const measure = MEASURE_FOR_UNIT[u] || (isSolidKind(kind) ? `${kind}s` : stockForForm(form)?.measure || prev.measure);
+    return { ...prev, form, stockUnit: u, measure, size: isSingleUnit(u) ? '' : prev.size };
   });
 
   // Dropdowns: database lists (ids are what the API saves) + standard forms / units.
@@ -427,6 +455,8 @@ const AddMedicineModal = ({ open, onClose, onAdded, lookups, reloadLookup, initi
   // batch, expiry and purchase price only describe stock, so they're not needed then.
   const hasStock = isWhole(f.openingStock) && stock > 0;
   const noStock = isWhole(f.openingStock) && stock === 0;
+  // Earliest expiry the picker offers: tomorrow, local date (expired or same-day stock can't be added).
+  const tomorrow = (() => { const d = new Date(); d.setDate(d.getDate() + 1); return d.toLocaleDateString('en-CA'); })();
   const expiryValid = /^\d{4}-\d{2}-\d{2}$/.test(f.expiryDate) && !Number.isNaN(new Date(f.expiryDate).getTime());
 
   const errors = {};
@@ -598,7 +628,7 @@ const AddMedicineModal = ({ open, onClose, onAdded, lookups, reloadLookup, initi
               <input id="add-batchNumber" value={f.batchNumber} onChange={set('batchNumber')} disabled={noStock} placeholder="e.g. MTK-2601" className={cn(inputCls, 'disabled:bg-slate-50 disabled:text-slate-400')} {...inv('batchNumber')} />
             </FormField>
             <FormField id="add-expiryDate" label="Expiry date" hint={noStock ? '(not needed for 0 stock)' : undefined} error={err('expiryDate')}>
-              <input id="add-expiryDate" type="date" max="9999-12-31" value={f.expiryDate} onChange={set('expiryDate')} disabled={noStock} className={cn(inputCls, 'disabled:bg-slate-50 disabled:text-slate-400')} {...inv('expiryDate')} />
+              <input id="add-expiryDate" type="date" min={tomorrow} max="9999-12-31" value={f.expiryDate} onChange={set('expiryDate')} disabled={noStock} className={cn(inputCls, 'disabled:bg-slate-50 disabled:text-slate-400')} {...inv('expiryDate')} />
             </FormField>
             <FormField id="add-location" label="Storage location" error={err('location')}>
               <input id="add-location" list="add-location-list" value={f.location} onChange={set('location')} placeholder="e.g. Rack D3" className={inputCls} {...inv('location')} />
@@ -762,20 +792,19 @@ export const TONE = {
   slate: { text: 'text-slate-500', dot: 'bg-slate-400', bar: 'bg-slate-400', badge: 'bg-slate-100 text-slate-600 ring-slate-500/15' },
 };
 
-const STATUS_TONE = { 'In Stock': 'emerald', 'Low Stock': 'amber', Critical: 'rose', 'Out of Stock': 'rose', 'Expiring Soon': 'amber', Expired: 'rose' };
+const STATUS_TONE = { 'In Stock': 'emerald', 'Low Stock': 'amber', 'Out of Stock': 'rose', 'Expiring Soon': 'amber', Expired: 'rose' };
 
-// Critical = at or below half the reorder level (but not zero).
 // Coloured left edge on each row/card so problems stand out while scanning the list.
 const TONE_OF = { ...STATUS_TONE, 'In Stock': null };
 const ACCENT = { rose: 'shadow-[inset_3px_0_0_#e11d48]', amber: 'shadow-[inset_3px_0_0_#f59e0b]' };
 
-// Row status from the server (sp_GetMedicines): already split into Low Stock / Critical.
-const displayStatus = (m) => m.status;
+// Row status from the server (sp_GetMedicines). It still returns "Critical" (≤ half the reorder
+// level); the UI has no Critical level, so it is shown as Low Stock.
+const displayStatus = (m) => (m.status === 'Critical' ? 'Low Stock' : m.status);
 
 // Stock level for any quantity — Dispensing uses it to preview the level after a dispense.
 export const stockLevelFor = (stock, reorderLevel) => {
   if (stock <= 0) return { label: 'Out of stock', tone: 'rose' };
-  if (stock <= reorderLevel / 2) return { label: 'Critical', tone: 'rose' };
   if (stock <= reorderLevel) return { label: 'Low stock', tone: 'amber' };
   return { label: 'Healthy stock', tone: 'emerald' };
 };
@@ -925,26 +954,34 @@ const RowActions = ({ onView, onEdit, onAdjust, onHistory }) => (
   </div>
 );
 
-// The four cards from GET /pharmacy-inventory/summary (same formulas, worked out by the database).
-const SummaryStrip = ({ summary }) => {
-  const counts = { low: summary?.low_stock ?? 0, critical: summary?.critical_stock ?? 0, expiring: summary?.expiring_soon ?? 0 };
-
+// The cards, counted per status from the medicines list (see the Inventory effect).
+// Clicking a card filters the table to that status; clicking it again shows all.
+const SummaryStrip = ({ summary, status, onSelect }) => {
   const items = [
-    { label: 'Total Medicines', value: summary?.total_medicines ?? 0, hint: 'In the catalogue', tone: 'text-slate-900' },
-    { label: 'Low Stock', value: counts.low, hint: 'At or below reorder level', tone: counts.low ? 'text-amber-700' : 'text-slate-900' },
-    { label: 'Expiring Soon', value: counts.expiring, hint: 'Within 30 days', tone: counts.expiring ? 'text-amber-700' : 'text-slate-900' },
-    { label: 'Critical Stock', value: counts.critical, hint: 'Out of stock or ≤ half reorder', tone: counts.critical ? 'text-rose-700' : 'text-slate-900' },
+    { status: 'All', label: 'Total Medicines', value: summary?.total_medicines ?? 0, hint: 'In the catalogue', warn: '' },
+    { status: 'Low Stock', label: 'Low Stock', value: summary?.low_stock ?? 0, hint: 'At or below reorder level', warn: 'text-amber-700' },
+    { status: 'Expiring Soon', label: 'Expiring Soon', value: summary?.expiring_soon ?? 0, hint: 'Within 30 days', warn: 'text-amber-700' },
+    { status: 'Out of Stock', label: 'Out of Stock', value: summary?.out_of_stock ?? 0, hint: 'No usable stock', warn: 'text-rose-700' },
   ];
 
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-px rounded-xl border border-slate-200 bg-slate-200 overflow-hidden mb-5">
-      {items.map((it) => (
-        <div key={it.label} className="bg-white px-4 py-3">
-          <div className="text-xs font-medium text-slate-500">{it.label}</div>
-          <div className={cn('text-xl font-bold tabular-nums mt-0.5', it.tone)}>{it.value}</div>
-          <div className="text-[11px] text-slate-400 mt-0.5">{it.hint}</div>
-        </div>
-      ))}
+      {items.map((it) => {
+        const active = status === it.status;
+        return (
+          <button
+            key={it.label}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onSelect(active ? 'All' : it.status)}
+            className={cn('text-left px-4 py-3 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-500', active ? 'bg-teal-50 shadow-[inset_0_-2px_0_0] shadow-teal-600' : 'bg-white hover:bg-slate-50')}
+          >
+            <div className="text-xs font-medium text-slate-500">{it.label}</div>
+            <div className={cn('text-xl font-bold tabular-nums mt-0.5', it.value ? it.warn || 'text-slate-900' : 'text-slate-900')}>{it.value}</div>
+            <div className="text-[11px] text-slate-400 mt-0.5">{it.hint}</div>
+          </button>
+        );
+      })}
     </div>
   );
 };
@@ -1114,8 +1151,12 @@ export const Inventory = () => {
     invApi.dosageForms()
       .then((forms) => live && setLookups((p) => ({ ...p, forms })))
       .catch(() => {}); // optional list: the standard forms still show
-    invApi.summary()
-      .then((s) => live && setSummary(s))
+    // Cards are counted with the same status filter the table uses, so a card always equals what
+    // the matching Status filter shows. ponytail: 5 small requests; switch back to invApi.summary()
+    // once sp_GetInventorySummary uses the list's status CASE (see DB follow-ups).
+    const countOf = (s) => invApi.medicines({ status: s, pageNumber: 1, pageSize: 1 }).then((r) => r.total);
+    Promise.all([countOf(), fetchLowStock({}).then((rows) => rows.length), countOf('Out of Stock'), countOf('Expiring Soon')])
+      .then(([total, low, out, expiring]) => live && setSummary({ total_medicines: total, low_stock: low, out_of_stock: out, expiring_soon: expiring }))
       .catch(() => live && setSummary(null));
     return () => { live = false; };
   }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1144,11 +1185,22 @@ export const Inventory = () => {
   const [pager, setPager] = useState({ key: pageKey, page: 1 });
   const page = pager.key === pageKey ? pager.page : 1;
   const setPage = (n) => setPager({ key: pageKey, page: n });
+  // size 0 = every row. "Low Stock" is merged from two server lists, so it is sorted and paged here.
+  const fetchList = async (pageNumber, size) => {
+    if (status !== 'Low Stock') {
+      const r = await invApi.medicines({ ...filters, pageNumber, pageSize: size });
+      return { rows: r.rows.map(toMedicine), total: r.total };
+    }
+    const get = SORT_VAL[sort.key] || SORT_VAL.name;
+    const dir = sort.dir === 'desc' ? -1 : 1;
+    const all = (await fetchLowStock(filters)).map(toMedicine).sort((a, b) => (get(a) < get(b) ? -dir : get(a) > get(b) ? dir : 0));
+    return { rows: size ? all.slice((pageNumber - 1) * size, pageNumber * size) : all, total: all.length };
+  };
   useEffect(() => {
     let live = true;
     setList((l) => ({ ...l, loading: true, error: '' }));
-    invApi.medicines({ ...filters, pageNumber: page, pageSize })
-      .then(({ rows, total }) => live && setList({ rows: rows.map(toMedicine), total, loading: false, error: '' }))
+    fetchList(page, pageSize)
+      .then(({ rows, total }) => live && setList({ rows, total, loading: false, error: '' }))
       .catch((e) => live && setList({ rows: [], total: 0, loading: false, error: apiErrorMessage(e, 'Could not load medicines.') }));
     return () => { live = false; };
   }, [pageKey, page, version]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1201,8 +1253,8 @@ export const Inventory = () => {
   const exportCsv = async () => {
     setExporting(true);
     try {
-      const { rows } = await invApi.medicines({ ...filters, pageNumber: 1, pageSize: 0 });
-      downloadCsv(`inventory-${new Date().toISOString().slice(0, 10)}.csv`, rows.map(toMedicine).map((m) => ({
+      const { rows } = await fetchList(1, 0);
+      downloadCsv(`inventory-${new Date().toISOString().slice(0, 10)}.csv`, rows.map((m) => ({
         ID: m.id, Medicine: m.name, Generic: m.genericName, Category: m.category, Form: m.form,
         Stock: m.stock, Unit: m.unit, 'Reorder level': m.reorderLevel, 'Nearest expiry': m.nearestExpiry || '',
         Status: displayStatus(m), Supplier: m.supplier, Location: m.location, 'Selling price': m.unitPrice ?? '',
@@ -1246,7 +1298,7 @@ export const Inventory = () => {
         </>}
       />
 
-      <SummaryStrip summary={summary} />
+      <SummaryStrip summary={summary} status={status} onSelect={setStatus} />
 
       {/* Search on its own line, filters underneath — lighter than the table. */}
       <div className="space-y-2.5 mb-4">
