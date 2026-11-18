@@ -33,9 +33,10 @@ export const AdminSidebar = ({ mobileOpen, setMobileOpen }) => {
     patientsTotal,
     doctors,
     pharmacists,
-    appointments,
+    appointmentCounts,
     billingRecords,
   } = useAdmin();
+  const activeAppointments = appointmentCounts.active;
 
   const handleLogout = () => {
     logout();
@@ -52,7 +53,6 @@ export const AdminSidebar = ({ mobileOpen, setMobileOpen }) => {
   const initials = getUserInitials(displayName);
 
   const pendingInvoices = billingRecords.filter((b) => b.status === 'Pending').length;
-  const activeAppointments = appointments.filter((a) => a.status === 'Scheduled' || a.status === 'In-Consultation').length;
 
   const coreModules = [
     { id: 'dashboard', label: 'Main Dashboard', icon: LayoutDashboard },

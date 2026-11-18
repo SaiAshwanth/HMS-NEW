@@ -1,5 +1,6 @@
 import axiosInstance from '../../../axios/axios';
 import { normalizeAppointment } from '../../../services/superAdminAppointmentService.js';
+import { fetchDepartments } from '../../../services/specialityDoctorService.js';
 
 // The appointments API takes dates as DD/MM/YYYY; <input type="date"> gives YYYY-MM-DD
 const toDDMMYYYY = (ymd) => {
@@ -144,7 +145,7 @@ export const normalizeDoctorRecord = (d) => {
   const opdEnd = hhmm(d.opdEndTime || d.endTime);
   const opdTimings = d.shiftTime || (opdStart && opdEnd ? `${opdStart} - ${opdEnd}` : '');
   // The DB renamed the doctor's Specialization column to Department (Nov 2026); read either until the API settles
-  const specialty = d.specialization || d.department || 'General Medicine';
+  const specialty = d.departmentName || d.specialization || d.department || 'General Medicine';
   const experience = Number(d.yearsOfExperience) || 0;
 
   return {
@@ -255,25 +256,22 @@ export const adminService = {
 
   /**
    * One page of doctors, searched and filtered on the server
-   * GET /api/v1/doctor-profiles?page=&pageSize=&search=&filter[Specialization]=
+   * GET /api/v1/doctor-profiles?page=&pageSize=&search=&filter[departmentName]=
    */
   getDoctorsPage: (opts) => getPage('/doctor-profiles', opts, normalizeDoctorRecord),
 
   /**
-   * Unique doctor specializations, A to Z
-   * GET /api/v1/doctors/specializations
+   * Department names for the doctor filter (same names filter[departmentName] matches)
+   * GET /api/v1/doctors/departments
    */
-  getSpecializations: async () => {
-    const res = await axiosInstance.get('/doctors/specializations');
-    return res.data?.data || [];
-  },
+  getSpecializations: async () => (await fetchDepartments()).map((d) => d.name),
 
   /**
    * Active doctors of one speciality (no paging, so the full list comes back)
-   * GET /api/v1/doctor-profiles?filter[Specialization]=
+   * GET /api/v1/doctor-profiles?filter[departmentName]=
    */
   getDoctorsBySpecialization: async (specialization) => {
-    const res = await axiosInstance.get('/doctor-profiles', { params: { 'filter[Specialization]': specialization } });
+    const res = await axiosInstance.get('/doctor-profiles', { params: { 'filter[departmentName]': specialization } });
     return (res.data?.data || []).map(camelKeys).map(normalizeDoctorRecord);
   },
 
@@ -337,9 +335,10 @@ export const adminService = {
    * POST /api/v1/admin/appointments  body: doctorId, patientId, appointmentDateTime (YYYY-MM-DDTHH:mm), appointmentType, reason
    * 409 = the time is no longer an Available slot. Response data: AppointmentId, Message (HTTP 201)
    */
-  bookAppointment: async ({ doctorId, patientId, appointmentDateTime, appointmentType, reason }) => {
+  bookAppointment: async ({ doctorId, departmentId, patientId, appointmentDateTime, appointmentType, reason }) => {
     const res = await axiosInstance.post('/admin/appointments', {
       doctorId: Number(doctorId),
+      departmentId: Number(departmentId) || departmentId,
       patientId: Number(patientId),
       appointmentDateTime,
       appointmentType: appointmentType || 'OPD',

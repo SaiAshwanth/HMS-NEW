@@ -13,6 +13,8 @@ export const Autocomplete = ({
   getOptionLabel = (opt) => (typeof opt === 'string' ? opt : opt?.label || opt?.name || ''),
   getOptionValue = (opt) => (typeof opt === 'string' ? opt : opt?.value ?? opt?.id ?? opt),
   getOptionSubtitle,
+  // Optional custom row: renderOption(option, { isSelected, isHighlighted }). Search still uses label + subtitle.
+  renderOption,
   placeholder = 'Type to search...',
   emptyOptionLabel,
   allowCustomInput = false,
@@ -273,7 +275,7 @@ export const Autocomplete = ({
           ref={listboxRef}
           role="listbox"
           onMouseDown={(e) => e.preventDefault()}
-          className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-xl z-50 max-h-56 overflow-y-auto py-1"
+          className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl shadow-slate-900/10 z-50 max-h-64 overflow-y-auto p-1 space-y-0.5"
         >
           {showEmptyOption && (
             <div
@@ -317,7 +319,7 @@ export const Autocomplete = ({
                   aria-selected={isSelected}
                   onClick={() => handleSelect(opt)}
                   onMouseEnter={() => setHighlightedIndex(itemIndex)}
-                  className={`px-3 py-2 text-xs cursor-pointer flex items-center justify-between transition-colors ${
+                  className={`px-3 py-2 text-xs cursor-pointer flex items-center justify-between rounded-lg transition-colors ${
                     isHighlighted
                       ? 'bg-teal-50 text-teal-900'
                       : isSelected
@@ -325,16 +327,20 @@ export const Autocomplete = ({
                       : 'text-slate-700 hover:bg-slate-50'
                   }`}
                 >
-                  <div className="flex flex-col min-w-0 pr-2">
-                    <span className={`truncate ${isSelected ? 'font-semibold text-teal-900' : ''}`}>
-                      {optLabel}
-                    </span>
-                    {subtitle && (
-                      <span className="text-[11px] text-slate-500 font-normal truncate mt-0.5">
-                        {subtitle}
+                  {renderOption ? (
+                    <div className="min-w-0 flex-1 pr-2">{renderOption(opt, { isSelected, isHighlighted })}</div>
+                  ) : (
+                    <div className="flex flex-col min-w-0 pr-2">
+                      <span className={`truncate ${isSelected ? 'font-semibold text-teal-900' : ''}`}>
+                        {optLabel}
                       </span>
-                    )}
-                  </div>
+                      {subtitle && (
+                        <span className="text-[11px] text-slate-500 font-normal truncate mt-0.5">
+                          {subtitle}
+                        </span>
+                      )}
+                    </div>
+                  )}
                   {isSelected && <Check className="w-3.5 h-3.5 text-teal-600 shrink-0 ml-2" />}
                 </div>
               );

@@ -44,7 +44,7 @@ export const AdminDashboardOverview = () => {
     loadingPharmacists,
     pharmacistsError,
     pharmacistsStatus,
-    appointments,
+    appointmentCounts,
     billingRecords,
     auditLogs,
     setActiveModule,
@@ -65,9 +65,7 @@ export const AdminDashboardOverview = () => {
   const totalPatients = patientsTotal;
   const totalDoctors = doctors.length;
   const totalPharmacists = pharmacists.length;
-  const scheduledAppointments = appointments.filter(
-    (a) => a.status === 'Scheduled' || a.status === 'In-Consultation'
-  ).length;
+  const scheduledAppointments = appointmentCounts.active; // Scheduled, Booked, Rescheduled, In Consultation
 
   const totalBilling = billingRecords.reduce((sum, item) => sum + (item.amount || 0), 0);
 
@@ -229,13 +227,13 @@ export const AdminDashboardOverview = () => {
           </div>
           <div className="flex items-baseline gap-2">
             <span className="text-2xl font-bold font-mono text-slate-900 tabular-nums">
-              {appointments.length}
+              {appointmentCounts.total}
             </span>
             <span className="text-xs text-slate-500">appointments</span>
           </div>
           <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-1 text-xs text-slate-500 min-w-0">
             <span className="text-amber-700 font-medium truncate">{scheduledAppointments} Active Visits</span>
-            <span className="text-[11px] font-mono shrink-0">No API yet</span>
+            <span className="text-[11px] font-mono shrink-0">GET /admin/appointments</span>
           </div>
         </div>
       </div>
@@ -523,7 +521,7 @@ export const AdminDashboardOverview = () => {
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                   <span className="text-slate-700 font-medium">OPD Consultation Queue</span>
                 </div>
-                <span className="font-mono text-[11px] text-slate-500">{appointments.length} Tokens</span>
+                <span className="font-mono text-[11px] text-slate-500">{appointmentCounts.active} Tokens</span>
               </div>
             </div>
 
