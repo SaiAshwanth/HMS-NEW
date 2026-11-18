@@ -4214,19 +4214,16 @@ export const PatientRegistrationModal = () => {
                 <label className="block text-xs font-semibold text-slate-800 mb-1">
                   Gender <span className="text-rose-500">*</span>
                 </label>
-                <select
+                <Autocomplete
                   name="gender"
                   value={gender}
-                  onChange={event => {
-                    setGender(event.target.value);
+                  onChange={v => {
+                    setGender(v);
                     clearServerError('gender');
                   }}
-                  className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
-                >
-                  <option value="Male">Male</option>
-                  <option value="Female">Female</option>
-                  <option value="Other">Other</option>
-                </select>
+                  options={['Male', 'Female', 'Other']}
+                  placeholder="Select Gender"
+                />
                 {errors.gender && (
                   <p className="text-[11px] text-rose-500 mt-1">{errors.gender}</p>
                 )}
@@ -4388,22 +4385,12 @@ export const PatientRegistrationModal = () => {
                 <label className="block text-xs font-semibold text-slate-800 mb-1">
                   Relationship to Patient <span className="text-rose-500">*</span>
                 </label>
-                <select
+                <Autocomplete
                   value={relativeRelation}
-                  onChange={event => setRelativeRelation(event.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
-                >
-                  <option value="Spouse">Spouse</option>
-                  <option value="Father">Father</option>
-                  <option value="Mother">Mother</option>
-                  <option value="Son">Son</option>
-                  <option value="Daughter">Daughter</option>
-                  <option value="Brother">Brother</option>
-                  <option value="Sister">Sister</option>
-                  <option value="Legal Guardian">Legal Guardian</option>
-                  <option value="Friend / Caregiver">Friend / Caregiver</option>
-                  <option value="Other Relative">Other Relative</option>
-                </select>
+                  onChange={v => setRelativeRelation(v)}
+                  options={['Spouse', 'Father', 'Mother', 'Son', 'Daughter', 'Brother', 'Sister', 'Legal Guardian', 'Friend / Caregiver', 'Other Relative']}
+                  placeholder="Select Relation"
+                />
               </div>
 
               {/* Relative Phone */}
@@ -4447,30 +4434,27 @@ export const PatientRegistrationModal = () => {
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Blood Group <span className="text-rose-500">*</span>
                 </label>
-                <select
+                <Autocomplete
                   name="bloodGroup"
                   value={bloodGroup}
-                  onChange={event => {
-                    setBloodGroup(event.target.value);
+                  onChange={v => {
+                    setBloodGroup(v);
                     clearServerError('bloodGroup');
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-medium ${
-                    errors.bloodGroup
-                      ? 'border-rose-400 bg-rose-50/20'
-                      : 'border-slate-200 focus:border-teal-600'
-                  }`}
-                >
-                  <option value="">-- Select Blood Group --</option>
-                  <option value="A+">A+ (A Positive)</option>
-                  <option value="A-">A- (A Negative)</option>
-                  <option value="B+">B+ (B Positive)</option>
-                  <option value="B-">B- (B Negative)</option>
-                  <option value="AB+">AB+ (AB Positive)</option>
-                  <option value="AB-">AB- (AB Negative)</option>
-                  <option value="O+">O+ (O Positive)</option>
-                  <option value="O-">O- (O Negative)</option>
-                  <option value="Unknown / Not Tested">Unknown / Pending Lab Confirmation</option>
-                </select>
+                  options={[
+                    { value: 'A+', label: 'A+ (A Positive)' },
+                    { value: 'A-', label: 'A- (A Negative)' },
+                    { value: 'B+', label: 'B+ (B Positive)' },
+                    { value: 'B-', label: 'B- (B Negative)' },
+                    { value: 'AB+', label: 'AB+ (AB Positive)' },
+                    { value: 'AB-', label: 'AB- (AB Negative)' },
+                    { value: 'O+', label: 'O+ (O Positive)' },
+                    { value: 'O-', label: 'O- (O Negative)' },
+                    { value: 'Unknown / Not Tested', label: 'Unknown / Pending Lab Confirmation' },
+                  ]}
+                  placeholder="-- Select Blood Group --"
+                  error={Boolean(errors.bloodGroup)}
+                />
                 {errors.bloodGroup && (
                   <p className="text-[11px] text-rose-500 mt-1">{errors.bloodGroup}</p>
                 )}
@@ -4557,18 +4541,19 @@ export const PatientRegistrationModal = () => {
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Admission Type <span className="text-rose-500">*</span>
                 </label>
-                <select
+                <Autocomplete
                   value={admissionType}
-                  onChange={event => {
-                    setAdmissionType(event.target.value);
+                  onChange={v => {
+                    setAdmissionType(v || 'OPD');
                     setSelectedBed('');
                   }}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
-                >
-                  <option value="OPD">Outpatient (OPD)</option>
-                  <option value="Inpatient">Inpatient Admission (IPD)</option>
-                  <option value="Emergency">Trauma / Emergency Admission</option>
-                </select>
+                  options={[
+                    { value: 'OPD', label: 'Outpatient (OPD)' },
+                    { value: 'Inpatient', label: 'Inpatient Admission (IPD)' },
+                    { value: 'Emergency', label: 'Trauma / Emergency Admission' },
+                  ]}
+                  placeholder="Select Admission Type"
+                />
               </div>
 
               {/* Ward Bed */}
@@ -4577,18 +4562,15 @@ export const PatientRegistrationModal = () => {
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Allocate Ward Bed (Available: {availableBeds.length} beds)
                   </label>
-                  <select
+                  <Autocomplete
                     value={selectedBed}
-                    onChange={event => setSelectedBed(event.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 font-mono"
-                  >
-                    <option value="">-- Select Available Ward Bed --</option>
-                    {availableBeds.map(bed => (
-                      <option key={bed.id} value={`${bed.ward} - ${bed.bedNumber}`}>
-                        {bed.ward} — Bed #{bed.bedNumber} (Sanitized)
-                      </option>
-                    ))}
-                  </select>
+                    onChange={v => setSelectedBed(v)}
+                    options={availableBeds.map(bed => ({
+                      value: `${bed.ward} - ${bed.bedNumber}`,
+                      label: `${bed.ward} — Bed #${bed.bedNumber} (Sanitized)`,
+                    }))}
+                    placeholder="-- Select Available Ward Bed --"
+                  />
                   {availableBeds.length === 0 && (
                     <p className="text-[11px] text-rose-500 mt-1">
                       No available beds at the moment.

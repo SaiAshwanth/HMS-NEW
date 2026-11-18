@@ -17,6 +17,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
+import { Autocomplete } from './Autocomplete.jsx';
 import { PhoneInput } from './PhoneInput.jsx';
 import { TimeRangePicker } from './TimeRangePicker.jsx';
 import { useFormValidation } from '../hooks/useFormValidation.js';
@@ -665,21 +666,17 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Gender <span className="text-rose-500">*</span>
                 </label>
-                <select
+                <Autocomplete
                   name="gender"
                   value={gender}
-                  onChange={(e) => {
-                    setGender(e.target.value);
+                  onChange={(v) => {
+                    setGender(v);
                     if (serverErrors.gender) setErrors((prev) => ({ ...prev, gender: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-medium ${errors.gender ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-200 focus:border-teal-600 text-slate-800'
-                    }`}
-                >
-                  <option value="">Select Gender</option>
-                  <option value="Male">Male</option>
-                  <option value="Female">Female</option>
-                  <option value="Other">Other</option>
-                </select>
+                  options={['Male', 'Female', 'Other']}
+                  placeholder="Select Gender"
+                  error={Boolean(errors.gender)}
+                />
                 {errors.gender && <p className="text-[11px] text-rose-500 mt-1">{errors.gender}</p>}
               </div>
 
@@ -694,38 +691,25 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                     </span>
                   )}
                 </div>
-                <select
+                <Autocomplete
                   name="specialty"
                   value={specialty}
-                  disabled={isLoadingSpecialities}
-                  onChange={(e) => {
-                    setSpecialty(e.target.value);
+                  onChange={(v) => {
+                    setSpecialty(v);
                     if (serverErrors.specialty) setErrors((prev) => ({ ...prev, specialty: '' }));
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-medium ${
-                    errors.specialty || specialitiesError ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                  } ${isLoadingSpecialities ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
-                >
-                  {isLoadingSpecialities ? (
-                    <option value="">Loading specialities from server...</option>
-                  ) : specialitiesError ? (
-                    <option value="">Error loading specialities</option>
-                  ) : specialities.length === 0 ? (
-                    <option value="">No specialities available</option>
-                  ) : (
-                    <>
-                      <option value="">Select Speciality</option>
-                      {specialty && !specialities.includes(specialty) && (
-                        <option value={specialty}>{specialty}</option>
-                      )}
-                      {specialities.map((dept) => (
-                        <option key={dept} value={dept}>
-                          {dept}
-                        </option>
-                      ))}
-                    </>
-                  )}
-                </select>
+                  // keep a saved department that is no longer in the list selectable
+                  options={specialty && !specialities.includes(specialty) ? [specialty, ...specialities] : specialities}
+                  placeholder={
+                    isLoadingSpecialities
+                      ? 'Loading specialities from server...'
+                      : specialitiesError
+                      ? 'Error loading specialities'
+                      : 'Select Speciality'
+                  }
+                  disabled={isLoadingSpecialities}
+                  error={Boolean(errors.specialty || specialitiesError)}
+                />
                 {errors.specialty && <p className="text-[11px] text-rose-500 mt-1">{errors.specialty}</p>}
                 {specialitiesError && (
                   <p className="text-[11px] text-rose-500 mt-1 flex items-center gap-1">
@@ -952,16 +936,12 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Duty Status
                 </label>
-                <select
+                <Autocomplete
                   value={status}
-                  onChange={(e) => setStatus(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
-                >
-                  <option value="On Duty">On Duty</option>
-                  <option value="Available">Available</option>
-                  <option value="In Surgery">In Surgery</option>
-                  <option value="Off Duty">Off Duty</option>
-                </select>
+                  onChange={(v) => setStatus(v || 'On Duty')}
+                  options={['On Duty', 'Available', 'In Surgery', 'Off Duty']}
+                  placeholder="Select Duty Status"
+                />
               </div>
 
               <div className="sm:col-span-2">

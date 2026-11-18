@@ -32,7 +32,6 @@ import {
   superAdminAppointmentService,
   extractApiError,
   formatDateOnly,
-  formatLocalDateTime,
 } from '../../../services/superAdminAppointmentService.js';
 import { formatPersonName, formatDoctorDisplayName } from '../../../utils/format.jsx';
 import { SuperAdminBookAppointmentModal } from './SuperAdminBookAppointmentModal.jsx';
@@ -140,10 +139,6 @@ export const AppointmentsView = () => {
 
   // Reschedule Modal state (PATCH /superadmin/appointments/:id/reschedule)
   const [rescheduleAppointmentItem, setRescheduleAppointmentItem] = useState(null);
-  const [submittingReschedule, setSubmittingReschedule] = useState(false);
-  const [rescheduleForm, setRescheduleForm] = useState({ newAppointmentDateTime: '' });
-  const [rescheduleFieldErrors, setRescheduleFieldErrors] = useState({});
-  const [rescheduleGeneralError, setRescheduleGeneralError] = useState('');
 
   // Status Change Modal state (PATCH /superadmin/appointments/:id/status)
   const [statusAppointmentItem, setStatusAppointmentItem] = useState(null);
@@ -385,78 +380,8 @@ export const AppointmentsView = () => {
     }
   };
 
-  // Open Reschedule Modal
-  const handleOpenRescheduleModal = (apt) => {
-    setRescheduleAppointmentItem(apt);
-    const existingDate = apt.appointmentDateTime ? formatLocalDateTime(apt.appointmentDateTime) : '';
-    setRescheduleForm({
-      newAppointmentDateTime: existingDate || formatLocalDateTime(new Date()),
-    });
-    setRescheduleFieldErrors({});
-    setRescheduleGeneralError('');
-  };
-
-  // Submit Reschedule (PATCH /superadmin/appointments/:id/reschedule)
-  const handleRescheduleSubmit = async (e) => {
-    e.preventDefault();
-    if (!rescheduleAppointmentItem) return;
-
-    setRescheduleFieldErrors({});
-    setRescheduleGeneralError('');
-
-    if (!rescheduleForm.newAppointmentDateTime || String(rescheduleForm.newAppointmentDateTime).trim() === '') {
-      setRescheduleFieldErrors({ newAppointmentDateTime: 'New Appointment Date & Time is required.' });
-      return;
-    }
-
-    setSubmittingReschedule(true);
-    try {
-      const newTime = rescheduleForm.newAppointmentDateTime.trim();
-      const res = await superAdminAppointmentService.rescheduleAppointment(
-        rescheduleAppointmentItem.id,
-        newTime
-      );
-
-      if (showToast) {
-        showToast(
-          'Appointment Rescheduled',
-          res.message || `Appointment #${rescheduleAppointmentItem.id} rescheduled to ${newTime}.`,
-          'success'
-        );
-      }
-      if (logAudit) {
-        logAudit(
-          'Clinical',
-          'SuperAdmin Rescheduled Appointment',
-          `Rescheduled appointment #${rescheduleAppointmentItem.id} to ${newTime}`
-        );
-      }
-
-      setRescheduleAppointmentItem(null);
-      if (detailAppointment && detailAppointment.id === rescheduleAppointmentItem.id) {
-        setDetailAppointment((prev) => ({ ...prev, appointmentDateTime: newTime, Status: 'Scheduled', status: 'Scheduled' }));
-      }
-      await fetchAppointments();
-    } catch (err) {
-      const parsed = extractApiError(err, 'Failed to reschedule appointment.');
-      if (parsed.fieldErrors && Object.keys(parsed.fieldErrors).length > 0) {
-        setRescheduleFieldErrors(parsed.fieldErrors);
-      }
-      setRescheduleGeneralError(parsed.message);
-
-      if (parsed.status === 404) {
-        setRescheduleAppointmentItem(null);
-        fetchAppointments();
-      }
-
-      if (showToast) {
-        const title = parsed.status === 409 ? 'Slot Conflict' : parsed.status === 422 ? 'Invalid Date/Time' : 'Reschedule Error';
-        showToast(title, parsed.message, 'error');
-      }
-    } finally {
-      setSubmittingReschedule(false);
-    }
-  };
+  // Reschedule opens the shared Book Appointment popup in reschedule mode (step 1 and the doctor locked)
+  const handleOpenRescheduleModal = (apt) => setRescheduleAppointmentItem(apt);
 
   // Open Status Change Modal
   const handleOpenStatusModal = (apt) => {
@@ -1158,6 +1083,14 @@ export const AppointmentsView = () => {
         onBooked={() => fetchAppointments()}
       />
 
+      {/* Reschedule: same popup; patient, visit details and doctor filled in and locked, pick a new date and slot */}
+      <SuperAdminBookAppointmentModal
+        isOpen={Boolean(rescheduleAppointmentItem)}
+        rescheduleAppointment={rescheduleAppointmentItem}
+        onClose={() => setRescheduleAppointmentItem(null)}
+        onBooked={() => fetchAppointments()}
+      />
+
       {/* =========================================================================
           MODAL 2: Appointment Details (GET /superadmin/appointments/:id)
       ========================================================================= */}
@@ -1280,104 +1213,6 @@ export const AppointmentsView = () => {
                 </div>
               </div>
             )}
-          </div>
-        </div>
-      )}
-
-      {/* =========================================================================
-          MODAL 3: Reschedule Appointment (PATCH /superadmin/appointments/:id/reschedule)
-      ========================================================================= */}
-      {rescheduleAppointmentItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
-          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 p-4 sm:p-6 w-full max-w-md flex flex-col max-h-[calc(100dvh-2rem)] overflow-hidden my-auto">
-            <div className="flex items-center justify-between border-b pb-3 shrink-0">
-              <div className="min-w-0 pr-2">
-                <h3 className="text-sm font-bold text-slate-900 truncate">Reschedule Consultation Token</h3>
-                <span className="text-[10px] text-slate-500 font-mono">
-                  PATCH /superadmin/appointments/{rescheduleAppointmentItem.id}/reschedule
-                </span>
-              </div>
-              <button
-                onClick={() => setRescheduleAppointmentItem(null)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded-md cursor-pointer shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {rescheduleGeneralError && (
-              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 flex items-start gap-2 mt-3 shrink-0">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{rescheduleGeneralError}</span>
-              </div>
-            )}
-
-            {/* Current summary */}
-            <div className="p-3 bg-slate-50 rounded-lg text-xs space-y-1 border border-slate-100 mt-3 shrink-0">
-              <div className="text-slate-500">
-                Patient: <span className="font-semibold text-slate-800">{formatPersonName(rescheduleAppointmentItem.patientName)}</span>
-              </div>
-              <div className="text-slate-500">
-                Doctor: <span className="font-semibold text-slate-800">{formatDoctorDisplayName(rescheduleAppointmentItem.doctorName)}</span>
-              </div>
-              <div className="text-slate-500">
-                Current Time:{' '}
-                <span className="font-mono text-slate-800">
-                  {formatDisplayDateTime(rescheduleAppointmentItem.appointmentDateTime).date} at{' '}
-                  {formatDisplayDateTime(rescheduleAppointmentItem.appointmentDateTime).time}
-                </span>
-              </div>
-            </div>
-
-            <form onSubmit={handleRescheduleSubmit} className="space-y-3.5 text-xs overflow-y-auto flex-1 min-h-0 pt-3">
-              <div>
-                <label className="font-semibold text-slate-700 block mb-1">
-                  New Appointment Date & Time <span className="text-rose-500">*</span>{' '}
-                  <span className="text-slate-400 font-normal font-mono">(YYYY-MM-DDTHH:mm)</span>
-                </label>
-                <input
-                  type="datetime-local"
-                  required
-                  value={rescheduleForm.newAppointmentDateTime}
-                  onChange={(e) => setRescheduleForm({ newAppointmentDateTime: e.target.value })}
-                  className={`w-full p-2 bg-slate-50 border rounded-lg font-mono ${
-                    rescheduleFieldErrors.newAppointmentDateTime
-                      ? 'border-rose-400 bg-rose-50/20'
-                      : 'border-slate-200'
-                  }`}
-                />
-                {rescheduleFieldErrors.newAppointmentDateTime && (
-                  <p className="text-[11px] text-rose-600 mt-1 font-medium">
-                    {rescheduleFieldErrors.newAppointmentDateTime}
-                  </p>
-                )}
-              </div>
-
-              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-3 border-t shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setRescheduleAppointmentItem(null)}
-                  disabled={submittingReschedule}
-                  className="px-3.5 py-2 font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submittingReschedule}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
-                >
-                  {submittingReschedule ? (
-                    <>
-                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                      <span>Rescheduling...</span>
-                    </>
-                  ) : (
-                    <span>Confirm Reschedule</span>
-                  )}
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       )}

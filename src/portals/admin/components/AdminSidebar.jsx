@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -19,7 +19,6 @@ import {
   X,
 } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
-import adminService from '../services/adminService';
 import { useAuth } from '../../../features/auth/hooks/useAuth';
 import { getUserDisplayName, formatRoleLabel, getUserInitials } from '../../../utils/format.jsx';
 
@@ -34,24 +33,10 @@ export const AdminSidebar = ({ mobileOpen, setMobileOpen }) => {
     patientsTotal,
     doctors,
     pharmacists,
-    appointmentsVersion,
+    appointmentCounts,
     billingRecords,
   } = useAdmin();
-
-  // Active appointments count from the server (one tiny page per open status, summing meta.total);
-  // reloads after a booking. ponytail: 4 calls, swap for a summary/counts API when the backend adds one.
-  const [activeAppointments, setActiveAppointments] = useState(0);
-  useEffect(() => {
-    let alive = true;
-    Promise.all(
-      ['Scheduled', 'Booked', 'Rescheduled', 'In Consultation'].map((status) =>
-        adminService.getAppointmentsPage({ page: 1, pageSize: 1, status }).then((r) => r.total).catch(() => 0)
-      )
-    ).then((totals) => alive && setActiveAppointments(totals.reduce((a, b) => a + b, 0)));
-    return () => {
-      alive = false;
-    };
-  }, [appointmentsVersion]);
+  const activeAppointments = appointmentCounts.active;
 
   const handleLogout = () => {
     logout();
