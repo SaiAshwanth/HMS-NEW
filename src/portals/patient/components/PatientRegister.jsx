@@ -57,6 +57,9 @@ const PatientRegister = ({ onClose, isStandalone = false }) => {
   const [usernameMsg, setUsernameMsg] = useState('');
   const [usernameTaken, setUsernameTaken] = useState(false);
   const [isCheckingUsername, setIsCheckingUsername] = useState(false);
+  const [patientMsg, setPatientMsg] = useState('');
+  const [patientExists, setPatientExists] = useState(false);
+  const [isCheckingPatient, setIsCheckingPatient] = useState(false);
 
 
   useEffect(() => {
@@ -661,7 +664,7 @@ const PatientRegister = ({ onClose, isStandalone = false }) => {
                     onChange={handleChange}
                     onBlur={handleBlur}
                     placeholder="Full Name (First and Last name)"
-                    className={`${inputCls} ${getFieldError('fullName') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500 focus:ring-rose-500/20' : ''}`}
+                    className={`${inputCls} ${(getFieldError('firstName') || getFieldError('fullName')) ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500 focus:ring-rose-500/20' : ''}`}
                   />
                   {getFieldError('firstName') && (
                     <p className="text-xs text-rose-600 mt-1 font-medium">{getFieldError('firstName')}</p>
@@ -738,8 +741,8 @@ const PatientRegister = ({ onClose, isStandalone = false }) => {
                   </label>
                   <div
                     className={`flex items-center w-full bg-slate-50 border rounded-xl overflow-hidden focus-within:bg-white focus-within:ring-2 transition-all ${getFieldError('phone')
-                        ? 'border-rose-400 bg-rose-50/20 focus-within:border-rose-500 focus-within:ring-rose-500/20'
-                        : 'border-slate-200 focus-within:border-teal-500 focus-within:ring-teal-500/20'
+                      ? 'border-rose-400 bg-rose-50/20 focus-within:border-rose-500 focus-within:ring-rose-500/20'
+                      : 'border-slate-200 focus-within:border-teal-500 focus-within:ring-teal-500/20'
                       }`}
                   >
                     <span className="pl-3.5 pr-2 py-2.5 text-xs font-bold font-mono text-slate-600 select-none bg-slate-100/70 border-r border-slate-200">
@@ -870,8 +873,8 @@ const PatientRegister = ({ onClose, isStandalone = false }) => {
                 </label>
                 <div
                   className={`flex items-center w-full bg-slate-50 border rounded-xl overflow-hidden focus-within:bg-white focus-within:ring-2 transition-all ${getFieldError('relativePhone')
-                      ? 'border-rose-400 bg-rose-50/20 focus-within:border-rose-500 focus-within:ring-rose-500/20'
-                      : 'border-slate-200 focus-within:border-teal-500 focus-within:ring-teal-500/20'
+                    ? 'border-rose-400 bg-rose-50/20 focus-within:border-rose-500 focus-within:ring-rose-500/20'
+                    : 'border-slate-200 focus-within:border-teal-500 focus-within:ring-teal-500/20'
                     }`}
                 >
                   <span className="pl-3.5 pr-2 py-2.5 text-xs font-bold font-mono text-slate-600 select-none bg-slate-100/70 border-r border-slate-200">
@@ -924,8 +927,8 @@ const PatientRegister = ({ onClose, isStandalone = false }) => {
                     onChange={handleChange}
                     onBlur={handleBlur}
                     className={`w-full px-3.5 py-2.5 bg-slate-50 border rounded-xl text-sm text-slate-800 focus:bg-white focus:ring-2 outline-none transition-all cursor-pointer ${getFieldError('bloodGroup')
-                        ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500 focus:ring-rose-500/20'
-                        : 'border-slate-200 focus:border-teal-500 focus:ring-teal-500/20'
+                      ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500 focus:ring-rose-500/20'
+                      : 'border-slate-200 focus:border-teal-500 focus:ring-teal-500/20'
                       }`}
                   >
                     <option value="">-- Select Blood Group --</option>

@@ -2,34 +2,18 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { usePatient } from '../context/PatientContext';
 import { patientService } from '../services/patientService';
-import { formatSlotTo12h } from './BookAppointment';
-import { Calendar, Clock, Video, MapPin, FileText, XCircle, RefreshCw, X, ArrowRight, Home, AlertCircle, CheckCircle2 } from 'lucide-react';
+import {
+  DoctorSlotGrid,
+  formatSlotTo12h,
+  formatSlotTo24h,
+  getLocalDateStr,
+  processDoctorSlots,
+} from './DoctorSlotGrid';
+import { Calendar, Clock, Video, MapPin, FileText, XCircle, RefreshCw, X, ArrowRight, Home, AlertCircle, CheckCircle2, ShieldAlert } from 'lucide-react';
 
 const PRIMARY = '#0D9488';
 const PRIMARY_DARK = '#0F766E';
 const ff = "'Plus Jakarta Sans', system-ui, sans-serif";
-
-const formatSlotTo24h = (dateStr, slotStr) => {
-  if (!dateStr || !slotStr) return `${dateStr || ''}T10:00`;
-  const clean = String(slotStr).trim();
-  const timeMatch = clean.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
-  if (timeMatch) {
-    const h = timeMatch[1].padStart(2, '0');
-    const m = timeMatch[2];
-    return `${dateStr}T${h}:${m}`;
-  }
-  const match = clean.match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
-  if (match) {
-    let h = parseInt(match[1], 10);
-    const m = match[2];
-    const period = match[3].toUpperCase();
-    if (period === 'PM' && h < 12) h += 12;
-    if (period === 'AM' && h === 12) h = 0;
-    const h24 = String(h).padStart(2, '0');
-    return `${dateStr}T${h24}:${m}`;
-  }
-  return `${dateStr}T${clean}`;
-};
 
 const MyAppointments = () => {
   const {
@@ -45,6 +29,7 @@ const MyAppointments = () => {
   const [cancellingId, setCancellingId] = useState(null);
   const [cancelError, setCancelError] = useState('');
   const [cancelModalAppt, setCancelModalAppt] = useState(null);
+  const [cancelStep, setCancelStep] = useState(1);
   const [summaryNotesAppt, setSummaryNotesAppt] = useState(null);
 
   // Reschedule state
@@ -61,27 +46,32 @@ const MyAppointments = () => {
   const handleOpenReschedule = (apt) => {
     setRescheduleError('');
     setRescheduleSuccessMsg('');
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    const tomorrowStr = tomorrow.toISOString().split('T')[0];
+    setRescheduleNoSlotsMsg('');
     setRescheduleModalAppt(apt);
-    setNewRescheduleDate(tomorrowStr);
+    setNewRescheduleDate('');
     setNewRescheduleSlot('');
     setRescheduleSlots([]);
   };
 
-  // Fetch live 15-minute slots for doctor and selected new date
+  // Fetch live 15-minute slots for doctor ONLY after user selects a new date
   // Specification: API 2 GET /api/v1/doctor-availability/{DoctorId}/slots?date=YYYY-MM-DD
-  // Show only the times where SlotStatus is Available.
+  // Uses the same slot logic as Appointment Booking: shows all slots and renders Booked slots disabled/blocked.
   // Doctor not working that day: "data": [] (show "No slots on this day")
   useEffect(() => {
-    if (!rescheduleModalAppt || !newRescheduleDate) return;
+    if (!rescheduleModalAppt || !newRescheduleDate) {
+      setRescheduleSlots([]);
+      setRescheduleNoSlotsMsg('');
+      setNewRescheduleSlot('');
+      setIsLoadingRescheduleSlots(false);
+      return;
+    }
 
     let isMounted = true;
     const fetchSlots = async () => {
       setIsLoadingRescheduleSlots(true);
       setRescheduleNoSlotsMsg('');
       setRescheduleError('');
+      setNewRescheduleSlot('');
       try {
         const docId =
           rescheduleModalAppt.DoctorId ||
@@ -108,39 +98,15 @@ const MyAppointments = () => {
           return;
         }
 
-        const isToday = newRescheduleDate === new Date().toISOString().split('T')[0];
-        const now = new Date();
-        const currentHour = now.getHours();
-        const currentMinute = now.getMinutes();
+        const processedSlots = processDoctorSlots(slots, newRescheduleDate);
+        setRescheduleSlots(processedSlots);
 
-        // Filter: Keep ONLY Available slots. If today, filter out past slots to prevent 400
-        const availableOnly = (slots || [])
-          .filter((s) => {
-            const status = (s.SlotStatus || s.slotStatus || '').trim().toLowerCase();
-            if (status !== 'available') return false;
-
-            const rawTime = (s.SlotTime || s.slotTime || '').trim();
-            if (isToday && rawTime) {
-              const [h, m] = rawTime.split(':').map(Number);
-              if (h < currentHour || (h === currentHour && m <= currentMinute)) {
-                return false;
-              }
-            }
-            return true;
-          })
-          .map((s) => {
-            const rawTime = (s.SlotTime || s.slotTime || '').slice(0, 5); // Ensure HH:mm
-            const display12h = formatSlotTo12h(rawTime);
-            return { rawTime, display12h };
-          });
-
-        setRescheduleSlots(availableOnly);
-
-        if (availableOnly.length === 0) {
+        if (processedSlots.length === 0) {
           setRescheduleNoSlotsMsg('No available slots on this day. Please pick another date.');
           setNewRescheduleSlot('');
         } else {
-          setNewRescheduleSlot(availableOnly[0].rawTime);
+          const firstAvailable = processedSlots.find((s) => !s.isBooked);
+          setNewRescheduleSlot(firstAvailable ? firstAvailable.rawTime : '');
         }
       } catch (err) {
         if (!isMounted) return;
@@ -167,6 +133,14 @@ const MyAppointments = () => {
     if (!rescheduleModalAppt) return;
     if (!newRescheduleSlot) {
       setRescheduleError('Please select an available time slot.');
+      return;
+    }
+
+    const pickedSlot = rescheduleSlots.find(
+      (s) => s.rawTime === newRescheduleSlot || s.display12h === newRescheduleSlot
+    );
+    if (pickedSlot?.isBooked) {
+      setRescheduleError('This slot is already booked. Please select an available time slot.');
       return;
     }
 
@@ -217,21 +191,36 @@ const MyAppointments = () => {
 
   const filteredAppointments = (appointments || []).filter((apt) => {
     if (!apt) return false;
+    const status = String(apt.status || '').trim().toLowerCase();
     if (activeFilter === 'All') return true;
-    if (activeFilter === 'Scheduled') return apt.status === 'Scheduled' || apt.status === 'Rescheduled' || apt.status === 'Upcoming';
-    if (activeFilter === 'Rescheduled') return apt.status === 'Rescheduled';
-    if (activeFilter === 'Completed') return apt.status === 'Completed';
-    if (activeFilter === 'Cancelled') return apt.status === 'Cancelled';
-    return apt.status === activeFilter;
+    if (activeFilter === 'Scheduled') return status === 'scheduled';
+    if (activeFilter === 'Rescheduled') return status === 'rescheduled';
+    if (activeFilter === 'Completed') return status === 'completed';
+    if (activeFilter === 'Cancelled') return status === 'cancelled';
+    return status === activeFilter.toLowerCase();
   });
 
   const handleOpenCancel = (apt) => {
     setCancelError('');
+    setCancelStep(1);
     setCancelModalAppt(apt);
   };
 
+  const handleCloseCancelModal = () => {
+    if (cancellingId) return;
+    setCancelModalAppt(null);
+    setCancelStep(1);
+    setCancelError('');
+  };
+
+  const handleProceedToFinalCancel = () => {
+    if (!cancelModalAppt || cancellingId) return;
+    setCancelError('');
+    setCancelStep(2);
+  };
+
   const handleConfirmCancel = async () => {
-    if (!cancelModalAppt) return;
+    if (!cancelModalAppt || cancelStep !== 2) return;
     setCancelError('');
 
     const idToCancel = cancelModalAppt.rawId || cancelModalAppt.appointmentId || cancelModalAppt.id;
@@ -240,6 +229,7 @@ const MyAppointments = () => {
       await cancelAppointment(idToCancel);
       await fetchAppointments({ force: true });
       setCancelModalAppt(null);
+      setCancelStep(1);
     } catch (err) {
       setCancelError(err.message || 'Failed to cancel appointment. Please try again.');
     } finally {
@@ -519,10 +509,34 @@ const MyAppointments = () => {
                 <label className="block text-[10.5px] font-mono font-bold text-slate-700 uppercase tracking-[0.15em] mb-1.5">
                   Select New Consultation Date
                 </label>
+                <div className="grid grid-cols-3 gap-2 mb-2">
+                  {[
+                    { label: 'Today', date: getLocalDateStr(0) },
+                    { label: 'Tomorrow', date: getLocalDateStr(1) },
+                    { label: 'In 2 Days', date: getLocalDateStr(2) },
+                  ].map((item) => {
+                    const isPicked = newRescheduleDate === item.date;
+                    return (
+                      <button
+                        key={item.label}
+                        type="button"
+                        onClick={() => setNewRescheduleDate(item.date)}
+                        className="py-1.5 px-2 rounded-xl text-[10px] font-mono font-bold uppercase tracking-wide border transition-all cursor-pointer text-center"
+                        style={
+                          isPicked
+                            ? { background: PRIMARY, color: 'white', borderColor: PRIMARY }
+                            : { background: 'white', color: '#475569', borderColor: '#e2e8f0' }
+                        }
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
                 <input
                   type="date"
                   required
-                  min={new Date().toISOString().split('T')[0]}
+                  min={getLocalDateStr(0)}
                   value={newRescheduleDate}
                   onChange={(e) => setNewRescheduleDate(e.target.value)}
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 cursor-pointer"
@@ -538,14 +552,19 @@ const MyAppointments = () => {
                     <span className="inline-flex items-center gap-1 text-[10px] font-mono text-teal-600">
                       <RefreshCw className="w-3 h-3 animate-spin" /> Checking slots...
                     </span>
-                  )}                  {!isLoadingRescheduleSlots && rescheduleSlots.length > 0 && (
+                  )}
+                  {!isLoadingRescheduleSlots && newRescheduleDate && rescheduleSlots.length > 0 && (
                     <span className="text-[10px] font-mono font-bold text-teal-700">
-                      {rescheduleSlots.length} Available
+                      {rescheduleSlots.filter((s) => !s.isBooked).length} Available
                     </span>
                   )}
                 </div>
 
-                {isLoadingRescheduleSlots ? (
+                {!newRescheduleDate ? (
+                  <div className="p-4 rounded-xl border border-dashed border-slate-300 bg-slate-50/80 text-center text-xs text-slate-500">
+                    Please select a new date above to load available 15-minute slots.
+                  </div>
+                ) : isLoadingRescheduleSlots ? (
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 py-2">
                     {[...Array(6)].map((_, i) => (
                       <div key={i} className="h-9 rounded-xl bg-slate-100 animate-pulse border border-slate-200/50" />
@@ -557,9 +576,12 @@ const MyAppointments = () => {
                     <button
                       type="button"
                       onClick={() => {
-                        const d = new Date(newRescheduleDate);
+                        const d = new Date(`${newRescheduleDate}T00:00:00`);
                         d.setDate(d.getDate() + 1);
-                        setNewRescheduleDate(d.toISOString().split('T')[0]);
+                        const yyyy = d.getFullYear();
+                        const mm = String(d.getMonth() + 1).padStart(2, '0');
+                        const dd = String(d.getDate()).padStart(2, '0');
+                        setNewRescheduleDate(`${yyyy}-${mm}-${dd}`);
                       }}
                       className="px-3 py-1 rounded-lg bg-amber-200/90 hover:bg-amber-300 text-amber-950 font-mono font-bold text-[10px] uppercase tracking-wide cursor-pointer"
                     >
@@ -569,26 +591,33 @@ const MyAppointments = () => {
                 ) : rescheduleSlots.length === 0 ? (
                   <p className="text-xs text-slate-400 py-2">No slots on this day. Please pick another date.</p>
                 ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-48 overflow-y-auto pr-1 scrollbar-thin">
-                    {rescheduleSlots.map((slot) => {
-                      const isSelected = newRescheduleSlot === slot.rawTime || newRescheduleSlot === slot.display12h;
-                      return (
+                  <div className="space-y-2.5">
+                    <DoctorSlotGrid
+                      slots={rescheduleSlots}
+                      selectedSlot={newRescheduleSlot}
+                      onSelectSlot={setNewRescheduleSlot}
+                      maxHeightClass="max-h-48"
+                      primaryColor={PRIMARY}
+                    />
+                    {rescheduleSlots.every((s) => s.isBooked) && (
+                      <div className="p-3 rounded-xl border border-amber-200 bg-amber-50/80 text-amber-900 flex items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-amber-950">All slots on this day are booked. Please pick another date.</span>
                         <button
-                          key={slot.rawTime}
                           type="button"
-                          onClick={() => setNewRescheduleSlot(slot.rawTime)}
-                          className="py-2.5 px-3 rounded-xl text-[10.5px] font-mono font-bold border transition-all cursor-pointer flex items-center justify-center gap-1.5 active:scale-[0.98]"
-                          style={
-                            isSelected
-                              ? { background: PRIMARY, color: 'white', borderColor: PRIMARY, boxShadow: '0 2px 8px rgba(13,148,136,0.25)' }
-                              : { background: 'white', color: '#334155', borderColor: '#e2e8f0' }
-                          }
+                          onClick={() => {
+                            const d = new Date(`${newRescheduleDate}T00:00:00`);
+                            d.setDate(d.getDate() + 1);
+                            const yyyy = d.getFullYear();
+                            const mm = String(d.getMonth() + 1).padStart(2, '0');
+                            const dd = String(d.getDate()).padStart(2, '0');
+                            setNewRescheduleDate(`${yyyy}-${mm}-${dd}`);
+                          }}
+                          className="px-3 py-1 rounded-lg bg-amber-200/90 hover:bg-amber-300 text-amber-950 font-mono font-bold text-[10px] uppercase tracking-wide cursor-pointer shrink-0"
                         >
-                          <Clock className="w-3.5 h-3.5 shrink-0" />
-                          <span className="truncate">{slot.display12h}</span>
+                          Check Next Day →
                         </button>
-                      );
-                    })}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -646,12 +675,7 @@ const MyAppointments = () => {
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  if (!cancellingId) {
-                    setCancelModalAppt(null);
-                    setCancelError('');
-                  }
-                }}
+                onClick={handleCloseCancelModal}
                 disabled={Boolean(cancellingId)}
                 className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer transition-colors disabled:opacity-50"
                 title="Close"
@@ -659,14 +683,6 @@ const MyAppointments = () => {
                 <X className="w-5 h-5" />
               </button>
             </div>
-
-            {/* Error inside modal if cancellation fails */}
-            {cancelError && (
-              <div className="bg-rose-50 border border-rose-200 text-rose-700 p-3 rounded-xl text-xs font-semibold flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
-                <span>{cancelError}</span>
-              </div>
-            )}
 
             {/* Reverification Card */}
             <div className="bg-slate-50 rounded-xl p-3.5 sm:p-4 border border-slate-200/80 space-y-3">
@@ -742,36 +758,79 @@ const MyAppointments = () => {
             <div className="flex flex-col-reverse sm:flex-row items-center justify-end gap-2.5 pt-2">
               <button
                 type="button"
-                onClick={() => {
-                  setCancelModalAppt(null);
-                  setCancelError('');
-                }}
-                disabled={Boolean(cancellingId)}
-                className="w-full sm:w-auto px-4 py-2.5 rounded-full border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-mono font-bold text-[10.5px] uppercase tracking-wide cursor-pointer transition-colors disabled:opacity-50 text-center"
+                onClick={handleCloseCancelModal}
+                className="w-full sm:w-auto px-4 py-2.5 rounded-full border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-mono font-bold text-[10.5px] uppercase tracking-wide cursor-pointer transition-colors text-center"
               >
                 Keep Appointment
               </button>
 
               <button
                 type="button"
-                onClick={handleConfirmCancel}
-                disabled={Boolean(cancellingId)}
-                className="w-full sm:w-auto px-5 py-2.5 rounded-full bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-mono font-bold text-[10.5px] uppercase tracking-wide cursor-pointer transition-all disabled:opacity-50 flex items-center justify-center gap-2 shadow-sm shadow-rose-200"
+                onClick={handleProceedToFinalCancel}
+                className="w-full sm:w-auto px-5 py-2.5 rounded-full bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-mono font-bold text-[10.5px] uppercase tracking-wide cursor-pointer transition-all flex items-center justify-center gap-2 shadow-sm shadow-rose-200"
               >
-                {cancellingId ? (
-                  <>
-                    <span className="w-3 h-3 border-2 border-white/50 border-t-white rounded-full animate-spin" />
-                    <span>Cancelling...</span>
-                  </>
-                ) : (
-                  <>
-                    <XCircle className="w-3.5 h-3.5" />
-                    <span>Yes, Cancel Appointment</span>
-                  </>
-                )}
+                <XCircle className="w-3.5 h-3.5" />
+                <span>Yes, Cancel Appointment</span>
               </button>
             </div>
           </div>
+
+          {/* Short Final Confirmation Pop-up (Double Verification) */}
+          {cancelStep === 2 && (
+            <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/40 p-4 animate-in fade-in duration-150">
+              <div className="bg-white rounded-2xl max-w-[330px] w-full p-5 shadow-2xl border border-slate-200/90 text-center space-y-3.5">
+                <div className="w-10 h-10 rounded-full bg-rose-50 border border-rose-200 flex items-center justify-center mx-auto text-rose-600">
+                  <ShieldAlert className="w-5 h-5" />
+                </div>
+
+                <div className="space-y-1">
+                  <h4 className="font-extrabold uppercase tracking-tight text-slate-900 text-sm">
+                    Are You Sure?
+                  </h4>
+                  <p className="text-xs text-slate-500 leading-relaxed">
+                    Cancel your appointment with <span className="font-semibold text-slate-700">{cancelModalAppt.doctorName}</span>? This cannot be undone.
+                  </p>
+                </div>
+
+                {cancelError && (
+                  <div className="bg-rose-50 border border-rose-200 text-rose-700 p-2.5 rounded-xl text-[11px] font-semibold flex items-center gap-1.5 text-left">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-600" />
+                    <span>{cancelError}</span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCancelStep(1);
+                      setCancelError('');
+                    }}
+                    disabled={Boolean(cancellingId)}
+                    className="px-3 py-2 rounded-full border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-mono font-bold text-[10px] uppercase tracking-wide cursor-pointer transition-colors disabled:opacity-50"
+                  >
+                    No
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleConfirmCancel}
+                    disabled={Boolean(cancellingId)}
+                    className="px-3 py-2 rounded-full bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-mono font-bold text-[10px] uppercase tracking-wide cursor-pointer transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 shadow-sm shadow-rose-200"
+                  >
+                    {cancellingId ? (
+                      <>
+                        <span className="w-3 h-3 border-2 border-white/50 border-t-white rounded-full animate-spin" />
+                        <span>Cancelling</span>
+                      </>
+                    ) : (
+                      <span>Yes, Cancel</span>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

@@ -67,7 +67,8 @@ export const useAuth = () => {
 
       setUser(userData);
 
-      // Store authentication token
+      // Store authentication token (clear any cached profile from a prior session)
+      sessionStorage.removeItem('patient_profile');
       sessionStorage.setItem('authToken', response.token);
       localStorage.setItem('token', response.token);
 

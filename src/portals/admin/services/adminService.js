@@ -1,5 +1,6 @@
 import axiosInstance from '../../../axios/axios';
 import { normalizeAppointment } from '../../../services/superAdminAppointmentService.js';
+import { savePatientEmergencyContact } from '../../../utils/patientEmergencyCache.js';
 
 // The appointments API takes dates as DD/MM/YYYY; <input type="date"> gives YYYY-MM-DD
 const toDDMMYYYY = (ymd) => {
@@ -235,6 +236,19 @@ export const adminService = {
    */
   registerPatient: async (payload) => {
     const res = await axiosInstance.post('/patient-auth/register', payload);
+    const respData = res.data?.data || res.data || {};
+    savePatientEmergencyContact({
+      userId: respData.UserId || respData.userId,
+      patientId: respData.PatientId || respData.patientId,
+      patientMRN: respData.PatientMRN || respData.patientMRN || respData.mrn,
+      username: payload.username,
+      email: payload.email,
+      phone: payload.phone,
+      fullName: payload.fullName || payload.FullName,
+      relativeName: payload.relativeName,
+      relativeRelationship: payload.relativeRelationship,
+      relativePhone: payload.relativePhone,
+    });
     return res.data;
   },
 
