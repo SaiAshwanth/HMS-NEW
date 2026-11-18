@@ -366,8 +366,8 @@ const CreatePOModal = ({ open, onClose, prefillMedicineId, onCreated }) => {
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-slate-500 mb-1.5">Notes</label>
-        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} rows={2} className="w-full px-3 py-2.5 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-teal-500/40" />
+        <label htmlFor="po-notes" className="block text-xs font-semibold text-slate-500 mb-1.5">Notes</label>
+        <textarea id="po-notes" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} rows={2} className="w-full px-3 py-2.5 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-teal-500/40" />
       </div>
 
       {attempted && !valid && <p className="text-xs font-medium text-rose-700 mt-3" role="alert">Fix the fields marked in red to create the order.</p>}
@@ -527,11 +527,11 @@ export const PurchaseOrders = () => {
                     <StatusBadge status={po.status} />
                   </div>
                 </Td>
-                <Td className="md:table-cell">{po.supplierName}</Td>
-                <Td className="lg:table-cell whitespace-nowrap">{formatDate(po.orderDate)}</Td>
-                <Td className="lg:table-cell">{po.itemCount}</Td>
-                <Td className="md:table-cell font-medium whitespace-nowrap tabular-nums">{formatCurrency(po.totalAmount)}</Td>
-                <Td className="md:table-cell"><StatusBadge status={po.status} /></Td>
+                <Td className="hidden md:table-cell">{po.supplierName}</Td>
+                <Td className="hidden lg:table-cell whitespace-nowrap">{formatDate(po.orderDate)}</Td>
+                <Td className="hidden lg:table-cell">{po.itemCount}</Td>
+                <Td className="hidden md:table-cell font-medium whitespace-nowrap tabular-nums">{formatCurrency(po.totalAmount)}</Td>
+                <Td className="hidden md:table-cell"><StatusBadge status={po.status} /></Td>
                 <Td>
                   <div className="flex items-center justify-end gap-1">
                     <IconButton icon={Eye} label="View order" onClick={() => setActiveId(po.id)} />

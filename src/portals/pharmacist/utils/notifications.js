@@ -1,45 +1,57 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { usePharmacyStore } from '../store/pharmacyStore';
-import { getMedicineStatus, getNearestExpiry, getTotalStock } from './pharmacyHelpers';
-import { daysUntil } from './date';
+import { pharmacyService } from '../services/pharmacyService';
 
 const BASE = '/portal/pharmacist';
 const PENDING = ['New', 'Pending Review', 'Partially Dispensed'];
 
-// Notifications generated from the live store, so the bell always matches real stock,
-// prescriptions and orders. `key` is stable per condition, so "read" survives re-renders
-// and reloads, and a condition that clears simply drops out of the list.
-export function buildNotifications(medicines, prescriptions, purchaseOrders) {
-  const list = [];
-  medicines.forEach((m) => {
-    const status = getMedicineStatus(m);
-    const at = m.movements[0]?.date || new Date().toISOString();
-    if (status === 'Out of Stock') list.push({ key: `oos-${m.id}`, type: 'critical', message: `${m.name} is out of stock.`, to: `${BASE}/inventory`, timestamp: at });
-    else if (status === 'Expired') list.push({ key: `expd-${m.id}`, type: 'critical', message: `${m.name} has expired stock — remove it from the shelf.`, to: `${BASE}/expiry`, timestamp: at });
-    else if (status === 'Low Stock') list.push({ key: `low-${m.id}`, type: 'warning', message: `${m.name} is low — ${getTotalStock(m)} left (reorder at ${m.reorderLevel}).`, to: `${BASE}/alerts`, timestamp: at });
-    else if (status === 'Expiring Soon') {
-      const d = daysUntil(getNearestExpiry(m));
-      list.push({ key: `exp-${m.id}`, type: 'warning', message: `${m.name} expires in ${d} day${d === 1 ? '' : 's'}.`, to: `${BASE}/expiry`, timestamp: at });
+// Stock and purchase-order notifications come from the real Stock Alerts API (GET /pharmacy-stock-alerts).
+// `key` is stable per condition, so "read" survives reloads, and a condition that clears drops out.
+// The API has no event time, so these have no timestamp. An alert marked Reviewed counts as read.
+const fromAlert = (a) => {
+  const name = a.MedicineName;
+  switch (a.AlertType) {
+    case 'OUT_OF_STOCK': return { key: `oos-${a.MedicineId}`, type: 'critical', message: `${name} is out of stock.`, to: `${BASE}/alerts` };
+    case 'EXPIRED': return { key: `expd-${a.MedicineId}`, type: 'critical', message: `${name} has expired stock — remove it from the shelf.`, to: `${BASE}/expiry` };
+    case 'EXPIRING_SOON': {
+      const d = Number(a.DaysToExpiry);
+      return { key: `exp-${a.MedicineId}`, type: 'warning', message: d === 0 ? `${name} expires today.` : `${name} expires in ${d} day${d === 1 ? '' : 's'}.`, to: `${BASE}/expiry` };
     }
-  });
-  prescriptions
-    .filter((p) => PENDING.includes(p.status) && ['Emergency', 'Urgent'].includes(p.priority))
-    .forEach((p) => list.push({ key: `rx-${p.id}`, type: p.priority === 'Emergency' ? 'critical' : 'warning', message: `${p.priority} prescription ${p.id} for ${p.patientName} is waiting.`, to: `${BASE}/dispensing/${p.id}`, timestamp: p.date }));
-  purchaseOrders
-    .filter((po) => po.status === 'Pending Approval')
-    .forEach((po) => list.push({ key: `po-${po.id}`, type: 'info', message: `${po.id} (${po.supplierName}) is waiting for approval.`, to: `${BASE}/purchase-orders`, timestamp: po.orderDate }));
-  const rank = { critical: 0, warning: 1, info: 2 };
-  return list.sort((a, b) => rank[a.type] - rank[b.type] || new Date(b.timestamp) - new Date(a.timestamp));
-}
+    case 'LOW_STOCK': return { key: `low-${a.MedicineId}`, type: 'warning', message: `${name} is low — ${a.AvailableQuantity} left (reorder at ${a.ReorderLevel}).`, to: `${BASE}/alerts` };
+    case 'PURCHASE_ORDER':
+      return a.PurchaseOrderStatus === 'Pending Approval'
+        ? { key: `po-${a.PurchaseOrderId}`, type: 'info', message: `${a.PurchaseOrderNumber} (${a.SupplierName}) is waiting for approval.`, to: `${BASE}/purchase-orders` }
+        : null;
+    default: return null;
+  }
+};
+
+// Prescriptions still come from the store (the Prescriptions page is not connected yet).
+const fromPrescriptions = (prescriptions) => prescriptions
+  .filter((p) => PENDING.includes(p.status) && ['Emergency', 'Urgent'].includes(p.priority))
+  .map((p) => ({ key: `rx-${p.id}`, type: p.priority === 'Emergency' ? 'critical' : 'warning', message: `${p.priority} prescription ${p.id} for ${p.patientName} is waiting.`, to: `${BASE}/dispensing/${p.id}`, timestamp: p.date }));
 
 // Live notifications with their read state — shared by the header bell and the Notifications page.
+// Reloaded on every page change, so stock you just received or adjusted is reflected straight away.
 export function useLiveNotifications() {
-  const medicines = usePharmacyStore((s) => s.medicines);
+  const { pathname } = useLocation();
   const prescriptions = usePharmacyStore((s) => s.prescriptions);
-  const purchaseOrders = usePharmacyStore((s) => s.purchaseOrders);
   const readKeys = usePharmacyStore((s) => s.readNotificationKeys);
-  return useMemo(
-    () => buildNotifications(medicines, prescriptions, purchaseOrders).map((n) => ({ ...n, read: readKeys.includes(n.key) })),
-    [medicines, prescriptions, purchaseOrders, readKeys]
-  );
+  const [alerts, setAlerts] = useState([]);
+  useEffect(() => {
+    let stale = false;
+    pharmacyService.stockAlerts.list()
+      .then(({ rows }) => { if (!stale) setAlerts(rows); })
+      .catch(() => {}); // the bell keeps its last list; the Stock Alerts page shows the error
+    return () => { stale = true; };
+  }, [pathname]);
+  return useMemo(() => {
+    const rank = { critical: 0, warning: 1, info: 2 };
+    const list = [
+      ...alerts.map((a) => { const n = fromAlert(a); return n && { ...n, read: !!a.Reviewed || readKeys.includes(n.key) }; }).filter(Boolean),
+      ...fromPrescriptions(prescriptions).map((n) => ({ ...n, read: readKeys.includes(n.key) })),
+    ];
+    return list.sort((a, b) => rank[a.type] - rank[b.type] || new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
+  }, [alerts, prescriptions, readKeys]);
 }
