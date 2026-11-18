@@ -1075,7 +1075,8 @@ export const Inventory = () => {
   const location = useLocation();
   const toast = useToast();
 
-  const [search, setSearch] = useState(location.state?.search || '');
+  const [initialSearch] = useState(location.state?.search || ''); // kept: the layout clears location.state after load
+  const [search, setSearch] = useState(initialSearch);
   const [query, setQuery] = useState(search.trim()); // search sent to the server, 300 ms after typing stops
   const [category, setCategory] = useState('All'); // 'All' or a CategoryId
   const [status, setStatus] = useState(location.state?.status || 'All');
@@ -1367,7 +1368,7 @@ export const Inventory = () => {
         open={addOpen}
         lookups={lookups}
         reloadLookup={reloadLookup}
-        initialName={location.state?.search || ''}
+        initialName={initialSearch}
         onClose={() => setAddOpen(false)}
         onAdded={(id) => { setAddOpen(false); setSearch(''); refresh(); if (id != null) { setDrawerId(id); setDrawerTab('batches'); } }}
       />

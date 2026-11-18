@@ -3,7 +3,7 @@ import axios from 'axios';
 
 // 1. Base API URL
 const BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || 'http://10.10.10.70:5000/api/v1'; // backend base only - no /health or other path after /api/v1
+  import.meta.env.VITE_API_BASE_URL || 'http://192.168.0.110:5000/api/v1'; // backend base only - no /health or other path after /api/v1
  
 
 // 2. Create Axios instance

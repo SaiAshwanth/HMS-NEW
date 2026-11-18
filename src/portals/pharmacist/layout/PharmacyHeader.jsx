@@ -9,6 +9,7 @@ import { StatusBadge, Button } from '../components/PharmacyUI';
 import { Modal, ConfirmDialog } from '../components/Overlay';
 import { useToast } from '../components/Toast';
 import { useLiveNotifications } from '../utils/notifications';
+import { pharmacyService } from '../services/pharmacyService';
 import { useAuth } from '../../../features/auth/hooks/useAuth';
 import { getUserDisplayName, getUserEmail, getUserInitials } from '../../../utils/format.jsx';
 import { cn } from '../../../utils/cn';
@@ -36,7 +37,6 @@ export const PharmacyHeader = ({ onOpenMenu }) => {
   // Inventory has its own (server) search under the page title, so the header search is hidden there.
   const hideSearch = useLocation().pathname.startsWith('/portal/pharmacist/inventory');
   const navigate = useNavigate();
-  const medicines = usePharmacyStore((s) => s.medicines);
   const prescriptions = usePharmacyStore((s) => s.prescriptions);
   const markAllNotificationsRead = usePharmacyStore((s) => s.markAllNotificationsRead);
   const markNotificationRead = usePharmacyStore((s) => s.markNotificationRead);
@@ -130,14 +130,29 @@ export const PharmacyHeader = ({ onOpenMenu }) => {
   useClickOutside(notifRef, () => setNotifOpen(false), notifOpen);
   useClickOutside(profileRef, () => setProfileOpen(false), profileOpen);
 
+  // Medicines come from the real Inventory API (debounced; only the latest answer is used).
+  // Prescriptions still come from the store, like the Prescriptions page, until their API exists.
+  const [medHits, setMedHits] = useState({ q: '', rows: [], loading: false });
+  useEffect(() => {
+    const q = query.trim();
+    if (!q) { setMedHits({ q: '', rows: [], loading: false }); return undefined; }
+    setMedHits((h) => ({ ...h, loading: true }));
+    let stale = false;
+    const t = setTimeout(() => {
+      pharmacyService.inventory.medicines({ search: q, pageNumber: 1, pageSize: 4 })
+        .then(({ rows }) => { if (!stale) setMedHits({ q, rows: rows.map((r) => ({ id: r.id, name: r.medicine_name })), loading: false }); })
+        .catch(() => { if (!stale) setMedHits({ q, rows: [], loading: false }); });
+    }, 250);
+    return () => { stale = true; clearTimeout(t); };
+  }, [query]);
   const results = useMemo(() => {
     if (!query.trim()) return { medicines: [], prescriptions: [] };
     const q = query.toLowerCase();
     return {
-      medicines: medicines.filter((m) => m.name.toLowerCase().includes(q)).slice(0, 4),
+      medicines: medHits.rows,
       prescriptions: prescriptions.filter((p) => p.id.toLowerCase().includes(q) || p.patientName.toLowerCase().includes(q)).slice(0, 4),
     };
-  }, [query, medicines, prescriptions]);
+  }, [query, medHits.rows, prescriptions]);
 
   // Results in on-screen order, for arrow-key navigation.
   const flatResults = useMemo(() => [
@@ -200,7 +215,7 @@ export const PharmacyHeader = ({ onOpenMenu }) => {
           <kbd className="hidden sm:block absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[10px] font-semibold text-slate-400 border border-slate-200 rounded bg-white pointer-events-none">Ctrl K</kbd>
           {query.trim() && (
             <div className="pp-menu-in absolute mt-2 left-0 right-0 bg-white rounded-xl border border-slate-200 shadow-lg overflow-hidden max-h-80 overflow-y-auto">
-              {results.medicines.length === 0 && results.prescriptions.length === 0 && <div className="px-4 py-4 text-sm text-slate-400">No matches found.</div>}
+              {results.medicines.length === 0 && results.prescriptions.length === 0 && <div className="px-4 py-4 text-sm text-slate-400">{medHits.loading ? 'Searching…' : 'No matches found.'}</div>}
               {results.medicines.length > 0 && (
                 <div className="py-1.5">
                   <div className="px-4 py-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">Medicines</div>
@@ -253,7 +268,7 @@ export const PharmacyHeader = ({ onOpenMenu }) => {
                     <span className={cn('w-1.5 h-1.5 rounded-full mt-1.5 shrink-0', !n.read ? 'bg-teal-500' : 'bg-transparent')} />
                     <div>
                       <p className="text-xs text-slate-700 leading-snug">{n.message}</p>
-                      <p className="text-[10px] text-slate-400 mt-1">{timeAgo(n.timestamp)}</p>
+                      {n.timestamp && <p className="text-[10px] text-slate-400 mt-1">{timeAgo(n.timestamp)}</p>}
                     </div>
                   </button>
                 ))}
