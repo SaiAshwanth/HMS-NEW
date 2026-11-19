@@ -13,6 +13,7 @@ import {
   HOSPITAL_DEPARTMENTS
 } from '../data/mockData.js';
 import { getUserDisplayName, formatRoleLabel, formatPersonName, formatDoctorDisplayName } from '../../../utils/format.jsx';
+import { savePatientEmergencyContact } from '../../../utils/patientEmergencyCache.js';
 import {
   pharmacistService,
   extractPharmacistApiError
@@ -115,7 +116,7 @@ export const normalizeDoctorRecord = (d) => {
   }
 
   const opdTimings = d.opdTimings || `${opdStartTime} - ${opdEndTime}`;
-  const specialty = d.specialization || d.specialty || d.Specialization || 'Cardiology';
+  const specialty = d.departmentName || d.DepartmentName || d.specialization || d.specialty || d.Specialization || 'Cardiology';
   const licenseNumber = d.registrationNumber || d.RegistrationNumber || d.licenseNumber || (doctorId ? `NMC/842${doctorId}/2020` : 'NMC/84210/2020');
   const roomNumber = d.opdCabin || d.OpdCabin || d.roomNumber || (doctorId ? `OPD Suite ${200 + (Number(doctorId) || 1)}` : 'OPD Suite 201');
 
@@ -124,8 +125,8 @@ export const normalizeDoctorRecord = (d) => {
     d.currentlyWorking !== undefined && d.currentlyWorking !== null
       ? Boolean(d.currentlyWorking)
       : d.isCurrentlyWorking !== undefined && d.isCurrentlyWorking !== null
-      ? Boolean(d.isCurrentlyWorking)
-      : !(d.lastWorkingDate || d.relievingDate || d.dateOfRelieving);
+        ? Boolean(d.isCurrentlyWorking)
+        : !(d.lastWorkingDate || d.relievingDate || d.dateOfRelieving);
   const lastWorkingDate = currentlyWorking
     ? null
     : (d.lastWorkingDate || d.relievingDate || d.dateOfRelieving || null);
@@ -357,9 +358,9 @@ export const normalizePatientRecord = (p, idx = 0) => {
     address: p.address || p.Address || '',
     bloodGroup:
       bloodGroup &&
-      bloodGroup !== 'Unknown / Not Tested' &&
-      bloodGroup !== '-- Leave Optional / Not Tested --' &&
-      bloodGroup !== '-- Select Blood Group --'
+        bloodGroup !== 'Unknown / Not Tested' &&
+        bloodGroup !== '-- Leave Optional / Not Tested --' &&
+        bloodGroup !== '-- Select Blood Group --'
         ? bloodGroup
         : '',
     relative: {
@@ -535,6 +536,18 @@ export const savePatientUpdate = async (patientId, r) => {
 
   try {
     const res = await axiosInstance.put(`/admin-profile/patients/${encodeURIComponent(patientId)}`, payload);
+    savePatientEmergencyContact({
+      userId: r.userId || r.UserId,
+      patientId,
+      patientMRN: r.patientMRN || r.PatientMRN || r.mrn,
+      username: r.username || r.Username,
+      email: payload.email,
+      phone: payload.phone,
+      fullName: payload.fullName,
+      relativeName: payload.relativeName,
+      relativeRelationship: payload.relativeRelationship,
+      relativePhone: payload.relativePhone,
+    });
     return { payload, data: res.data };
   } catch (error) {
     const parsed = extractApiError(error, 'Could not update patient.');
@@ -601,6 +614,7 @@ export const buildDoctorRegistrationPayload = (doctorData) => {
     firstName: (firstName || '').trim(),
     lastName: lastName ? lastName.trim() : null,
     gender: gender || 'Male',
+    departmentId: doctorData.departmentId ?? null,
     specialization: (specialty || specialization || 'Cardiology').trim(),
     yearsOfExperience: Number(experience ?? yearsOfExperience ?? 10),
     qualificationDegree: (qualification || qualificationDegree || 'MBBS').trim(),
@@ -660,7 +674,7 @@ export const HMSProvider = ({ children }) => {
           return parsed;
         }
       }
-    } catch {}
+    } catch { }
     return {
       total: 0,
       page: 1,
@@ -701,7 +715,7 @@ export const HMSProvider = ({ children }) => {
     try {
       const saved = localStorage.getItem('lunar_doctor_meta_v2');
       if (saved) return JSON.parse(saved);
-    } catch {}
+    } catch { }
     return { total: 0, page: 1, pageSize: 10, totalPages: 1 };
   });
 
@@ -1086,6 +1100,9 @@ export const HMSProvider = ({ children }) => {
         relationship: payload.relativeRelationship,
         phone: payload.relativePhone,
       },
+      relativeName: payload.relativeName,
+      relativeRelationship: payload.relativeRelationship,
+      relativePhone: payload.relativePhone,
       userId: realUserId,
       UserId: realUserId,
       id: realPatientId || realUserId,
@@ -1096,6 +1113,19 @@ export const HMSProvider = ({ children }) => {
       rawCreatedAt: new Date().toISOString(),
       createdAt: new Date().toISOString(),
     };
+
+    savePatientEmergencyContact({
+      userId: realUserId,
+      patientId: realPatientId,
+      patientMRN: realMRN,
+      username: payload.username,
+      email: payload.email,
+      phone: payload.phone,
+      fullName: respFullName,
+      relativeName: payload.relativeName,
+      relativeRelationship: payload.relativeRelationship,
+      relativePhone: payload.relativePhone,
+    });
 
     setPatients((prev) => sortPatientsLatestFirst([newPatient, ...prev]));
     setAllPatients((prev) => sortPatientsLatestFirst([newPatient, ...prev]));
@@ -1108,7 +1138,7 @@ export const HMSProvider = ({ children }) => {
     }));
 
     // Trigger dynamic synchronization with backend GET /api/v1/superadmin/patients
-    fetchPatients({ page: 1, pageSize: 10 }).catch(() => {});
+    fetchPatients({ page: 1, pageSize: 10 }).catch(() => { });
 
     if (patientData.admissionType === 'Inpatient' && patientData.wardBed) {
       setWardBeds((prev) =>
@@ -1456,7 +1486,7 @@ export const HMSProvider = ({ children }) => {
     // Refresh live list if backend is reachable
     try {
       await fetchDoctors();
-    } catch {}
+    } catch { }
 
     return normalizedNewDoctor;
   };
@@ -1534,7 +1564,7 @@ export const HMSProvider = ({ children }) => {
       });
       try {
         localStorage.setItem('lunar_doctors_v2', JSON.stringify(defaultDoctorsRef.current));
-      } catch {}
+      } catch { }
     }
 
     setDoctorToEdit((prev) => {
@@ -1574,7 +1604,7 @@ export const HMSProvider = ({ children }) => {
     // Refresh full list in background non-blockingly
     try {
       fetchDoctors();
-    } catch {}
+    } catch { }
 
     return {
       success: true,
@@ -1650,6 +1680,7 @@ export const HMSProvider = ({ children }) => {
       firstName: fName || 'Doctor',
       lastName: lName !== undefined ? lName : null,
       gender: merged.gender || 'Male',
+      departmentId: merged.departmentId ?? null,
       specialization: merged.specialization || merged.specialty || 'General Medicine',
       yearsOfExperience: Number(merged.yearsOfExperience ?? merged.experience ?? 0),
       qualificationDegree: merged.qualificationDegree || merged.qualification || 'MBBS',
@@ -1662,6 +1693,8 @@ export const HMSProvider = ({ children }) => {
       opdCabin: merged.opdCabin || merged.roomNumber || 'OPD Suite 201',
       dutyStatus: 'Inactive',
       registrationNumber: merged.registrationNumber || merged.licenseNumber || null,
+      // PUT /doctor-profiles/:key requires it; the list sends ISO, the API takes YYYY-MM-DD
+      dateOfJoining: String(merged.dateOfJoining || merged.joiningDate || '').slice(0, 10) || null,
     };
 
     try {
@@ -1800,7 +1833,7 @@ export const HMSProvider = ({ children }) => {
     // Refresh live pharmacists list from backend if reachable
     try {
       await fetchPharmacists();
-    } catch {}
+    } catch { }
 
     return newPharmacist;
   };

@@ -1,5 +1,6 @@
 import axiosInstance from '../../../axios/axios';
 import { formatDoctorDisplayName } from '../../../utils/format.jsx';
+import { savePatientEmergencyContact } from '../../../utils/patientEmergencyCache.js';
 
 /**
  * Extract error message and inline validation errors from CareSphere API responses.
@@ -186,20 +187,36 @@ export const patientService = {
    */
   register: async (registrationData) => {
     try {
+      const fullName = registrationData.fullName?.trim() || '';
+      const firstName =
+        registrationData.firstName?.trim() ||
+        (fullName ? fullName.split(/\s+/)[0] : '');
+      const lastName =
+        registrationData.lastName !== undefined && registrationData.lastName !== null
+          ? String(registrationData.lastName).trim()
+          : (fullName ? fullName.split(/\s+/).slice(1).join(' ').trim() : '');
+      const cleanPhone = String(registrationData.phone || '').replace(/\D/g, '').slice(-10);
+      const cleanRelativePhone = String(registrationData.relativePhone || '').replace(/\D/g, '').slice(-10);
+      const relativeName = registrationData.relativeName?.trim() || '';
+      const relativeRelationship =
+        registrationData.relativeRelationship?.trim() || registrationData.relationship?.trim() || '';
+
       const payload = {
         username: registrationData.username?.trim(),
         password: registrationData.password,
         email: registrationData.email?.trim(),
-        fullName: registrationData.fullName?.trim(),
+        firstName: firstName || undefined,
+        lastName: lastName || undefined,
+        fullName: fullName || [firstName, lastName].filter(Boolean).join(' '),
         gender: registrationData.gender,
         dateOfBirth: registrationData.dateOfBirth || registrationData.dob,
-        phone: registrationData.phone?.trim(),
+        phone: cleanPhone || registrationData.phone?.trim(),
         address: registrationData.address?.trim(),
-        bloodGroup: registrationData.bloodGroup && registrationData.bloodGroup !== 'Not Tested' ? registrationData.bloodGroup : null,
+        bloodGroup: registrationData.bloodGroup && registrationData.bloodGroup !== 'Not Tested' && registrationData.bloodGroup !== 'Unknown / Not Tested' ? registrationData.bloodGroup : null,
         allergies: registrationData.allergies ? (Array.isArray(registrationData.allergies) ? registrationData.allergies.join(', ') : registrationData.allergies) : null,
-        relativeName: registrationData.relativeName?.trim(),
-        relativeRelationship: registrationData.relativeRelationship?.trim() || registrationData.relationship?.trim(),
-        relativePhone: registrationData.relativePhone?.trim(),
+        relativeName,
+        relativeRelationship,
+        relativePhone: cleanRelativePhone || registrationData.relativePhone?.trim(),
         department: registrationData.department || undefined,
         doctorId: registrationData.doctorId ? Number(registrationData.doctorId) : undefined,
         admissionType: registrationData.admissionType || undefined,
@@ -218,6 +235,19 @@ export const patientService = {
       const config = isSuperAdmin ? {} : { skipAuth: true, headers: { Authorization: '' } };
 
       const response = await axiosInstance.post('/patient-auth/register', payload, config);
+      const respData = response.data?.data || response.data || {};
+      savePatientEmergencyContact({
+        userId: respData.UserId || respData.userId,
+        patientId: respData.PatientId || respData.patientId,
+        patientMRN: respData.PatientMRN || respData.patientMRN || respData.mrn,
+        username: payload.username,
+        email: payload.email,
+        phone: payload.phone,
+        fullName: payload.fullName,
+        relativeName: payload.relativeName,
+        relativeRelationship: payload.relativeRelationship,
+        relativePhone: payload.relativePhone,
+      });
       return response.data;
     } catch (error) {
       throw extractApiError(error, 'Patient registration failed.');
@@ -317,9 +347,9 @@ export const patientService = {
         height: profileData.height !== undefined && profileData.height !== null && profileData.height !== '' ? Number(profileData.height) : null,
         weight: profileData.weight !== undefined && profileData.weight !== null && profileData.weight !== '' ? Number(profileData.weight) : null,
         allergies: profileData.allergies ? (Array.isArray(profileData.allergies) ? profileData.allergies.join(', ') : profileData.allergies) : null,
-        relativeName: profileData.relativeName || profileData.emergencyName || null,
-        relativeRelationship: profileData.relativeRelationship || profileData.emergencyRelation || null,
-        relativePhone: profileData.relativePhone || profileData.emergencyPhone || null
+        relativeName: (profileData.relativeName || profileData.emergencyName || '').trim() || null,
+        relativeRelationship: (profileData.relativeRelationship || profileData.emergencyRelation || '').trim() || null,
+        relativePhone: String(profileData.relativePhone || profileData.emergencyPhone || '').replace(/\D/g, '').slice(-10) || null
       };
 
       const response = await axiosInstance.put('/patient-profile', payload);
@@ -576,6 +606,21 @@ export const patientService = {
       return { blob, objectUrl };
     } catch (error) {
       throw extractApiError(error, 'Failed to download document file.');
+    }
+  },
+
+  /**
+   * Step 12: Delete a Document
+   * DELETE /api/v1/patient-documents/{documentId}
+   * @param {number|string} documentId
+   */
+  deleteDocument: async (documentId) => {
+    try {
+      const cleanId = String(documentId).replace(/^DOC-/i, '');
+      const response = await axiosInstance.delete(`/api/v1/patient-documents/${encodeURIComponent(cleanId)}`);
+      return response.data;
+    } catch (error) {
+      throw extractApiError(error, 'Failed to delete document.');
     }
   }
 };

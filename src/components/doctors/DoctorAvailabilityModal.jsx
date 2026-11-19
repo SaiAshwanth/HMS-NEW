@@ -280,11 +280,11 @@ export const DoctorAvailabilityModal = ({
       );
 
       if (status === 409) {
-        // HTTP 409: Overlapping schedule conflict ONLY
+        // HTTP 409: overlapping schedule, or future appointments block the change (server message says which)
         setFormError({
           type: 'conflict',
           status: 409,
-          title: 'Schedule Overlap Conflict (HTTP 409)',
+          title: 'Schedule Change Blocked (HTTP 409)',
           message: message || 'Availability overlaps with an existing schedule for this doctor.',
         });
       } else if (status === 404) {

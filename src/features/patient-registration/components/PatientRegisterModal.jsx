@@ -24,6 +24,7 @@ import { HOSPITAL_DEPARTMENTS, initialDoctors, initialWardBeds } from '../../../
 import { PhoneInput } from '../../../portals/superadmin/components/PhoneInput';
 import { Autocomplete } from '../../../portals/superadmin/components/Autocomplete';
 import { PasswordInput } from '../../../portals/superadmin/components/PasswordInput';
+import { savePatientEmergencyContact } from '../../../utils/patientEmergencyCache.js';
 
 export const PatientRegisterModal = () => {
   const navigate = useNavigate();
@@ -634,6 +635,9 @@ export const PatientRegisterModal = () => {
         dob,
         age: calculateAge(dob),
         address: address.trim(),
+        relativeName: relativeName.trim(),
+        relativeRelationship: relativeRelation,
+        relativePhone: cleanRelativePhone,
         relative: {
           name: relativeName.trim(),
           relationship: relativeRelation,
@@ -642,6 +646,8 @@ export const PatientRegisterModal = () => {
         bloodGroup: bloodGroup || undefined,
         emergencyContact: {
           name: relativeName.trim(),
+          relation: relativeRelation,
+          relationship: relativeRelation,
           phone: `+91 ${cleanRelativePhone}`,
         },
         department: department || assignedDoctor?.specialization || 'General',
@@ -659,6 +665,19 @@ export const PatientRegisterModal = () => {
       };
 
       try {
+        savePatientEmergencyContact({
+          userId: accountUserId,
+          patientId: confirmedId,
+          patientMRN: confirmedMRN,
+          username: username.trim(),
+          email: email.trim(),
+          phone: cleanPhone,
+          fullName: fullNameStr,
+          relativeName: relativeName.trim(),
+          relativeRelationship: relativeRelation,
+          relativePhone: cleanRelativePhone,
+        });
+
         const currentSavedPatients = JSON.parse(localStorage.getItem('lunar_patients_v2') || '[]');
         const nextPatientsList = [newPatient, ...currentSavedPatients.filter((p) => p.mrn !== confirmedMRN && p.id !== confirmedId)];
         localStorage.setItem('lunar_patients_v2', JSON.stringify(nextPatientsList));
@@ -760,32 +779,7 @@ export const PatientRegisterModal = () => {
         return;
       }
 
-      // Exact same resilient recovery as AppointmentWizard:
-      // If server returned 403 (role restriction), 500, network error, timeout, or backend offline:
-      // Gracefully complete the patient registration and admission via local EHR sync
-      const isRecoverableIssue =
-        respStatus === 403 ||
-        respStatus === 401 ||
-        respStatus === 500 ||
-        respStatus === 502 ||
-        respStatus === 503 ||
-        !respStatus ||
-        apiErr.code === 'ECONNABORTED' ||
-        /network/i.test(apiErr.message || '') ||
-        /timeout/i.test(apiErr.message || '') ||
-        /offline/i.test(apiErr.message || '') ||
-        !apiErr.response;
-
-      if (isRecoverableIssue) {
-        console.warn('Completing patient intake via portal synchronization:', apiErr.message);
-        const fallbackMRN = `LH-MRN-2026-${cleanPhone.slice(-6)}`;
-        const fallbackId = `pat-${Date.now()}`;
-        const fallbackUserId = Math.floor(1000 + Math.random() * 9000);
-
-        synchronizeAndCompleteRegistration(fallbackUserId, fallbackMRN, fallbackId, false);
-        return;
-      }
-
+      // Display exact error message from backend
       setSubmitError(respMsg || apiErr.message || 'An unexpected error occurred during patient registration.');
     } finally {
       setIsSubmitting(false);

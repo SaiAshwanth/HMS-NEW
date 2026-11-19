@@ -52,6 +52,22 @@ export const AdminProvider = ({ children }) => {
   const [bookingPatient, setBookingPatient] = useState(null); // set when booking from a Patient Management row
   const [appointmentsVersion, setAppointmentsVersion] = useState(0);
 
+  // Appointment counts for the sidebar badge and dashboard card, from GET /admin/appointments
+  // (tiny pages, reading meta totals); reload after each booking.
+  // ponytail: 5 calls, swap for a summary/counts API when the backend adds one.
+  const [appointmentCounts, setAppointmentCounts] = useState({ total: 0, active: 0 });
+  useEffect(() => {
+    let alive = true;
+    const count = (status) =>
+      adminService.getAppointmentsPage({ page: 1, pageSize: 1, status }).then((r) => (status ? r.total : r.overallTotal)).catch(() => 0);
+    Promise.all([count(), ...['Scheduled', 'Booked', 'Rescheduled', 'In Consultation'].map(count)]).then(
+      ([total, ...open]) => alive && setAppointmentCounts({ total, active: open.reduce((a, b) => a + b, 0) })
+    );
+    return () => {
+      alive = false;
+    };
+  }, [appointmentsVersion]);
+
   // Toast feedback
   const [toast, setToast] = useState(null);
 
@@ -239,6 +255,7 @@ export const AdminProvider = ({ children }) => {
     bookingPatient,
     setBookingPatient,
     appointmentsVersion,
+    appointmentCounts,
     setAppointmentsVersion,
 
     // Modules data

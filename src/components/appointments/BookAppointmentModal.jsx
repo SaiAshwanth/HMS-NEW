@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   CheckCircle2,
@@ -23,10 +23,64 @@ import {
   BadgeAlert,
   ClipboardList,
 } from 'lucide-react';
-import { fetchSpecializations, fetchDoctorsBySpecialization } from '../../services/specialityDoctorService.js';
+import { fetchDepartments, fetchDoctorsBySpecialization } from '../../services/specialityDoctorService.js';
 import { doctorAvailabilityService } from '../../services/doctorAvailabilityService.js';
 import { extractApiError } from '../../portals/superadmin/context/HMSContext.jsx';
 import { formatPersonName, formatDoctorDisplayName } from '../../utils/format.jsx';
+import { Autocomplete } from '../../portals/superadmin/components/Autocomplete.jsx';
+
+// "Mon,Tue" | ["Mon","Tue"] | availability rows ({ DayOfWeek: "Monday" }) -> "Mon, Tue"
+const workingDaysText = (days) => {
+  const list = Array.isArray(days) ? days : typeof days === 'string' ? days.split(',') : [];
+  return list
+    .map((d) => String(typeof d === 'object' ? d?.DayOfWeek ?? d?.dayOfWeek ?? '' : d).trim().slice(0, 3))
+    .filter(Boolean)
+    .join(', ');
+};
+const doctorDays = (doc) => workingDaysText(doc?.AvailableDays ?? doc?.raw?.availableDays ?? doc?.raw?.AvailableDays);
+const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+// One doctor row in the searchable doctor dropdown: photo, name, credentials, fee and the week's working days
+const DoctorOption = ({ doc, isSelected }) => {
+  const raw = doc.raw || {};
+  const qualification = raw.QualificationDegree || raw.qualificationDegree || raw.Qualification || raw.qualification;
+  const exp = raw.YearsOfExperience ?? raw.yearsOfExperience;
+  const days = doctorDays(doc).split(', ').filter(Boolean);
+  return (
+    <div className="flex items-center gap-3 py-0.5">
+      <img src="/assets/doctor-profile.png" alt="" className="w-9 h-9 rounded-lg object-cover object-top border border-slate-200 shrink-0" />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-2">
+          <span className={`text-[13px] truncate ${isSelected ? 'font-bold text-teal-900' : 'font-semibold text-slate-900'}`}>
+            {formatDoctorDisplayName(doc.DoctorName)}
+          </span>
+          {doc.ConsultationFee != null && (
+            <span className="shrink-0 text-[10px] font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-md">
+              ₹{Number(doc.ConsultationFee).toLocaleString('en-IN')}
+            </span>
+          )}
+        </div>
+        <p className="text-[11px] text-slate-500 truncate">
+          {[qualification, exp != null && `${exp} Yrs Exp`].filter(Boolean).join(' • ') || 'Specialist'}
+        </p>
+        {days.length > 0 && (
+          <div className="flex flex-wrap gap-1 mt-1">
+            {WEEK.map((d) => (
+              <span
+                key={d}
+                className={`text-[9px] font-mono font-bold px-1.5 py-px rounded ${
+                  days.includes(d) ? 'bg-teal-100 text-teal-800' : 'bg-slate-100 text-slate-300'
+                }`}
+              >
+                {d}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
 
 // Book Appointment popup shared by the Admin and Super Admin portals. Same look and two-step flow as the
 // landing page wizard (features/appointments/components/AppointmentWizard.jsx), per the Booking APIs PDF (16 Nov):
@@ -52,7 +106,7 @@ const addDays = (n) => {
 };
 // "2026-11-17" -> "Tue, 17 Nov 2026"
 const fmtDate = (ymd) =>
-  new Date(`${ymd}T00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+  ymd ? new Date(`${ymd}T00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }) : 'Select date';
 // "14:30" -> "02:30 PM", the way the landing page shows slots
 const to12h = (hhmm) => {
   const [h, m] = hhmm.split(':').map(Number);
@@ -107,13 +161,27 @@ export const BookAppointmentModal = ({
   showToast,
   logAudit,
   initialPatient = null,
+  // Reschedule mode: the appointment being moved + onReschedule(id, "YYYY-MM-DDTHH:mm").
+  // Step 1 (patient, type, reason) and the speciality/doctor are filled in and locked; only date and slot change.
+  rescheduleAppointment = null,
+  onReschedule,
 }) => {
   const [screen, setScreen] = useState(1);
+  const locked = Boolean(rescheduleAppointment);
+  const lockedDoctorId = locked ? String(rescheduleAppointment.doctorId ?? rescheduleAppointment.DoctorId ?? '') : '';
+  // The appointment's current date and time (local), shown on step 2 and marked "Current" in the slots
+  const currentAt = locked ? new Date(rescheduleAppointment.appointmentDateTime || '') : null;
+  const currentDate = currentAt && !Number.isNaN(currentAt.getTime()) ? localDate(currentAt) : '';
+  const currentTime = currentDate ? localTime(currentAt) : '';
 
   // Step 1: patient (registered, picked by search) + visit details
   const [patientSearch, setPatientSearch] = useState('');
   const [patientResults, setPatientResults] = useState([]);
   const [searchingPatients, setSearchingPatients] = useState(false);
+  // Fast search: the first 100 patients are loaded when the popup opens and matched locally on every keystroke;
+  // the server search still runs (debounced) for anyone beyond them, and its answers are cached per query.
+  const [preloadedPatients, setPreloadedPatients] = useState([]);
+  const searchCache = useRef(new Map());
   const [patient, setPatient] = useState(null);
   const [appointmentType, setAppointmentType] = useState('OPD');
   const [reason, setReason] = useState('');
@@ -126,7 +194,7 @@ export const BookAppointmentModal = ({
   const [loadingDoctors, setLoadingDoctors] = useState(false);
   const [doctorId, setDoctorId] = useState('');
   const [workingDays, setWorkingDays] = useState([]);
-  const [date, setDate] = useState(localDate());
+  const [date, setDate] = useState('');
   const [slots, setSlots] = useState([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [slotsMessage, setSlotsMessage] = useState('');
@@ -141,6 +209,7 @@ export const BookAppointmentModal = ({
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [confirmed, setConfirmed] = useState(null); // booking result for the confirmation pass
+  const loadedSpecialitiesVersionRef = useRef(-1);
 
   const today = localDate();
   const quickDates = [
@@ -150,10 +219,10 @@ export const BookAppointmentModal = ({
   ];
   const selectedDoctor = doctors.find((d) => String(d.DoctorId) === String(doctorId));
   const doctorRaw = selectedDoctor?.raw || {};
-  const dayName = DAY_NAMES[new Date(`${date}T00:00`).getDay()];
+  const dayName = date ? DAY_NAMES[new Date(`${date}T00:00`).getDay()] : '';
   const worksThatDay =
-    workingDays.length === 0 || workingDays.some((w) => String(w.DayOfWeek ?? w.dayOfWeek).toLowerCase() === dayName.toLowerCase());
-  const shift = workingDays.find((w) => String(w.DayOfWeek ?? w.dayOfWeek).toLowerCase() === dayName.toLowerCase());
+    !date || workingDays.length === 0 || workingDays.some((w) => String(w.DayOfWeek ?? w.dayOfWeek).toLowerCase() === dayName.toLowerCase());
+  const shift = date ? workingDays.find((w) => String(w.DayOfWeek ?? w.dayOfWeek).toLowerCase() === dayName.toLowerCase()) : null;
   // slots = [{ time: "HH:mm", available }]; booked ones are shown greyed out, not hidden
   const morningSlots = useMemo(() => slots.filter((s) => s.time < '12:00'), [slots]);
   const afternoonSlots = useMemo(() => slots.filter((s) => s.time >= '12:00'), [slots]);
@@ -166,11 +235,12 @@ export const BookAppointmentModal = ({
     setAppointmentType('OPD');
     setReason('');
     setPatientError('');
+    setSpecialities([]);
     setSpeciality('');
     setDoctors([]);
     setDoctorId('');
     setWorkingDays([]);
-    setDate(localDate());
+    setDate('');
     setSlots([]);
     setSlotsMessage('');
     setSlot('');
@@ -178,6 +248,7 @@ export const BookAppointmentModal = ({
     setSpecialitiesError('');
     setDoctorsError('');
     setConfirmed(null);
+    loadedSpecialitiesVersionRef.current = -1;
   };
 
   const close = () => {
@@ -195,6 +266,25 @@ export const BookAppointmentModal = ({
     setScreen(1);
   }, [isOpen, initialPatient]);
 
+  // Reschedule: fill step 1 and the speciality from the appointment being moved
+  useEffect(() => {
+    if (!isOpen || !rescheduleAppointment) return;
+    const a = rescheduleAppointment;
+    setPatient({
+      PatientId: a.patientId ?? a.PatientId,
+      name: a.patientName || a.PatientName || 'Patient',
+      mrn: a.PatientMRN || a.patientMRN || a.mrn || '—',
+      phone: a.PatientPhone || a.patientPhone || a.phone || '',
+      age: a.PatientAge || a.patientAge || a.age,
+      gender: a.PatientGender || a.patientGender || a.gender || '—',
+    });
+    setAppointmentType(a.appointmentType || a.AppointmentType || 'OPD');
+    setReason(a.reason || a.Reason || '');
+    setSpeciality(a.department && a.department !== 'General Outpatient' ? a.department : '');
+    if (currentDate) setDate(currentDate >= localDate() ? currentDate : localDate());
+    setScreen(1);
+  }, [isOpen, rescheduleAppointment]);
+
   // Escape closes; the page behind doesn't scroll while open (as the landing modal does)
   useEffect(() => {
     if (!isOpen) return;
@@ -207,21 +297,37 @@ export const BookAppointmentModal = ({
     };
   });
 
-  // PDF step 1: specialities (GET /doctors/specializations), each time the popup opens (or Try again is clicked)
+  // PDF step 1: specialities (GET /doctors/specializations), ONLY after patient is selected and Step 2 opens
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || screen !== 2 || !patient) return;
+    if (loadedSpecialitiesVersionRef.current === listsVersion && specialities.length > 0) return;
+
+    let alive = true;
     setSpecialitiesError('');
     setLoadingSpecialities(true);
     fetchSpecializations()
       .then((list) => {
+        if (!alive) return;
         setSpecialities(list);
-        setSpeciality((s) => s || list[0] || '');
+        loadedSpecialitiesVersionRef.current = listsVersion;
       })
-      .catch((err) => setSpecialitiesError(listLoadError('specialities', err)))
-      .finally(() => setLoadingSpecialities(false));
-  }, [isOpen, listsVersion]);
+      .catch((err) => alive && setSpecialitiesError(listLoadError('specialities', err)))
+      .finally(() => alive && setLoadingSpecialities(false));
+    return () => {
+      alive = false;
+    };
+  }, [isOpen, screen, patient, listsVersion, specialities.length]);
 
-  // Patient search (GET /admin-profile/patients?search=), 300 ms after typing stops
+  // Preload once per opening (not needed when the patient is already fixed)
+  useEffect(() => {
+    if (!isOpen || locked || initialPatient) return;
+    searchCache.current = new Map();
+    searchPatients('', 100)
+      .then((items) => setPreloadedPatients(items || []))
+      .catch(() => setPreloadedPatients([]));
+  }, [isOpen]);
+
+  // Patient search: instant local matches, then the server's (GET .../patients?search=) 200 ms after typing stops
   useEffect(() => {
     const q = patientSearch.trim();
     if (!q || patient) {
@@ -229,26 +335,47 @@ export const BookAppointmentModal = ({
       setSearchingPatients(false);
       return;
     }
+    const key = q.toLowerCase();
+    const digits = key.replace(/\D/g, '');
+    const local = preloadedPatients.filter(
+      (p) =>
+        [p.name, p.mrn, p.username, p.email].some((v) => String(v || '').toLowerCase().includes(key)) ||
+        (digits.length >= 3 && String(p.phone || '').replace(/\D/g, '').includes(digits))
+    );
+    // server results first, then local ones the server didn't return (same patient shown once)
+    const merge = (server) => {
+      const ids = new Set(server.map((p) => String(p.PatientId)));
+      return [...server, ...local.filter((p) => !ids.has(String(p.PatientId)))];
+    };
+    if (searchCache.current.has(key)) {
+      setPatientResults(merge(searchCache.current.get(key)));
+      setSearchingPatients(false);
+      return;
+    }
+    setPatientResults(local);
     let alive = true;
     setSearchingPatients(true);
     const timer = setTimeout(() => {
       searchPatients(q)
-        .then((items) => alive && setPatientResults(items || []))
-        .catch(() => alive && setPatientResults([]))
+        .then((items) => {
+          searchCache.current.set(key, items || []);
+          if (alive) setPatientResults(merge(items || []));
+        })
+        .catch(() => {})
         .finally(() => alive && setSearchingPatients(false));
-    }, 300);
+    }, 200);
     return () => {
       alive = false;
       clearTimeout(timer);
     };
-  }, [patientSearch, patient]);
+  }, [patientSearch, patient, preloadedPatients]);
 
-  // PDF step 2: doctors for the speciality (GET /doctors?specialization=); first one pre-selected like the landing page
+  // PDF step 2: doctors for the speciality (GET /doctors?specialization=), ONLY after patient + speciality are selected
   useEffect(() => {
     setDoctors([]);
     setDoctorId('');
     setDoctorsError('');
-    if (!speciality) return;
+    if (!isOpen || screen !== 2 || !patient || !speciality) return;
     let alive = true;
     setLoadingDoctors(true);
     fetchDoctorsBySpecialization(speciality)
@@ -259,23 +386,21 @@ export const BookAppointmentModal = ({
         const want = speciality.trim().toLowerCase();
         const list = all.filter((d) => {
           // Specialization was renamed Department in the DB; read either
-          const own = d.raw?.Specialization ?? d.raw?.specialization ?? d.raw?.Department ?? d.raw?.department ?? d.raw?.specialty;
+          const own = d.raw?.departmentName ?? d.raw?.DepartmentName ?? d.raw?.Specialization ?? d.raw?.specialization ?? d.raw?.Department ?? d.raw?.department;
           return !own || String(own).trim().toLowerCase() === want;
         });
         setDoctors(list);
-        if (list[0]) setDoctorId(String(list[0].DoctorId));
       })
-      .catch((err) => alive && setDoctorsError(listLoadError('doctors', err)))
       .finally(() => alive && setLoadingDoctors(false));
     return () => {
       alive = false;
     };
-  }, [speciality, listsVersion]);
+  }, [isOpen, screen, patient, speciality, listsVersion]);
 
-  // PDF step 3 (optional): the doctor's working days (GET /doctor-availability/:doctorId)
+  // PDF step 3 (optional): the doctor's working days (GET /doctor-availability/:doctorId), ONLY after a doctor is selected
   useEffect(() => {
     setWorkingDays([]);
-    if (!doctorId) return;
+    if (!isOpen || screen !== 2 || !patient || !doctorId) return;
     let alive = true;
     doctorAvailabilityService
       .getDoctorAvailability(doctorId)
@@ -284,14 +409,17 @@ export const BookAppointmentModal = ({
     return () => {
       alive = false;
     };
-  }, [doctorId]);
+  }, [isOpen, screen, patient, doctorId]);
 
-  // PDF step 4: slots for the date (GET /doctor-availability/:doctorId/slots?date=); only Available ones can be picked
+  // PDF step 4: slots for the date (GET /doctor-availability/:doctorId/slots?date=), ONLY after doctor AND date are selected
   useEffect(() => {
     setSlots([]);
     setSlot('');
     setSlotsMessage('');
-    if (!doctorId || !date) return;
+    if (!isOpen || screen !== 2 || !patient || !doctorId || !date) {
+      setLoadingSlots(false);
+      return;
+    }
     let alive = true;
     setLoadingSlots(true);
     doctorAvailabilityService
@@ -318,7 +446,7 @@ export const BookAppointmentModal = ({
     return () => {
       alive = false;
     };
-  }, [doctorId, date, slotsVersion]);
+  }, [isOpen, screen, patient, doctorId, date, slotsVersion]);
 
   if (!isOpen) return null;
 
@@ -335,16 +463,41 @@ export const BookAppointmentModal = ({
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (submitting) return;
-    if (!doctorId || !slot) {
-      setSubmitError(!doctorId ? 'Please select a doctor.' : 'Please select a consultation time.');
+    if (!doctorId || !date || !slot) {
+      setSubmitError(
+        !doctorId ? 'Please select a doctor.' : !date ? 'Please select a consultation date.' : 'Please select a consultation time.'
+      );
       return;
     }
     setSubmitting(true);
     setSubmitError('');
+    if (locked) {
+      const newDateTime = `${date}T${slot}`;
+      const id = rescheduleAppointment.id ?? rescheduleAppointment.appointmentId;
+      let res;
+      try {
+        res = await onReschedule(id, newDateTime);
+      } catch (err) {
+        setSubmitError(extractApiError(err, 'Could not reschedule the appointment.').message);
+        if (err.response?.status === 409) setSlotsVersion((v) => v + 1);
+        setSubmitting(false);
+        return;
+      }
+      const doctorName = formatDoctorDisplayName(selectedDoctor?.DoctorName || '');
+      logAudit('Appointment', 'Appointment Rescheduled', `Rescheduled appointment #${id} for ${patient.name} with ${doctorName} to ${date} at ${slot}.`);
+      showToast('Appointment Rescheduled', `${formatPersonName(patient.name)} with ${doctorName} moved to ${fmtDate(date)} at ${to12h(slot)}.`);
+      onBooked?.();
+      setConfirmed({ appointmentId: id, message: res?.message || res?.Message || 'Appointment rescheduled successfully.' });
+      setSubmitting(false);
+      return;
+    }
     let result;
     try {
       result = await bookAppointment({
         doctorId,
+        // Booking now requires the doctor's department (Specialization -> Department rename)
+        departmentId:
+          doctorRaw.DepartmentId ?? doctorRaw.departmentId ?? doctorRaw.DepartmentID ?? doctorRaw.Department?.DepartmentId ?? doctorRaw.department?.departmentId,
         patientId: patient.PatientId,
         appointmentDateTime: `${date}T${slot}`,
         appointmentType,
@@ -401,7 +554,7 @@ export const BookAppointmentModal = ({
                   </div>
                   <div>
                     <span className="text-[10px] font-mono uppercase tracking-widest text-emerald-800 font-bold px-2 py-0.5 bg-emerald-50 rounded border border-emerald-200">
-                      APPOINTMENT CONFIRMED{confirmed.appointmentId ? ` • ID #${confirmed.appointmentId}` : ''}
+                      {locked ? 'APPOINTMENT RESCHEDULED' : 'APPOINTMENT CONFIRMED'}{confirmed.appointmentId ? ` • ID #${confirmed.appointmentId}` : ''}
                     </span>
                     <h3 className="text-xl sm:text-2xl font-black text-slate-900 uppercase font-sans mt-0.5">Digital Consultation Pass</h3>
                   </div>
@@ -500,7 +653,7 @@ export const BookAppointmentModal = ({
                   <div className="flex items-center gap-2 sm:gap-3">
                     <div className="hidden sm:flex items-center gap-1.5 text-xs font-mono text-slate-500 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200/60">
                       <ShieldCheck className="w-4 h-4 text-teal-600" />
-                      <span>Booking for a patient</span>
+                      <span>{locked ? 'Rescheduling an appointment' : 'Booking for a patient'}</span>
                     </div>
                     <button
                       type="button"
@@ -571,7 +724,7 @@ export const BookAppointmentModal = ({
                                 </div>
                               </div>
                               {/* Booked from a patient's own row: the patient is fixed */}
-                              {!initialPatient && (
+                              {!initialPatient && !locked && (
                                 <button
                                   type="button"
                                   onClick={() => setPatient(null)}
@@ -597,7 +750,7 @@ export const BookAppointmentModal = ({
                                 )}
                               </div>
                               {patientError && <p className="text-[11px] font-mono text-rose-600">{patientError}</p>}
-                              {patientSearch.trim() && !searchingPatients && (
+                              {patientSearch.trim() && (!searchingPatients || patientResults.length > 0) && (
                                 <div className="grid grid-cols-1 gap-2 max-h-56 overflow-y-auto pr-1 pt-1">
                                   {patientResults.length === 0 ? (
                                     <p className="p-3 text-center rounded-2xl bg-amber-50 border border-amber-200 text-xs font-mono text-amber-800">
@@ -644,7 +797,7 @@ export const BookAppointmentModal = ({
                           </label>
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                             {APPOINTMENT_TYPES.map((t) => (
-                              <button key={t} type="button" onClick={() => setAppointmentType(t)} className={chipCls(appointmentType === t)}>
+                              <button key={t} type="button" disabled={locked} onClick={() => setAppointmentType(t)} className={`${chipCls(appointmentType === t)} ${locked ? 'cursor-not-allowed opacity-70' : ''}`}>
                                 {t}
                               </button>
                             ))}
@@ -664,6 +817,7 @@ export const BookAppointmentModal = ({
                             rows={2}
                             maxLength={500}
                             value={reason}
+                            readOnly={locked}
                             onChange={(e) => setReason(e.target.value)}
                             placeholder="Briefly describe the symptoms or the reason for the visit (up to 500 characters)"
                             className={`${inputCls(false)} resize-none`}
@@ -706,14 +860,26 @@ export const BookAppointmentModal = ({
                           <div className="relative">
                             <select
                               value={speciality}
-                              onChange={(e) => setSpeciality(e.target.value)}
+                              onChange={(e) => {
+                                setSpeciality(e.target.value);
+                                setDoctorId('');
+                                setWorkingDays([]);
+                                setDate('');
+                                setSlots([]);
+                                setSlot('');
+                                setSlotsMessage('');
+                              }}
                               className="w-full p-2.5 sm:p-3 bg-slate-50 border border-slate-200 hover:border-slate-300 rounded-xl text-slate-900 font-sans text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 cursor-pointer font-medium appearance-none pr-10"
                             >
-                              {specialities.length === 0 && (
-                                <option value="">
-                                  {loadingSpecialities ? 'Loading specialities...' : specialitiesError ? 'Specialities could not be loaded' : 'No specialities found'}
-                                </option>
-                              )}
+                              <option value="">
+                                {loadingSpecialities
+                                  ? 'Loading specialities...'
+                                  : specialitiesError
+                                    ? 'Specialities could not be loaded'
+                                    : specialities.length === 0
+                                      ? 'No specialities found'
+                                      : 'Select a clinical speciality...'}
+                              </option>
                               {specialities.map((s) => (
                                 <option key={s} value={s}>
                                   {s}
@@ -753,22 +919,39 @@ export const BookAppointmentModal = ({
                               No doctors are available for this speciality.
                             </div>
                           ) : (
-                            <div className="grid grid-cols-1 gap-2 max-h-56 overflow-y-auto pr-1">
-                              {doctors.map((doc) => {
-                                const isSelected = String(doctorId) === String(doc.DoctorId);
-                                const raw = doc.raw || {};
-                                const qualification = raw.QualificationDegree || raw.qualificationDegree || raw.Qualification || raw.qualification;
-                                const experience = raw.YearsOfExperience ?? raw.yearsOfExperience;
-                                return (
-                                  <button
-                                    type="button"
-                                    key={doc.DoctorId}
-                                    onClick={() => setDoctorId(String(doc.DoctorId))}
-                                    className={`w-full p-2.5 sm:p-3 rounded-2xl border text-left transition-all duration-200 cursor-pointer flex items-center justify-between gap-3 ${
-                                      isSelected ? 'bg-teal-50/80 border-teal-600 shadow-xs ring-2 ring-teal-500/20' : 'bg-white hover:bg-slate-50 border-slate-200'
-                                    }`}
-                                  >
-                                    <div className="flex items-center gap-3 min-w-0">
+                            <div className="space-y-2">
+                              <Autocomplete
+                                value={doctorId}
+                                disabled={locked}
+                                onChange={(v) => setDoctorId(v ? String(v) : '')}
+                                options={doctors}
+                                getOptionLabel={(d) => formatDoctorDisplayName(d.DoctorName)}
+                                getOptionValue={(d) => String(d.DoctorId)}
+                                getOptionSubtitle={(d) => {
+                                  const raw = d.raw || {};
+                                  const exp = raw.YearsOfExperience ?? raw.yearsOfExperience;
+                                  const days = doctorDays(d);
+                                  return [
+                                    raw.QualificationDegree || raw.qualificationDegree || raw.Qualification || raw.qualification,
+                                    exp != null && `${exp} Yrs Exp`,
+                                    d.ConsultationFee != null && `₹${Number(d.ConsultationFee).toLocaleString('en-IN')}`,
+                                    days && `Works ${days}`,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' • ');
+                                }}
+                                renderOption={(d, { isSelected }) => <DoctorOption doc={d} isSelected={isSelected} />}
+                                placeholder="Search or select a doctor"
+                              />
+                              {selectedDoctor &&
+                                (() => {
+                                  const raw = selectedDoctor.raw || {};
+                                  const qualification = raw.QualificationDegree || raw.qualificationDegree || raw.Qualification || raw.qualification;
+                                  const experience = raw.YearsOfExperience ?? raw.yearsOfExperience;
+                                  // the bookable schedule when loaded, else the profile's OPD days
+                                  const days = workingDaysText(workingDays) || doctorDays(selectedDoctor);
+                                  return (
+                                    <div className="p-2.5 sm:p-3 rounded-2xl border bg-teal-50/80 border-teal-600 ring-2 ring-teal-500/20 flex items-center gap-3">
                                       <div className="relative shrink-0">
                                         <img
                                           src="/assets/doctor-profile.png"
@@ -780,33 +963,37 @@ export const BookAppointmentModal = ({
                                       <div className="min-w-0">
                                         <div className="flex items-center gap-2">
                                           <h4 className="text-sm font-bold text-slate-900 font-sans truncate">
-                                            {formatDoctorDisplayName(doc.DoctorName)}
+                                            {formatDoctorDisplayName(selectedDoctor.DoctorName)}
                                           </h4>
-                                          <span className="text-[10px] font-mono text-slate-400">(ID: {doc.DoctorId})</span>
+                                          <span className="text-[10px] font-mono text-slate-400">(ID: {selectedDoctor.DoctorId})</span>
                                         </div>
                                         <p className="text-[11px] text-teal-800 font-medium truncate font-sans">
-                                          {[qualification, experience != null && `${experience} Yrs Exp`, doc.Specialization].filter(Boolean).join(' • ')}
+                                          {[qualification, experience != null && `${experience} Yrs Exp`, selectedDoctor.Specialization].filter(Boolean).join(' • ')}
                                         </p>
-                                        {doc.ConsultationFee != null && (
-                                          <div className="text-[10px] font-mono text-emerald-700 font-bold mt-0.5">
-                                            ₹{Number(doc.ConsultationFee).toLocaleString('en-IN')} Fee
-                                          </div>
-                                        )}
+                                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5 text-[10px] font-mono">
+                                          {selectedDoctor.ConsultationFee != null && (
+                                            <span className="text-emerald-700 font-bold">₹{Number(selectedDoctor.ConsultationFee).toLocaleString('en-IN')} Fee</span>
+                                          )}
+                                          <span className="flex flex-wrap items-center gap-1 text-slate-600">
+                                            <span className="font-bold">Working days:</span>
+                                            {days
+                                              ? WEEK.map((d) => (
+                                                  <span
+                                                    key={d}
+                                                    className={`text-[9px] font-bold px-1.5 py-px rounded ${
+                                                      days.includes(d) ? 'bg-teal-600 text-white' : 'bg-white text-slate-300 border border-slate-200'
+                                                    }`}
+                                                  >
+                                                    {d}
+                                                  </span>
+                                                ))
+                                              : 'Not set'}
+                                          </span>
+                                        </div>
                                       </div>
                                     </div>
-                                    <div className="shrink-0 pl-1">
-                                      <div
-                                        className={`w-5 h-5 rounded-full flex items-center justify-center transition-all ${
-                                          isSelected ? 'bg-teal-600 text-white' : 'border-2 border-slate-300 text-transparent'
-                                        }`}
-                                      >
-                                        {/* Tick only on the selected doctor (the icon is always visible, so it can't just be hidden by colour) */}
-                                        {isSelected && <CheckCircle2 className="w-4 h-4 fill-teal-600 text-white" />}
-                                      </div>
-                                    </div>
-                                  </button>
-                                );
-                              })}
+                                  );
+                                })()}
                             </div>
                           )}
                         </div>
@@ -825,7 +1012,16 @@ export const BookAppointmentModal = ({
                             </div>
 
                             {/* Working days from GET /doctor-availability/:doctorId */}
-                            {!worksThatDay && (
+                            {doctorId && workingDays.length > 0 && (
+                              <div className="mb-2 text-[11px] font-mono text-teal-800 bg-teal-50/70 border border-teal-200/70 px-2.5 py-1.5 rounded-xl">
+                                Working days:{' '}
+                                <strong>
+                                  {workingDays.map((w) => String(w.DayOfWeek ?? w.dayOfWeek).slice(0, 3)).join(', ')}
+                                </strong>
+                              </div>
+                            )}
+
+                            {doctorId && date && !worksThatDay && (
                               <div className="mb-2 p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 flex items-center gap-2 font-mono">
                                 <BadgeAlert className="w-4 h-4 text-amber-600 shrink-0" />
                                 <span>
@@ -857,7 +1053,7 @@ export const BookAppointmentModal = ({
                                 type="date"
                                 min={today}
                                 value={date}
-                                onChange={(e) => e.target.value && setDate(e.target.value)}
+                                onChange={(e) => setDate(e.target.value)}
                                 className="w-full sm:w-44 py-2 px-3 bg-white border border-slate-200 rounded-xl text-slate-800 font-mono text-xs font-bold focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 cursor-pointer"
                               />
                             </div>
@@ -873,10 +1069,25 @@ export const BookAppointmentModal = ({
                                   {shift ? ` (Doctor's hours: ${shift.StartTime ?? shift.startTime}-${shift.EndTime ?? shift.endTime})` : ''} *
                                 </span>
                               </label>
-                              <span className="text-[11px] font-mono text-teal-800 font-bold">Selected: {slot ? to12h(slot) : 'None'}</span>
+                              <div className="text-right">
+                                {currentDate && (
+                                  <span className="block text-[11px] font-mono text-amber-700 font-bold">
+                                    Current: {fmtDate(currentDate)} at {to12h(currentTime)}
+                                  </span>
+                                )}
+                                <span className="text-[11px] font-mono text-teal-800 font-bold">Selected: {slot ? to12h(slot) : 'None'}</span>
+                              </div>
                             </div>
 
-                            {loadingSlots ? (
+                            {!doctorId ? (
+                              <p className="p-3 bg-white border border-dashed border-slate-300 rounded-xl text-xs text-slate-500 font-mono text-center">
+                                Select a doctor above first, then choose a consultation date to view available slots.
+                              </p>
+                            ) : !date ? (
+                              <p className="p-3 bg-white border border-dashed border-slate-300 rounded-xl text-xs text-slate-500 font-mono text-center">
+                                Select a consultation date above to load available time slots.
+                              </p>
+                            ) : loadingSlots ? (
                               <p className="text-xs font-mono text-slate-500 flex items-center gap-2">
                                 <Loader2 className="w-4 h-4 animate-spin text-teal-600" /> Loading available times...
                               </p>
@@ -898,7 +1109,19 @@ export const BookAppointmentModal = ({
                                         </span>
                                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                                           {list.map(({ time, available }) =>
-                                            available ? (
+                                            date === currentDate && time === currentTime ? (
+                                              // Reschedule: this appointment's present slot, shown for reference
+                                              <button
+                                                type="button"
+                                                key={time}
+                                                disabled
+                                                title="Current appointment time"
+                                                className="py-1.5 px-1 rounded-xl text-xs font-mono font-bold border text-center bg-amber-50 text-amber-800 border-amber-300 cursor-not-allowed"
+                                              >
+                                                <span>{to12h(time)}</span>
+                                                <span className="block text-[9px] font-semibold uppercase tracking-wider">Current</span>
+                                              </button>
+                                            ) : available ? (
                                               <button type="button" key={time} onClick={() => setSlot(time)} className={chipCls(slot === time)}>
                                                 {to12h(time)}
                                               </button>
@@ -970,12 +1193,12 @@ export const BookAppointmentModal = ({
                             {submitting ? (
                               <>
                                 <Loader2 className="w-4 h-4 animate-spin text-white" />
-                                <span>Booking the appointment...</span>
+                                <span>{locked ? 'Rescheduling the appointment...' : 'Booking the appointment...'}</span>
                               </>
                             ) : (
                               <>
                                 <CheckCircle2 className="w-4 h-4" />
-                                <span>Confirm & Book Appointment</span>
+                                <span>{locked ? 'Confirm Reschedule' : 'Confirm & Book Appointment'}</span>
                               </>
                             )}
                           </button>

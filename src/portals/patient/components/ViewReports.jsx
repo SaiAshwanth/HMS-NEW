@@ -3,7 +3,7 @@ import { usePatient } from '../context/PatientContext';
 import { patientService } from '../services/patientService';
 import {
   Search, Download, Eye, FileSpreadsheet, X, Home,
-  Upload, Plus, AlertCircle, CheckCircle2, RefreshCw, FileText
+  Upload, Plus, AlertCircle, CheckCircle2, RefreshCw, FileText, Trash2
 } from 'lucide-react';
 
 const PRIMARY = '#0D9488';
@@ -14,6 +14,7 @@ const ViewReports = () => {
   const {
     documents = [],
     uploadDocument,
+    deleteDocument,
     fetchDocuments,
     isLoadingDocuments,
     hasProfile,
@@ -27,6 +28,9 @@ const ViewReports = () => {
   const [uploadError, setUploadError] = useState('');
   const [uploadSuccess, setUploadSuccess] = useState('');
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
+  const [reportToDelete, setReportToDelete] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   // Upload Form State
   const [uploadForm, setUploadForm] = useState({
@@ -76,6 +80,28 @@ const ViewReports = () => {
       } catch (err) {
         alert(err.message || 'Failed to download document.');
       }
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!reportToDelete) return;
+    const docId = reportToDelete.documentId || reportToDelete.id;
+    if (!docId) return;
+
+    setDeleteError('');
+    setIsDeleting(true);
+    try {
+      await deleteDocument(docId);
+      const deletedTitle = reportToDelete.title;
+      if (selectedReport && (selectedReport.documentId === reportToDelete.documentId || selectedReport.id === reportToDelete.id)) {
+        setSelectedReport(null);
+      }
+      setReportToDelete(null);
+      setUploadSuccess(`Document "${deletedTitle}" deleted from records.`);
+    } catch (err) {
+      setDeleteError(err.message || 'Failed to delete document. Please try again.');
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -351,6 +377,18 @@ const ViewReports = () => {
                 >
                   <Download className="w-4 h-4" />
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeleteError('');
+                    setReportToDelete(report);
+                  }}
+                  className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 transition-colors cursor-pointer"
+                  title="Delete Document"
+                  aria-label={`Delete ${report.title}`}
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
               </div>
             </div>
           </div>
@@ -579,14 +617,120 @@ const ViewReports = () => {
 
             <div className="pt-4 border-t border-slate-100 flex flex-col-reverse sm:flex-row justify-between items-stretch sm:items-center gap-3">
               <span className="text-[11px] text-slate-400 font-mono text-center sm:text-left">Digitally signed & verified</span>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeleteError('');
+                    setReportToDelete(selectedReport);
+                  }}
+                  className="w-full sm:w-auto justify-center bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/80 font-mono font-bold py-2.5 px-5 rounded-full text-[10.5px] uppercase tracking-[0.12em] flex items-center gap-2 transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" /> DELETE
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDownloadReport(selectedReport)}
+                  className="w-full sm:w-auto justify-center text-white font-mono font-bold py-2.5 px-6 rounded-full text-[10.5px] uppercase tracking-[0.12em] flex items-center gap-2 transition-colors cursor-pointer"
+                  style={{ background: PRIMARY }}
+                  onMouseEnter={e => e.currentTarget.style.background = PRIMARY_DARK}
+                  onMouseLeave={e => e.currentTarget.style.background = PRIMARY}
+                >
+                  <Download className="w-4 h-4" /> DOWNLOAD FILE
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {reportToDelete && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="bg-white rounded-3xl max-w-md w-full p-5 sm:p-7 shadow-2xl border border-slate-200/80 space-y-5">
+            <div className="flex justify-between items-start gap-3 pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200/80 text-rose-600 flex items-center justify-center shrink-0">
+                  <Trash2 className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="font-extrabold uppercase tracking-tight text-slate-900 text-sm sm:text-base">
+                    Delete Document
+                  </h3>
+                  <p className="text-xs text-slate-400">This action cannot be undone</p>
+                </div>
+              </div>
               <button
-                onClick={() => handleDownloadReport(selectedReport)}
-                className="w-full sm:w-auto justify-center text-white font-mono font-bold py-2.5 px-6 rounded-full text-[10.5px] uppercase tracking-[0.12em] flex items-center gap-2 transition-colors cursor-pointer"
-                style={{ background: PRIMARY }}
-                onMouseEnter={e => e.currentTarget.style.background = PRIMARY_DARK}
-                onMouseLeave={e => e.currentTarget.style.background = PRIMARY}
+                type="button"
+                onClick={() => {
+                  if (!isDeleting) {
+                    setReportToDelete(null);
+                    setDeleteError('');
+                  }
+                }}
+                disabled={isDeleting}
+                className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer shrink-0 disabled:opacity-50"
               >
-                <Download className="w-4 h-4" /> DOWNLOAD FILE
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {deleteError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{deleteError}</span>
+              </div>
+            )}
+
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className="text-[9.5px] font-mono font-bold px-2 py-0.5 rounded-md"
+                  style={{ color: PRIMARY, background: `${PRIMARY}12` }}
+                >
+                  {reportToDelete.id}
+                </span>
+                <span className="text-[10px] font-mono text-slate-400">{reportToDelete.date}</span>
+              </div>
+              <p className="font-extrabold text-sm text-slate-900 break-words">{reportToDelete.title}</p>
+              <p className="text-xs font-semibold" style={{ color: PRIMARY }}>
+                {reportToDelete.documentType} • {reportToDelete.documentSource}
+              </p>
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Are you sure you want to permanently remove this document from your medical records?
+            </p>
+
+            <div className="pt-2 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setReportToDelete(null);
+                  setDeleteError('');
+                }}
+                disabled={isDeleting}
+                className="w-full sm:w-auto px-4 py-2.5 rounded-full border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-mono font-bold text-[10.5px] uppercase tracking-wide cursor-pointer transition-colors disabled:opacity-50 text-center"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                disabled={isDeleting}
+                className="w-full sm:w-auto px-5 py-2.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white font-mono font-bold text-[10.5px] uppercase tracking-wide cursor-pointer transition-colors disabled:opacity-50 flex items-center justify-center gap-2 shadow-sm shadow-rose-200"
+              >
+                {isDeleting ? (
+                  <>
+                    <span className="w-3.5 h-3.5 border-2 border-white/50 border-t-white rounded-full animate-spin" />
+                    <span>Deleting...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Yes, Delete</span>
+                  </>
+                )}
               </button>
             </div>
           </div>
