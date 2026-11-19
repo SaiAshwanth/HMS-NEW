@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 
 import InteractiveAnatomy from './InteractiveAnatomy';
+import HealthVitalsModal from './HealthVitalsModal';
 
 // ── Design tokens (matching landing page) ────────────────────────────────────
 const TEAL = '#0D9488';
@@ -28,20 +29,26 @@ const ffMono = "'Space Grotesk', monospace";
 // ── Animated counter ───────────────────────────────────────────────────────────
 const AnimCounter = ({ target, suffix = '', duration = 1200 }) => {
   const [val, setVal] = useState(0);
-  const mounted = useRef(false);
+  const prevNumRef = useRef(0);
   useEffect(() => {
-    if (mounted.current) return;
-    mounted.current = true;
+    const num = parseFloat(String(target).replace(/[^0-9.]/g, '')) || 0;
+    const from = prevNumRef.current;
     const start = Date.now();
-    const num = parseFloat(String(target).replace(/[^0-9.]/g, ''));
+    let rafId;
     const tick = () => {
       const elapsed = Date.now() - start;
       const progress = Math.min(elapsed / duration, 1);
       const eased = 1 - Math.pow(1 - progress, 3);
-      setVal(Math.round(eased * num));
-      if (progress < 1) requestAnimationFrame(tick);
+      const next = Math.round(from + (num - from) * eased);
+      setVal(next);
+      if (progress < 1) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        prevNumRef.current = num;
+      }
     };
-    requestAnimationFrame(tick);
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
   }, [target, duration]);
   return <span style={{ animation: 'counterUp 0.4s ease-out' }}>{val}{suffix}</span>;
 };
@@ -51,8 +58,10 @@ const HealthRing = ({ value, max, color, label, icon: Icon, doctorName, doctorSp
   const [hovered, setHovered] = useState(false);
   const r = 22;
   const circ = 2 * Math.PI * r;
-  const filled = (value / max) * circ;
-  const pct = Math.round((value / max) * 100);
+  const numericValue = Number.isFinite(parseFloat(value)) ? Math.max(0, parseFloat(value)) : 0;
+  const safeRatio = max > 0 ? Math.min(numericValue / max, 1) : 0;
+  const filled = safeRatio * circ;
+  const pct = Math.round(safeRatio * 100);
 
   return (
     <div
@@ -353,8 +362,11 @@ const DashboardOverview = () => {
     invoices = [],
     setActiveTab,
     startBookingWithDoctor,
+    updateProfile,
     doctors = []
   } = usePatient();
+
+  const [isVitalsModalOpen, setIsVitalsModalOpen] = useState(false);
 
   const allReports = reports?.length > 0 ? reports : documents;
   const upcomingAppts = (appointments || []).filter((a) => a.status === 'Upcoming' || a.status === 'Scheduled' || a.status === 'Rescheduled');
@@ -526,16 +538,17 @@ const DashboardOverview = () => {
               { label: 'Consultations', value: (appointments || []).length, badge: `${upcomingAppts.length} upcoming`, color: TEAL, icon: Calendar, tab: 'appointments' },
               { label: 'Lab Reports', value: (allReports || []).length, badge: (allReports || []).length > 0 ? `${(allReports || []).length} uploaded` : '0 records', color: CYAN, icon: FileText, tab: 'reports' },
               { label: 'Pending Bills', value: `$${(invoices || []).reduce((a, i) => a + (i.status === 'Pending' ? (Number(i.amount) || 0) : 0), 0).toFixed(0)}`, badge: pendingInvoices.length > 0 ? `${pendingInvoices.length} due` : 'All paid', color: pendingInvoices.length > 0 ? ROSE : GREEN, icon: CreditCard, tab: 'payments' },
-              { label: 'Health Score', value: calculatedHealthScore, badge: healthScoreBadge, color: GREEN, icon: TrendingUp, tab: 'profile' },
+              { label: 'Health Score', value: calculatedHealthScore, badge: healthScoreBadge, color: GREEN, icon: TrendingUp, onClick: () => setIsVitalsModalOpen(true) },
             ].map((m) => {
               const Icon = m.icon;
               return (
                 <motion.button
                   key={m.label}
+                  type="button"
                   className="metric-strip-card"
                   whileHover={{ y: -2, borderColor: m.color }}
                   whileTap={{ scale: 0.98 }}
-                  onClick={() => setActiveTab(m.tab)}
+                  onClick={m.onClick || (() => setActiveTab(m.tab))}
                   style={{
                     background: '#F8FAFC', border: '1px solid #E2E8F0',
                     borderRadius: 12, padding: '10px', cursor: 'pointer', textAlign: 'left',
@@ -1236,6 +1249,19 @@ const DashboardOverview = () => {
           />
         </GCard>
       </motion.div>
+
+      <HealthVitalsModal
+        isOpen={isVitalsModalOpen}
+        onClose={() => setIsVitalsModalOpen(false)}
+        patient={patient}
+        appointments={appointments}
+        reports={allReports}
+        healthScore={calculatedHealthScore}
+        healthScoreBadge={healthScoreBadge}
+        onUpdateProfile={updateProfile}
+        onBookCheckup={() => setActiveTab('book')}
+        onOpenProfile={() => setActiveTab('profile')}
+      />
     </motion.div>
   );
 };

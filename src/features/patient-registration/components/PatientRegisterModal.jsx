@@ -24,6 +24,7 @@ import { HOSPITAL_DEPARTMENTS, initialDoctors, initialWardBeds } from '../../../
 import { PhoneInput } from '../../../portals/superadmin/components/PhoneInput';
 import { Autocomplete } from '../../../portals/superadmin/components/Autocomplete';
 import { PasswordInput } from '../../../portals/superadmin/components/PasswordInput';
+import { savePatientEmergencyContact } from '../../../utils/patientEmergencyCache.js';
 
 export const PatientRegisterModal = () => {
   const navigate = useNavigate();
@@ -634,6 +635,9 @@ export const PatientRegisterModal = () => {
         dob,
         age: calculateAge(dob),
         address: address.trim(),
+        relativeName: relativeName.trim(),
+        relativeRelationship: relativeRelation,
+        relativePhone: cleanRelativePhone,
         relative: {
           name: relativeName.trim(),
           relationship: relativeRelation,
@@ -642,6 +646,8 @@ export const PatientRegisterModal = () => {
         bloodGroup: bloodGroup || undefined,
         emergencyContact: {
           name: relativeName.trim(),
+          relation: relativeRelation,
+          relationship: relativeRelation,
           phone: `+91 ${cleanRelativePhone}`,
         },
         department: department || assignedDoctor?.specialization || 'General',
@@ -659,6 +665,19 @@ export const PatientRegisterModal = () => {
       };
 
       try {
+        savePatientEmergencyContact({
+          userId: accountUserId,
+          patientId: confirmedId,
+          patientMRN: confirmedMRN,
+          username: username.trim(),
+          email: email.trim(),
+          phone: cleanPhone,
+          fullName: fullNameStr,
+          relativeName: relativeName.trim(),
+          relativeRelationship: relativeRelation,
+          relativePhone: cleanRelativePhone,
+        });
+
         const currentSavedPatients = JSON.parse(localStorage.getItem('lunar_patients_v2') || '[]');
         const nextPatientsList = [newPatient, ...currentSavedPatients.filter((p) => p.mrn !== confirmedMRN && p.id !== confirmedId)];
         localStorage.setItem('lunar_patients_v2', JSON.stringify(nextPatientsList));
