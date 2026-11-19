@@ -577,6 +577,33 @@ export const ConsultationPage = () => {
     bmi: '24.2',
   };
 
+  // Patient details safe fallbacks for clean display
+  const patientAgeDisplay = patient?.age ? `${patient.age} yrs` : '0 yrs';
+  const patientGenderDisplay = patient?.gender || 'Male';
+  const patientUhidDisplay = patient?.uhid || patient?.patientMRN || 'LH-2026-0045';
+  const patientNameDisplay = patient?.patientName || patient?.name || 'Walk-in Patient';
+  const patientTokenDisplay = patient?.tokenNumber || (patientIndex >= 0 ? `TK-${String(patientIndex + 1).padStart(2, '0')}` : 'TK-01');
+  const patientPhoneDisplay = patient?.phone || 'Not provided';
+  const patientBloodDisplay = patient?.bloodGroup || 'B+';
+  const hasAllergies = Boolean(
+    patient?.allergies &&
+    (Array.isArray(patient.allergies)
+      ? patient.allergies.length > 0 && !patient.allergies.some(a => ['nkda', 'none', 'no known drug allergies'].includes(String(a).trim().toLowerCase()))
+      : !['nkda', 'none', 'no known drug allergies'].includes(String(patient.allergies).trim().toLowerCase()))
+  );
+  const allergyText = hasAllergies
+    ? (Array.isArray(patient.allergies) ? patient.allergies.join(', ') : patient.allergies)
+    : 'No known drug allergies';
+
+  // Helper to safely strip repeated units (prevents "bpm bpm", "°F°F", etc.)
+  const cleanBp = String(vitals.bp || '120/80').replace(/\s*mmHg/gi, '').trim();
+  const cleanPulse = String(vitals.pulse || '72').replace(/\s*bpm/gi, '').trim();
+  const cleanSpo2 = String(vitals.spo2 || '98').replace(/%/g, '').replace(/\s*SpO2/gi, '').trim();
+  const cleanTemp = String(vitals.temp || '98.6').replace(/°F/gi, '').replace(/°/g, '').replace(/F/gi, '').trim();
+  const cleanRbs = String(vitals.rbs || '110').replace(/\s*mg\/dL/gi, '').trim();
+  const cleanWeight = String(vitals.weight || '70').replace(/\s*kg/gi, '').trim();
+  const cleanBmi = String(vitals.bmi || '24.2').trim();
+
   // Stepper tabs definition: Step 3 is explicitly marked Mandatory
   const STEPS = [
     { id: 1, label: 'Clinical Notes', icon: HeartPulse, isComplete: Boolean(activeConsultation.chiefComplaints), isMandatory: false },
@@ -588,159 +615,233 @@ export const ConsultationPage = () => {
   return (
     <div className="space-y-4">
       {/* ============================================================== */}
-      {/* 1. COMPACT PATIENT CLINICAL HUD & INTEGRATED VITALS RIBBON     */}
+      {/* 1. TOP BAR: Dashboard, Patient Switcher & Consult Timer        */}
       {/* ============================================================== */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-4 space-y-3 relative overflow-hidden">
-        {/* Top Demographics Row */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          {/* Patient Identity */}
-          <div className="flex items-center gap-3 flex-wrap">
-            <div className="px-3 py-1.5 rounded-xl bg-teal-800 text-white font-mono font-black text-xs shadow-xs flex items-center gap-1.5 shrink-0">
-              <span className="text-[10px] opacity-75 font-sans font-bold">TOKEN</span>
-              <span>{patient?.tokenNumber || 'TK-01'}</span>
-            </div>
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        {/* Dashboard Return Button */}
+        <button
+          type="button"
+          onClick={() => setActiveTab('dashboard')}
+          className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-bold text-slate-700 hover:text-teal-900 bg-slate-50 hover:bg-slate-100 rounded-xl border border-slate-200/90 transition-all cursor-pointer shadow-2xs shrink-0 self-start sm:self-center"
+          title="Return to Doctor Dashboard"
+        >
+          <ArrowLeft className="w-4 h-4 text-slate-600" />
+          <span>Dashboard</span>
+        </button>
 
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
-                  {patient?.patientName}
-                </h1>
-                <span className="text-[11px] font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded-md border border-teal-200">
-                  {patient?.age}y / {patient?.gender}
-                </span>
-                <span className="text-[11px] font-mono text-slate-500 bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200">
-                  UHID: {patient?.uhid}
-                </span>
-              </div>
-              <div className="flex items-center gap-3 text-xs text-slate-500 font-sans mt-0.5 flex-wrap">
-                <span>Blood: <strong className="text-rose-600 bg-rose-50 px-1 py-0.2 rounded border border-rose-200">{patient?.bloodGroup || 'B+'}</strong></span>
-                <span className="text-slate-300">•</span>
-                <span>Phone: {patient?.phone || 'Not provided'}</span>
-              </div>
-            </div>
-          </div>
+        {/* Patient Switcher (Previous / Next + Dropdown) */}
+        <div className="flex items-center gap-1.5 bg-slate-50 p-1 rounded-xl border border-slate-200/90 shadow-2xs justify-center flex-1 max-w-md mx-auto">
+          <button
+            type="button"
+            onClick={handlePrevPatient}
+            disabled={patientIndex <= 0}
+            className="p-1.5 hover:bg-white rounded-lg text-slate-600 hover:text-teal-800 disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer transition-colors"
+            title="Previous Patient in Queue"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
 
-          {/* Quick Controls: Fixed Patient Dropdown, Allergies, Session Timer & Dashboard */}
-          <div className="flex items-center gap-2.5 flex-wrap self-start lg:self-center">
-            {/* Fixed Patient Queue Dropdown Selector */}
-            <div className="flex items-center gap-1 bg-slate-50/90 p-1 rounded-xl border border-slate-200 shadow-2xs">
-              <button
-                type="button"
-                onClick={handlePrevPatient}
-                disabled={patientIndex <= 0}
-                className="p-1.5 hover:bg-white rounded-lg text-slate-600 hover:text-teal-800 disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer transition-colors"
-                title="Previous Patient in Queue"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-
-              <div className="relative min-w-[210px] sm:min-w-[260px]">
-                <select
-                  value={selectedPatientId || patient?.patientId || patient?.id}
-                  onChange={(e) => handleSelectPatient(e.target.value)}
-                  className="w-full pl-7 pr-7 py-1.5 bg-white border border-slate-200 hover:border-teal-400 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-teal-700 cursor-pointer shadow-2xs transition-colors appearance-none"
-                >
-                  {appointments.map((a, i) => (
-                    <option key={a.id || a.patientId} value={a.patientId || a.id}>
-                      #{a.tokenNumber || `TK-${i + 1}`} - {a.patientName} ({a.status || 'In-Room'})
-                    </option>
-                  ))}
-                </select>
-                <User className="w-3.5 h-3.5 text-teal-700 absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-              </div>
-
-              <button
-                type="button"
-                onClick={handleNextPatient}
-                disabled={patientIndex >= appointments.length - 1}
-                className="p-1.5 hover:bg-white rounded-lg text-slate-600 hover:text-teal-800 disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer transition-colors"
-                title="Next Patient in Queue"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Allergies Pill */}
-            <div className="flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-800 border border-rose-200 shadow-2xs">
-              <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-              <span>Allergies: {patient?.allergies?.join(', ') || 'NKDA'}</span>
-            </div>
-
-            {/* Timer */}
-            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono font-bold text-slate-700 shadow-2xs">
-              <Clock className={`w-3.5 h-3.5 ${isOvertime ? 'text-rose-600 animate-pulse' : 'text-teal-700'}`} />
-              <span>{formatTimer(consultationSeconds)}</span>
-              <span className="text-[10px] text-slate-400 font-sans">/ 15m</span>
-            </div>
-
-            {/* Dashboard Shortcut */}
-            <button
-              type="button"
-              onClick={() => setActiveTab('dashboard')}
-              className="px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 rounded-xl border border-slate-200 transition-colors flex items-center gap-1 cursor-pointer shadow-2xs"
-              title="Return to Doctor Dashboard"
+          <div className="relative flex-1">
+            <select
+              value={selectedPatientId || patient?.patientId || patient?.id}
+              onChange={(e) => handleSelectPatient(e.target.value)}
+              className="w-full pl-8 pr-8 py-1.5 bg-white border border-slate-200 hover:border-teal-400 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-teal-700 cursor-pointer shadow-2xs transition-colors appearance-none text-center"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Dashboard</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Compact Vitals Ribbon */}
-        <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
-              <Activity className="w-3 h-3 text-teal-700" />
-              <span>Vitals:</span>
-            </span>
-
-            {/* BP */}
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 font-mono text-[11px] font-bold text-slate-800">
-              <span className="text-slate-400 font-normal">BP</span>
-              <span>{vitals.bp || '120/80'}</span>
-              <span className="text-[9px] text-emerald-700 bg-emerald-50 px-1 rounded">Optimal</span>
-            </span>
-
-            {/* Pulse */}
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 font-mono text-[11px] font-bold text-slate-800">
-              <Heart className="w-3 h-3 text-rose-500 animate-pulse" />
-              <span>{vitals.pulse || '72'} bpm</span>
-            </span>
-
-            {/* SpO2 */}
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 font-mono text-[11px] font-bold text-slate-800">
-              <Wind className="w-3 h-3 text-sky-500" />
-              <span>{vitals.spo2 || '98'}% SpO2</span>
-            </span>
-
-            {/* Temp */}
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 font-mono text-[11px] font-bold text-slate-800">
-              <Thermometer className="w-3 h-3 text-amber-500" />
-              <span>{vitals.temp || '98.6'}°F</span>
-            </span>
-
-            {/* RBS */}
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 font-mono text-[11px] font-bold text-slate-800">
-              <Droplets className="w-3 h-3 text-indigo-500" />
-              <span>{vitals.rbs || '110'} mg/dL</span>
-            </span>
-
-            {/* Weight / BMI */}
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 font-mono text-[11px] font-bold text-slate-800">
-              <Weight className="w-3 h-3 text-slate-500" />
-              <span>{vitals.weight || '70 kg'} (BMI {vitals.bmi || '24.2'})</span>
-            </span>
+              {appointments.map((a, i) => (
+                <option key={a.id || a.patientId} value={a.patientId || a.id}>
+                  #{a.tokenNumber || `TK-${String(i + 1).padStart(2, '0')}`} - {a.patientName} ({a.status || 'In-Room'})
+                </option>
+              ))}
+            </select>
+            <User className="w-3.5 h-3.5 text-teal-700 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
 
           <button
             type="button"
-            onClick={() => setIsEditingVitals(!isEditingVitals)}
-            className="text-[11px] font-bold text-teal-800 hover:text-teal-950 flex items-center gap-1 cursor-pointer ml-auto"
+            onClick={handleNextPatient}
+            disabled={patientIndex >= appointments.length - 1}
+            className="p-1.5 hover:bg-white rounded-lg text-slate-600 hover:text-teal-800 disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer transition-colors"
+            title="Next Patient in Queue"
           >
-            <Edit3 className="w-3 h-3 text-teal-700" />
-            <span>{isEditingVitals ? 'Hide Edit Vitals' : 'Adjust Vitals'}</span>
+            <ChevronRight className="w-4 h-4" />
           </button>
+        </div>
+
+        {/* Consult Timer */}
+        <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/90 text-xs font-mono font-bold text-slate-800 shadow-2xs shrink-0 self-end sm:self-center">
+          <Clock className={`w-4 h-4 ${isOvertime ? 'text-rose-600 animate-pulse' : 'text-teal-700'}`} />
+          <span>{formatTimer(consultationSeconds)}</span>
+          <span className="text-[11px] text-slate-400 font-sans font-normal">/ 15m</span>
+        </div>
+      </div>
+
+      {/* ============================================================== */}
+      {/* 2. PATIENT CARD: Grouped Details & Calm Green Allergy Box     */}
+      {/* ============================================================== */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        {/* Left: Patient Name, Token, Demographics */}
+        <div className="space-y-2">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+              {patientNameDisplay}
+            </h1>
+            <span className="px-2.5 py-0.5 rounded-lg bg-teal-800 text-white font-mono font-bold text-xs shadow-2xs">
+              {patientTokenDisplay}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 text-xs text-slate-600 flex-wrap font-medium">
+            <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md font-semibold">
+              {patientAgeDisplay} • {patientGenderDisplay}
+            </span>
+            <span className="text-slate-300">•</span>
+            <span>
+              Blood: <strong className="text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">{patientBloodDisplay}</strong>
+            </span>
+            <span className="text-slate-300">•</span>
+            <span>Phone: <strong className="text-slate-800">{patientPhoneDisplay}</strong></span>
+            <span className="text-slate-300">•</span>
+            <span className="font-mono text-slate-500 bg-slate-50 px-2 py-0.5 rounded border border-slate-200">
+              UHID: {patientUhidDisplay}
+            </span>
+          </div>
+        </div>
+
+        {/* Right: Allergy Notice (Calm Green Box) */}
+        <div className="shrink-0">
+          {hasAllergies ? (
+            <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold shadow-2xs">
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>Allergies: {allergyText}</span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold shadow-2xs">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>No known drug allergies</span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* ============================================================== */}
+      {/* 3. VITALS: Six Equal Tiles with Clean Units & Status Tags     */}
+      {/* ============================================================== */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 space-y-3">
+        <div className="flex items-center justify-between pb-1">
+          <div className="flex items-center gap-2">
+            <Activity className="w-4 h-4 text-teal-700" />
+            <span className="text-xs font-black uppercase tracking-wider text-slate-800">
+              Patient Vitals
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsEditingVitals(!isEditingVitals)}
+            className="text-xs font-bold text-teal-800 hover:text-teal-950 flex items-center gap-1.5 cursor-pointer bg-teal-50/70 hover:bg-teal-100/70 px-2.5 py-1 rounded-lg border border-teal-200 transition-colors"
+          >
+            <Edit3 className="w-3.5 h-3.5 text-teal-700" />
+            <span>{isEditingVitals ? 'Done Adjusting' : 'Adjust Vitals'}</span>
+          </button>
+        </div>
+
+        {/* 6 Equal Vitals Tiles */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          {/* 1. Blood Pressure */}
+          <div className="bg-slate-50/70 rounded-xl border border-slate-200/80 p-3 space-y-1.5 flex flex-col justify-between">
+            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+              Blood pressure
+            </span>
+            <div className="flex items-baseline gap-1">
+              <span className="text-xl font-black text-slate-900 tracking-tight font-mono">
+                {cleanBp}
+              </span>
+              <span className="text-[11px] text-slate-400 font-medium">mmHg</span>
+            </div>
+            <span className="inline-block w-fit text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+              Optimal
+            </span>
+          </div>
+
+          {/* 2. Heart rate */}
+          <div className="bg-slate-50/70 rounded-xl border border-slate-200/80 p-3 space-y-1.5 flex flex-col justify-between">
+            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+              Heart rate
+            </span>
+            <div className="flex items-baseline gap-1">
+              <span className="text-xl font-black text-slate-900 tracking-tight font-mono">
+                {cleanPulse}
+              </span>
+              <span className="text-[11px] text-slate-400 font-medium">bpm</span>
+            </div>
+            <span className="inline-block w-fit text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+              Normal
+            </span>
+          </div>
+
+          {/* 3. Oxygen (SpO2) */}
+          <div className="bg-slate-50/70 rounded-xl border border-slate-200/80 p-3 space-y-1.5 flex flex-col justify-between">
+            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+              Oxygen (SpO2)
+            </span>
+            <div className="flex items-baseline gap-1">
+              <span className="text-xl font-black text-slate-900 tracking-tight font-mono">
+                {cleanSpo2}
+              </span>
+              <span className="text-[11px] text-slate-400 font-medium">%</span>
+            </div>
+            <span className="inline-block w-fit text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+              Normal
+            </span>
+          </div>
+
+          {/* 4. Temperature */}
+          <div className="bg-slate-50/70 rounded-xl border border-slate-200/80 p-3 space-y-1.5 flex flex-col justify-between">
+            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+              Temperature
+            </span>
+            <div className="flex items-baseline gap-1">
+              <span className="text-xl font-black text-slate-900 tracking-tight font-mono">
+                {cleanTemp}
+              </span>
+              <span className="text-[11px] text-slate-400 font-medium">°F</span>
+            </div>
+            <span className="inline-block w-fit text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+              Normal
+            </span>
+          </div>
+
+          {/* 5. Blood sugar */}
+          <div className="bg-slate-50/70 rounded-xl border border-slate-200/80 p-3 space-y-1.5 flex flex-col justify-between">
+            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+              Blood sugar
+            </span>
+            <div className="flex items-baseline gap-1">
+              <span className="text-xl font-black text-slate-900 tracking-tight font-mono">
+                {cleanRbs}
+              </span>
+              <span className="text-[11px] text-slate-400 font-medium">mg/dL</span>
+            </div>
+            <span className="inline-block w-fit text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
+              Recorded
+            </span>
+          </div>
+
+          {/* 6. Weight */}
+          <div className="bg-slate-50/70 rounded-xl border border-slate-200/80 p-3 space-y-1.5 flex flex-col justify-between">
+            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+              Weight
+            </span>
+            <div className="flex items-baseline gap-1">
+              <span className="text-xl font-black text-slate-900 tracking-tight font-mono">
+                {cleanWeight}
+              </span>
+              <span className="text-[11px] text-slate-400 font-medium">kg</span>
+            </div>
+            <span className="inline-block w-fit text-[10px] font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded-md border border-teal-200">
+              BMI {cleanBmi}
+            </span>
+          </div>
         </div>
 
         {/* Inline Vitals Editor (Collapsible) */}
@@ -805,29 +906,23 @@ export const ConsultationPage = () => {
       </div>
 
       {/* ============================================================== */}
-      {/* 2. ENHANCED 1-CLICK CLINICAL OPD PRESETS COMMAND BAR          */}
+      {/* 4. TEMPLATES: Start with a Template (5 Equal Cards)          */}
       {/* ============================================================== */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs space-y-3">
-        {/* Header row */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-800 shrink-0">
-              <Zap className="w-4 h-4 text-teal-700" />
-            </div>
-            <div>
-              <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">
-                1-Click OPD Clinical Presets
-              </h3>
-              <p className="text-[11px] text-slate-500">
-                Click a clinical template to instantly populate complaints, exam findings, ICD-10 diagnosis, and medication regimen.
-              </p>
-            </div>
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-3.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100">
+          <div>
+            <h3 className="text-sm font-black text-slate-900 uppercase tracking-wider">
+              Start with a template
+            </h3>
+            <p className="text-xs text-slate-500">
+              Click any preset to prefill complaints, examination, ICD-10 and medications — everything remains fully editable.
+            </p>
           </div>
 
           <button
             type="button"
             onClick={handleResetConsultation}
-            className="px-2.5 py-1 text-slate-500 hover:text-rose-600 bg-slate-50 hover:bg-rose-50 rounded-xl text-xs font-bold border border-slate-200 transition-colors flex items-center gap-1.5 self-start sm:self-center cursor-pointer shadow-2xs shrink-0"
+            className="px-3 py-1.5 text-slate-600 hover:text-rose-600 bg-slate-50 hover:bg-rose-50 rounded-xl text-xs font-bold border border-slate-200 transition-colors flex items-center gap-1.5 self-start sm:self-center cursor-pointer shadow-2xs shrink-0"
             title="Clear all consultation fields to blank draft"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -835,8 +930,8 @@ export const ConsultationPage = () => {
           </button>
         </div>
 
-        {/* 5 Clinical Template Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5">
+        {/* 5 Equal Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
           {CLINICAL_TEMPLATES.map((tmpl) => {
             const Icon = tmpl.icon;
             return (
@@ -844,13 +939,13 @@ export const ConsultationPage = () => {
                 key={tmpl.id}
                 type="button"
                 onClick={() => handleApplyTemplate(tmpl)}
-                className={`p-3 bg-slate-50/70 hover:bg-white rounded-xl border border-slate-200/90 ${tmpl.borderColor} transition-all duration-150 cursor-pointer text-left shadow-2xs hover:shadow-sm hover:-translate-y-0.5 active:scale-98 group flex flex-col justify-between space-y-2`}
+                className={`p-3.5 bg-slate-50/70 hover:bg-white rounded-xl border border-slate-200/90 ${tmpl.borderColor} transition-all duration-150 cursor-pointer text-left shadow-2xs hover:shadow-sm hover:-translate-y-0.5 active:scale-98 group flex flex-col justify-between space-y-2.5`}
               >
                 <div className="flex items-center justify-between w-full">
                   <div className={`w-8 h-8 rounded-lg ${tmpl.iconColor} border flex items-center justify-center shrink-0 shadow-2xs transition-transform group-hover:scale-105`}>
                     <Icon className="w-4 h-4" />
                   </div>
-                  <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md border ${tmpl.badgeColor}`}>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${tmpl.badgeColor}`}>
                     {tmpl.badge}
                   </span>
                 </div>
@@ -859,7 +954,7 @@ export const ConsultationPage = () => {
                   <span className="text-xs font-black text-slate-900 group-hover:text-teal-900 block tracking-tight">
                     {tmpl.label}
                   </span>
-                  <span className="text-[10px] text-slate-500 font-medium block truncate mt-0.5">
+                  <span className="text-[11px] text-slate-500 font-medium block truncate mt-0.5">
                     {tmpl.subtitle}
                   </span>
                 </div>
@@ -882,20 +977,18 @@ export const ConsultationPage = () => {
                 key={step.id}
                 type="button"
                 onClick={() => setActiveStep(step.id)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-                  isActive
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${isActive
                     ? 'bg-teal-800 text-white shadow-xs'
                     : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
-                }`}
+                  }`}
               >
                 <span
-                  className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${
-                    isActive
+                  className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${isActive
                       ? 'bg-white text-teal-900'
                       : step.isComplete
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-slate-200 text-slate-700'
-                  }`}
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-slate-200 text-slate-700'
+                    }`}
                 >
                   {step.isComplete ? '✓' : step.id}
                 </span>
@@ -942,18 +1035,16 @@ export const ConsultationPage = () => {
             <button
               type="button"
               onClick={() => setViewMode('steps')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                viewMode === 'steps' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-900'
-              }`}
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${viewMode === 'steps' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-900'
+                }`}
             >
               Steps
             </button>
             <button
               type="button"
               onClick={() => setViewMode('all')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                viewMode === 'all' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-900'
-              }`}
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${viewMode === 'all' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-900'
+                }`}
             >
               All
             </button>
@@ -1147,9 +1238,6 @@ export const ConsultationPage = () => {
                     key={diag.code}
                     className="inline-flex items-center gap-1.5 bg-white border border-teal-200 px-3 py-1 rounded-xl text-xs font-semibold shadow-2xs"
                   >
-                    <span className="font-mono text-[10px] font-black text-teal-800 bg-teal-50 px-1.5 py-0.2 rounded">
-                      {diag.code}
-                    </span>
                     <span className="text-slate-800">{diag.name}</span>
                     <button
                       type="button"
@@ -1293,9 +1381,8 @@ export const ConsultationPage = () => {
                   </p>
                 </div>
               </div>
-              <span className={`text-[11px] font-mono font-bold px-2.5 py-1 rounded-lg border ${
-                hasRxOrLabs ? 'bg-emerald-50 text-emerald-800 border-emerald-200 font-black' : 'bg-rose-50 text-rose-700 border-rose-200 animate-pulse'
-              }`}>
+              <span className={`text-[11px] font-mono font-bold px-2.5 py-1 rounded-lg border ${hasRxOrLabs ? 'bg-emerald-50 text-emerald-800 border-emerald-200 font-black' : 'bg-rose-50 text-rose-700 border-rose-200 animate-pulse'
+                }`}>
                 {hasRxOrLabs ? '✓ Requirements Satisfied' : '⚠️ Action Required'}
               </span>
             </div>
@@ -1377,9 +1464,8 @@ export const ConsultationPage = () => {
                         key={d}
                         type="button"
                         onClick={() => setDuration(d)}
-                        className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
-                          duration === d ? 'bg-teal-800 text-white border-teal-800' : 'bg-white text-slate-700 border-slate-200'
-                        }`}
+                        className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${duration === d ? 'bg-teal-800 text-white border-teal-800' : 'bg-white text-slate-700 border-slate-200'
+                          }`}
                       >
                         {d}
                       </button>
@@ -1565,11 +1651,10 @@ export const ConsultationPage = () => {
                     type="button"
                     onClick={handleSubmitConsultation}
                     disabled={!hasRxOrLabs}
-                    className={`px-4 py-2 text-white text-xs font-black uppercase tracking-wider rounded-xl transition-all flex items-center gap-1.5 shadow-md ${
-                      hasRxOrLabs
+                    className={`px-4 py-2 text-white text-xs font-black uppercase tracking-wider rounded-xl transition-all flex items-center gap-1.5 shadow-md ${hasRxOrLabs
                         ? 'bg-teal-800 hover:bg-teal-900 cursor-pointer'
                         : 'bg-slate-300 text-slate-500 cursor-not-allowed opacity-60'
-                    }`}
+                      }`}
                   >
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" />
                     <span>Submit</span>
@@ -1789,11 +1874,10 @@ export const ConsultationPage = () => {
                       type="button"
                       onClick={handleSubmitConsultation}
                       disabled={!hasRxOrLabs}
-                      className={`py-3 px-3 text-white text-xs font-black uppercase tracking-wider rounded-xl transition-all flex items-center justify-center gap-1.5 shadow-md ${
-                        hasRxOrLabs
+                      className={`py-3 px-3 text-white text-xs font-black uppercase tracking-wider rounded-xl transition-all flex items-center justify-center gap-1.5 shadow-md ${hasRxOrLabs
                           ? 'bg-teal-800 hover:bg-teal-900 cursor-pointer hover:shadow-lg active:scale-98'
                           : 'bg-slate-300 text-slate-500 cursor-not-allowed opacity-60'
-                      }`}
+                        }`}
                       title={!hasRxOrLabs ? 'Rx & Lab Orders are mandatory to fill' : 'Submit Consultation & Sign'}
                     >
                       <CheckCircle2 className="w-4 h-4 text-emerald-300" />
