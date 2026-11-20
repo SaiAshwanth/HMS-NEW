@@ -23,7 +23,7 @@ import {
   BadgeAlert,
   ClipboardList,
 } from 'lucide-react';
-import { fetchDepartments, fetchDoctorsBySpecialization } from '../../services/specialityDoctorService.js';
+import { fetchDepartments, fetchDoctorsBySpecialization, fetchSpecializations } from '../../services/specialityDoctorService.js';
 import { doctorAvailabilityService } from '../../services/doctorAvailabilityService.js';
 import { extractApiError } from '../../portals/superadmin/context/HMSContext.jsx';
 import { formatPersonName, formatDoctorDisplayName } from '../../utils/format.jsx';
