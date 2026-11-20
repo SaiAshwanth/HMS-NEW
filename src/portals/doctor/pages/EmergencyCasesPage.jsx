@@ -529,7 +529,7 @@ export const EmergencyCasesPage = () => {
 
                     {/* Slot */}
                     <td className="py-3 px-4 text-slate-700 font-mono font-semibold whitespace-nowrap">
-                      {apt.appointmentTime || apt.slotTime?.split(' - ')[0] || '10:00 AM'}
+                      {apt.slotTime || apt.appointmentTime || '10:00 AM - 10:30 AM'}
                     </td>
 
                     {/* Complaint */}

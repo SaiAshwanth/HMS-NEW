@@ -8,7 +8,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { usePatient } from '../context/PatientContext';
 import { useAuth } from '../../../features/auth/hooks/useAuth';
 import ForgotPasswordModal from './ForgotPasswordModal';
-import { Lock, Mail, Phone, Shield, ArrowRight, AlertCircle, Eye, EyeOff, Activity, Home, UserCheck } from 'lucide-react';
+import { Lock, Mail, Phone, Shield, ArrowRight, AlertCircle, Eye, EyeOff, Activity, Home } from 'lucide-react';
 import AtmosphericBackground from './AtmosphericBackground';
 
 const TEAL = '#0D9488';
@@ -69,21 +69,6 @@ const PatientLogin = () => {
   const [errorMsg, setErrorMsg] = useState('');
   const [isForgotOpen, setIsForgotOpen] = useState(false);
 
-  const handleQuickDemo = async () => {
-    if (isLoading) return;
-    setErrorMsg('');
-    setIsLoading(true);
-    try {
-      await loginUser('demo.patient', 'LunarPatient2026!');
-      if (window.location.pathname !== '/portal/patient') {
-        window.location.href = '/portal/patient';
-      }
-    } catch (err) {
-      setErrorMsg(err.message || 'Quick demo authentication failed. Please try again.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -106,7 +91,7 @@ const PatientLogin = () => {
     try {
       await loginUser(identifier.trim(), password);
       if (window.location.pathname !== '/portal/patient') {
-        window.location.href = '/portal/patient';
+        navigate('/portal/patient', { replace: true });
       }
     } catch (err) {
       if (err.status === 401) {
@@ -211,68 +196,6 @@ const PatientLogin = () => {
             </p>
           </div>
 
-          {/* Quick Demo One-Click Direct Access */}
-          <div style={{
-            marginBottom: 20,
-            padding: '12px 14px',
-            background: 'linear-gradient(135deg, #F0FDFA 0%, #ECFDF5 50%, #F0FDFA 100%)',
-            border: '1.5px solid #99F6E4',
-            borderRadius: 16,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 10,
-            boxShadow: '0 2px 8px rgba(13,148,136,0.08)'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-                <div style={{
-                  width: 34, height: 34, borderRadius: 10,
-                  background: `linear-gradient(135deg, ${TEAL}, ${TEAL_DARK})`,
-                  color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  boxShadow: '0 2px 6px rgba(13,148,136,0.25)', flexShrink: 0
-                }}>
-                  <UserCheck size={17} />
-                </div>
-                <div>
-                  <div style={{ fontSize: 12.5, fontWeight: 800, color: '#0F172A', lineHeight: 1.2 }}>
-                    Aarav Sharma (Patient)
-                  </div>
-                  <div style={{ fontSize: 9.5, color: '#0D9488', fontFamily: ffMono, fontWeight: 700, marginTop: 2 }}>
-                    Real Patient Profile • Instant 1-Click Access
-                  </div>
-                </div>
-              </div>
-            </div>
-            <motion.button
-              type="button"
-              onClick={handleQuickDemo}
-              disabled={isLoading}
-              whileHover={!isLoading ? { scale: 1.01, boxShadow: '0 4px 14px rgba(13,148,136,0.25)' } : {}}
-              whileTap={!isLoading ? { scale: 0.98 } : {}}
-              style={{
-                width: '100%',
-                padding: '9px 12px',
-                background: `linear-gradient(135deg, ${TEAL}, ${TEAL_DARK})`,
-                color: '#fff',
-                border: 'none',
-                borderRadius: 10,
-                fontSize: 11,
-                fontFamily: ffMono,
-                fontWeight: 700,
-                textTransform: 'uppercase',
-                letterSpacing: '0.08em',
-                cursor: isLoading ? 'wait' : 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 7,
-                transition: 'all 0.15s ease'
-              }}
-            >
-              <span>Instant Enter Patient Portal</span>
-              <ArrowRight size={13} />
-            </motion.button>
-          </div>
 
           {/* Method toggle */}
           <div style={{

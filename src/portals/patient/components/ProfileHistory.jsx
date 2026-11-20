@@ -21,11 +21,92 @@ const RELATIONSHIP_OPTIONS = [
   'Grandparent',
   'Grandchild',
   'Legal Guardian',
+  'Guardian',
   'Friend / Caregiver',
   'Next of Kin',
+  'Relative',
   'Other Relative',
   'Other',
 ];
+
+const normalizeRelationshipOption = (rawVal) => {
+  const trimmed = String(rawVal || '').trim();
+  if (!trimmed) return '';
+  const exact = RELATIONSHIP_OPTIONS.find((opt) => opt.toLowerCase() === trimmed.toLowerCase());
+  return exact || trimmed;
+};
+
+const extractEmergencyContact = (p) => {
+  const rawName =
+    p?.relativeName ||
+    p?.RelativeName ||
+    p?.relative_name ||
+    p?.relative?.name ||
+    p?.relative?.fullName ||
+    p?.emergencyContact?.name ||
+    p?.EmergencyContactName ||
+    p?.emergencyContactName ||
+    '';
+
+  const rawRelation =
+    p?.relativeRelationship ||
+    p?.RelativeRelationship ||
+    p?.relative_relationship ||
+    p?.relativeRelation ||
+    p?.RelativeRelation ||
+    p?.relative?.relationship ||
+    p?.relative?.relation ||
+    p?.emergencyContact?.relation ||
+    p?.emergencyContact?.relationship ||
+    p?.EmergencyContactRelationship ||
+    p?.emergencyContactRelationship ||
+    '';
+
+  const rawPhone =
+    p?.relativePhone ||
+    p?.RelativePhone ||
+    p?.relative_phone ||
+    p?.relative?.phone ||
+    p?.emergencyContact?.phone ||
+    p?.EmergencyContactPhone ||
+    p?.emergencyContactPhone ||
+    '';
+
+  return {
+    emergencyName: String(rawName).trim(),
+    emergencyRelation: normalizeRelationshipOption(rawRelation),
+    emergencyPhone: String(rawPhone).replace(/\D/g, '').slice(-10),
+  };
+};
+
+const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+
+const validateEmail = (rawVal) => {
+  const trimmed = String(rawVal || '').trim();
+  if (!trimmed) return 'Email address is required.';
+  if (!EMAIL_REGEX.test(trimmed)) return 'Please enter a valid email address.';
+  return '';
+};
+
+const validateEmergencyName = (rawVal) => {
+  const trimmed = String(rawVal || '').trim();
+  if (!trimmed) return 'Emergency contact name is required.';
+  if (/\d/.test(trimmed)) return 'Contact name cannot contain numbers.';
+  if (trimmed.length < 2) return 'Contact name must be at least 2 characters.';
+  return '';
+};
+
+const renderLabel = (label, required) => {
+  if (typeof label !== 'string') return label;
+  const hasAsterisk = required || label.trim().endsWith('*');
+  const cleanLabel = label.replace(/\s*\*$/, '');
+  return (
+    <>
+      {cleanLabel}
+      {hasAsterisk && <span className="text-rose-500 ml-0.5">*</span>}
+    </>
+  );
+};
 
 const SelectField = ({
   label,
@@ -35,12 +116,16 @@ const SelectField = ({
   options = [],
   placeholder,
   error,
+  required,
   id,
   children,
 }) => (
   <div>
-    <label className="block text-[10.5px] font-mono font-bold text-slate-700 uppercase tracking-[0.15em] mb-1.5">
-      {label}
+    <label
+      htmlFor={id}
+      className="block text-[10.5px] font-mono font-bold text-slate-700 uppercase tracking-[0.15em] mb-1.5"
+    >
+      {renderLabel(label, required)}
     </label>
     <div className="relative">
       <select
@@ -48,6 +133,8 @@ const SelectField = ({
         value={value || ''}
         onChange={onChange}
         onBlur={onBlur}
+        required={required}
+        aria-required={required ? 'true' : undefined}
         className={`w-full px-4 py-2.5 rounded-xl border appearance-none pr-10 cursor-pointer ${error
             ? 'border-rose-400 bg-rose-50/25 text-rose-900 focus:ring-rose-400'
             : 'border-slate-200 bg-slate-50 text-slate-900 focus:ring-teal-500'
@@ -94,11 +181,15 @@ const InputField = ({
   error,
   inputMode,
   pattern,
+  required,
   id,
 }) => (
   <div>
-    <label className="block text-[10.5px] font-mono font-bold text-slate-700 uppercase tracking-[0.15em] mb-1.5">
-      {label}
+    <label
+      htmlFor={id}
+      className="block text-[10.5px] font-mono font-bold text-slate-700 uppercase tracking-[0.15em] mb-1.5"
+    >
+      {renderLabel(label, required)}
     </label>
     <input
       id={id}
@@ -111,6 +202,8 @@ const InputField = ({
       maxLength={maxLength}
       inputMode={inputMode}
       pattern={pattern}
+      required={required}
+      aria-required={required ? 'true' : undefined}
       className={`w-full px-4 py-2.5 rounded-xl border ${error
           ? 'border-rose-400 bg-rose-50/25 text-rose-900 focus:ring-rose-400'
           : 'border-slate-200 bg-slate-50 text-slate-900 focus:ring-teal-500'
@@ -138,28 +231,34 @@ const SectionCard = ({ icon: Icon, title, children }) => (
 );
 
 const ProfileHistory = () => {
-  const { patient, hasProfile, updateProfile, setActiveTab, isLoadingProfile, logoutUser } = usePatient();
+  const { patient, hasProfile, updateProfile, fetchProfile, setActiveTab, isLoadingProfile, logoutUser } = usePatient();
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [phoneError, setPhoneError] = useState('');
+  const [emailError, setEmailError] = useState('');
+  const [bloodGroupError, setBloodGroupError] = useState('');
+  const [emergencyNameError, setEmergencyNameError] = useState('');
+  const [emergencyRelationError, setEmergencyRelationError] = useState('');
   const [emergencyPhoneError, setEmergencyPhoneError] = useState('');
+
+  const initialEmergency = extractEmergencyContact(patient);
 
   const [formData, setFormData] = useState({
     fullName: patient?.fullName || '',
     firstName: patient?.firstName || patient?.fullName?.split(' ')[0] || '',
     lastName: patient?.lastName || (patient?.fullName?.split(' ').slice(1).join(' ')) || '',
     email: patient?.email || '',
-    phone: (patient?.phone || '').replace(/\D/g, '').slice(-10),
+    phone: String(patient?.phone || '').replace(/\D/g, '').slice(-10),
     gender: patient?.gender || 'Male',
     dateOfBirth: patient?.dob || patient?.dateOfBirth || '',
     address: patient?.address || '',
-    bloodGroup: patient?.bloodGroup && patient.bloodGroup !== 'Not Tested' ? patient.bloodGroup : 'O+',
+    bloodGroup: patient?.bloodGroup && patient.bloodGroup !== 'Not Tested' ? patient.bloodGroup : '',
     height: patient?.height || '',
     weight: patient?.weight || '',
-    emergencyName: patient?.relativeName || patient?.emergencyContact?.name || '',
-    emergencyPhone: (patient?.relativePhone || patient?.emergencyContact?.phone || '').replace(/\D/g, '').slice(-10),
-    emergencyRelation: patient?.relativeRelationship || patient?.emergencyContact?.relation || '',
+    emergencyName: initialEmergency.emergencyName,
+    emergencyPhone: initialEmergency.emergencyPhone,
+    emergencyRelation: initialEmergency.emergencyRelation,
   });
 
   const relationshipOptions = [
@@ -172,40 +271,77 @@ const ProfileHistory = () => {
   const [allergies, setAllergies] = useState(patient?.allergies || []);
   const [newAllergy, setNewAllergy] = useState('');
 
+  // Always fetch latest profile from backend when opening the Profile view
+  // so registration details (including emergency contact) reflect accurately.
+  useEffect(() => {
+    if (typeof fetchProfile === 'function') {
+      fetchProfile({ force: true }).catch(() => {});
+    }
+  }, [fetchProfile]);
+
   // Synchronize when patient profile loads
   useEffect(() => {
     if (patient) {
+      const emergency = extractEmergencyContact(patient);
       setFormData({
         fullName: patient.fullName || (patient.firstName ? `${patient.firstName} ${patient.lastName || ''}`.trim() : ''),
         firstName: patient.firstName || patient.fullName?.split(' ')[0] || '',
         lastName: patient.lastName || (patient.fullName?.split(' ').slice(1).join(' ')) || '',
         email: patient.email || '',
-        phone: (patient.phone || '').replace(/\D/g, '').slice(-10),
+        phone: String(patient.phone || '').replace(/\D/g, '').slice(-10),
         gender: patient.gender || 'Male',
         dateOfBirth: patient.dob || patient.dateOfBirth || '',
         address: patient.address || '',
-        bloodGroup: patient.bloodGroup && patient.bloodGroup !== 'Not Tested' ? patient.bloodGroup : 'O+',
+        bloodGroup: patient.bloodGroup && patient.bloodGroup !== 'Not Tested' ? patient.bloodGroup : '',
         height: patient.height || '',
         weight: patient.weight || '',
-        emergencyName: patient.relativeName || patient.emergencyContact?.name || '',
-        emergencyPhone: (patient.relativePhone || patient.emergencyContact?.phone || '').replace(/\D/g, '').slice(-10),
-        emergencyRelation: patient.relativeRelationship || patient.emergencyContact?.relation || '',
+        emergencyName: emergency.emergencyName,
+        emergencyPhone: emergency.emergencyPhone,
+        emergencyRelation: emergency.emergencyRelation,
       });
+      if (patient.email && !validateEmail(patient.email)) setEmailError('');
+      if (patient.bloodGroup && patient.bloodGroup !== 'Not Tested') setBloodGroupError('');
+      if (emergency.emergencyName) setEmergencyNameError('');
+      if (emergency.emergencyRelation) setEmergencyRelationError('');
+      if (emergency.emergencyPhone.length === 10) setEmergencyPhoneError('');
       if (Array.isArray(patient.allergies)) {
         setAllergies(patient.allergies);
       }
     }
   }, [patient]);
 
+  const handleFirstNameChange = (e) => {
+    const val = e.target.value;
+    setFormData((p) => {
+      const trimmedLast = (p.lastName || '').trim();
+      const updatedFull = `${val.trim()}${trimmedLast ? ' ' + trimmedLast : ''}`.trim();
+      return { ...p, firstName: val, fullName: updatedFull };
+    });
+    if (errorMessage === 'First name is required.' || errorMessage === 'Full name is required.') {
+      setErrorMessage('');
+    }
+  };
+
+  const handleLastNameChange = (e) => {
+    const val = e.target.value;
+    setFormData((p) => {
+      const trimmedFirst = (p.firstName || '').trim();
+      const updatedFull = `${trimmedFirst}${val.trim() ? ' ' + val.trim() : ''}`.trim();
+      return { ...p, lastName: val, fullName: updatedFull };
+    });
+  };
+
   const handleSave = async (e) => {
     e.preventDefault();
     if (isSaving) return;
     setErrorMessage('');
 
-    const calculatedFullName = (formData.fullName || `${formData.firstName || ''} ${formData.lastName || ''}`.trim()).trim();
+    const trimmedFirst = (formData.firstName || '').trim();
+    const trimmedLast = (formData.lastName || '').trim();
+    const calculatedFullName = `${trimmedFirst}${trimmedLast ? ' ' + trimmedLast : ''}`.trim() || formData.fullName?.trim() || '';
 
-    if (!calculatedFullName) {
-      setErrorMessage('Full name is required.');
+    if (!trimmedFirst) {
+      setErrorMessage('First name is required.');
       return;
     }
     const phoneDigits = (formData.phone || '').replace(/\D/g, '');
@@ -217,6 +353,17 @@ const ProfileHistory = () => {
     if (phoneDigits.length !== 10) {
       setPhoneError('Phone number must be exactly 10 digits.');
       setErrorMessage('Phone number must be exactly 10 digits.');
+      return;
+    }
+    const nextEmailError = validateEmail(formData.email);
+    setEmailError(nextEmailError);
+    if (nextEmailError) {
+      setErrorMessage(nextEmailError);
+      const el = document.getElementById('patient-email');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.focus();
+      }
       return;
     }
     if (!formData.dateOfBirth) {
@@ -233,30 +380,72 @@ const ProfileHistory = () => {
       return;
     }
 
-    // Validate Emergency Contact - Phone Number before saving the profile
-    const emergencyPhoneDigits = (formData.emergencyPhone || '').trim();
-    if (emergencyPhoneDigits && emergencyPhoneDigits.length < 10) {
-      setEmergencyPhoneError('Phone number must be exactly 10 digits.');
-      setErrorMessage('Phone number must be exactly 10 digits.');
+    const trimmedBloodGroup = (formData.bloodGroup || '').trim();
+    if (!trimmedBloodGroup || trimmedBloodGroup === 'Not Tested') {
+      setBloodGroupError('Blood group is required.');
+      setErrorMessage('Blood group is required.');
+      const el = document.getElementById('patient-blood-group');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.focus();
+      }
+      return;
+    }
+    setBloodGroupError('');
+
+    // Validate Emergency Contact (all 3 fields are mandatory)
+    const trimmedEmergencyName = (formData.emergencyName || '').trim();
+    const trimmedEmergencyRelation = (formData.emergencyRelation || '').trim();
+    const emergencyPhoneDigits = (formData.emergencyPhone || '').replace(/\D/g, '');
+
+    const nextEmergencyNameError = validateEmergencyName(trimmedEmergencyName);
+    const nextEmergencyRelationError = !trimmedEmergencyRelation ? 'Relationship is required.' : '';
+    let nextEmergencyPhoneError = '';
+    if (!emergencyPhoneDigits) {
+      nextEmergencyPhoneError = 'Emergency contact phone number is required.';
+    } else if (emergencyPhoneDigits.length !== 10) {
+      nextEmergencyPhoneError = 'Phone number must be exactly 10 digits.';
+    }
+
+    setEmergencyNameError(nextEmergencyNameError);
+    setEmergencyRelationError(nextEmergencyRelationError);
+    setEmergencyPhoneError(nextEmergencyPhoneError);
+
+    if (nextEmergencyNameError || nextEmergencyRelationError || nextEmergencyPhoneError) {
+      setErrorMessage(
+        nextEmergencyNameError || nextEmergencyRelationError || nextEmergencyPhoneError
+      );
+      const firstInvalidId = nextEmergencyNameError
+        ? 'emergency-contact-name'
+        : nextEmergencyRelationError
+          ? 'emergency-contact-relation'
+          : 'emergency-contact-phone';
+      const el = document.getElementById(firstInvalidId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.focus();
+      }
       return;
     }
 
     setIsSaving(true);
     try {
       await updateProfile({
+        firstName: trimmedFirst,
+        lastName: trimmedLast,
         fullName: calculatedFullName,
-        gender: formData.gender,
+        gender: formData.gender || 'Male',
         dateOfBirth: formData.dateOfBirth,
         phone: formData.phone.trim(),
-        email: formData.email ? formData.email.trim() : null,
+        email: formData.email.trim(),
         address: formData.address.trim(),
-        bloodGroup: formData.bloodGroup || null,
+        bloodGroup: trimmedBloodGroup,
         height: formData.height !== '' && formData.height !== null ? Number(formData.height) : null,
         weight: formData.weight !== '' && formData.weight !== null ? Number(formData.weight) : null,
         allergies: allergies.length > 0 ? allergies.join(', ') : null,
-        relativeName: formData.emergencyName ? formData.emergencyName.trim() : null,
-        relativeRelationship: formData.emergencyRelation ? formData.emergencyRelation.trim() : null,
-        relativePhone: formData.emergencyPhone ? formData.emergencyPhone.trim() : null
+        relativeName: trimmedEmergencyName,
+        relativeRelationship: trimmedEmergencyRelation,
+        relativePhone: emergencyPhoneDigits
       });
 
       setSavedSuccess(true);
@@ -331,6 +520,92 @@ const ProfileHistory = () => {
     }
   };
 
+  const handleEmailChange = (e) => {
+    const val = e.target.value;
+    setFormData((prev) => ({ ...prev, email: val }));
+    const trimmed = val.trim();
+    if (!trimmed) {
+      setEmailError('Email address is required.');
+    } else if (emailError) {
+      setEmailError(validateEmail(val));
+    }
+    if (
+      errorMessage === 'Email address is required.' ||
+      errorMessage === 'Please enter a valid email address.'
+    ) {
+      setErrorMessage('');
+    }
+  };
+
+  const handleEmailBlur = () => {
+    setEmailError(validateEmail(formData.email));
+  };
+
+  const handleBloodGroupChange = (e) => {
+    const val = e.target.value;
+    setFormData((prev) => ({ ...prev, bloodGroup: val }));
+    if (!val.trim()) {
+      setBloodGroupError('Blood group is required.');
+    } else {
+      setBloodGroupError('');
+    }
+    if (errorMessage === 'Blood group is required.') {
+      setErrorMessage('');
+    }
+  };
+
+  const handleBloodGroupBlur = () => {
+    const currentVal = (formData.bloodGroup || '').trim();
+    if (!currentVal || currentVal === 'Not Tested') {
+      setBloodGroupError('Blood group is required.');
+    } else {
+      setBloodGroupError('');
+    }
+  };
+
+  const handleEmergencyNameChange = (e) => {
+    const val = e.target.value;
+    setFormData((prev) => ({ ...prev, emergencyName: val }));
+    const err = validateEmergencyName(val);
+    if (emergencyNameError) {
+      setEmergencyNameError(err);
+    } else if (/\d/.test(val)) {
+      setEmergencyNameError('Contact name cannot contain numbers.');
+    }
+    if (
+      errorMessage === 'Emergency contact name is required.' ||
+      errorMessage === 'Contact name cannot contain numbers.' ||
+      errorMessage === 'Contact name must be at least 2 characters.'
+    ) {
+      setErrorMessage('');
+    }
+  };
+
+  const handleEmergencyNameBlur = () => {
+    setEmergencyNameError(validateEmergencyName(formData.emergencyName));
+  };
+
+  const handleEmergencyRelationChange = (e) => {
+    const val = e.target.value;
+    setFormData((prev) => ({ ...prev, emergencyRelation: val }));
+    if (!val.trim()) {
+      setEmergencyRelationError('Relationship is required.');
+    } else {
+      setEmergencyRelationError('');
+    }
+    if (errorMessage === 'Relationship is required.') {
+      setErrorMessage('');
+    }
+  };
+
+  const handleEmergencyRelationBlur = () => {
+    if (!(formData.emergencyRelation || '').trim()) {
+      setEmergencyRelationError('Relationship is required.');
+    } else {
+      setEmergencyRelationError('');
+    }
+  };
+
   const handleEmergencyPhoneChange = (e) => {
     const rawVal = e.target.value;
     // Accept only numeric digits (0–9)
@@ -340,14 +615,19 @@ const ProfileHistory = () => {
 
     setFormData((prev) => ({ ...prev, emergencyPhone: sanitized }));
 
-    // Display validation message if user enters fewer than 10 digits
-    if (sanitized.length > 0 && sanitized.length < 10) {
+    // Display validation message if user leaves empty or enters fewer than 10 digits
+    if (!sanitized) {
+      setEmergencyPhoneError('Emergency contact phone number is required.');
+    } else if (sanitized.length < 10) {
       setEmergencyPhoneError('Phone number must be exactly 10 digits.');
     } else {
       setEmergencyPhoneError('');
     }
 
-    if (errorMessage === 'Phone number must be exactly 10 digits.') {
+    if (
+      errorMessage === 'Phone number must be exactly 10 digits.' ||
+      errorMessage === 'Emergency contact phone number is required.'
+    ) {
       setErrorMessage('');
     }
   };
@@ -369,8 +649,12 @@ const ProfileHistory = () => {
 
   const handleEmergencyPhoneBlur = () => {
     const currentVal = (formData.emergencyPhone || '').trim();
-    if (currentVal && currentVal.length < 10) {
+    if (!currentVal) {
+      setEmergencyPhoneError('Emergency contact phone number is required.');
+    } else if (currentVal.length < 10) {
       setEmergencyPhoneError('Phone number must be exactly 10 digits.');
+    } else {
+      setEmergencyPhoneError('');
     }
   };
 
@@ -423,7 +707,7 @@ const ProfileHistory = () => {
         </div>
       </div>
 
-      <form onSubmit={handleSave} className="space-y-6">
+      <form onSubmit={handleSave} noValidate className="space-y-6">
 
         {/* Patient ID Card */}
         <div
@@ -510,8 +794,18 @@ const ProfileHistory = () => {
         {/* Basic Personal Info */}
         <SectionCard icon={User} title="PERSONAL INFORMATION">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-            <InputField label="First Name *" {...f('firstName')} placeholder="e.g. Aarav" />
-            <InputField label="Last Name" {...f('lastName')} placeholder="e.g. Sharma" />
+            <InputField
+              label="First Name *"
+              value={formData.firstName}
+              onChange={handleFirstNameChange}
+              placeholder="First Name"
+            />
+            <InputField
+              label="Last Name"
+              value={formData.lastName}
+              onChange={handleLastNameChange}
+              placeholder="Last Name"
+            />
             <SelectField
               label="Gender *"
               value={formData.gender}
@@ -528,13 +822,23 @@ const ProfileHistory = () => {
               onChange={handlePhoneChange}
               onKeyDown={handlePhoneKeyDown}
               onBlur={handlePhoneBlur}
-              placeholder="e.g. 9876543210"
+              placeholder="10-digit mobile number"
               maxLength={10}
               error={phoneError}
             />
-            <InputField label="Email Address" type="email" {...f('email')} placeholder="e.g. aarav.sharma@example.com" />
+            <InputField
+              id="patient-email"
+              label="Email Address *"
+              type="email"
+              required
+              value={formData.email}
+              onChange={handleEmailChange}
+              onBlur={handleEmailBlur}
+              placeholder="name@example.com"
+              error={emailError}
+            />
             <div className="sm:col-span-2 lg:col-span-3">
-              <InputField label="Residential Address *" {...f('address')} placeholder="e.g. Madinaguda, Hyderabad" />
+              <InputField label="Residential Address *" {...f('address')} placeholder="Residential street address, city" />
             </div>
           </div>
         </SectionCard>
@@ -543,13 +847,16 @@ const ProfileHistory = () => {
         <SectionCard icon={Heart} title="MEDICAL IDENTIFIERS">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <SelectField
-              label="Blood Group"
+              id="patient-blood-group"
+              label="Blood Group *"
+              required
               value={formData.bloodGroup}
-              onChange={(e) => setFormData((p) => ({ ...p, bloodGroup: e.target.value }))}
+              placeholder="Select Blood Group"
+              onChange={handleBloodGroupChange}
+              onBlur={handleBloodGroupBlur}
               options={['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-']}
+              error={bloodGroupError}
             />
-            <InputField label="Height (cm)" type="number" {...f('height')} placeholder="e.g. 165" />
-            <InputField label="Weight (kg)" type="number" {...f('weight')} placeholder="e.g. 60" />
           </div>
 
           {/* Allergies */}
@@ -634,15 +941,32 @@ const ProfileHistory = () => {
         {/* Emergency Contact */}
         <SectionCard icon={Shield} title="EMERGENCY CONTACT">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <InputField label="Contact Name" {...f('emergencyName')} placeholder="e.g. Spouse / Relative" />
+            <InputField
+              id="emergency-contact-name"
+              label="Contact Name *"
+              required
+              value={formData.emergencyName}
+              onChange={handleEmergencyNameChange}
+              onBlur={handleEmergencyNameBlur}
+              placeholder="Full name of contact person"
+              maxLength={150}
+              error={emergencyNameError}
+            />
             <SelectField
-              label="Relationship"
-              {...f('emergencyRelation')}
+              id="emergency-contact-relation"
+              label="Relationship *"
+              required
+              value={formData.emergencyRelation}
+              onChange={handleEmergencyRelationChange}
+              onBlur={handleEmergencyRelationBlur}
               placeholder="Select Relationship"
               options={relationshipOptions}
+              error={emergencyRelationError}
             />
             <InputField
-              label="Phone Number"
+              id="emergency-contact-phone"
+              label="Phone Number *"
+              required
               type="tel"
               inputMode="numeric"
               pattern="[0-9]*"

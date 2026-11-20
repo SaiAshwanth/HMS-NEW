@@ -292,32 +292,13 @@ export const EventDetailsDrawer = ({
 
           {/* Footer Actions */}
           <div className="p-6 border-t border-gray-200 bg-gray-50/70 space-y-2">
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                onClick={() => onReschedule(event)}
-                className="py-2.5 px-3 bg-white hover:bg-gray-50 border border-gray-300 rounded-lg text-xs font-bold text-gray-800 transition-colors flex items-center justify-center gap-1.5 shadow-2xs"
-              >
-                <RotateCcw className="w-3.5 h-3.5 text-gray-600" />
-                <span>Reschedule</span>
-              </button>
-
-              {event.status !== 'Completed' ? (
-                <button
-                  onClick={() => handleStatusChange('Completed')}
-                  className="py-2.5 px-3 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-xs"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Mark Done</span>
-                </button>
-              ) : (
-                <button
-                  onClick={() => handleStatusChange('Scheduled')}
-                  className="py-2.5 px-3 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1.5"
-                >
-                  <span>Re-open</span>
-                </button>
-              )}
-            </div>
+            <button
+              onClick={() => onReschedule(event)}
+              className="w-full py-2.5 px-3 bg-white hover:bg-gray-50 border border-gray-300 rounded-lg text-xs font-bold text-gray-800 transition-colors flex items-center justify-center gap-1.5 shadow-2xs"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-gray-600" />
+              <span>Reschedule</span>
+            </button>
 
             {event.status !== 'Cancelled' && (
               <button

@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, AlertTriangle } from 'lucide-react';
@@ -8,17 +8,25 @@ import { Button } from './PharmacyUI';
 // Modals/drawers render into document.body, whose class (index.html) sets
 // near-white text for the public site. Each overlay root sets dark text so
 // inputs and any unstyled text inside never inherit that light colour.
+// Open overlays, oldest first. With a form opened on top of another (e.g. Add New Supplier over
+// Add Medicine), Escape closes only the top one, and page scrolling stays locked until the last closes.
+const openOverlays = [];
 function useEscapeClose(open, onClose) {
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
-    if (!open) return;
-    const handler = (e) => e.key === 'Escape' && onClose();
+    if (!open) return undefined;
+    const me = {};
+    openOverlays.push(me);
+    const handler = (e) => { if (e.key === 'Escape' && openOverlays[openOverlays.length - 1] === me) closeRef.current(); };
     window.addEventListener('keydown', handler);
     document.body.style.overflow = 'hidden';
     return () => {
       window.removeEventListener('keydown', handler);
-      document.body.style.overflow = '';
+      openOverlays.splice(openOverlays.indexOf(me), 1);
+      if (!openOverlays.length) document.body.style.overflow = '';
     };
-  }, [open, onClose]);
+  }, [open]);
 }
 
 export const Modal = ({ open, onClose, title, children, footer, size = 'md', zIndex = 'z-[70]' }) => {

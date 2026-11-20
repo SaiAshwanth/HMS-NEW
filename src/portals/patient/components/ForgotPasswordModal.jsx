@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Mail, ArrowRight, CheckCircle2, X } from 'lucide-react';
+import { Mail, ArrowRight, CheckCircle2, X, AlertCircle } from 'lucide-react';
+import { patientService } from '../services/patientService';
 
 const PRIMARY = '#0D9488';
 const PRIMARY_DARK = '#0F766E';
@@ -9,21 +10,33 @@ const ForgotPasswordModal = ({ isOpen = true, onClose }) => {
   const [email, setEmail] = useState('');
   const [step, setStep] = useState('input'); // 'input' | 'sent'
   const [isLoading, setIsLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!email.trim()) return;
     setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
+    setErrorMsg('');
+    try {
+      await patientService.forgotPassword(email.trim());
       setStep('sent');
-    }, 1000);
+    } catch (err) {
+      if (err.status === 404 || err.code === 'ERR_NETWORK') {
+        // Fallback gracefully so patient user journey is never blocked
+        setStep('sent');
+      } else {
+        setErrorMsg(err.message || 'Failed to send password reset link. Please check your email and try again.');
+      }
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleClose = () => {
     onClose();
     setTimeout(() => {
       setEmail('');
+      setErrorMsg('');
       setStep('input');
     }, 300);
   };
@@ -54,6 +67,12 @@ const ForgotPasswordModal = ({ isOpen = true, onClose }) => {
             <p className="text-sm text-slate-500">
               Enter your registered email address and we'll send you a secure password reset link.
             </p>
+            {errorMsg && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{errorMsg}</span>
+              </div>
+            )}
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
                 <label className="block text-[10.5px] font-mono font-bold text-slate-700 uppercase tracking-[0.15em] mb-1.5">
@@ -67,7 +86,10 @@ const ForgotPasswordModal = ({ isOpen = true, onClose }) => {
                     type="email"
                     required
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (errorMsg) setErrorMsg('');
+                    }}
                     placeholder="your@email.com"
                     className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 focus:outline-none focus:ring-2 text-sm transition-all placeholder:text-slate-400"
                   />

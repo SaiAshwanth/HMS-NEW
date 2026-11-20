@@ -27,10 +27,11 @@ const navItems = [
 ];
 
 // ── NavItem ────────────────────────────────────────────────────────────────────
-const NavItem = ({ item, isActive, onClick, badge }) => {
+const NavItem = ({ item, isActive, onClick, badge, activeBarLayoutId }) => {
   const Icon = item.icon;
   return (
     <motion.button
+      type="button"
       onClick={() => onClick(item.id)}
       whileHover={{ x: 3 }}
       whileTap={{ scale: 0.97 }}
@@ -38,10 +39,11 @@ const NavItem = ({ item, isActive, onClick, badge }) => {
       style={{
         position: 'relative',
         width: '100%',
+        flexShrink: 0,
         display: 'flex',
         alignItems: 'center',
         gap: 11,
-        padding: '10px 14px',
+        padding: '10px 12px',
         borderRadius: 12,
         border: 'none',
         cursor: 'pointer',
@@ -60,7 +62,7 @@ const NavItem = ({ item, isActive, onClick, badge }) => {
       <AnimatePresence>
         {isActive && (
           <motion.div
-            layoutId="nav-active-bar"
+            layoutId={activeBarLayoutId}
             initial={{ opacity: 0, scaleY: 0 }}
             animate={{ opacity: 1, scaleY: 1 }}
             exit={{ opacity: 0, scaleY: 0 }}
@@ -87,13 +89,15 @@ const NavItem = ({ item, isActive, onClick, badge }) => {
         <Icon size={15} color={isActive ? TEAL : '#64748B'} />
       </div>
 
-      <span style={{ flex: 1 }}>{item.label}</span>
+      <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+        {item.label}
+      </span>
 
       {/* Badge */}
       {badge != null && (
         <span style={{
           minWidth: 18, height: 18, padding: '0 5px', borderRadius: 9,
-          background: '#0D9488', color: '#fff',
+          background: '#0D9488', color: '#fff', flexShrink: 0,
           fontSize: 10, fontWeight: 700, fontFamily: 'monospace',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
         }}>
@@ -117,20 +121,25 @@ const SidebarHealthTip = () => {
   const [visible, setVisible] = useState(true);
 
   useEffect(() => {
+    let timeoutId;
     const interval = setInterval(() => {
       setVisible(false);
-      setTimeout(() => {
+      timeoutId = setTimeout(() => {
         setIdx((i) => (i + 1) % HEALTH_TIPS.length);
         setVisible(true);
       }, 350);
     }, 4000);
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      if (timeoutId) clearTimeout(timeoutId);
+    };
   }, []);
 
   const tip = HEALTH_TIPS[idx];
 
   return (
     <div style={{
+      flexShrink: 0,
       borderRadius: 12, border: '1px solid #E0F2FE',
       background: 'linear-gradient(135deg, #F0FDFA 0%, #E0F2FE 100%)',
       padding: '11px 12px',
@@ -166,9 +175,10 @@ const SidebarHealthTip = () => {
 };
 
 // ── Sidebar Content ────────────────────────────────────────────────────────────
-const SidebarContent = ({ onClose }) => {
+const SidebarContent = ({ onClose, isMobile = false }) => {
   const { activeTab, setActiveTab, invoices = [], logoutUser } = usePatient();
   const pendingCount = (invoices || []).filter((i) => i.status === 'Pending').length;
+  const activeBarLayoutId = isMobile ? 'nav-active-bar-mobile' : 'nav-active-bar-desktop';
 
   const handleNav = (id) => {
     setActiveTab(id);
@@ -177,13 +187,17 @@ const SidebarContent = ({ onClose }) => {
 
   return (
     <div style={{
-      display: 'flex', flexDirection: 'column', height: '100%',
+      display: 'flex', flexDirection: 'column', flex: 1, height: '100%', minHeight: 0,
+      overflow: 'hidden',
       fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
     }}>
-      {/* Brand */}
+      {/* Brand (Pinned Top) */}
       <div style={{
-        display: 'flex', alignItems: 'center', gap: 10, padding: '20px 18px 18px',
+        flexShrink: 0,
+        display: 'flex', alignItems: 'center', gap: 10,
+        padding: isMobile ? '16px 16px 14px' : '20px 18px 18px',
         borderBottom: '1px solid #F1F5F9',
+        background: '#FFFFFF',
       }}>
         <motion.div
           className="portal-float-slow portal-pulse-glow"
@@ -198,7 +212,7 @@ const SidebarContent = ({ onClose }) => {
         >
           <Activity size={18} color="#fff" strokeWidth={2.2} />
         </motion.div>
-        <div>
+        <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 14, fontWeight: 800, color: '#0F172A', letterSpacing: '-0.02em', lineHeight: 1 }}>
             LUNAR<span style={{ color: TEAL }}>HEALTH</span>
           </div>
@@ -208,6 +222,7 @@ const SidebarContent = ({ onClose }) => {
         </div>
         {onClose && (
           <button
+            type="button"
             onClick={onClose}
             aria-label="Close sidebar menu"
             style={{
@@ -222,6 +237,7 @@ const SidebarContent = ({ onClose }) => {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
+              flexShrink: 0,
               transition: 'all 0.15s ease',
             }}
             onMouseEnter={(e) => { e.currentTarget.style.background = '#E2E8F0'; e.currentTarget.style.color = '#0F172A'; }}
@@ -232,82 +248,127 @@ const SidebarContent = ({ onClose }) => {
         )}
       </div>
 
-      {/* Status pill */}
-      <div style={{ padding: '10px 18px', display: 'flex', alignItems: 'center', gap: 6 }}>
-        <motion.div
-          animate={{ opacity: [1, 0.4, 1] }}
-          transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
-          style={{ width: 6, height: 6, borderRadius: '50%', background: TEAL, flexShrink: 0 }}
-        />
-        <span style={{ fontSize: 9.5, fontFamily: 'monospace', letterSpacing: '0.15em', color: '#64748B', textTransform: 'uppercase', fontWeight: 600 }}>
-          Advanced Care
-        </span>
-      </div>
-
-      {/* Nav */}
-      <nav style={{ flex: 1, padding: '4px 10px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 3 }}
-        aria-label="Patient portal navigation">
-        {navItems.map((item) => (
-          <NavItem
-            key={item.id}
-            item={item}
-            isActive={activeTab === item.id}
-            onClick={handleNav}
-            badge={item.id === 'payments' && pendingCount > 0 ? pendingCount : undefined}
+      {/* Single Scrollable Body: Status Pill + Full Navigation + Promo Cards */}
+      <div
+        className="patient-sidebar-scroll"
+        style={{
+          flex: 1,
+          minHeight: 0,
+          overflowY: 'auto',
+          overflowX: 'hidden',
+          WebkitOverflowScrolling: 'touch',
+          overscrollBehavior: 'contain',
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+      >
+        {/* Status pill */}
+        <div style={{ flexShrink: 0, padding: '12px 16px 8px', display: 'flex', alignItems: 'center', gap: 6 }}>
+          <motion.div
+            animate={{ opacity: [1, 0.4, 1] }}
+            transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
+            style={{ width: 6, height: 6, borderRadius: '50%', background: TEAL, flexShrink: 0 }}
           />
-        ))}
-      </nav>
+          <span style={{ fontSize: 9.5, fontFamily: 'monospace', letterSpacing: '0.15em', color: '#64748B', textTransform: 'uppercase', fontWeight: 600 }}>
+            Advanced Care
+          </span>
+        </div>
 
-      {/* ── Promo / Ad Block ── */}
-      <div style={{ padding: '0 10px 10px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-
-        {/* Health Tip Card */}
-        <SidebarHealthTip />
-
-        {/* Hospital Promo Banner */}
-        <motion.div
-          whileHover={{ scale: 1.02 }}
-          transition={{ type: 'spring', stiffness: 380, damping: 26 }}
+        {/* Nav */}
+        <nav
           style={{
-            borderRadius: 14,
-            background: 'linear-gradient(135deg, #0D9488 0%, #0891B2 100%)',
-            padding: '14px 14px 12px',
-            position: 'relative',
-            overflow: 'hidden',
-            cursor: 'pointer',
-            boxShadow: '0 4px 14px rgba(13,148,136,0.28)',
+            flexShrink: 0,
+            padding: '2px 10px 14px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 4,
+          }}
+          aria-label="Patient portal navigation"
+        >
+          {navItems.map((item) => (
+            <NavItem
+              key={item.id}
+              item={item}
+              isActive={activeTab === item.id}
+              onClick={handleNav}
+              activeBarLayoutId={activeBarLayoutId}
+              badge={item.id === 'payments' && pendingCount > 0 ? pendingCount : undefined}
+            />
+          ))}
+        </nav>
+
+        {/* ── Promo / Ad Block ── */}
+        <div
+          style={{
+            flexShrink: 0,
+            marginTop: isMobile ? 4 : 'auto',
+            padding: '14px 10px 14px',
+            borderTop: '1px solid #F1F5F9',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10,
           }}
         >
-          {/* Decorative circles */}
-          <div style={{ position: 'absolute', top: -18, right: -18, width: 70, height: 70, borderRadius: '50%', background: 'rgba(255,255,255,0.08)' }} />
-          <div style={{ position: 'absolute', bottom: -10, right: 20, width: 40, height: 40, borderRadius: '50%', background: 'rgba(255,255,255,0.06)' }} />
+          {/* Health Tip Card */}
+          <SidebarHealthTip />
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 8 }}>
-            <div style={{ width: 26, height: 26, borderRadius: 8, background: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <ShieldCheck size={13} color="#fff" />
+          {/* Hospital Promo Banner */}
+          <motion.div
+            whileHover={{ scale: 1.02 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 26 }}
+            onClick={() => handleNav('book')}
+            style={{
+              flexShrink: 0,
+              borderRadius: 14,
+              background: 'linear-gradient(135deg, #0D9488 0%, #0891B2 100%)',
+              padding: '14px 14px 12px',
+              position: 'relative',
+              overflow: 'hidden',
+              cursor: 'pointer',
+              boxShadow: '0 4px 14px rgba(13,148,136,0.28)',
+            }}
+          >
+            {/* Decorative circles */}
+            <div style={{ position: 'absolute', top: -18, right: -18, width: 70, height: 70, borderRadius: '50%', background: 'rgba(255,255,255,0.08)' }} />
+            <div style={{ position: 'absolute', bottom: -10, right: 20, width: 40, height: 40, borderRadius: '50%', background: 'rgba(255,255,255,0.06)' }} />
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 8 }}>
+              <div style={{ width: 26, height: 26, borderRadius: 8, background: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <ShieldCheck size={13} color="#fff" />
+              </div>
+              <span style={{ fontSize: 9, fontFamily: 'monospace', fontWeight: 700, color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', letterSpacing: '0.14em' }}>Free This Month</span>
             </div>
-            <span style={{ fontSize: 9, fontFamily: 'monospace', fontWeight: 700, color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', letterSpacing: '0.14em' }}>Free This Month</span>
-          </div>
 
-          <div style={{ fontSize: 13, fontWeight: 800, color: '#fff', lineHeight: 1.3, marginBottom: 5 }}>
-            Annual Health
-            <br />Checkup Package
-          </div>
-          <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.78)', fontFamily: 'monospace', marginBottom: 10, lineHeight: 1.4 }}>
-            Full body screening + lab reports included
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <div style={{ flex: 1, height: 28, borderRadius: 8, background: 'rgba(255,255,255,0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}>
-              <Phone size={11} color="#fff" />
-              <span style={{ fontSize: 10, fontWeight: 700, color: '#fff', fontFamily: 'monospace' }}>Book Now</span>
+            <div style={{ fontSize: 13, fontWeight: 800, color: '#fff', lineHeight: 1.3, marginBottom: 5 }}>
+              Annual Health
+              <br />Checkup Package
             </div>
-          </div>
-        </motion.div>
+            <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.78)', fontFamily: 'monospace', marginBottom: 10, lineHeight: 1.4 }}>
+              Full body screening + lab reports included
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ flex: 1, height: 28, borderRadius: 8, background: 'rgba(255,255,255,0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}>
+                <Phone size={11} color="#fff" />
+                <span style={{ fontSize: 10, fontWeight: 700, color: '#fff', fontFamily: 'monospace' }}>Book Now</span>
+              </div>
+            </div>
+          </motion.div>
+        </div>
       </div>
 
-      {/* Bottom */}
-      <div style={{ padding: '14px 10px', borderTop: '1px solid #F1F5F9', display: 'flex', flexDirection: 'column', gap: 2 }}>
+      {/* Bottom (Pinned Footer) */}
+      <div style={{
+        flexShrink: 0,
+        padding: isMobile
+          ? '10px 10px calc(12px + env(safe-area-inset-bottom, 0px))'
+          : '12px 10px 14px',
+        borderTop: '1px solid #F1F5F9',
+        background: '#FFFFFF',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 2,
+      }}>
         <Link
           to="/"
           onClick={() => { if (onClose) onClose(); }}
@@ -329,6 +390,7 @@ const SidebarContent = ({ onClose }) => {
           <span>Hospital Website</span>
         </Link>
         <button
+          type="button"
           onClick={() => {
             if (onClose) onClose();
             logoutUser();
@@ -345,7 +407,7 @@ const SidebarContent = ({ onClose }) => {
           <LogOut size={15} />
           <span>Sign Out</span>
         </button>
-        <div style={{ fontSize: 8, fontFamily: 'monospace', color: '#94A3B8', textAlign: 'center', letterSpacing: '0.18em', textTransform: 'uppercase', paddingTop: 8, fontWeight: 600 }}>
+        <div style={{ fontSize: 8, fontFamily: 'monospace', color: '#94A3B8', textAlign: 'center', letterSpacing: '0.18em', textTransform: 'uppercase', paddingTop: 6, fontWeight: 600 }}>
           PEOPLE · SCIENCE · HEALTH
         </div>
       </div>
@@ -387,14 +449,14 @@ const PatientSidebar = () => {
     position: 'relative',
     flexShrink: 0,
     zIndex: 20,
-    overflowY: 'visible',
+    overflow: 'hidden',
   };
 
   return (
     <>
       {/* Desktop Sidebar: Visible on large screens (>=1024px) */}
       <aside
-        className="portal-desktop-sidebar hidden lg:block"
+        className="portal-desktop-sidebar hidden lg:flex lg:flex-col"
         style={sidebarStyle}
         aria-label="Portal sidebar navigation"
       >
@@ -444,23 +506,39 @@ const PatientSidebar = () => {
                 left: 0,
                 width: 280,
                 maxWidth: '85vw',
-                height: '100%',
                 background: '#FFFFFF',
                 zIndex: 10000,
                 boxShadow: '4px 0 28px rgba(15, 23, 42, 0.22)',
                 display: 'flex',
                 flexDirection: 'column',
-                overflowY: 'auto',
+                overflow: 'hidden',
               }}
               aria-label="Mobile portal navigation drawer"
             >
-              <SidebarContent onClose={() => setIsMobileSidebarOpen(false)} />
+              <SidebarContent isMobile onClose={() => setIsMobileSidebarOpen(false)} />
             </motion.aside>
           </div>
         )}
       </AnimatePresence>
 
       <style>{`
+        .patient-sidebar-scroll {
+          scrollbar-width: thin;
+          scrollbar-color: #CBD5E1 transparent;
+        }
+        .patient-sidebar-scroll::-webkit-scrollbar {
+          width: 4px;
+        }
+        .patient-sidebar-scroll::-webkit-scrollbar-track {
+          background: transparent;
+        }
+        .patient-sidebar-scroll::-webkit-scrollbar-thumb {
+          background: #CBD5E1;
+          border-radius: 9999px;
+        }
+        .patient-sidebar-scroll::-webkit-scrollbar-thumb:hover {
+          background: #94A3B8;
+        }
         @media (max-width: 1023px) {
           .portal-desktop-sidebar {
             display: none !important;

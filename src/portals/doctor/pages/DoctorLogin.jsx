@@ -150,7 +150,7 @@ export const DoctorLogin = () => {
           dutyStatus: 'On Duty',
           roomNumber: 'OPD Suite 302',
           opdCabin: 'OPD Suite 302',
-          consultationFee: 1000,
+          consultationFee: 700,
         };
 
         await login(dynamicDoctorPayload.email, 'LunarDoc2026!', {

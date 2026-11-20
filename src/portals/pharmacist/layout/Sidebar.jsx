@@ -51,7 +51,7 @@ const SidebarContent = ({ onNavigate }) => (
 
     <div className="px-5 py-4 border-t border-white/10 shrink-0">
       <div className="text-[11px] text-slate-400 leading-relaxed">Main Pharmacy · Ground Floor</div>
-      <div className="text-[10px] text-slate-500 mt-0.5">v1.0 · Demo build</div>
+      <div className="text-[10px] text-slate-500 mt-0.5">v1.0</div>
     </div>
   </div>
 );
