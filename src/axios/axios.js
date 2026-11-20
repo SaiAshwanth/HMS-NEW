@@ -19,7 +19,6 @@ const BASE_URL = cleanBaseUrl.endsWith('/api/v1')
 const axiosInstance = axios.create({
   baseURL: BASE_URL.replace(/\/+$/, ''),
   headers: {
-    'Content-Type': 'application/json',
     'ngrok-skip-browser-warning': 'true',
   },
 });
@@ -30,6 +29,15 @@ axiosInstance.interceptors.request.use(
     // Remove duplicate /api/v1 from endpoint
     if (typeof config.url === 'string') {
       config.url = config.url.replace(/^\/api\/v1(?=\/|$)/, '');
+    }
+    // Never force Content-Type for FormData so the browser sets multipart/form-data with boundary
+    if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+      if (typeof config.headers?.delete === 'function') {
+        config.headers.delete('Content-Type');
+      } else if (config.headers) {
+        delete config.headers['Content-Type'];
+        delete config.headers['content-type'];
+      }
     }
     const shouldSkipAuth =
       config.skipAuth === true ||
@@ -148,6 +156,7 @@ axiosInstance.interceptors.response.use(
       sessionStorage.removeItem('authToken');
       sessionStorage.removeItem('refreshToken');
       sessionStorage.removeItem('authUser');
+      sessionStorage.removeItem('patient_profile');
       if (window.location.pathname !== '/login') {
         window.location.href = '/login';
       }
