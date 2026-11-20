@@ -80,7 +80,7 @@ const splitDateTime = (value) => {
 
 // One appointment's details, loaded with GET /admin/appointments/:id when a row is clicked.
 // Reads camelCase or PascalCase fields, since the API's exact naming may differ; empty fields are left out.
-const AppointmentDetailModal = ({ appointmentId, onClose }) => {
+export const AppointmentDetailModal = ({ appointmentId, onClose }) => {
   const [apt, setApt] = useState(null);
   const [error, setError] = useState('');
 

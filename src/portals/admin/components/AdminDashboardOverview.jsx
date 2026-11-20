@@ -512,7 +512,13 @@ export const AdminDashboardOverview = () => {
                   <span className="text-slate-700 font-medium">Pharmacist Services</span>
                 </div>
                 <span className="font-mono text-[11px] text-slate-500">
-                  {pharmacistsStatus === 200 ? 'HTTP 200 OK' : pharmacistsStatus ? `HTTP ${pharmacistsStatus}` : 'Ready'}
+                  {pharmacistsStatus === 200
+                    ? 'HTTP 200 OK'
+                    : pharmacistsStatus === 404
+                    ? 'API pending'
+                    : pharmacistsStatus
+                    ? `HTTP ${pharmacistsStatus}`
+                    : 'Ready'}
                 </span>
               </div>
 

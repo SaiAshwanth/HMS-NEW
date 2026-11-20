@@ -19,12 +19,15 @@ export const AdminPharmacistsView = () => {
     pharmacists,
     loadingPharmacists,
     pharmacistsError,
+    pharmacistsStatus,
     fetchPharmacists,
     setSelectedPharmacist,
   } = useAdmin();
   const [searchQuery, setSearchQuery] = useState(''); // local: each page searches on its own
 
   const [selectedShift, setSelectedShift] = useState('All');
+  // 404 = the backend hasn't shipped GET /admin-profile/pharmacists yet: show "pending", not an error
+  const apiPending = pharmacistsStatus === 404;
 
   const filteredPharmacists = pharmacists.filter((p) => {
     const q = searchQuery.toLowerCase().trim();
@@ -55,7 +58,7 @@ export const AdminPharmacistsView = () => {
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900">Hospital Pharmacists Roster</h1>
             <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
-              {pharmacists.length} Registered · GET /admin-profile/pharmacists
+              {apiPending ? 'API integration pending' : `${pharmacists.length} Registered · GET /admin-profile/pharmacists`}
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
@@ -108,6 +111,14 @@ export const AdminPharmacistsView = () => {
           <div className="inline-block animate-spin rounded-full h-8 w-8 border-3 border-indigo-600 border-t-transparent mb-3"></div>
           <h3 className="text-sm font-bold text-slate-800">Loading Pharmacist Records...</h3>
           <p className="text-xs text-slate-500 mt-1">Connecting to GET /admin-profile/pharmacists</p>
+        </div>
+      ) : apiPending ? (
+        <div className="bg-white rounded-xl border border-amber-200 p-10 text-center shadow-2xs">
+          <Clock className="w-8 h-8 mx-auto text-amber-500 mb-2" />
+          <h3 className="text-sm font-bold text-slate-900">Pharmacist Records: API Integration Pending</h3>
+          <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+            This section will show the pharmacist roster as soon as the backend makes the pharmacist list available.
+          </p>
         </div>
       ) : pharmacistsError ? (
         <div className="bg-white rounded-xl border border-rose-200 p-8 text-center shadow-2xs">
