@@ -41,6 +41,7 @@ export const AdminDashboardOverview = () => {
     doctorsError,
     doctorsStatus,
     pharmacists,
+    pharmacistsTotal,
     loadingPharmacists,
     pharmacistsError,
     pharmacistsStatus,
@@ -64,7 +65,7 @@ export const AdminDashboardOverview = () => {
   // Stats calculation
   const totalPatients = patientsTotal;
   const totalDoctors = doctors.length;
-  const totalPharmacists = pharmacists.length;
+  const totalPharmacists = pharmacistsTotal;
   const scheduledAppointments = appointmentCounts.active; // Scheduled, Booked, Rescheduled, In Consultation
 
   const totalBilling = billingRecords.reduce((sum, item) => sum + (item.amount || 0), 0);
@@ -210,7 +211,7 @@ export const AdminDashboardOverview = () => {
           </div>
           <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-1 text-xs text-slate-500 min-w-0">
             <span className="text-indigo-700 font-medium truncate">● Registered</span>
-            <span className="text-[11px] font-mono shrink-0">GET /pharmacists</span>
+            <span className="text-[11px] font-mono shrink-0">GET /admin/pharmacists</span>
           </div>
         </div>
 

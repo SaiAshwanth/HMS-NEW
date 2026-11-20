@@ -16,18 +16,6 @@ const toDDMMYYYY = (ymd) => {
  * /admin-profile/patients returns page 1 (10 rows) when no page is sent; /doctor-profiles without paging returns every doctor.
  */
 
-const getWithFallback = async (primaryPath, fallbackPath) => {
-  try {
-    const res = await axiosInstance.get(primaryPath);
-    return res.data;
-  } catch (error) {
-    if (error.response?.status === 404 && fallbackPath) {
-      const fallbackRes = await axiosInstance.get(fallbackPath);
-      return fallbackRes.data;
-    }
-    throw error;
-  }
-};
 
 // Whole list in one call (no page/pageSize). Only for endpoints that return every row without paging (/doctor-profiles).
 const getAll = async (path, normalize) => {
@@ -337,7 +325,8 @@ export const adminService = {
 
   /**
    * Set an appointment's status (Admin token)
-   * PATCH /api/v1/admin/appointments/:id/status  body: status (e.g. Completed, Cancelled)
+   * PATCH /api/v1/admin/appointments/:id/status  body: { status } (Cancelled, Completed; also Scheduled, Rescheduled, NoShow)
+   * 200 { AppointmentId, Status, Message }; 409 if already Completed / Cancelled / NoShow; 404 if it doesn't exist.
    */
   updateAppointmentStatus: async (appointmentId, status) => {
     const res = await axiosInstance.patch(`/admin/appointments/${encodeURIComponent(appointmentId)}/status`, { status });
@@ -365,8 +354,26 @@ export const adminService = {
    * Fetch all registered pharmacists
    * GET /api/v1/admin-profile/pharmacists
    */
-  getPharmacists: async () => {
-    return getWithFallback('/api/v1/admin-profile/pharmacists', '/admin-profile/pharmacists');
+  // GET /admin/pharmacists?page=&pageSize=&search= : newest first, rows in the Super Admin list's format (view only)
+  getPharmacistsPage: async ({ page = 1, pageSize = 10, search = '' } = {}) => {
+    const params = { page, pageSize };
+    if (search && String(search).trim()) params.search = String(search).trim();
+    const res = await axiosInstance.get('/admin/pharmacists', { params });
+    const body = res.data || {};
+    const rows = Array.isArray(body.data) ? body.data : Array.isArray(body) ? body : [];
+    const meta = body.meta || {};
+    return {
+      items: rows,
+      total: meta.total ?? rows.length, // rows matching the search
+      totalPages: meta.totalPages ?? Math.max(1, Math.ceil((meta.total ?? rows.length) / pageSize)),
+      overallTotal: meta.overallTotal ?? meta.total ?? rows.length, // before search, for count badges
+    };
+  },
+
+  // GET /admin/pharmacists/:id : one pharmacist ({ pharmacist } like pharmacistService.getPharmacistById)
+  getPharmacistById: async (pharmacistId) => {
+    const res = await axiosInstance.get(`/admin/pharmacists/${encodeURIComponent(pharmacistId)}`);
+    return { pharmacist: res.data?.data ?? res.data };
   },
 };
 

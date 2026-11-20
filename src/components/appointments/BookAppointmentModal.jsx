@@ -428,8 +428,10 @@ export const BookAppointmentModal = ({
 
   // Once a doctor is chosen, open on their first working day this week (reschedule keeps the appointment's date)
   const daysKey = docDays.join(',');
+  // (re-checked when the real schedule loads, since the profile's OPD days can differ from it)
   useEffect(() => {
-    if (doctorId && !date) setDate(next7.find(worksOn) || today);
+    if (!doctorId) return;
+    if (!date || (!locked && !worksOn(date))) setDate(next7.find(worksOn) || nextWorkingDate || today);
   }, [doctorId, daysKey]);
 
   // PDF step 4: slots for the date (GET /doctor-availability/:doctorId/slots?date=), ONLY after doctor AND date are selected

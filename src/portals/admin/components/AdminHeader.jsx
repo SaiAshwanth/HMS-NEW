@@ -40,10 +40,17 @@ const notificationLook = (e) => {
   return { Icon: CalendarCheck, cls: 'bg-teal-50 text-teal-700' };
 };
 
+// Header shortcut: highlighted only while its page is open
+const shortcutCls = (active) =>
+  `inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border rounded-lg transition-colors cursor-pointer ${
+    active ? 'text-teal-700 bg-teal-50 border-teal-200 hover:bg-teal-100' : 'text-slate-700 bg-slate-100 border-slate-200 hover:bg-slate-200 hover:text-slate-900'
+  }`;
+
 export const AdminHeader = ({ setMobileOpen }) => {
   const {
     searchQuery,
     setSearchQuery,
+    activeModule,
     setActiveModule,
     appointmentsVersion,
     showToast,
@@ -58,27 +65,28 @@ export const AdminHeader = ({ setMobileOpen }) => {
   const { user, logout } = useAuth();
 
   // Top-bar search reuses the Super Admin GlobalSearch, fed by an admin-backed HMSContext.
-  // Patients and doctors are searched on the server across every record; pharmacists are filtered locally (no search API yet).
+  // Patients, doctors and pharmacists are all searched on the server across every record.
   const searchService = useMemo(
     () => ({
       search: async ({ search, pageSize }) => {
         const opts = { page: 1, pageSize, search };
-        const [p, d] = await Promise.all([adminService.getPatientsPage(opts), adminService.getDoctorsPage(opts)]);
-        const q = search.toLowerCase();
-        const phm = pharmacists.filter((x) =>
-          Object.values(x).some((v) => v != null && typeof v !== 'object' && String(v).toLowerCase().includes(q))
-        );
+        const empty = { items: [], total: 0 }; // one failing list doesn't empty the others
+        const [p, d, phm] = await Promise.all([
+          adminService.getPatientsPage(opts),
+          adminService.getDoctorsPage(opts),
+          adminService.getPharmacistsPage(opts).catch(() => empty),
+        ]);
         const section = (data, total) => ({ data, meta: { total } });
         return {
           users: section([], 0),
           patients: section(p.items, p.total),
           doctors: section(d.items, d.total),
-          pharmacists: section(phm.slice(0, pageSize), phm.length),
+          pharmacists: section(phm.items, phm.total),
           appointments: section([], 0),
         };
       },
     }),
-    [pharmacists]
+    []
   );
 
   const globalSearchContext = {
@@ -161,28 +169,28 @@ export const AdminHeader = ({ setMobileOpen }) => {
         <div className="hidden lg:flex items-center gap-2">
           <button
             onClick={() => setActiveModule('patients')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 transition-colors cursor-pointer"
+            className={shortcutCls(activeModule === 'patients')}
             title="Go to Patients Directory"
           >
-            <Users className="w-3.5 h-3.5 text-teal-700" />
+            <Users className="w-3.5 h-3.5" />
             <span className="hidden xl:inline">Patients</span>
           </button>
 
           <button
             onClick={() => setActiveModule('doctors')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 rounded-lg hover:bg-slate-200 hover:text-slate-900 transition-colors cursor-pointer"
+            className={shortcutCls(activeModule === 'doctors')}
             title="Go to Doctors Roster"
           >
-            <Stethoscope className="w-3.5 h-3.5 text-slate-700" />
+            <Stethoscope className="w-3.5 h-3.5" />
             <span className="hidden xl:inline">Doctors</span>
           </button>
 
           <button
             onClick={() => setActiveModule('appointments')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 rounded-lg hover:bg-slate-200 hover:text-slate-900 transition-colors cursor-pointer"
+            className={shortcutCls(activeModule === 'appointments')}
             title="Go to Appointments"
           >
-            <CalendarCheck className="w-3.5 h-3.5 text-slate-700" />
+            <CalendarCheck className="w-3.5 h-3.5" />
             <span className="hidden xl:inline">Appointments</span>
           </button>
         </div>

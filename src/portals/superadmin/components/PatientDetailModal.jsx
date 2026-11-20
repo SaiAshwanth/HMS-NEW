@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   User,
@@ -18,6 +18,7 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
+import { superAdminAppointmentService } from '../../../services/superAdminAppointmentService.js';
 import { formatPersonName, formatDoctorDisplayName } from '../../../utils/format.jsx';
 
 export const PatientDetailModal = ({ onOpenEdit }) => {
@@ -25,12 +26,31 @@ export const PatientDetailModal = ({ onOpenEdit }) => {
     selectedPatientForDetail,
     setSelectedPatientForDetail,
     dischargePatient,
-    setPatientToEdit
+    setPatientToEdit,
+    getLatestAppointment, // optional (Admin portal passes its own); defaults to GET /superadmin/appointments
   } = useHMS();
 
   // Hooks must run before the early return, or React errors when a patient is opened.
   const [showDischargeConfirm, setShowDischargeConfirm] = useState(false);
   const [isDischarging, setIsDischarging] = useState(false);
+
+  // Department, doctor and reason live on appointments, not the patient profile: read the patient's latest one
+  const detailPatientId = selectedPatientForDetail?.PatientId ?? selectedPatientForDetail?.patientId ?? selectedPatientForDetail?.id;
+  const [latestVisit, setLatestVisit] = useState({ loading: false, apt: null });
+  useEffect(() => {
+    if (!detailPatientId) return;
+    let alive = true;
+    setLatestVisit({ loading: true, apt: null });
+    const load = getLatestAppointment
+      ? getLatestAppointment(detailPatientId)
+      : superAdminAppointmentService.getAppointments({ patientId: detailPatientId, page: 1, pageSize: 1 }).then((res) => res.appointments?.[0]);
+    load
+      .then((apt) => alive && setLatestVisit({ loading: false, apt: apt || null }))
+      .catch(() => alive && setLatestVisit({ loading: false, apt: null }));
+    return () => {
+      alive = false;
+    };
+  }, [detailPatientId]);
 
   if (!selectedPatientForDetail) return null;
 
@@ -232,7 +252,7 @@ export const PatientDetailModal = ({ onOpenEdit }) => {
                   Department / Speciality
                 </label>
                 <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800">
-                  {p.department || '—'}
+                  {latestVisit.loading ? 'Loading...' : latestVisit.apt?.department && latestVisit.apt.department !== 'General Outpatient' ? latestVisit.apt.department : '—'}
                 </div>
               </div>
 
@@ -241,7 +261,7 @@ export const PatientDetailModal = ({ onOpenEdit }) => {
                   Attending Doctor
                 </label>
                 <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800">
-                  {p.assignedDoctorName || 'Duty Resident Assigned'}
+                  {latestVisit.loading ? 'Loading...' : latestVisit.apt?.doctorName || '—'}
                 </div>
               </div>
 
@@ -266,9 +286,14 @@ export const PatientDetailModal = ({ onOpenEdit }) => {
               <div className="sm:col-span-3">
                 <label className="block text-xs font-semibold text-slate-500 mb-1">
                   Reason for Visit
+                  {latestVisit.apt && (
+                    <span className="ml-1 font-normal text-slate-400">
+                      (latest appointment #{latestVisit.apt.appointmentId}, {String(latestVisit.apt.status || '')})
+                    </span>
+                  )}
                 </label>
                 <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 min-h-[3rem]">
-                  {p.chiefComplaint || 'Routine medical consultation'}
+                  {latestVisit.loading ? 'Loading...' : latestVisit.apt ? latestVisit.apt.reason || '—' : 'No appointments yet'}
                 </div>
               </div>
 
