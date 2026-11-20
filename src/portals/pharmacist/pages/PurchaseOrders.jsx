@@ -90,7 +90,40 @@ const LineStock = ({ medicine, supplierId }) => {
 };
 
 // ── Create PO Modal ────────────────────────────────────────────────────────
-const CreatePOModal = ({ open, onClose, prefillMedicineId, onCreated }) => {
+// One order's details (View). Shared with Stock Alerts; `po` is null while it loads.
+export const PODetailDrawer = ({ open, po, onClose }) => (
+  <Drawer open={open} onClose={onClose} title={po?.poNumber || 'Purchase order'} subtitle={po ? `${po.supplierName} · ${po.status}` : ''}>
+    {!po ? (
+      <p className="py-10 text-center text-sm text-slate-500">Loading order…</p>
+    ) : (
+      <div className="space-y-5">
+        <div className="grid grid-cols-2 gap-4 text-sm">
+          <div><div className="text-[11px] uppercase text-slate-400 font-semibold mb-0.5">Order Date</div><div className="text-slate-800 font-medium">{formatDate(po.orderDate)}</div></div>
+          <div><div className="text-[11px] uppercase text-slate-400 font-semibold mb-0.5">Priority</div><StatusBadge status={po.priority} /></div>
+          <div><div className="text-[11px] uppercase text-slate-400 font-semibold mb-0.5">Status</div><StatusBadge status={po.status} /></div>
+        </div>
+        <Table>
+          <THead><Th>Medicine</Th><Th>Ordered</Th><Th>Received</Th><Th>Price each</Th><Th className="text-right">Subtotal</Th></THead>
+          <tbody>
+            {po.items.map((i) => (
+              <Tr key={i.id}>
+                <Td className="font-medium text-slate-800">{i.medicineName}</Td>
+                <Td className="whitespace-nowrap">{i.quantity} <span className="text-xs text-slate-500">{unitPlural(i.unit)}</span></Td>
+                <Td className="whitespace-nowrap">{i.receivedQty} <span className="text-xs text-slate-500">of {i.quantity}</span></Td>
+                <Td>{formatCurrency(i.unitCost)}</Td>
+                <Td className="text-right font-semibold">{formatCurrency(i.quantity * i.unitCost)}</Td>
+              </Tr>
+            ))}
+          </tbody>
+        </Table>
+        <div className="flex justify-end text-sm font-bold text-slate-800">Total: {formatCurrency(po.totalAmount)}</div>
+        {po.notes && <div><div className="text-[11px] uppercase text-slate-400 font-semibold mb-0.5">Notes</div><p className="text-sm text-slate-600">{po.notes}</p></div>}
+      </div>
+    )}
+  </Drawer>
+);
+
+export const CreatePOModal = ({ open, onClose, prefillMedicineId, onCreated }) => {
   const toast = useToast();
   const [medicines, setMedicines] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
@@ -550,35 +583,7 @@ export const PurchaseOrders = () => {
 
       <CreatePOModal open={createOpen} prefillMedicineId={prefillId} onClose={() => { setCreateOpen(false); setPrefillId(null); }} onCreated={refresh} />
 
-      <Drawer open={activeId != null} onClose={() => setActiveId(null)} title={active?.poNumber || 'Purchase order'} subtitle={active ? `${active.supplierName} · ${active.status}` : ''}>
-        {!active ? (
-          <p className="py-10 text-center text-sm text-slate-500">Loading order…</p>
-        ) : (
-          <div className="space-y-5">
-            <div className="grid grid-cols-2 gap-4 text-sm">
-              <div><div className="text-[11px] uppercase text-slate-400 font-semibold mb-0.5">Order Date</div><div className="text-slate-800 font-medium">{formatDate(active.orderDate)}</div></div>
-              <div><div className="text-[11px] uppercase text-slate-400 font-semibold mb-0.5">Priority</div><StatusBadge status={active.priority} /></div>
-              <div><div className="text-[11px] uppercase text-slate-400 font-semibold mb-0.5">Status</div><StatusBadge status={active.status} /></div>
-            </div>
-            <Table>
-              <THead><Th>Medicine</Th><Th>Ordered</Th><Th>Received</Th><Th>Price each</Th><Th className="text-right">Subtotal</Th></THead>
-              <tbody>
-                {active.items.map((i) => (
-                  <Tr key={i.id}>
-                    <Td className="font-medium text-slate-800">{i.medicineName}</Td>
-                    <Td className="whitespace-nowrap">{i.quantity} <span className="text-xs text-slate-500">{unitPlural(i.unit)}</span></Td>
-                    <Td className="whitespace-nowrap">{i.receivedQty} <span className="text-xs text-slate-500">of {i.quantity}</span></Td>
-                    <Td>{formatCurrency(i.unitCost)}</Td>
-                    <Td className="text-right font-semibold">{formatCurrency(i.quantity * i.unitCost)}</Td>
-                  </Tr>
-                ))}
-              </tbody>
-            </Table>
-            <div className="flex justify-end text-sm font-bold text-slate-800">Total: {formatCurrency(active.totalAmount)}</div>
-            {active.notes && <div><div className="text-[11px] uppercase text-slate-400 font-semibold mb-0.5">Notes</div><p className="text-sm text-slate-600">{active.notes}</p></div>}
-          </div>
-        )}
-      </Drawer>
+      <PODetailDrawer open={activeId != null} po={active} onClose={() => setActiveId(null)} />
 
       <ConfirmDialog
         open={!!cancelPo}

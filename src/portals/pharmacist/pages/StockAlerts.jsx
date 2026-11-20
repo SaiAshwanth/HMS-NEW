@@ -1,12 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { AlertOctagon, AlertTriangle, Info, CheckCircle2, Eye, ClipboardPlus, ShieldCheck, BellRing } from 'lucide-react';
 import { useToast } from '../components/Toast';
 import { PageHeader, Card, Button, EmptyState } from '../components/PharmacyUI';
 import { pharmacyService, apiErrorMessage } from '../services/pharmacyService';
 import { cn } from '../../../utils/cn';
+import { MedicineDrawer, AdjustStockModal, toMedicineDetail, toMovement } from './Inventory';
+import { PODetailDrawer, CreatePOModal, toPODetail } from './PurchaseOrders';
 
 const alertsApi = pharmacyService.stockAlerts;
+const invApi = pharmacyService.inventory;
+const poApi = pharmacyService.purchaseOrders;
 
 // Groups come from the API's Severity: Critical (out of stock, expired), Warning (expiring soon, low stock), Information (open POs).
 const CATEGORIES = [
@@ -55,10 +58,51 @@ const toAlert = (r) => {
 const reviewBody = (a, reviewed) => (a.poId ? { alertType: a.type, purchaseOrderId: Number(a.poId), reviewed } : { alertType: a.type, medicineId: Number(a.medicineId), reviewed });
 
 export const StockAlerts = () => {
-  const navigate = useNavigate();
   const toast = useToast();
   const [state, setState] = useState({ rows: [], total: 0, loading: true, error: '' });
   const [busy, setBusy] = useState(null);
+
+  // View / Create PO open here, over the alerts list, instead of going to another page.
+  const [med, setMed] = useState({ id: null, panel: null }); // panel: 'drawer' | 'adjust'
+  const [medDetail, setMedDetail] = useState(null);
+  const [medTab, setMedTab] = useState('batches');
+  const [poId, setPoId] = useState(null);
+  const [poDetail, setPoDetail] = useState(null);
+  const [createFor, setCreateFor] = useState(null); // medicine id the Create PO form starts with
+  const [version, setVersion] = useState(0); // up after a save, so the open panel reloads too
+
+  useEffect(() => {
+    if (med.id == null) return undefined;
+    let live = true;
+    Promise.all([invApi.medicine(med.id), invApi.stockMovements(med.id).catch(() => [])])
+      .then(([d, moves]) => live && setMedDetail({ ...toMedicineDetail(d), movements: moves.map(toMovement) }))
+      .catch((e) => {
+        if (!live) return;
+        toast(apiErrorMessage(e, 'Could not open this medicine.'), 'error');
+        setMed({ id: null, panel: null });
+      });
+    return () => { live = false; };
+  }, [med.id, version]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (poId == null) return undefined;
+    let live = true;
+    poApi.get(poId)
+      .then((d) => live && setPoDetail(toPODetail(d)))
+      .catch((e) => {
+        if (!live) return;
+        toast(apiErrorMessage(e, 'Could not open this purchase order.'), 'error');
+        setPoId(null);
+      });
+    return () => { live = false; };
+  }, [poId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The API returns ids as text or numbers: compare as text. Null while the right one is loading.
+  const medReady = med.id != null && medDetail && String(medDetail.id) === String(med.id) ? medDetail : null;
+  const poReady = poId != null && poDetail && String(poDetail.id) === String(poId) ? poDetail : null;
+  const openMedicine = (id) => { setMedTab('batches'); setMed({ id, panel: 'drawer' }); };
+  const closeMedicine = () => setMed({ id: null, panel: null });
+  const saved = () => { setVersion((v) => v + 1); load(); };
 
   const load = useCallback(() => {
     setState((s) => ({ ...s, loading: true, error: '' }));
@@ -119,13 +163,13 @@ export const StockAlerts = () => {
                     </div>
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                       {a.medicineId && (
-                        <Button size="sm" variant="secondary" icon={Eye} onClick={() => navigate('/portal/pharmacist/inventory', { state: { focusId: a.medicineId } })}>View</Button>
+                        <Button size="sm" variant="secondary" icon={Eye} onClick={() => openMedicine(a.medicineId)}>View</Button>
                       )}
                       {a.poId && (
-                        <Button size="sm" variant="secondary" icon={Eye} onClick={() => navigate('/portal/pharmacist/purchase-orders', { state: { focusId: a.poId } })}>View</Button>
+                        <Button size="sm" variant="secondary" icon={Eye} onClick={() => setPoId(a.poId)}>View</Button>
                       )}
                       {a.reorder && (
-                        <Button size="sm" variant="outline" icon={ClipboardPlus} onClick={() => navigate('/portal/pharmacist/purchase-orders', { state: { createFor: a.medicineId } })}>Create PO</Button>
+                        <Button size="sm" variant="outline" icon={ClipboardPlus} onClick={() => setCreateFor(a.medicineId)}>Create PO</Button>
                       )}
                       {!a.reviewed ? (
                         <Button size="sm" variant="ghost" icon={CheckCircle2} loading={busy === a.key} disabled={busy != null} onClick={() => setReview(a, true)}>Mark Reviewed</Button>
@@ -140,6 +184,19 @@ export const StockAlerts = () => {
           ))}
         </div>
       )}
+
+      {/* Same panels as Inventory / Purchase Orders, opened over this page. */}
+      <MedicineDrawer
+        medicine={med.panel === 'drawer' ? medReady : null}
+        tab={medTab}
+        setTab={setMedTab}
+        onClose={closeMedicine}
+        onAdjust={() => setMed((m) => ({ ...m, panel: 'adjust' }))}
+        onOrder={() => { const id = med.id; closeMedicine(); setCreateFor(id); }}
+      />
+      <AdjustStockModal open={med.panel === 'adjust' && !!medReady} medicine={medReady} onClose={closeMedicine} onSaved={saved} />
+      <PODetailDrawer open={poId != null} po={poReady} onClose={() => setPoId(null)} />
+      <CreatePOModal open={createFor != null} prefillMedicineId={createFor} onClose={() => setCreateFor(null)} onCreated={saved} />
     </div>
   );
 };

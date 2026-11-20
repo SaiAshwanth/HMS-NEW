@@ -52,7 +52,7 @@ const toMedicine = (r) => ({
 });
 
 // GET /medicines/:id -> drawer, Edit prefill and the Adjust Stock batch list.
-const toMedicineDetail = (d) => ({
+export const toMedicineDetail = (d) => ({
   ...toMedicine(d),
   categoryId: d.category_id,
   supplierId: d.supplier_id,
@@ -84,16 +84,17 @@ const fetchLowStock = (params) =>
       return parts.flatMap((p) => p.rows).filter((r) => !seen.has(String(r.id)) && seen.add(String(r.id)));
     });
 
-const toMovement = (m) => ({ date: m.created_at, type: m.display_type, qty: m.movement_quantity, note: m.note, batch: m.batch_number });
+export const toMovement = (m) => ({ date: m.created_at, type: m.display_type, qty: m.movement_quantity, note: m.note, batch: m.batch_number });
 
 const inputCls = 'w-full px-3 py-2.5 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500';
 
-const AdjustStockModal = ({ open, onClose, medicine, onSaved }) => {
+export const AdjustStockModal = ({ open, onClose, medicine, onSaved }) => {
   const toast = useToast();
   const [saving, setSaving] = useState(false);
   const [batchNumber, setBatchNumber] = useState(medicine?.batches[0]?.batchNumber || '');
-  const [type, setType] = useState('Damaged');
-  const [quantity, setQuantity] = useState('1');
+  // Type and quantity start empty: the pharmacist chooses them, nothing is pre-selected.
+  const [type, setType] = useState('');
+  const [quantity, setQuantity] = useState('');
   const [reason, setReason] = useState('');
   const [notes, setNotes] = useState('');
   const [confirming, setConfirming] = useState(false);
@@ -101,8 +102,8 @@ const AdjustStockModal = ({ open, onClose, medicine, onSaved }) => {
   React.useEffect(() => {
     if (open) {
       setBatchNumber(medicine?.batches[0]?.batchNumber || '');
-      setType('Damaged');
-      setQuantity('1');
+      setType('');
+      setQuantity('');
       setReason('');
       setNotes('');
       setConfirming(false);
@@ -116,16 +117,20 @@ const AdjustStockModal = ({ open, onClose, medicine, onSaved }) => {
   const isCorrection = type === 'Correction';
   const parsed = Number(quantity);
   const isWhole = quantity.trim() !== '' && Number.isInteger(parsed);
-  const delta = !isWhole ? 0 : adjustmentDelta(type, parsed); // same rule the store saves with
+  const delta = !type || !isWhole ? 0 : adjustmentDelta(type, parsed); // same rule the store saves with
   const isRemoval = delta < 0;
   const next = current + delta;
 
   let error = '';
   if (!batch) error = 'Select a batch.';
+  else if (!type) error = 'Select the adjustment type.';
+  else if (!quantity.trim()) error = 'Enter the quantity.';
   else if (!isWhole) error = 'Enter a whole number.';
   else if (isCorrection ? parsed === 0 : parsed <= 0) error = isCorrection ? 'A correction cannot be zero.' : 'Quantity must be greater than zero.';
   else if (next < 0) error = `This batch has only ${current} ${medicine.unit} — you cannot remove ${Math.abs(delta)}.`;
   const reasonMissing = isRemoval && !reason.trim();
+  // Not chosen yet is not a mistake: keep Review disabled but show no red message until both are filled in.
+  const shownError = batch && (!type || !quantity.trim()) ? '' : error;
 
   const submit = async () => {
     if (saving) return;
@@ -193,7 +198,7 @@ const AdjustStockModal = ({ open, onClose, medicine, onSaved }) => {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1.5">Adjustment type</label>
-              <Select value={type} onChange={setType} label="Adjustment type" options={ADJUST_TYPES.map((t) => ({ value: t, label: t }))} />
+              <Select value={type} onChange={setType} label="Adjustment type" options={[{ value: '', label: 'Select adjustment type' }, ...ADJUST_TYPES.map((t) => ({ value: t, label: t }))]} />
             </div>
             <div>
               <label htmlFor="adj-qty" className="block text-xs font-semibold text-slate-600 mb-1.5">
@@ -207,13 +212,14 @@ const AdjustStockModal = ({ open, onClose, medicine, onSaved }) => {
                 min={isCorrection ? undefined : 1}
                 value={quantity}
                 onChange={(e) => setQuantity(e.target.value)}
-                aria-invalid={!!error}
-                className={cn(inputCls, 'tabular-nums font-medium', error && 'border-rose-400 focus:ring-rose-500/30 focus:border-rose-500')}
+                placeholder={isCorrection ? 'e.g. 5 or -5' : 'Enter quantity'}
+                aria-invalid={!!shownError}
+                className={cn(inputCls, 'tabular-nums font-medium', shownError && 'border-rose-400 focus:ring-rose-500/30 focus:border-rose-500')}
               />
             </div>
           </div>
           {Summary}
-          {error && <p className="text-xs font-medium text-rose-700" role="alert">{error}</p>}
+          {shownError && <p className="text-xs font-medium text-rose-700" role="alert">{shownError}</p>}
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1.5">
               Reason {isRemoval && <span className="text-rose-600">*</span>}
@@ -320,6 +326,21 @@ const supplierOptions = (list) => list.map((x) => ({ value: String(x.SupplierId)
 // Typing "Diclofenac Gel" picks Form = Gel (and its stock unit, Tube).
 const formFromName = (name) => FORMS.find((x) => new RegExp(`\\b${x}s?\\b`, 'i').test(name));
 const norm = (v) => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+// Storage locations: saved as text on the medicine (storage_location), so a new one needs no separate save.
+// Dropdown = the database's locations + any added in this form, without duplicates.
+const locationOptions = (list, added = []) =>
+  [...list.map((x) => cleanText(x.StorageLocation)), ...added]
+    .filter((x, i, all) => x && all.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === i)
+    .map((x) => ({ value: x, label: x }));
+// "Add new storage location" form, shared by Add and Edit Medicine.
+const AddLocationModal = ({ open, initialName, existing, onAdd, onClose }) => (
+  <AddLookupModal
+    open={open} title="Add New Storage Location" subtitle="e.g. Rack D3, Shelf A1, Fridge 2."
+    nameLabel="Storage location" placeholder="e.g. Rack D3" initialName={initialName} maxLength={50}
+    pattern={/^[A-Za-z0-9][A-Za-z0-9 ./-]*$/} patternMessage="Use letters, numbers, spaces, '-', '/' or '.', e.g. Rack D3."
+    existing={existing} onSubmit={({ name }) => onAdd(name)} onUseExisting={onAdd} onClose={onClose}
+  />
+);
 
 const FormField = ({ id, label, hint, error, className, children }) => (
   <div className={className}>
@@ -380,7 +401,7 @@ const AddMedicineModal = ({ open, onClose, onAdded, lookups, reloadLookup, initi
   const [f, setF] = useState(EMPTY_MEDICINE);
   const [newSupplierName, setNewSupplierName] = useState(null); // open "Add New Supplier" with this name
   const [addLookup, setAddLookup] = useState(null); // { kind: 'form' | 'category' | 'unit', name } -> "Add new" form
-  const [extra, setExtra] = useState({ forms: [], units: [] }); // added here; saved as text with the medicine
+  const [extra, setExtra] = useState({ forms: [], units: [], locations: [] }); // added here; saved as text with the medicine
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   // Set once a save succeeds: extra clicks that land while the modal animates
@@ -397,7 +418,7 @@ const AddMedicineModal = ({ open, onClose, onAdded, lookups, reloadLookup, initi
   React.useEffect(() => {
     if (open) {
       setF({ ...EMPTY_MEDICINE, name: initialName, ...stockFor(formFromName(initialName) || 'Tablet') });
-      setExtra({ forms: [], units: [] });
+      setExtra({ forms: [], units: [], locations: [] });
       setSubmitted(false);
       setSaving(false);
       savedRef.current = false;
@@ -429,6 +450,12 @@ const AddMedicineModal = ({ open, onClose, onAdded, lookups, reloadLookup, initi
   const unitOptions = uniq([...STOCK_UNITS, ...extra.units]).map((x) => ({ value: x, label: x }));
   const categoryList = categoryOptions(categories);
   const supplierList = supplierOptions(suppliers);
+  const locationList = locationOptions(locations, extra.locations);
+  const saveLocation = (name) => {
+    setExtra((p) => ({ ...p, locations: [...p.locations, name] }));
+    setF((p) => ({ ...p, location: name }));
+    setAddLookup(null);
+  };
 
   // "Paracetamol" + "500mg" -> "Paracetamol 500mg" (the catalogue's naming).
   // Spaces are ignored in the check so "10 mg" isn't appended to "Montelukast 10mg" again.
@@ -631,8 +658,7 @@ const AddMedicineModal = ({ open, onClose, onAdded, lookups, reloadLookup, initi
               <input id="add-expiryDate" type="date" min={tomorrow} max="9999-12-31" value={f.expiryDate} onChange={set('expiryDate')} disabled={noStock} className={cn(inputCls, 'disabled:bg-slate-50 disabled:text-slate-400')} {...inv('expiryDate')} />
             </FormField>
             <FormField id="add-location" label="Storage location" error={err('location')}>
-              <input id="add-location" list="add-location-list" value={f.location} onChange={set('location')} placeholder="e.g. Rack D3" className={inputCls} {...inv('location')} />
-              <datalist id="add-location-list">{locations.map((x) => <option key={x.StorageLocation} value={x.StorageLocation} />)}</datalist>
+              <SearchSelect id="add-location" value={f.location} onChange={set('location')} options={locationList} onAddNew={(t) => setAddLookup({ kind: 'location', name: t })} addLabel="Add new storage location" noun="storage location" placeholder="Select storage location" className={inputCls} {...inv('location')} />
             </FormField>
             <FormField id="add-reorderLevel" label="Reorder level" hint={`(${unitPlural(f.stockUnit)})`} error={err('reorderLevel')}>
               <input id="add-reorderLevel" type="number" inputMode="numeric" min={0} step={1} value={f.reorderLevel} onChange={set('reorderLevel')} className={inputCls} {...inv('reorderLevel')} />
@@ -671,15 +697,25 @@ const AddMedicineModal = ({ open, onClose, onAdded, lookups, reloadLookup, initi
       pattern={/^[A-Za-z][A-Za-z -]*$/} patternMessage="Use letters only, e.g. Pouch."
       existing={unitOptions} ignorePlural onSubmit={saveUnit} onUseExisting={(v) => { setStockUnit(v); setAddLookup(null); }} onClose={() => setAddLookup(null)}
     />
+    <AddLocationModal open={addLookup?.kind === 'location'} initialName={addLookup?.name || ''} existing={locationList} onAdd={saveLocation} onClose={() => setAddLookup(null)} />
     </>
   );
 };
 
-const EditMedicineModal = ({ open, onClose, medicine, suppliers, reloadLookup, onSaved }) => {
+const EditMedicineModal = ({ open, onClose, medicine, suppliers, locations = [], reloadLookup, onSaved }) => {
   const toast = useToast();
   const [f, setF] = useState({});
   const [newSupplierName, setNewSupplierName] = useState(null);
+  const [newLocationName, setNewLocationName] = useState(null); // open "Add New Storage Location" with this name
+  const [addedLocations, setAddedLocations] = useState([]);
   const supplierList = supplierOptions(suppliers);
+  // The medicine's own location is always an option, even if the database list doesn't have it.
+  const locationList = locationOptions(locations, [cleanText(medicine?.location || ''), ...addedLocations]);
+  const saveLocation = (name) => {
+    setAddedLocations((p) => [...p, name]);
+    setF((p) => ({ ...p, location: name }));
+    setNewLocationName(null);
+  };
   const supplierCreated = async (s) => {
     setNewSupplierName(null);
     const list = await reloadLookup('suppliers');
@@ -702,6 +738,8 @@ const EditMedicineModal = ({ open, onClose, medicine, suppliers, reloadLookup, o
         purchasePrice: String(medicine.purchasePrice ?? ''),
         supplier: medicine.supplierId ? String(medicine.supplierId) : '',
       });
+      setAddedLocations([]);
+      setNewLocationName(null);
       setSaving(false);
     }
   }, [open, medicine?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -765,7 +803,7 @@ const EditMedicineModal = ({ open, onClose, medicine, suppliers, reloadLookup, o
             <input id="edit-reorder" type="number" inputMode="numeric" min={0} step={1} value={f.reorderLevel} onChange={set('reorderLevel')} className={inputCls} />
           </FormField>
           <FormField id="edit-location" label="Storage location">
-            <input id="edit-location" value={f.location} onChange={set('location')} className={inputCls} />
+            <SearchSelect id="edit-location" value={f.location} onChange={set('location')} options={locationList} onAddNew={setNewLocationName} addLabel="Add new storage location" noun="storage location" placeholder="Select storage location" className={inputCls} />
           </FormField>
         </div>
         <div>
@@ -776,6 +814,7 @@ const EditMedicineModal = ({ open, onClose, medicine, suppliers, reloadLookup, o
       </div>
     </Modal>
     <AddSupplierModal open={newSupplierName != null} initialName={newSupplierName || ''} existing={suppliers} onClose={() => setNewSupplierName(null)} onCreated={supplierCreated} />
+    <AddLocationModal open={newLocationName != null} initialName={newLocationName || ''} existing={locationList} onAdd={saveLocation} onClose={() => setNewLocationName(null)} />
     </>
   );
 };
@@ -993,7 +1032,7 @@ const Field = ({ label, children }) => (
   </div>
 );
 
-const MedicineDrawer = ({ medicine, tab, setTab, onClose, onEdit, onAdjust, onOrder }) => {
+export const MedicineDrawer = ({ medicine, tab, setTab, onClose, onEdit, onAdjust, onOrder }) => {
   if (!medicine) return null;
   const ordered = medicine.onOrder;
 
@@ -1007,7 +1046,7 @@ const MedicineDrawer = ({ medicine, tab, setTab, onClose, onEdit, onAdjust, onOr
       footer={
         <>
           <Button variant="secondary" icon={ClipboardPlus} onClick={onOrder}>Create PO</Button>
-          <Button variant="secondary" icon={Pencil} onClick={onEdit}>Edit details</Button>
+          {onEdit && <Button variant="secondary" icon={Pencil} onClick={onEdit}>Edit details</Button>}
           <Button icon={SlidersHorizontal} onClick={onAdjust}>Adjust stock</Button>
         </>
       }
@@ -1415,7 +1454,7 @@ export const Inventory = () => {
         onOrder={() => navigate('/portal/pharmacist/purchase-orders', { state: { createFor: drawerId } })}
       />
       <AdjustStockModal open={!!adjustMedicine} onClose={() => setAdjustId(null)} medicine={adjustMedicine} onSaved={refresh} />
-      <EditMedicineModal open={!!editMedicine} onClose={() => setEditId(null)} medicine={editMedicine} suppliers={lookups.suppliers} reloadLookup={reloadLookup} onSaved={refresh} />
+      <EditMedicineModal open={!!editMedicine} onClose={() => setEditId(null)} medicine={editMedicine} suppliers={lookups.suppliers} locations={lookups.locations} reloadLookup={reloadLookup} onSaved={refresh} />
       <AddMedicineModal
         open={addOpen}
         lookups={lookups}
