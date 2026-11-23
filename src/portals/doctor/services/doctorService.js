@@ -1,4 +1,10 @@
 import axiosInstance from '../../../axios/axios';
+import prescriptionService, {
+  DEFAULT_PRESCRIPTION_OPTIONS,
+  normalizePrescription,
+  buildPrescriptionPayload,
+  extractPrescriptionError,
+} from '../../../services/prescriptionService';
 
 /**
  * Converts any time string (e.g. "09:00 AM", "2:00 PM", "14:00") into 24-hour HH:mm format.
@@ -712,6 +718,20 @@ export const doctorService = {
       }
     }
   },
+
+  /**
+   * 7. Doctor Prescriptions Endpoints
+   */
+  getPrescriptionOptions: () => prescriptionService.getOptions(),
+  getPrescriptions: (params) => prescriptionService.getPrescriptions(params),
+  getPrescriptionById: (id) => prescriptionService.getPrescriptionById(id),
+  createPrescription: (data) => prescriptionService.createPrescription(data),
+  updatePrescription: (id, data) => prescriptionService.updatePrescription(id, data),
+  refillPrescription: (id) => prescriptionService.refillPrescription(id),
+  cancelPrescription: (id, reason) => prescriptionService.cancelPrescription(id, reason),
+  deletePrescription: (id, reason) => prescriptionService.deletePrescription(id, reason),
+  getPresets: (category) => prescriptionService.getPresets(category),
+  searchMedicines: (query, limit) => prescriptionService.searchMedicines(query, limit),
 
   /**
    * Sign Out Doctor

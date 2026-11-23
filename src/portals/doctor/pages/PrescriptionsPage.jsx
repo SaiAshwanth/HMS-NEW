@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useDoctorStore } from '../stores/useDoctorStore';
 import { PrescriptionPreviewModal } from '../components/prescriptions/PrescriptionPreviewModal';
@@ -28,10 +28,26 @@ import {
   ChevronRight,
   Phone,
   ShieldCheck,
+  RefreshCw,
+  Ban,
+  ChevronLeft,
 } from 'lucide-react';
 
 export const PrescriptionsPage = () => {
-  const { prescriptions, createPrescription, updatePrescription, deletePrescription, addToast } = useDoctorStore();
+  const {
+    prescriptions,
+    prescriptionsLoading,
+    prescriptionsError,
+    prescriptionsMeta,
+    prescriptionOptions,
+    fetchPrescriptions,
+    fetchPrescriptionOptions,
+    fetchPrescriptionById,
+    refillPrescription,
+    cancelPrescription,
+    deletePrescription,
+    addToast,
+  } = useDoctorStore();
 
   const [search, setSearch] = useState('');
   const [selectedFilter, setSelectedFilter] = useState('All');
@@ -39,20 +55,83 @@ export const PrescriptionsPage = () => {
   const [selectedRxForPreview, setSelectedRxForPreview] = useState(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [editingRx, setEditingRx] = useState(null);
+
+  // Delete & Cancel Confirmation State with Reason
   const [deleteConfirmId, setDeleteConfirmId] = useState(null);
+  const [deleteReason, setDeleteReason] = useState('Prescription removed by physician');
+  const [cancelConfirmId, setCancelConfirmId] = useState(null);
+  const [cancelReason, setCancelReason] = useState('Prescription course cancelled by physician');
+  const [isActionLoading, setIsActionLoading] = useState(false);
 
-  // Filter Categories
-  const filterCategories = [
-    { id: 'All', label: 'All Records', count: prescriptions.length },
-    { id: 'Active', label: 'Active Courses', count: prescriptions.filter((r) => r.status === 'Active' || !r.status).length },
-    { id: 'Refill Due', label: 'Refill Due', count: prescriptions.filter((r) => r.status === 'Refill Due').length },
-    { id: 'Cardiology', label: 'Cardiology', count: prescriptions.filter((r) => r.category === 'Cardiology' || r.speciality?.includes('Cardiology')).length },
-    { id: 'Endocrine & Diabetes', label: 'Endocrine & Diabetes', count: prescriptions.filter((r) => r.category === 'Endocrine & Diabetes' || r.diagnosis?.includes('Diabetes')).length },
-    { id: 'General Medicine', label: 'General Medicine', count: prescriptions.filter((r) => r.category === 'General Medicine').length },
-  ];
+  // Initial load
+  useEffect(() => {
+    fetchPrescriptionOptions();
+    fetchPrescriptions();
+  }, [fetchPrescriptionOptions, fetchPrescriptions]);
 
-  // KPI Metrics Calculation
+  // Debounced server search
+  const debounceTimerRef = useRef(null);
+  useEffect(() => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+
+    debounceTimerRef.current = setTimeout(() => {
+      const params = {};
+      if (search.trim()) params.search = search.trim();
+      if (selectedFilter !== 'All' && selectedFilter !== 'Active' && selectedFilter !== 'Refill Due') {
+        params.category = selectedFilter;
+      }
+      if (selectedFilter === 'Active' || selectedFilter === 'Refill Due') {
+        params.status = selectedFilter;
+      }
+      fetchPrescriptions(params);
+    }, 350);
+
+    return () => {
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    };
+  }, [search, selectedFilter, fetchPrescriptions]);
+
+  // Dynamic filter categories based on API options
+  const filterCategories = useMemo(() => {
+    const categoriesFromApi = prescriptionOptions?.categories || [
+      'Cardiology',
+      'Endocrine & Diabetes',
+      'General Medicine',
+      'Nephrology',
+      'Orthopedics',
+      'Pulmonology',
+    ];
+
+    const baseFilters = [
+      { id: 'All', label: 'All Records', count: prescriptions.length },
+      { id: 'Active', label: 'Active Courses', count: prescriptions.filter((r) => r.status === 'Active' || !r.status).length },
+      { id: 'Refill Due', label: 'Refill Due', count: prescriptions.filter((r) => r.status === 'Refill Due').length },
+    ];
+
+    const catFilters = categoriesFromApi.map((cat) => ({
+      id: cat,
+      label: cat,
+      count: prescriptions.filter((r) => r.category === cat || r.speciality?.includes(cat)).length,
+    }));
+
+    return [...baseFilters, ...catFilters];
+  }, [prescriptions, prescriptionOptions]);
+
+  // KPI Metrics Calculation from Meta or List
   const stats = useMemo(() => {
+    if (prescriptionsMeta?.summary) {
+      const s = prescriptionsMeta.summary;
+      return {
+        total: s.Total ?? s.total ?? prescriptions.length,
+        active: s.Active ?? s.active ?? prescriptions.filter((r) => r.status === 'Active' || !r.status).length,
+        refillDue: s.RefillDue ?? s.refillDue ?? prescriptions.filter((r) => r.status === 'Refill Due').length,
+        todayCount: s.TodayCount ?? s.todayCount ?? 0,
+        totalMeds: s.TotalMeds ?? s.totalMeds ?? prescriptions.reduce((acc, curr) => acc + (curr.medicines?.length || 0), 0),
+      };
+    }
+
     const total = prescriptions.length;
     const active = prescriptions.filter((r) => r.status === 'Active' || !r.status).length;
     const refillDue = prescriptions.filter((r) => r.status === 'Refill Due').length;
@@ -61,22 +140,20 @@ export const PrescriptionsPage = () => {
     const totalMeds = prescriptions.reduce((acc, curr) => acc + (curr.medicines?.length || 0), 0);
 
     return { total, active, refillDue, todayCount, totalMeds };
-  }, [prescriptions]);
+  }, [prescriptions, prescriptionsMeta]);
 
-  // Filtered List
+  // Filtered List (Client-side fast search/filter alongside server search)
   const filteredPrescriptions = useMemo(() => {
     return prescriptions.filter((rx) => {
-      // 1. Category / Status filter
+      // 1. Status / Category
       if (selectedFilter === 'Active') {
         if (rx.status !== 'Active' && rx.status !== undefined) return false;
       } else if (selectedFilter === 'Refill Due') {
         if (rx.status !== 'Refill Due') return false;
-      } else if (selectedFilter === 'Cardiology') {
-        if (rx.category !== 'Cardiology' && !rx.speciality?.toLowerCase().includes('cardio')) return false;
-      } else if (selectedFilter === 'Endocrine & Diabetes') {
-        if (rx.category !== 'Endocrine & Diabetes' && !rx.diagnosis?.toLowerCase().includes('diabetes')) return false;
-      } else if (selectedFilter === 'General Medicine') {
-        if (rx.category !== 'General Medicine') return false;
+      } else if (selectedFilter !== 'All') {
+        if (rx.category !== selectedFilter && !rx.speciality?.toLowerCase().includes(selectedFilter.toLowerCase())) {
+          return false;
+        }
       }
 
       // 2. Search query
@@ -92,36 +169,57 @@ export const PrescriptionsPage = () => {
     });
   }, [prescriptions, selectedFilter, search]);
 
-  // 1-Click Refill Duplication
-  const handleDuplicateRefill = (rx) => {
-    const todayStr = new Date().toISOString().split('T')[0];
-    createPrescription({
-      patientId: rx.patientId,
-      patientName: rx.patientName,
-      uhid: rx.uhid,
-      age: rx.age,
-      gender: rx.gender,
-      phone: rx.phone,
-      category: rx.category || 'General Medicine',
-      status: 'Active',
-      diagnosis: `${rx.diagnosis.replace(' (Refill Renewal)', '')} (Refill Renewal)`,
-      medicines: rx.medicines.map((m) => ({ ...m })),
-      generalAdvice: rx.generalAdvice || 'Continue maintenance therapy. Maintain regular BP and sugar logs.',
-      investigations: rx.investigations || '',
-      followUpDate: '30 Days',
-    });
-    addToast(`Prescription refill re-ordered successfully for ${rx.patientName}.`, 'success');
+  // 1-Click Refill Duplication via POST /doctor-prescriptions/{id}/refill
+  const handleDuplicateRefill = async (rx) => {
+    try {
+      await refillPrescription(rx.id);
+    } catch (err) {
+      console.error('Refill failed:', err);
+    }
   };
 
-  // Delete Prescription
-  const handleDeleteConfirm = (id) => {
-    deletePrescription(id);
-    setDeleteConfirmId(null);
+  // View and Print with full details fetched from GET /doctor-prescriptions/{id}
+  const handleViewAndPrint = async (rx) => {
+    setSelectedRxForPreview(rx);
+    try {
+      const fullRx = await fetchPrescriptionById(rx.id);
+      if (fullRx) {
+        setSelectedRxForPreview(fullRx);
+      }
+    } catch (err) {
+      console.warn('Could not load fresh Rx from server, showing cached:', err);
+    }
+  };
+
+  // Delete Prescription via DELETE /doctor-prescriptions/{id}
+  const handleDeleteConfirm = async () => {
+    if (!deleteConfirmId) return;
+    setIsActionLoading(true);
+    try {
+      await deletePrescription(deleteConfirmId, deleteReason);
+      setDeleteConfirmId(null);
+      setDeleteReason('Prescription removed by physician');
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
+  // Cancel Prescription via POST /doctor-prescriptions/{id}/cancel
+  const handleCancelConfirm = async () => {
+    if (!cancelConfirmId) return;
+    setIsActionLoading(true);
+    try {
+      await cancelPrescription(cancelConfirmId, cancelReason);
+      setCancelConfirmId(null);
+      setCancelReason('Prescription course cancelled by physician');
+    } finally {
+      setIsActionLoading(false);
+    }
   };
 
   return (
     <div className="space-y-6 pb-12">
-      {/* Top Header & Action */}
+      {/* Top Header & Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-3xl border border-slate-100 shadow-xs">
         <div>
           <div className="flex items-center gap-2.5">
@@ -136,6 +234,9 @@ export const PrescriptionsPage = () => {
                 <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200">
                   {prescriptions.length} Records
                 </span>
+                {prescriptionsLoading && (
+                  <RefreshCw className="w-3.5 h-3.5 text-teal-700 animate-spin" />
+                )}
               </div>
               <p className="text-xs text-slate-500 mt-0.5">
                 Electronic clinical prescriptions with verified formulary dosage, digital signing, and institutional print letterheads
@@ -145,6 +246,15 @@ export const PrescriptionsPage = () => {
         </div>
 
         <div className="flex items-center gap-2.5">
+          <button
+            onClick={() => fetchPrescriptions()}
+            disabled={prescriptionsLoading}
+            className="p-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl transition-colors cursor-pointer border border-slate-200/80"
+            title="Refresh Prescriptions"
+          >
+            <RefreshCw className={`w-4 h-4 ${prescriptionsLoading ? 'animate-spin' : ''}`} />
+          </button>
+
           <button
             onClick={() => setIsCreateModalOpen(true)}
             className="px-4 py-2.5 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-xl shadow-xs hover:shadow-md transition-all flex items-center gap-2 cursor-pointer"
@@ -224,7 +334,7 @@ export const PrescriptionsPage = () => {
               {stats.todayCount}
             </div>
             <span className="text-[10px] text-indigo-700 font-medium">
-              Dispensed today
+              Prescriptions today
             </span>
           </div>
         </div>
@@ -328,6 +438,7 @@ export const PrescriptionsPage = () => {
             onClick={() => {
               setSearch('');
               setSelectedFilter('All');
+              fetchPrescriptions();
             }}
             className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors cursor-pointer"
           >
@@ -340,6 +451,7 @@ export const PrescriptionsPage = () => {
           {filteredPrescriptions.map((rx) => {
             const isRefill = rx.status === 'Refill Due';
             const isCompleted = rx.status === 'Completed';
+            const isCancelled = rx.status === 'Cancelled';
 
             return (
               <motion.div
@@ -365,7 +477,9 @@ export const PrescriptionsPage = () => {
                         )}
                         <span
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                            isRefill
+                            isCancelled
+                              ? 'bg-rose-50 text-rose-800 border-rose-200'
+                              : isRefill
                               ? 'bg-amber-50 text-amber-800 border-amber-200'
                               : isCompleted
                               ? 'bg-slate-100 text-slate-600 border-slate-200'
@@ -492,6 +606,15 @@ export const PrescriptionsPage = () => {
                       <Edit3 className="w-3.5 h-3.5" />
                     </button>
 
+                    {/* Cancel */}
+                    <button
+                      onClick={() => setCancelConfirmId(rx.id)}
+                      className="p-1.5 hover:bg-amber-50 text-slate-400 hover:text-amber-600 rounded-xl transition-colors cursor-pointer"
+                      title="Cancel Prescription Course"
+                    >
+                      <Ban className="w-3.5 h-3.5" />
+                    </button>
+
                     {/* Delete */}
                     <button
                       onClick={() => setDeleteConfirmId(rx.id)}
@@ -504,7 +627,7 @@ export const PrescriptionsPage = () => {
 
                   {/* View & Print */}
                   <button
-                    onClick={() => setSelectedRxForPreview(rx)}
+                    onClick={() => handleViewAndPrint(rx)}
                     className="px-3.5 py-1.5 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
                   >
                     <Printer className="w-3.5 h-3.5" />
@@ -535,6 +658,7 @@ export const PrescriptionsPage = () => {
                 {filteredPrescriptions.map((rx) => {
                   const isRefill = rx.status === 'Refill Due';
                   const isCompleted = rx.status === 'Completed';
+                  const isCancelled = rx.status === 'Cancelled';
 
                   return (
                     <tr
@@ -605,7 +729,9 @@ export const PrescriptionsPage = () => {
                       <td className="py-3.5 px-4">
                         <span
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                            isRefill
+                            isCancelled
+                              ? 'bg-rose-50 text-rose-800 border-rose-200'
+                              : isRefill
                               ? 'bg-amber-50 text-amber-800 border-amber-200'
                               : isCompleted
                               ? 'bg-slate-100 text-slate-600 border-slate-200'
@@ -620,7 +746,7 @@ export const PrescriptionsPage = () => {
                       <td className="py-3.5 px-4 text-right">
                         <div className="flex items-center justify-end gap-1">
                           <button
-                            onClick={() => setSelectedRxForPreview(rx)}
+                            onClick={() => handleViewAndPrint(rx)}
                             className="px-2.5 py-1.5 bg-teal-700 hover:bg-teal-800 text-white rounded-xl text-xs font-bold transition-all shadow-2xs flex items-center gap-1 cursor-pointer"
                             title="View & Print Official Letterhead"
                           >
@@ -642,6 +768,13 @@ export const PrescriptionsPage = () => {
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
                           <button
+                            onClick={() => setCancelConfirmId(rx.id)}
+                            className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors cursor-pointer"
+                            title="Cancel Prescription"
+                          >
+                            <Ban className="w-3.5 h-3.5" />
+                          </button>
+                          <button
                             onClick={() => setDeleteConfirmId(rx.id)}
                             className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
                             title="Delete"
@@ -659,7 +792,65 @@ export const PrescriptionsPage = () => {
         </div>
       )}
 
-      {/* Delete Confirmation Dialog */}
+      {/* Cancel Prescription Confirmation Dialog (POST /doctor-prescriptions/{id}/cancel with body: { reason }) */}
+      <AnimatePresence>
+        {cancelConfirmId && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="bg-white rounded-3xl p-6 max-w-sm w-full border border-slate-200 shadow-2xl text-left space-y-4"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                  <Ban className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold text-slate-900">
+                    Cancel Prescription?
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    This will mark the prescription regimen as Cancelled in clinical records.
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
+                  Reason for Cancellation *
+                </label>
+                <input
+                  type="text"
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  placeholder="e.g. Patient allergic reaction / therapy discontinuation"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  onClick={() => setCancelConfirmId(null)}
+                  disabled={isActionLoading}
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors cursor-pointer"
+                >
+                  Keep Active
+                </button>
+                <button
+                  onClick={handleCancelConfirm}
+                  disabled={isActionLoading || !cancelReason.trim()}
+                  className="px-4 py-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl shadow-xs transition-colors cursor-pointer"
+                >
+                  {isActionLoading ? 'Cancelling...' : 'Confirm Cancellation'}
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Delete Confirmation Dialog (DELETE /doctor-prescriptions/{id} with body: { reason }) */}
       <AnimatePresence>
         {deleteConfirmId && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
@@ -667,31 +858,49 @@ export const PrescriptionsPage = () => {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-white rounded-3xl p-6 max-w-sm w-full border border-slate-200 shadow-2xl text-center space-y-4"
+              className="bg-white rounded-3xl p-6 max-w-sm w-full border border-slate-200 shadow-2xl text-left space-y-4"
             >
-              <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
-                <Trash2 className="w-6 h-6" />
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                  <Trash2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold text-slate-900">
+                    Delete Prescription?
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Are you sure you want to delete this prescription? This action cannot be undone.
+                  </p>
+                </div>
               </div>
+
               <div>
-                <h3 className="text-base font-extrabold text-slate-900">
-                  Delete Prescription?
-                </h3>
-                <p className="text-xs text-slate-500 mt-1">
-                  Are you sure you want to remove this prescription record? This action cannot be undone.
-                </p>
+                <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
+                  Reason for Deletion *
+                </label>
+                <input
+                  type="text"
+                  value={deleteReason}
+                  onChange={(e) => setDeleteReason(e.target.value)}
+                  placeholder="e.g. Created by mistake / duplicate entry"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                />
               </div>
-              <div className="flex items-center justify-center gap-2 pt-2">
+
+              <div className="flex items-center justify-end gap-2 pt-2">
                 <button
                   onClick={() => setDeleteConfirmId(null)}
+                  disabled={isActionLoading}
                   className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
-                  onClick={() => handleDeleteConfirm(deleteConfirmId)}
-                  className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors cursor-pointer"
+                  onClick={handleDeleteConfirm}
+                  disabled={isActionLoading || !deleteReason.trim()}
+                  className="px-4 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl shadow-xs transition-colors cursor-pointer"
                 >
-                  Confirm Delete
+                  {isActionLoading ? 'Deleting...' : 'Confirm Delete'}
                 </button>
               </div>
             </motion.div>
