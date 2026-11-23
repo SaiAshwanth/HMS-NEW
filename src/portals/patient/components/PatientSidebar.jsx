@@ -176,12 +176,30 @@ const SidebarHealthTip = () => {
 
 // ── Sidebar Content ────────────────────────────────────────────────────────────
 const SidebarContent = ({ onClose, isMobile = false }) => {
-  const { activeTab, setActiveTab, invoices = [], logoutUser } = usePatient();
+  const { activeTab, setActiveTab, invoices = [], logoutUser, startBookingWithDoctor, doctors = [] } = usePatient();
   const pendingCount = (invoices || []).filter((i) => i.status === 'Pending').length;
   const activeBarLayoutId = isMobile ? 'nav-active-bar-mobile' : 'nav-active-bar-desktop';
 
   const handleNav = (id) => {
     setActiveTab(id);
+    if (onClose) onClose();
+  };
+
+  const handleAnnualCheckupClick = () => {
+    const generalDoc = (doctors || []).find((d) =>
+      (d.specialty && d.specialty.toLowerCase().includes('general')) ||
+      (d.specialization && d.specialization.toLowerCase().includes('general'))
+    ) || doctors?.[0] || null;
+
+    if (startBookingWithDoctor) {
+      startBookingWithDoctor({
+        ...(generalDoc || {}),
+        initialReason: 'Annual Health Checkup Package',
+        preferredSpecialty: 'General Medicine',
+      });
+    } else {
+      setActiveTab('book');
+    }
     if (onClose) onClose();
   };
 
@@ -296,119 +314,113 @@ const SidebarContent = ({ onClose, isMobile = false }) => {
             />
           ))}
         </nav>
-
-        {/* ── Promo / Ad Block ── */}
-        <div
-          style={{
-            flexShrink: 0,
-            marginTop: isMobile ? 4 : 'auto',
-            padding: '14px 10px 14px',
-            borderTop: '1px solid #F1F5F9',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 10,
-          }}
-        >
-          {/* Health Tip Card */}
-          <SidebarHealthTip />
-
-          {/* Hospital Promo Banner */}
-          <motion.div
-            whileHover={{ scale: 1.02 }}
-            transition={{ type: 'spring', stiffness: 380, damping: 26 }}
-            onClick={() => handleNav('book')}
-            style={{
-              flexShrink: 0,
-              borderRadius: 14,
-              background: 'linear-gradient(135deg, #0D9488 0%, #0891B2 100%)',
-              padding: '14px 14px 12px',
-              position: 'relative',
-              overflow: 'hidden',
-              cursor: 'pointer',
-              boxShadow: '0 4px 14px rgba(13,148,136,0.28)',
-            }}
-          >
-            {/* Decorative circles */}
-            <div style={{ position: 'absolute', top: -18, right: -18, width: 70, height: 70, borderRadius: '50%', background: 'rgba(255,255,255,0.08)' }} />
-            <div style={{ position: 'absolute', bottom: -10, right: 20, width: 40, height: 40, borderRadius: '50%', background: 'rgba(255,255,255,0.06)' }} />
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 8 }}>
-              <div style={{ width: 26, height: 26, borderRadius: 8, background: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <ShieldCheck size={13} color="#fff" />
-              </div>
-              <span style={{ fontSize: 9, fontFamily: 'monospace', fontWeight: 700, color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', letterSpacing: '0.14em' }}>Free This Month</span>
-            </div>
-
-            <div style={{ fontSize: 13, fontWeight: 800, color: '#fff', lineHeight: 1.3, marginBottom: 5 }}>
-              Annual Health
-              <br />Checkup Package
-            </div>
-            <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.78)', fontFamily: 'monospace', marginBottom: 10, lineHeight: 1.4 }}>
-              Full body screening + lab reports included
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <div style={{ flex: 1, height: 28, borderRadius: 8, background: 'rgba(255,255,255,0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}>
-                <Phone size={11} color="#fff" />
-                <span style={{ fontSize: 10, fontWeight: 700, color: '#fff', fontFamily: 'monospace' }}>Book Now</span>
-              </div>
-            </div>
-          </motion.div>
-        </div>
       </div>
 
-      {/* Bottom (Pinned Footer) */}
-      <div style={{
-        flexShrink: 0,
-        padding: isMobile
-          ? '10px 10px calc(12px + env(safe-area-inset-bottom, 0px))'
-          : '12px 10px 14px',
-        borderTop: '1px solid #F1F5F9',
-        background: '#FFFFFF',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 2,
-      }}>
-        <Link
-          to="/"
-          onClick={() => { if (onClose) onClose(); }}
+      {/* ── Footer Section (Promo Cards + Navigation Links) ── */}
+      <div
+        className="patient-sidebar-footer"
+        style={{
+          flexShrink: 0,
+          marginTop: 'auto',
+          padding: isMobile
+            ? '12px 10px calc(14px + env(safe-area-inset-bottom, 0px))'
+            : '14px 10px 14px',
+          borderTop: '1px solid #F1F5F9',
+          background: '#FFFFFF',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 10,
+        }}
+      >
+        {/* Health Tip Card */}
+        <SidebarHealthTip />
+
+        {/* Hospital Promo Banner */}
+        <motion.div
+          whileHover={{ scale: 1.02 }}
+          transition={{ type: 'spring', stiffness: 380, damping: 26 }}
+          onClick={handleAnnualCheckupClick}
           style={{
-            display: 'flex', alignItems: 'center', gap: 10, padding: '9px 14px',
-            borderRadius: 10, fontSize: 12.5, fontWeight: 600, color: '#64748B',
-            textDecoration: 'none', transition: 'all 0.15s ease',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.color = '#0F172A';
-            e.currentTarget.style.background = '#F8FAFC';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.color = '#64748B';
-            e.currentTarget.style.background = 'transparent';
+            flexShrink: 0,
+            borderRadius: 14,
+            background: 'linear-gradient(135deg, #0D9488 0%, #0891B2 100%)',
+            padding: '14px 14px 12px',
+            position: 'relative',
+            overflow: 'hidden',
+            cursor: 'pointer',
+            boxShadow: '0 4px 14px rgba(13,148,136,0.28)',
           }}
         >
-          <Home size={15} />
-          <span>Hospital Website</span>
-        </Link>
-        <button
-          type="button"
-          onClick={() => {
-            if (onClose) onClose();
-            logoutUser();
-          }}
-          style={{
-            display: 'flex', alignItems: 'center', gap: 10, padding: '9px 14px',
-            borderRadius: 10, fontSize: 12.5, fontWeight: 600, color: '#E11D48',
-            background: 'none', border: 'none', cursor: 'pointer', width: '100%', textAlign: 'left',
-            transition: 'all 0.15s ease',
-          }}
-          onMouseEnter={(e) => { e.currentTarget.style.background = '#FFF1F2'; }}
-          onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
-        >
-          <LogOut size={15} />
-          <span>Sign Out</span>
-        </button>
-        <div style={{ fontSize: 8, fontFamily: 'monospace', color: '#94A3B8', textAlign: 'center', letterSpacing: '0.18em', textTransform: 'uppercase', paddingTop: 6, fontWeight: 600 }}>
-          PEOPLE · SCIENCE · HEALTH
+          {/* Decorative circles */}
+          <div style={{ position: 'absolute', top: -18, right: -18, width: 70, height: 70, borderRadius: '50%', background: 'rgba(255,255,255,0.08)' }} />
+          <div style={{ position: 'absolute', bottom: -10, right: 20, width: 40, height: 40, borderRadius: '50%', background: 'rgba(255,255,255,0.06)' }} />
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 8 }}>
+            <div style={{ width: 26, height: 26, borderRadius: 8, background: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <ShieldCheck size={13} color="#fff" />
+            </div>
+            <span style={{ fontSize: 9, fontFamily: 'monospace', fontWeight: 700, color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', letterSpacing: '0.14em' }}>Free This Month</span>
+          </div>
+
+          <div style={{ fontSize: 13, fontWeight: 800, color: '#fff', lineHeight: 1.3, marginBottom: 5 }}>
+            Annual Health
+            <br />Checkup Package
+          </div>
+          <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.78)', fontFamily: 'monospace', marginBottom: 10, lineHeight: 1.4 }}>
+            Full body screening + lab reports included
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ flex: 1, height: 28, borderRadius: 8, background: 'rgba(255,255,255,0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}>
+              <Phone size={11} color="#fff" />
+              <span style={{ fontSize: 10, fontWeight: 700, color: '#fff', fontFamily: 'monospace' }}>Book Now</span>
+            </div>
+          </div>
+        </motion.div>
+
+        {/* Links & Sign Out */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2, paddingTop: 4, borderTop: '1px solid #F1F5F9' }}>
+          <Link
+            to="/"
+            onClick={() => { if (onClose) onClose(); }}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 10, padding: '9px 14px',
+              borderRadius: 10, fontSize: 12.5, fontWeight: 600, color: '#64748B',
+              textDecoration: 'none', transition: 'all 0.15s ease',
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.color = '#0F172A';
+              e.currentTarget.style.background = '#F8FAFC';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.color = '#64748B';
+              e.currentTarget.style.background = 'transparent';
+            }}
+          >
+            <Home size={15} />
+            <span>Hospital Website</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => {
+              if (onClose) onClose();
+              logoutUser();
+            }}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 10, padding: '9px 14px',
+              borderRadius: 10, fontSize: 12.5, fontWeight: 600, color: '#E11D48',
+              background: 'none', border: 'none', cursor: 'pointer', width: '100%', textAlign: 'left',
+              transition: 'all 0.15s ease',
+            }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = '#FFF1F2'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+          >
+            <LogOut size={15} />
+            <span>Sign Out</span>
+          </button>
+          <div style={{ fontSize: 8, fontFamily: 'monospace', color: '#94A3B8', textAlign: 'center', letterSpacing: '0.18em', textTransform: 'uppercase', paddingTop: 6, fontWeight: 600 }}>
+            PEOPLE · SCIENCE · HEALTH
+          </div>
         </div>
       </div>
     </div>
@@ -448,8 +460,7 @@ const PatientSidebar = () => {
     boxShadow: '1px 0 10px rgba(15,23,42,0.03)',
     position: 'relative',
     flexShrink: 0,
-    zIndex: 20,
-    overflow: 'hidden',
+    zIndex: 10,
   };
 
   return (

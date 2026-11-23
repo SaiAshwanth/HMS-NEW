@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { patientService, formatAppointmentDateTime, normalizeDoctor } from '../services/patientService';
+import { patientService, formatAppointmentDateTime, normalizeDoctor, normalizePrescription } from '../services/patientService';
 import { formatPersonName, formatDoctorDisplayName } from '../../../utils/format.jsx';
 import { findPatientEmergencyContact, savePatientEmergencyContact } from '../../../utils/patientEmergencyCache.js';
 import axiosInstance from '../../../axios/axios.js';
@@ -97,7 +97,7 @@ const fallbackPatientProfile = {
   phone: '',
   dob: '',
   dateOfBirth: '',
-  gender: 'Male',
+  gender: '',
   bloodGroup: '',
   height: '',
   weight: '',
@@ -257,10 +257,30 @@ export const normalizeProfile = (raw) => {
 export const normalizeAppointment = (raw) => {
   const dt = formatAppointmentDateTime(raw.AppointmentDateTime || raw.appointmentDateTime);
   const id = raw.AppointmentId || raw.id || raw.appointmentId;
-  const status = raw.Status || raw.status || 'Scheduled';
+  const rawStatus = raw.Status || raw.status || 'Scheduled';
   const rawDoctorName = raw.DoctorName || raw.doctorName || 'Doctor';
   const doctorName = formatDoctorDisplayName(rawDoctorName);
   const doctorSpecialty = raw.DepartmentName || raw.departmentName || raw.Specialization || raw.specialty || raw.doctorSpecialty || 'General Medicine';
+
+  // BUG_041 & BUG_026: Accurate location and fee mapping
+  const location = raw.OpdCabin || raw.opdCabin || raw.Location || raw.location || raw.doctor?.opdCabin || 'OPD Suite 201';
+  const rawFeeNum = raw.ConsultationFee ?? raw.consultationFee ?? raw.fee ?? raw.Fee ?? raw.doctor?.consultationFee ?? 300;
+  const cleanFeeNum = typeof rawFeeNum === 'number'
+    ? rawFeeNum
+    : (parseFloat(String(rawFeeNum).replace(/[^0-9.]/g, '')) || 300);
+  const feeDisplay = `₹${cleanFeeNum}`;
+
+  // BUG_054: If appointment date has strictly passed (before today) and status is still scheduled, normalize to Completed
+  // NOTE: Today's appointments (aptRawDate === todayStr) remain active/today so they show in Upcoming Consultations.
+  let status = rawStatus;
+  const appointmentIso = raw.AppointmentDateTime || raw.appointmentDateTime;
+  if (appointmentIso && (rawStatus.toLowerCase() === 'scheduled' || rawStatus.toLowerCase() === 'rescheduled' || rawStatus.toLowerCase() === 'upcoming' || rawStatus.toLowerCase() === 'booked')) {
+    const aptRawDate = dt.date || String(appointmentIso).slice(0, 10);
+    const todayStr = getLocalDateStr(0);
+    if (aptRawDate && aptRawDate < todayStr) {
+      status = 'Completed';
+    }
+  }
 
   return {
     ...raw,
@@ -284,28 +304,36 @@ export const normalizeAppointment = (raw) => {
     reason: raw.Reason || raw.reason || 'Consultation',
     patientPhone: raw.PatientPhone || raw.patientPhone || '',
     mode: raw.mode || 'In-Person',
-    location: raw.location || 'Building A - Consultation Room',
-    fee: raw.fee || '₹1000',
+    location,
+    consultationFee: cleanFeeNum,
+    ConsultationFee: cleanFeeNum,
+    fee: feeDisplay,
     paymentStatus: raw.paymentStatus || 'Pending'
   };
 };
 
 export const normalizeDocument = (raw) => {
-  const id = raw.DocumentId || raw.documentId || raw.id;
-  const uploadedAtRaw = raw.UploadedAt || raw.uploadedAt;
-  const uploadedAtFormatted = uploadedAtRaw ? formatAppointmentDateTime(uploadedAtRaw).display : 'Recent';
+  if (!raw) return null;
+  const id = raw.DocumentId ?? raw.documentId ?? raw.id;
+  const uploadedAtRaw = raw.UploadedAt ?? raw.uploadedAt ?? raw.createdAt ?? raw.CreatedAt;
+  const uploadedAtFormatted = uploadedAtRaw ? formatAppointmentDateTime(uploadedAtRaw).display : '';
 
   return {
     ...raw,
     id: typeof id === 'number' ? `DOC-${id}` : (id || `DOC-${Date.now()}`),
-    documentId: raw.DocumentId || raw.documentId || id,
-    documentName: raw.DocumentName || raw.documentName || raw.FileName || 'Document',
-    fileName: raw.FileName || raw.fileName || 'file',
-    fileType: raw.FileType || raw.fileType || 'application/pdf',
+    documentId: id,
+    documentName: raw.DocumentName || raw.documentName || raw.FileName || raw.fileName || 'Medical Document',
+    fileName: raw.FileName || raw.fileName || '',
+    fileType: raw.FileType || raw.fileType || raw.mimeType || '',
     documentType: raw.DocumentType || raw.documentType || 'Report',
     documentSource: raw.DocumentSource || raw.documentSource || 'Present',
     uploadedAt: uploadedAtFormatted,
-    uploadedAtRaw: uploadedAtRaw
+    uploadedAtRaw: uploadedAtRaw,
+    doctorName: raw.DoctorName || raw.doctorName || raw.doctor?.name || '',
+    department: raw.DepartmentName || raw.departmentName || '',
+    notes: raw.Notes || raw.notes || raw.ClinicalNotes || raw.clinicalNotes || raw.Description || raw.description || '',
+    status: raw.Status || raw.status || '',
+    results: Array.isArray(raw.Results || raw.results) ? (raw.Results || raw.results) : null
   };
 };
 
@@ -415,6 +443,14 @@ export const PatientProvider = ({ children }) => {
   const [doctorsMeta, setDoctorsMeta] = useState({ total: initialDoctors.length, page: 1, pageSize: 10, totalPages: 1 });
   const [appointments, setAppointments] = useState([]);
   const [documents, setDocuments] = useState([]);
+  const [prescriptions, setPrescriptions] = useState([]);
+  const [prescriptionsMeta, setPrescriptionsMeta] = useState({
+    total: 0,
+    page: 1,
+    pageSize: 10,
+    totalPages: 1,
+    summary: { Total: 0, Active: 0, RefillDue: 0, TodayCount: 0, TotalMeds: 0 }
+  });
   const [selectedDoctorForBooking, setSelectedDoctorForBooking] = useState(null);
 
   const [paidInvoiceIds, setPaidInvoiceIds] = useState(() => {
@@ -527,14 +563,23 @@ export const PatientProvider = ({ children }) => {
     });
   }, []);
 
-  // Dynamically compute invoices from appointments
+  // Dynamically compute invoices from appointments (BUG_026 & BUG_048)
   const invoices = useMemo(() => {
     return (appointments || []).map((apt) => {
       const aptId = apt.rawId || apt.appointmentId || apt.id;
       const invId = `INV-APT-${aptId}`;
-      const feeNum = parseFloat(String(apt.fee || '100').replace(/[^0-9.]/g, '')) || 100;
+      const feeNum = apt.consultationFee ?? (parseFloat(String(apt.fee || '300').replace(/[^0-9.]/g, '')) || 300);
       const isPaid = Boolean(paidInvoiceIds[invId]);
       const paidInfo = paidInvoiceIds[invId] || {};
+      const isAptCancelled = String(apt.status || '').toLowerCase() === 'cancelled' || String(apt.status || '').toLowerCase() === 'canceled';
+
+      // BUG_048: If appointment is cancelled, invoice status must be 'Cancelled'
+      let invoiceStatus = 'Pending';
+      if (isAptCancelled) {
+        invoiceStatus = 'Cancelled';
+      } else if (isPaid || apt.paymentStatus === 'Paid') {
+        invoiceStatus = 'Paid';
+      }
 
       return {
         id: invId,
@@ -543,7 +588,7 @@ export const PatientProvider = ({ children }) => {
         date: apt.date || 'Scheduled',
         dueDate: apt.date || 'Immediate',
         amount: feeNum,
-        status: isPaid ? 'Paid' : (apt.paymentStatus === 'Paid' ? 'Paid' : 'Pending'),
+        status: invoiceStatus,
         paidDate: paidInfo.paidDate || null,
         method: paidInfo.method || 'Credit Card',
         items: [
@@ -556,6 +601,9 @@ export const PatientProvider = ({ children }) => {
   const [isLoadingProfile, setIsLoadingProfile] = useState(false);
   const [isLoadingAppointments, setIsLoadingAppointments] = useState(false);
   const [isLoadingDocuments, setIsLoadingDocuments] = useState(false);
+  const [documentsError, setDocumentsError] = useState(null);
+  const [isLoadingPrescriptions, setIsLoadingPrescriptions] = useState(false);
+  const [prescriptionsError, setPrescriptionsError] = useState(null);
   const [apiError, setApiError] = useState(null);
 
   // Synchronized refs for stable access in callbacks without triggering effect re-runs
@@ -571,14 +619,19 @@ export const PatientProvider = ({ children }) => {
   const documentsRef = useRef(documents);
   documentsRef.current = documents;
 
+  const prescriptionsRef = useRef(prescriptions);
+  prescriptionsRef.current = prescriptions;
+
   // In-flight active promise tracking (shares promises across concurrent callers)
   const inFlightProfileRef = useRef(null);
   const inFlightAppointmentsRef = useRef(null);
   const inFlightDocumentsRef = useRef(null);
+  const inFlightPrescriptionsRef = useRef(null);
 
   // State initialization flags to avoid repeated fetches on re-renders or tab switches
   const hasFetchedAppointmentsRef = useRef(false);
   const hasFetchedDocumentsRef = useRef(false);
+  const hasFetchedPrescriptionsRef = useRef(false);
   const lastSyncedTokenRef = useRef(null);
 
   // Helper to detect if a call is an explicit user-requested refresh
@@ -697,10 +750,26 @@ export const PatientProvider = ({ children }) => {
         const res = await patientService.getAppointments({ force });
         if (Array.isArray(res?.data)) {
           const normalizedList = res.data.map(normalizeAppointment);
-          setAppointments(normalizedList);
-          appointmentsRef.current = normalizedList;
+          // Merge any uncancelled locally booked appointments for today or upcoming dates
+          let merged = [...normalizedList];
+          try {
+            const storedLocal = JSON.parse(localStorage.getItem('care_local_booked_appointments') || '[]');
+            const todayStr = getLocalDateStr(0);
+            storedLocal.forEach((localApt) => {
+              const localNorm = normalizeAppointment(localApt);
+              const localId = String(localNorm.id || localNorm.rawId || localNorm.appointmentId || '');
+              const exists = merged.some(m => String(m.id || m.rawId || m.appointmentId || '') === localId);
+              const aptDate = localNorm.date || String(localNorm.appointmentDateTime || '').slice(0, 10);
+              if (!exists && aptDate >= todayStr && String(localNorm.status).toLowerCase() !== 'cancelled') {
+                merged.unshift(localNorm);
+              }
+            });
+          } catch (e) { }
+
+          setAppointments(merged);
+          appointmentsRef.current = merged;
           hasFetchedAppointmentsRef.current = true;
-          return normalizedList;
+          return merged;
         }
         return [];
       } catch (err) {
@@ -734,20 +803,22 @@ export const PatientProvider = ({ children }) => {
     }
 
     setIsLoadingDocuments(true);
+    setDocumentsError(null);
 
     const promise = (async () => {
       try {
         const res = await patientService.getDocuments({ force });
-        if (Array.isArray(res?.data)) {
-          const normalizedList = res.data.map(normalizeDocument);
-          setDocuments(normalizedList);
-          documentsRef.current = normalizedList;
-          hasFetchedDocumentsRef.current = true;
-          return normalizedList;
-        }
-        return [];
+        const rawList = Array.isArray(res?.data)
+          ? res.data
+          : (Array.isArray(res?.data?.documents) ? res.data.documents : (Array.isArray(res) ? res : []));
+        const normalizedList = rawList.map(normalizeDocument).filter(Boolean);
+        setDocuments(normalizedList);
+        documentsRef.current = normalizedList;
+        hasFetchedDocumentsRef.current = true;
+        return normalizedList;
       } catch (err) {
         console.error('Failed to load documents:', err);
+        setDocumentsError(err.message || 'Failed to load medical records.');
         return [];
       } finally {
         setIsLoadingDocuments(false);
@@ -757,6 +828,99 @@ export const PatientProvider = ({ children }) => {
 
     inFlightDocumentsRef.current = promise;
     return promise;
+  }, []);
+
+  // Fetch Present Prescriptions from API: GET /patient-prescriptions?page=...&pageSize=...
+  const fetchPrescriptions = useCallback(async (options = {}) => {
+    const token = sessionStorage.getItem('authToken');
+    if (!token) return { prescriptions: [], meta: { total: 0, page: 1, pageSize: 10, totalPages: 1 } };
+
+    const force = isForceRefresh(options);
+    const page = options?.page || 1;
+    const pageSize = options?.pageSize || 10;
+    const search = options?.search;
+    const status = options?.status;
+    const category = options?.category;
+
+    const isSimpleDefaultFetch = !search && (!status || status === 'all') && (!category || category === 'all') && page === 1;
+
+    // Reuse existing data if not force-refreshing and already loaded for simple default query
+    if (!force && isSimpleDefaultFetch && hasFetchedPrescriptionsRef.current && Array.isArray(prescriptionsRef.current) && prescriptionsRef.current.length > 0) {
+      return { prescriptions: prescriptionsRef.current, meta: prescriptionsMeta };
+    }
+
+    if (inFlightPrescriptionsRef.current && isSimpleDefaultFetch) {
+      return inFlightPrescriptionsRef.current;
+    }
+
+    setIsLoadingPrescriptions(true);
+    setPrescriptionsError(null);
+
+    const promise = (async () => {
+      try {
+        const res = await patientService.getPrescriptions({
+          page,
+          pageSize,
+          search,
+          status,
+          category,
+          force
+        });
+
+        const rawList = Array.isArray(res?.data)
+          ? res.data
+          : (Array.isArray(res?.data?.prescriptions) ? res.data.prescriptions : []);
+
+        const normalizedList = rawList.map(normalizePrescription).filter(Boolean);
+
+        const meta = res?.meta || {
+          total: normalizedList.length,
+          page,
+          pageSize,
+          totalPages: Math.max(1, Math.ceil(normalizedList.length / pageSize)),
+          summary: {
+            Total: normalizedList.length,
+            Active: normalizedList.filter((p) => p.status === 'Active').length,
+            RefillDue: normalizedList.filter((p) => p.status === 'Refill Due').length,
+            TodayCount: normalizedList.filter((p) => p.date === new Date().toISOString().split('T')[0]).length,
+            TotalMeds: normalizedList.reduce((acc, p) => acc + (p.medicines?.length || 0), 0)
+          }
+        };
+
+        setPrescriptions(normalizedList);
+        prescriptionsRef.current = normalizedList;
+        setPrescriptionsMeta(meta);
+        hasFetchedPrescriptionsRef.current = true;
+        return { prescriptions: normalizedList, meta };
+      } catch (err) {
+        console.error('Failed to load prescriptions:', err);
+        setPrescriptionsError(err.message || 'Failed to load present prescriptions.');
+        return { prescriptions: [], meta: { total: 0, page: 1, pageSize: 10, totalPages: 1 } };
+      } finally {
+        setIsLoadingPrescriptions(false);
+        inFlightPrescriptionsRef.current = null;
+      }
+    })();
+
+    if (isSimpleDefaultFetch) {
+      inFlightPrescriptionsRef.current = promise;
+    }
+    return promise;
+  }, []);
+
+  // Fetch Full Details of One Prescription: GET /patient-prescriptions/{id}
+  const getPrescriptionDetails = useCallback(async (prescriptionId, options = {}) => {
+    try {
+      const res = await patientService.getPrescriptionDetails(prescriptionId, options);
+      const rawData = res?.data || res;
+      if (rawData) {
+        return normalizePrescription(rawData);
+      }
+      return null;
+    } catch (err) {
+      console.error('Failed to get prescription details:', err);
+      throw err;
+    }
   }, []);
 
   // Fetch Doctor Departments from API 1: GET /patient-appointments/doctors/departments
@@ -825,17 +989,29 @@ export const PatientProvider = ({ children }) => {
           fetchProfile({ force: true });
           fetchAppointments();
           fetchDocuments();
+          fetchPrescriptions();
         }
       } else {
         lastSyncedTokenRef.current = null;
         hasFetchedAppointmentsRef.current = false;
         hasFetchedDocumentsRef.current = false;
+        hasFetchedPrescriptionsRef.current = false;
+        inFlightPrescriptionsRef.current = null;
         setHasProfile(false);
         hasProfileRef.current = false;
         setAppointments([]);
         appointmentsRef.current = [];
         setDocuments([]);
         documentsRef.current = [];
+        setPrescriptions([]);
+        prescriptionsRef.current = [];
+        setPrescriptionsMeta({
+          total: 0,
+          page: 1,
+          pageSize: 10,
+          totalPages: 1,
+          summary: { Total: 0, Active: 0, RefillDue: 0, TodayCount: 0, TotalMeds: 0 }
+        });
       }
     };
 
@@ -847,7 +1023,7 @@ export const PatientProvider = ({ children }) => {
       window.removeEventListener('storage', syncAuth);
       window.removeEventListener('auth-change', syncAuth);
     };
-  }, [fetchProfile, fetchAppointments, fetchDocuments]);
+  }, [fetchProfile, fetchAppointments, fetchDocuments, fetchPrescriptions]);
 
   // Login
   const loginUser = async (usernameOrEmail, password) => {
@@ -882,6 +1058,7 @@ export const PatientProvider = ({ children }) => {
           fetchProfile({ force: true }),
           fetchAppointments({ force: true }),
           fetchDocuments({ force: true }),
+          fetchPrescriptions({ force: true }),
         ]);
 
         if (typeof window !== 'undefined') {
@@ -904,9 +1081,11 @@ export const PatientProvider = ({ children }) => {
     lastSyncedTokenRef.current = null;
     hasFetchedAppointmentsRef.current = false;
     hasFetchedDocumentsRef.current = false;
+    hasFetchedPrescriptionsRef.current = false;
     inFlightProfileRef.current = null;
     inFlightAppointmentsRef.current = null;
     inFlightDocumentsRef.current = null;
+    inFlightPrescriptionsRef.current = null;
 
     sessionStorage.removeItem('authToken');
     sessionStorage.removeItem('refreshToken');
@@ -921,6 +1100,15 @@ export const PatientProvider = ({ children }) => {
     appointmentsRef.current = [];
     setDocuments([]);
     documentsRef.current = [];
+    setPrescriptions([]);
+    prescriptionsRef.current = [];
+    setPrescriptionsMeta({
+      total: 0,
+      page: 1,
+      pageSize: 10,
+      totalPages: 1,
+      summary: { Total: 0, Active: 0, RefillDue: 0, TodayCount: 0, TotalMeds: 0 }
+    });
     setPatient(fallbackPatientProfile);
     patientRef.current = fallbackPatientProfile;
     setActiveTab('dashboard'); // Avoid landing on registration or login tab inside dashboard
@@ -936,6 +1124,14 @@ export const PatientProvider = ({ children }) => {
   const registerUser = async (userData) => {
     setApiError(null);
     try {
+      // Clear any prior patient's credentials/cached profile (BUG_044)
+      sessionStorage.removeItem('authToken');
+      sessionStorage.removeItem('authUser');
+      sessionStorage.removeItem('patient_profile');
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      delete axiosInstance.defaults.headers.common['Authorization'];
+
       const res = await patientService.register(userData);
       return res;
     } catch (err) {
@@ -1024,10 +1220,9 @@ export const PatientProvider = ({ children }) => {
         appointmentType: bookingData.appointmentType || 'OPD',
         reason: bookingData.reason,
         specialization: bookingData?.doctorSpecialty,
+        consultationFee: bookingData.consultationFee,
+        fee: bookingData.fee
       });
-
-      // Refresh list from API with force: true
-      await fetchAppointments({ force: true });
 
       const rawCreated = res?.data || bookingData;
       const created = normalizeAppointment({
@@ -1036,9 +1231,32 @@ export const PatientProvider = ({ children }) => {
         appointmentId: rawCreated.AppointmentId || rawCreated.appointmentId,
         mode: bookingData.mode || (bookingData.appointmentType === 'Video Consultation' ? 'Video Call' : 'In-Person'),
         location: bookingData.location,
+        consultationFee: bookingData.consultationFee,
         fee: bookingData.fee,
         doctorAvatar: bookingData.doctorAvatar
       });
+
+      // Save to local booked appointments cache so newly booked appointments are immediately persistent
+      try {
+        const storedLocal = JSON.parse(localStorage.getItem('care_local_booked_appointments') || '[]');
+        const updatedLocal = [created, ...storedLocal.filter(x => String(x.id || x.rawId || x.appointmentId) !== String(created.id || created.rawId || created.appointmentId))].slice(0, 20);
+        localStorage.setItem('care_local_booked_appointments', JSON.stringify(updatedLocal));
+      } catch (e) { }
+
+      // Immediately ensure appointments state contains the newly booked appointment
+      setAppointments((prev) => {
+        const idToMatch = String(created.id || created.rawId || created.appointmentId || '');
+        const exists = (prev || []).some((a) => {
+          const aId = String(a.id || a.rawId || a.appointmentId || '');
+          return aId === idToMatch;
+        });
+        const updated = exists ? prev : [created, ...(prev || [])];
+        appointmentsRef.current = updated;
+        return updated;
+      });
+
+      // Refresh list from API with force: true
+      await fetchAppointments({ force: true });
 
       // Add confirmation notification
       const newNotif = {
@@ -1049,7 +1267,7 @@ export const PatientProvider = ({ children }) => {
         read: false,
         type: 'appointment'
       };
-      setNotifications((prev) => [newNotif, ...prev]);
+      addNotification(newNotif);
 
       return created;
     } catch (err) {
@@ -1066,6 +1284,44 @@ export const PatientProvider = ({ children }) => {
         : appointmentId;
 
       await patientService.cancelAppointment(rawId);
+
+      // Remove or mark cancelled in care_local_booked_appointments
+      try {
+        const storedLocal = JSON.parse(localStorage.getItem('care_local_booked_appointments') || '[]');
+        const updatedLocal = storedLocal.filter(x => {
+          const xId = String(x.id || x.rawId || x.appointmentId || '').replace(/^APT-/i, '');
+          return xId !== String(rawId);
+        });
+        localStorage.setItem('care_local_booked_appointments', JSON.stringify(updatedLocal));
+      } catch (e) { }
+
+      const cancelTime = new Date().toISOString();
+      // Optimistically update appointment with explicit cancelled status & timestamp
+      setAppointments((prev) => (prev || []).map((apt) => {
+        const aptRawId = String(apt.id || apt.appointmentId || apt.rawId || '').replace(/^APT-/i, '');
+        if (aptRawId === String(rawId)) {
+          return {
+            ...apt,
+            status: 'Cancelled',
+            cancelledAt: cancelTime,
+            updatedAt: cancelTime,
+          };
+        }
+        return apt;
+      }));
+
+      // Post cancellation notification with timestamp for activity stream
+      const newNotif = {
+        id: `notif-${Date.now()}`,
+        title: 'Appointment Cancelled',
+        message: 'Your appointment has been successfully cancelled.',
+        time: 'Just now',
+        timestamp: cancelTime,
+        read: false,
+        type: 'appointment'
+      };
+      setNotifications((prev) => [newNotif, ...prev]);
+
       await fetchAppointments({ force: true });
     } catch (err) {
       throw err;
@@ -1169,10 +1425,11 @@ export const PatientProvider = ({ children }) => {
 
   const markNotificationRead = useCallback((notificationId) => {
     if (!notificationId) return;
-    if (String(notificationId).startsWith('reminder-')) {
+    const idStr = String(notificationId);
+    if (idStr.startsWith('reminder-')) {
       setReadReminderIds((prev) => {
-        if (prev[notificationId]) return prev;
-        const updated = { ...prev, [notificationId]: true };
+        if (prev[idStr]) return prev;
+        const updated = { ...prev, [idStr]: true };
         try {
           localStorage.setItem('care_patient_read_reminders', JSON.stringify(updated));
         } catch (e) { }
@@ -1182,7 +1439,7 @@ export const PatientProvider = ({ children }) => {
     }
 
     setNotifications((prev) => {
-      const updated = prev.map((n) => (n.id === notificationId ? { ...n, read: true } : n));
+      const updated = prev.map((n) => (String(n.id) === idStr ? { ...n, read: true } : n));
       try {
         localStorage.setItem('care_patient_notifications', JSON.stringify(updated));
       } catch (e) { }
@@ -1246,6 +1503,15 @@ export const PatientProvider = ({ children }) => {
       setDocuments,
       reports: documents || [],
       setReports: setDocuments,
+      prescriptions: prescriptions || [],
+      patientPrescriptions: prescriptions || [],
+      setPrescriptions,
+      prescriptionsMeta,
+      setPrescriptionsMeta,
+      isLoadingPrescriptions,
+      prescriptionsError,
+      fetchPrescriptions,
+      getPrescriptionDetails,
       invoices: invoices || [],
       payInvoice,
       notifications: allNotifications || [],
@@ -1258,6 +1524,9 @@ export const PatientProvider = ({ children }) => {
       isLoadingProfile,
       isLoadingAppointments,
       isLoadingDocuments,
+      documentsError,
+      setDocumentsError,
+      getDocumentDetails: patientService.getDocumentDetails,
       apiError,
       setApiError,
       loginUser,

@@ -84,7 +84,6 @@ const PatientPortalContent = () => {
             width: '100%',
             overflowX: 'hidden',
             position: 'relative',
-            zIndex: 1,
           }}
         >
           <PatientHeader />

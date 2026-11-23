@@ -23,7 +23,7 @@ export const normalizeRawSlotTime = (slotStr) => {
 };
 
 export const formatSlotTo24h = (dateStr, slotStr) => {
-  if (!dateStr || !slotStr) return `${dateStr || ''}T10:00`;
+  if (!dateStr || !slotStr) return '';
   const clean = String(slotStr).trim();
   const timeMatch = clean.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
   if (timeMatch) {
@@ -77,10 +77,15 @@ export const processDoctorSlots = (slots, selectedDate) => {
 
   return (slots || [])
     .map((s) => {
-      const rawTime = normalizeRawSlotTime(s.SlotTime || s.slotTime || '');
+      const slotTimeRaw = s.SlotTime || s.slotTime || s.time || '';
+      const rawTime = normalizeRawSlotTime(slotTimeRaw);
       const display12h = formatSlotTo12h(rawTime);
-      const status = String(s.SlotStatus || s.slotStatus || 'Available').trim();
+      const statusRaw = s.SlotStatus || s.slotStatus;
+      const status = statusRaw
+        ? String(statusRaw).trim()
+        : (s.available !== undefined ? (s.available ? 'Available' : 'Booked') : 'Available');
       const isBooked = status.toLowerCase() !== 'available';
+      const slotId = s.SlotId || s.slotId || s.id || null;
 
       let isPast = false;
       if (isToday && rawTime) {
@@ -91,6 +96,7 @@ export const processDoctorSlots = (slots, selectedDate) => {
       }
 
       return {
+        slotId,
         rawTime,
         display12h,
         isBooked,

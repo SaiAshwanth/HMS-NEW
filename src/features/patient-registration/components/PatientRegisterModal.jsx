@@ -25,6 +25,17 @@ import { PhoneInput } from '../../../portals/superadmin/components/PhoneInput';
 import { Autocomplete } from '../../../portals/superadmin/components/Autocomplete';
 import { PasswordInput } from '../../../portals/superadmin/components/PasswordInput';
 import { savePatientEmergencyContact } from '../../../utils/patientEmergencyCache.js';
+import {
+  validatePersonName,
+  validateEmailAddress,
+  validatePhoneNumber,
+  validateDateOfBirth,
+  validateResidentialAddress,
+  validatePasswordStrength,
+  validateUsernameFormat,
+  validateBloodGroupValue,
+  generateSuggestedUsername,
+} from '../../../utils/patientValidation.js';
 
 export const PatientRegisterModal = () => {
   const navigate = useNavigate();
@@ -138,10 +149,13 @@ export const PatientRegisterModal = () => {
   const [selectedBed, setSelectedBed] = useState('');
   const [chiefComplaint, setChiefComplaint] = useState('');
   const [allergies, setAllergies] = useState('');
+  const [allergyList, setAllergyList] = useState([]);
+  const [newAllergyInput, setNewAllergyInput] = useState('');
   const [medicalNotes, setMedicalNotes] = useState('');
 
   // Section 4: Patient Portal Login Credentials & Live Availability
   const [username, setUsername] = useState('');
+  const [isUsernameManuallyEdited, setIsUsernameManuallyEdited] = useState(false);
   const [usernameMsg, setUsernameMsg] = useState('');
   const [isUsernameTaken, setIsUsernameTaken] = useState(false);
   const [isCheckingUsername, setIsCheckingUsername] = useState(false);
@@ -292,24 +306,13 @@ export const PatientRegisterModal = () => {
         if (err.response?.status === 422) {
           setUsernameMsg('');
           setIsUsernameTaken(false);
+        } else if (err.response?.status === 409) {
+          setUsernameMsg(err.response?.data?.message || 'Username already exists.');
+          setIsUsernameTaken(true);
         } else {
-          // If database is paused or unreachable, verify against local records
-          let storedPatients = [];
-          try {
-            storedPatients = JSON.parse(localStorage.getItem('lunar_patients_v2') || '[]');
-          } catch {
-            storedPatients = [];
-          }
-          const isTakenLocally = storedPatients.some(
-            (p) => p.username && p.username.trim().toLowerCase() === trimmed.toLowerCase()
-          );
-          if (isTakenLocally) {
-            setUsernameMsg('Username already exists.');
-            setIsUsernameTaken(true);
-          } else {
-            setUsernameMsg('');
-            setIsUsernameTaken(false);
-          }
+          // BUG_036: Do not claim username already exists when network/server request fails
+          setUsernameMsg('');
+          setIsUsernameTaken(false);
         }
       } finally {
         setIsCheckingUsername(false);
@@ -414,8 +417,11 @@ export const PatientRegisterModal = () => {
     setSelectedBed('');
     setChiefComplaint('');
     setAllergies('');
+    setAllergyList([]);
+    setNewAllergyInput('');
     setMedicalNotes('');
     setUsername('');
+    setIsUsernameManuallyEdited(false);
     setUsernameMsg('');
     setIsUsernameTaken(false);
     setIsCheckingUsername(false);
@@ -444,19 +450,33 @@ export const PatientRegisterModal = () => {
     setSubmitError('');
     const newErrors = {};
 
-    // Validations
-    if (!firstName.trim()) newErrors.firstName = 'First name is required';
+    // Validations using shared rules (BUG_020, BUG_021, BUG_024, BUG_032, BUG_034, BUG_035)
+    const firstNameErr = validatePersonName(firstName, 'First name', 2, 80, true);
+    if (firstNameErr) newErrors.firstName = firstNameErr;
+
+    const lastNameErr = validatePersonName(lastName, 'Last name', 1, 80, false);
+    if (lastNameErr) newErrors.lastName = lastNameErr;
+
     const cleanPhone = phone.replace(/\D/g, '').slice(-10);
-    if (cleanPhone.length !== 10) newErrors.phone = 'Enter a valid 10-digit mobile number';
-    if (!dob) newErrors.dob = 'Date of birth is required';
-    if (!address.trim()) newErrors.address = 'Residential address is required';
-    if (!relativeName.trim()) newErrors.relativeName = 'Accompanying relative / attendant name is required';
+    const phoneErr = validatePhoneNumber(phone, 'Enter a valid 10-digit mobile number', true);
+    if (phoneErr) newErrors.phone = phoneErr;
+
+    const dobErr = validateDateOfBirth(dob, true);
+    if (dobErr) newErrors.dob = dobErr;
+
+    const addressErr = validateResidentialAddress(address, true);
+    if (addressErr) newErrors.address = addressErr;
+
+    const relativeNameErr = validatePersonName(relativeName, 'Accompanying relative / attendant name', 2, 80, true);
+    if (relativeNameErr) newErrors.relativeName = relativeNameErr;
+
     const cleanRelativePhone = relativePhone.replace(/\D/g, '').slice(-10);
-    if (cleanRelativePhone.length !== 10) newErrors.relativePhone = 'Enter a valid 10-digit mobile number';
+    const relativePhoneErr = validatePhoneNumber(relativePhone, 'Enter a valid 10-digit mobile number', true);
+    if (relativePhoneErr) newErrors.relativePhone = relativePhoneErr;
 
     // Blood group is mandatory
-    const validBloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Unknown / Not Tested'];
-    if (!bloodGroup) {
+    const bloodGroupErr = validateBloodGroupValue(bloodGroup, true);
+    if (bloodGroupErr) {
       newErrors.bloodGroup = 'Blood group is mandatory. Please select a valid blood group';
     }
 
@@ -464,17 +484,23 @@ export const PatientRegisterModal = () => {
       newErrors.department = 'Department / Speciality or Attending Doctor is required';
     }
     if (!chiefComplaint.trim()) newErrors.chiefComplaint = 'Reason for visit is required';
-    if (username.trim().length < 3 || username.trim().length > 50) {
-      newErrors.username = 'Username must be 3-50 characters';
+
+    const usernameErr = validateUsernameFormat(username, true);
+    if (usernameErr) {
+      newErrors.username = usernameErr;
     }
     if (isUsernameTaken) {
       newErrors.username = 'Username already exists. Please choose a different username.';
     }
-    if (!email.trim() || !/\S+@\S+\.\S+/.test(email)) {
-      newErrors.email = 'Valid email address is required';
+
+    const emailErr = validateEmailAddress(email, true);
+    if (emailErr) {
+      newErrors.email = emailErr;
     }
-    if (!password || password.length < 6) {
-      newErrors.password = 'Password must be at least 6 characters';
+
+    const passwordErr = validatePasswordStrength(password, true);
+    if (passwordErr) {
+      newErrors.password = passwordErr;
     }
     if (confirmPassword !== password) {
       newErrors.confirmPassword = 'Passwords do not match';
@@ -581,8 +607,12 @@ export const PatientRegisterModal = () => {
       apiPayload.lastName = trimmedLast;
     }
 
-    if (allergies && allergies.trim()) {
-      apiPayload.allergies = allergies.trim();
+    const combinedAllergiesList = Array.from(new Set([
+      ...allergyList,
+      ...(allergies ? allergies.split(',').map((s) => s.trim()).filter(Boolean) : []),
+    ]));
+    if (combinedAllergiesList.length > 0) {
+      apiPayload.allergies = combinedAllergiesList.join(', ');
     }
 
     if (chiefComplaint && chiefComplaint.trim()) {
@@ -725,6 +755,14 @@ export const PatientRegisterModal = () => {
     setSubmitError('');
 
     try {
+      // Clear any previous session / token to avoid cross-patient session leakage (BUG_044)
+      sessionStorage.removeItem('authToken');
+      sessionStorage.removeItem('authUser');
+      sessionStorage.removeItem('patient_profile');
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      delete axiosInstance.defaults.headers.common['Authorization'];
+
       // 1. Pure public registration without sending any stale authentication headers (Matches bookAppointmentFromLanding)
       const response = await axiosInstance.post('/patient-auth/register', apiPayload, {
         headers: {
@@ -1023,8 +1061,12 @@ export const PatientRegisterModal = () => {
                       placeholder="e.g. Ramesh"
                       value={firstName}
                       onChange={(e) => {
-                        setFirstName(e.target.value);
+                        const val = e.target.value;
+                        setFirstName(val);
                         if (errors.firstName) setErrors((prev) => ({ ...prev, firstName: '' }));
+                        if (!isUsernameManuallyEdited) {
+                          setUsername(generateSuggestedUsername(val, lastName));
+                        }
                       }}
                       className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.firstName
                         ? 'border-rose-400 bg-rose-50/20'
@@ -1047,8 +1089,12 @@ export const PatientRegisterModal = () => {
                       placeholder="e.g. Sharma"
                       value={lastName}
                       onChange={(e) => {
-                        setLastName(e.target.value);
+                        const val = e.target.value;
+                        setLastName(val);
                         if (errors.lastName) setErrors((prev) => ({ ...prev, lastName: '' }));
+                        if (!isUsernameManuallyEdited) {
+                          setUsername(generateSuggestedUsername(firstName, val));
+                        }
                       }}
                       className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
                     />
@@ -1451,18 +1497,63 @@ export const PatientRegisterModal = () => {
                     )}
                   </div>
 
-                  {/* Allergies */}
+                  {/* Allergies (BUG_022: Dynamic row addition) */}
                   <div className="sm:col-span-3">
                     <label className="block text-xs font-semibold text-slate-800 mb-1">
                       Known Drug Allergies / Sensitivities
                     </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Penicillin, Paracetamol, Latex (or type 'None')"
-                      value={allergies}
-                      onChange={(e) => setAllergies(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
-                    />
+                    {allergyList.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 mb-2">
+                        {allergyList.map((alg) => (
+                          <span
+                            key={alg}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200"
+                          >
+                            {alg}
+                            <button
+                              type="button"
+                              onClick={() => setAllergyList((prev) => prev.filter((x) => x !== alg))}
+                              className="text-rose-400 hover:text-rose-700 cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        placeholder="e.g. Penicillin, Latex (or type 'None')"
+                        value={newAllergyInput}
+                        onChange={(e) => setNewAllergyInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            const trimmed = newAllergyInput.trim();
+                            if (trimmed && !allergyList.includes(trimmed)) {
+                              setAllergyList([...allergyList, trimmed]);
+                              setNewAllergyInput('');
+                            }
+                          }
+                        }}
+                        className="flex-1 px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const trimmed = newAllergyInput.trim();
+                          if (trimmed && !allergyList.includes(trimmed)) {
+                            setAllergyList([...allergyList, trimmed]);
+                            setNewAllergyInput('');
+                          }
+                        }}
+                        className="px-3.5 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap shadow-sm"
+                      >
+                        <UserPlus className="w-3.5 h-3.5" />
+                        <span>Add Known Allergy</span>
+                      </button>
+                    </div>
                   </div>
 
                   {/* Additional Medical Notes */}
@@ -1508,6 +1599,7 @@ export const PatientRegisterModal = () => {
                         placeholder="e.g. ramesh.sharma"
                         value={username}
                         onChange={(e) => {
+                          setIsUsernameManuallyEdited(true);
                           setUsername(e.target.value);
                           if (errors.username) setErrors((prev) => ({ ...prev, username: '' }));
                         }}
@@ -1602,17 +1694,17 @@ export const PatientRegisterModal = () => {
                 <button
                   type="submit"
                   disabled={isSubmitting || isUsernameTaken || isCheckingUsername}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 text-xs sm:text-sm font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap min-w-[160px]"
                 >
                   {isSubmitting ? (
                     <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Registering...
+                      <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                      <span>Registering...</span>
                     </>
                   ) : (
                     <>
-                      <CheckCircle2 className="w-4 h-4" />
-                      at Lunar Hospitals
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>Register Patient</span>
                     </>
                   )}
                 </button>
