@@ -1,5 +1,6 @@
 import React from 'react';
 import { useAdmin } from '../context/AdminContext';
+import adminService from '../services/adminService';
 import { HMSContext, savePatientUpdate } from '../../superadmin/context/HMSContext.jsx';
 import { PatientDetailModal } from '../../superadmin/components/PatientDetailModal.jsx';
 import { PatientEditModal } from '../../superadmin/components/PatientEditModal.jsx';
@@ -39,6 +40,9 @@ export const AdminPatientDetailModal = () => {
     showToast,
     doctors,
     wardBeds: [], // ponytail: no ward/bed API for admin yet
+    // the details popup shows department / doctor / reason from the patient's latest appointment
+    getLatestAppointment: (patientId) =>
+      adminService.getAppointmentsPage({ page: 1, pageSize: 1, patientId }).then((r) => r.items[0]),
     // dischargePatient left out: no admin discharge API, so the modal hides the Discharge button
   };
 

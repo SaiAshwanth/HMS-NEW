@@ -3349,6 +3349,14 @@ const checkDuplicateFromPatientLists = async (
 // ---------------------------------------------------------
 
 export const PatientRegistrationModal = () => {
+  // Names take letters and spaces only; a blocked character shows a hint under that field
+  const [nameHint, setNameHint] = useState('');
+  const onlyLetters = (field, value) => {
+    const clean = lettersOnly(value);
+    setNameHint((h) => (clean !== value ? field : h === field ? '' : h));
+    return clean;
+  };
+
   const {
     isPatientModalOpen,
     setIsPatientModalOpen,
@@ -4177,7 +4185,7 @@ export const PatientRegistrationModal = () => {
                   placeholder="e.g. Ramesh"
                   value={firstName}
                   onChange={event => {
-                    setFirstName(lettersOnly(event.target.value));
+                    setFirstName(onlyLetters('firstName', event.target.value));
                     clearServerError('firstName');
                     clearServerError('general');
                   }}
@@ -4186,6 +4194,7 @@ export const PatientRegistrationModal = () => {
                     : 'border-slate-200 focus:border-teal-600'
                     }`}
                 />
+                {nameHint === 'firstName' && <p className="text-[11px] text-amber-600 mt-1">Only letters and spaces are allowed in names.</p>}
                 {(errors.firstName || duplicateMsg) && (
                   <p className="text-[11px] text-rose-500 mt-1">
                     {errors.firstName || duplicateMsg}
@@ -4203,9 +4212,10 @@ export const PatientRegistrationModal = () => {
                   name="lastName"
                   placeholder="e.g. Sharma"
                   value={lastName}
-                  onChange={event => setLastName(lettersOnly(event.target.value))}
+                  onChange={event => setLastName(onlyLetters('lastName', event.target.value))}
                   className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
                 />
+                {nameHint === 'lastName' && <p className="text-[11px] text-amber-600 mt-1">Only letters and spaces are allowed in names.</p>}
               </div>
 
               {/* Gender */}
@@ -4362,7 +4372,7 @@ export const PatientRegistrationModal = () => {
                   placeholder="e.g. Sunita Sharma"
                   value={relativeName}
                   onChange={event => {
-                    setRelativeName(lettersOnly(event.target.value));
+                    setRelativeName(onlyLetters('relativeName', event.target.value));
                     clearServerError('relativeName');
                   }}
                   className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.relativeName
@@ -4370,6 +4380,7 @@ export const PatientRegistrationModal = () => {
                     : 'border-slate-200 focus:border-teal-600'
                     }`}
                 />
+                {nameHint === 'relativeName' && <p className="text-[11px] text-amber-600 mt-1">Only letters and spaces are allowed in names.</p>}
                 {errors.relativeName && (
                   <p className="text-[11px] text-rose-500 mt-1">{errors.relativeName}</p>
                 )}

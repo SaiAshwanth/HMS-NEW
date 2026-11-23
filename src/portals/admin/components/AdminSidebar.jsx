@@ -32,7 +32,7 @@ export const AdminSidebar = ({ mobileOpen, setMobileOpen }) => {
     patients,
     patientsTotal,
     doctors,
-    pharmacists,
+    pharmacistsTotal,
     appointmentCounts,
     billingRecords,
   } = useAdmin();
@@ -58,7 +58,7 @@ export const AdminSidebar = ({ mobileOpen, setMobileOpen }) => {
     { id: 'dashboard', label: 'Main Dashboard', icon: LayoutDashboard },
     { id: 'patients', label: 'Patient Management', icon: Users, badge: patientsTotal },
     { id: 'doctors', label: 'Doctor Management', icon: Stethoscope, badge: doctors.length },
-    { id: 'pharmacists', label: 'Pharmacists', icon: UserCheck, badge: pharmacists.length },
+    { id: 'pharmacists', label: 'Pharmacists', icon: UserCheck, badge: pharmacistsTotal },
     { id: 'appointments', label: 'Appointments & OPD', icon: CalendarCheck, badge: activeAppointments },
   ];
 

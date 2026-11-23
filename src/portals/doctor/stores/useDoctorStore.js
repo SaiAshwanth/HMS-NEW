@@ -752,6 +752,13 @@ export const useDoctorStore = create((set, get) => ({
         followUpDate: `${consultationData.followUpInDays} Days`,
       };
       set((state) => ({ prescriptions: [newRx, ...state.prescriptions] }));
+      try {
+        const current = JSON.parse(localStorage.getItem('care_doctor_prescriptions') || '[]');
+        localStorage.setItem('care_doctor_prescriptions', JSON.stringify([newRx, ...current]));
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('storage'));
+        }
+      } catch (e) {}
     }
 
     // 3. Add to EMR Timeline
@@ -808,6 +815,13 @@ export const useDoctorStore = create((set, get) => ({
       ...rxData,
     };
     set((state) => ({ prescriptions: [newRx, ...state.prescriptions] }));
+    try {
+      const current = JSON.parse(localStorage.getItem('care_doctor_prescriptions') || '[]');
+      localStorage.setItem('care_doctor_prescriptions', JSON.stringify([newRx, ...current]));
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('storage'));
+      }
+    } catch (e) {}
     get().addToast('Official prescription generated successfully.', 'success');
   },
 
