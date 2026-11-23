@@ -92,6 +92,17 @@ const LoginForm = ({ onSubmit, isLoading, onRoleChange }) => {
             </button>
           </div>
         </div>
+
+        <div className="flex justify-end -mt-2">
+          <Link
+            to="/portal/patient"
+            id="forgot-password-link"
+            data-testid="forgot-password-link"
+            className="text-xs text-teal-700 hover:text-teal-800 font-semibold cursor-pointer"
+          >
+            Forgot Password?
+          </Link>
+        </div>
       </div>
 
       <button

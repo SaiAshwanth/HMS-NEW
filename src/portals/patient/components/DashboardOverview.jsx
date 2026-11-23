@@ -3,13 +3,13 @@
  * Hero greeting · Next appointment card · Quick actions · Interactive anatomy
  * Health vitals rings · Activity stream · Symptom body map widget
  */
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { usePatient } from '../context/PatientContext';
 import {
   Calendar, Clock, Video, MapPin, ArrowRight, FileText,
   CreditCard, Activity, Heart, Sparkles, Stethoscope,
-  TrendingUp, Zap,
+  TrendingUp, Zap, ChevronLeft, ChevronRight,
   AlertCircle, Phone, ShieldPlus, Star,
 } from 'lucide-react';
 
@@ -216,22 +216,106 @@ const HealthRing = ({ value, max, color, label, icon: Icon, doctorName, doctorSp
 };
 
 // ── Appointment countdown ──────────────────────────────────────────────────────
-const Countdown = ({ dateStr }) => {
+const parseTargetAppointmentTime = (dateStr, timeStr, isoDateTime) => {
+  if (isoDateTime) {
+    const clean = String(isoDateTime).replace('Z', '').split('.')[0];
+    const [dPart, tPart] = clean.split('T');
+    if (dPart) {
+      const [y, m, d] = dPart.split('-').map(Number);
+      let hour = 0;
+      let min = 0;
+      if (tPart) {
+        const [h, mi] = tPart.split(':').map(Number);
+        hour = isNaN(h) ? 0 : h;
+        min = isNaN(mi) ? 0 : mi;
+      }
+      return new Date(y, m - 1, d, hour, min, 0);
+    }
+  }
+
+  if (dateStr) {
+    const cleanDate = String(dateStr).trim().split('T')[0];
+    const [y, m, d] = cleanDate.split('-').map(Number);
+    let hour = 0;
+    let min = 0;
+    if (timeStr) {
+      const match = String(timeStr).match(/(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
+      if (match) {
+        hour = parseInt(match[1], 10);
+        min = parseInt(match[2], 10);
+        const ampm = match[3]?.toUpperCase();
+        if (ampm === 'PM' && hour < 12) hour += 12;
+        if (ampm === 'AM' && hour === 12) hour = 0;
+      }
+    }
+    return new Date(y, m - 1, d, hour, min, 0);
+  }
+
+  return null;
+};
+
+const Countdown = ({ dateStr, timeStr, appointmentDateTime, isToday }) => {
   const [diff, setDiff] = useState(null);
+
   useEffect(() => {
     const calc = () => {
-      const ms = new Date(dateStr) - new Date();
-      if (ms <= 0) { setDiff(null); return; }
-      const d = Math.floor(ms / 86400000);
-      const h = Math.floor((ms % 86400000) / 3600000);
-      const m = Math.floor((ms % 3600000) / 60000);
-      setDiff({ d, h, m });
+      const target = parseTargetAppointmentTime(dateStr, timeStr, appointmentDateTime);
+      if (!target) {
+        setDiff(null);
+        return;
+      }
+      const now = new Date();
+      const ms = target.getTime() - now.getTime();
+
+      if (ms > 0) {
+        const d = Math.floor(ms / 86400000);
+        const h = Math.floor((ms % 86400000) / 3600000);
+        const m = Math.floor((ms % 3600000) / 60000);
+        setDiff({ d, h, m, isDue: false });
+      } else if (isToday) {
+        setDiff({ d: 0, h: 0, m: 0, isDue: true });
+      } else {
+        setDiff(null);
+      }
     };
     calc();
-    const id = setInterval(calc, 60000);
+    const id = setInterval(calc, 30000);
     return () => clearInterval(id);
-  }, [dateStr]);
-  if (!diff) return null;
+  }, [dateStr, timeStr, appointmentDateTime, isToday]);
+
+  if (!diff) {
+    if (isToday) {
+      return (
+        <div style={{
+          display: 'inline-flex', alignItems: 'center', gap: 5,
+          padding: '3px 8px', borderRadius: 6,
+          background: '#ECFDF5', border: '1px solid #A7F3D0',
+          color: '#047857', fontSize: 10, fontFamily: ffMono, fontWeight: 700,
+          textTransform: 'uppercase', letterSpacing: '0.05em'
+        }}>
+          <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10B981', display: 'inline-block' }} />
+          Today
+        </div>
+      );
+    }
+    return null;
+  }
+
+  if (diff.isDue) {
+    return (
+      <div style={{
+        display: 'inline-flex', alignItems: 'center', gap: 5,
+        padding: '3px 8px', borderRadius: 6,
+        background: '#ECFDF5', border: '1px solid #A7F3D0',
+        color: '#047857', fontSize: 10, fontFamily: ffMono, fontWeight: 700,
+        textTransform: 'uppercase', letterSpacing: '0.05em'
+      }}>
+        <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10B981', display: 'inline-block' }} />
+        Happening Today
+      </div>
+    );
+  }
+
   const seg = (v, l) => (
     <div style={{ textAlign: 'center' }}>
       <div style={{ fontSize: 17, fontWeight: 800, color: '#0F172A', fontFamily: ffMono, lineHeight: 1 }}>{String(v).padStart(2, '0')}</div>
@@ -367,10 +451,95 @@ const DashboardOverview = () => {
   } = usePatient();
 
   const [isVitalsModalOpen, setIsVitalsModalOpen] = useState(false);
+  const [selectedApptIndex, setSelectedApptIndex] = useState(0);
+
+  // Compute today's local date string YYYY-MM-DD
+  const todayStr = useMemo(() => {
+    const d = new Date();
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  }, []);
+
+  const INACTIVE_STATUSES = useMemo(() => new Set([
+    'cancelled',
+    'canceled',
+    'completed',
+    'noshow',
+    'no-show',
+    'no show',
+    'missed',
+    'rejected'
+  ]), []);
+
+  const upcomingAppts = useMemo(() => {
+    return (appointments || [])
+      .filter((a) => {
+        if (!a) return false;
+        const st = String(a.status || '').trim().toLowerCase();
+        
+        // Never show cancelled or rejected appointments
+        if (st === 'cancelled' || st === 'canceled' || st === 'rejected') return false;
+
+        // Extract appointment date
+        const rawDate = a.date || a.appointmentDateTime || a.AppointmentDateTime || a.appointmentDate || a.Date || '';
+        const match = String(rawDate).trim().match(/^(\d{4}-\d{2}-\d{2})/);
+        const aptDate = match ? match[1] : '';
+
+        // If it's today's appointment (or booked today), ALWAYS include it!
+        // The patient expects today's booking appointment to be shown in Upcoming Consultations.
+        if (aptDate === todayStr) {
+          return true;
+        }
+
+        // For other dates, exclude inactive appointments (completed, noshow, missed)
+        if (INACTIVE_STATUSES.has(st)) return false;
+
+        // Include any future appointments
+        if (aptDate) {
+          return aptDate > todayStr;
+        }
+
+        // Active statuses fallback
+        return st === 'upcoming' || st === 'scheduled' || st === 'rescheduled' || st === 'booked' || st === 'in consultation' || st === 'pending';
+      })
+      .sort((a, b) => {
+        const rawDateA = a.date || a.appointmentDateTime || a.AppointmentDateTime || a.appointmentDate || a.Date || '';
+        const rawDateB = b.date || b.appointmentDateTime || b.AppointmentDateTime || b.appointmentDate || b.Date || '';
+        const matchA = String(rawDateA).trim().match(/^(\d{4}-\d{2}-\d{2})/);
+        const matchB = String(rawDateB).trim().match(/^(\d{4}-\d{2}-\d{2})/);
+        const dateA = matchA ? matchA[1] : '';
+        const dateB = matchB ? matchB[1] : '';
+
+        // Today's appointments always sort first before future appointments
+        const isTodayA = dateA === todayStr;
+        const isTodayB = dateB === todayStr;
+        if (isTodayA && !isTodayB) return -1;
+        if (!isTodayA && isTodayB) return 1;
+
+        // 1. Sort by date ascending (Today comes before tomorrow)
+        if (dateA && dateB && dateA !== dateB) {
+          return dateA.localeCompare(dateB);
+        }
+        if (dateA && !dateB) return -1;
+        if (!dateA && dateB) return 1;
+
+        // 2. Sort by time ascending on the same day
+        const timeA = String(a.time24 || a.time || '');
+        const timeB = String(b.time24 || b.time || '');
+        return timeA.localeCompare(timeB);
+      });
+  }, [appointments, todayStr, INACTIVE_STATUSES]);
+
+  const safeApptIndex = selectedApptIndex < upcomingAppts.length ? selectedApptIndex : 0;
+  const nextAppt = upcomingAppts[safeApptIndex] || upcomingAppts[0];
+  const isNextApptToday = Boolean(nextAppt && (
+    (nextAppt.date && nextAppt.date === todayStr) ||
+    (nextAppt.appointmentDateTime && String(nextAppt.appointmentDateTime).startsWith(todayStr))
+  ));
 
   const allReports = reports?.length > 0 ? reports : documents;
-  const upcomingAppts = (appointments || []).filter((a) => a.status === 'Upcoming' || a.status === 'Scheduled' || a.status === 'Rescheduled');
-  const nextAppt = upcomingAppts[0];
   const pendingInvoices = (invoices || []).filter((i) => i.status === 'Pending');
 
   // Dynamic greeting
@@ -381,28 +550,64 @@ const DashboardOverview = () => {
 
   const firstName = patient?.fullName?.split(' ')[0] || patient?.firstName || 'Patient';
 
-  // Dynamic health score calculation
-  const calculatedHealthScore = (() => {
-    let score = 70;
-    if (patient?.firstName || patient?.fullName) score += 5;
-    if (patient?.phone) score += 5;
-    if (patient?.dob || patient?.dateOfBirth) score += 5;
-    if (patient?.bloodGroup && patient.bloodGroup !== 'Not Tested') score += 5;
-    if (patient?.height && patient?.weight) score += 5;
-    if ((allReports || []).length > 0) score += 5;
-    return Math.min(score, 100);
-  })();
-
-  const healthScoreBadge = calculatedHealthScore >= 85 ? 'Optimal' : calculatedHealthScore >= 75 ? 'Good' : 'Needs Intake';
-
   const patientWeight = parseFloat(patient?.weight) || 0;
   const patientHeight = parseFloat(patient?.height) || 0;
   const patientBmi = (patientWeight > 0 && patientHeight > 0)
     ? parseFloat((patientWeight / Math.pow(patientHeight / 100, 2)).toFixed(1))
     : 0;
-  const visitsCount = (appointments || []).length;
+
+  // Active / valid consultations (BUG_019: Exclude cancelled consultations)
+  const validConsultations = useMemo(() => {
+    return (appointments || []).filter((a) => {
+      const st = String(a.status || '').trim().toLowerCase();
+      return st !== 'cancelled' && st !== 'canceled';
+    });
+  }, [appointments]);
+
+  const consultationsCount = validConsultations.length;
+  const visitsCount = consultationsCount;
+
+  // Dynamic health score calculation (BUG_014: Calculate score using actual clinical records)
+  const calculatedHealthScore = useMemo(() => {
+    const hasReports = (allReports || []).length > 0;
+    let score = 0;
+
+    // 1. Demographics & profile completion (max 20)
+    if (patient?.firstName || patient?.fullName) score += 5;
+    if (patient?.phone) score += 5;
+    if (patient?.dob || patient?.dateOfBirth) score += 5;
+    if (patient?.bloodGroup && patient.bloodGroup !== 'Not Tested') score += 5;
+
+    // 2. Vitals & biometric tracking (max 20)
+    if (patientWeight > 0 && patientHeight > 0) score += 10;
+    if (patientBmi >= 18.5 && patientBmi <= 24.9) score += 10;
+    else if (patientBmi > 0) score += 5;
+
+    // 3. Clinical records & diagnostic history (BUG_014: Requires clinical records!)
+    if (hasReports) {
+      score += Math.min(35, 20 + ((allReports || []).length * 5));
+    }
+
+    // 4. Clinical consultations engagement (max 25)
+    if (validConsultations.length > 0) {
+      score += Math.min(25, validConsultations.length * 10);
+    }
+
+    // Without clinical records, maximum score is capped at 45% (Needs Intake / Pending Records)
+    if (!hasReports) {
+      return Math.min(score, 45);
+    }
+
+    return Math.min(score, 100);
+  }, [patient, patientWeight, patientHeight, patientBmi, allReports, validConsultations]);
+
+  const healthScoreBadge = calculatedHealthScore >= 85 ? 'Optimal' : calculatedHealthScore >= 70 ? 'Good' : 'Needs Intake';
+
   const dynamicSpecialties = Array.from(new Set((doctors || []).map(d => d.specialty).filter(Boolean)));
 
+  const [triageBookingPreset, setTriageBookingPreset] = useState(null);
+
+  // BUG_016: Correct AI Triage button action — do NOT redirect away to appointment page on triage assessment!
   const handleBodyMapSubmit = useCallback((data) => {
     if (!data) return;
 
@@ -424,7 +629,7 @@ const DashboardOverview = () => {
       if (firstReg.includes('head') || firstReg.includes('brain')) targetSpecialty = 'Neurology';
       else if (firstReg.includes('chest') || firstReg.includes('heart')) targetSpecialty = 'Cardiology';
       else if (firstReg.includes('abdomen') || firstReg.includes('stomach') || firstReg.includes('pelvis')) targetSpecialty = 'Gastroenterology';
-      else if (firstReg.includes('back') || firstReg.includes('arm') || firstReg.includes('leg') || firstReg.includes('shoulder')) targetSpecialty = 'Orthopedics';
+      else if (firstReg.includes('back') || firstReg.includes('arm') || firstReg.includes('leg') || firstReg.includes('foot') || firstReg.includes('feet') || firstReg.includes('shoulder')) targetSpecialty = 'Orthopedics';
       else if (firstReg.includes('skin')) targetSpecialty = 'Dermatology';
       else if (firstReg.includes('neck') || firstReg.includes('throat')) targetSpecialty = 'ENT';
     } else if (typeof data === 'string') {
@@ -432,7 +637,7 @@ const DashboardOverview = () => {
     }
 
     // Match best specialist from doctor list
-    const matchedDoctor = (doctors || []).find((d) => 
+    const matchedDoctor = (doctors || []).find((d) =>
       (d.specialty && d.specialty.toLowerCase() === targetSpecialty.toLowerCase()) ||
       (d.specialization && d.specialization.toLowerCase() === targetSpecialty.toLowerCase())
     ) || doctors?.[0];
@@ -443,12 +648,17 @@ const DashboardOverview = () => {
       preferredSpecialty: targetSpecialty
     };
 
-    if (startBookingWithDoctor) {
-      startBookingWithDoctor(bookingPreset);
+    // Keep preset ready for when user clicks "Book Consultation" from the triage result card
+    setTriageBookingPreset(bookingPreset);
+  }, [doctors]);
+
+  const handleBookFromTriage = useCallback(() => {
+    if (triageBookingPreset && startBookingWithDoctor) {
+      startBookingWithDoctor(triageBookingPreset);
     } else {
       setActiveTab('book');
     }
-  }, [doctors, startBookingWithDoctor, setActiveTab]);
+  }, [triageBookingPreset, startBookingWithDoctor, setActiveTab]);
 
   return (
     <motion.div
@@ -535,7 +745,16 @@ const DashboardOverview = () => {
             }}
           >
             {[
-              { label: 'Consultations', value: (appointments || []).length, badge: `${upcomingAppts.length} upcoming`, color: TEAL, icon: Calendar, tab: 'appointments' },
+              {
+                label: 'Consultations',
+                value: consultationsCount,
+                badge: upcomingAppts.some((a) => (a.date || '').slice(0, 10) === todayStr || String(a.appointmentDateTime || '').startsWith(todayStr))
+                  ? `${upcomingAppts.length} upcoming (Today)`
+                  : `${upcomingAppts.length} upcoming`,
+                color: TEAL,
+                icon: Calendar,
+                tab: 'appointments'
+              },
               { label: 'Lab Reports', value: (allReports || []).length, badge: (allReports || []).length > 0 ? `${(allReports || []).length} uploaded` : '0 records', color: CYAN, icon: FileText, tab: 'reports' },
               { label: 'Pending Bills', value: `$${(invoices || []).reduce((a, i) => a + (i.status === 'Pending' ? (Number(i.amount) || 0) : 0), 0).toFixed(0)}`, badge: pendingInvoices.length > 0 ? `${pendingInvoices.length} due` : 'All paid', color: pendingInvoices.length > 0 ? ROSE : GREEN, icon: CreditCard, tab: 'payments' },
               { label: 'Health Score', value: calculatedHealthScore, badge: healthScoreBadge, color: GREEN, icon: TrendingUp, onClick: () => setIsVitalsModalOpen(true) },
@@ -729,23 +948,111 @@ const DashboardOverview = () => {
                 borderBottom: '1px solid #F1F5F9',
                 background: '#F8FAFC',
               }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <div style={{ width: 26, height: 26, borderRadius: 7, background: '#CCFBF1', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <Calendar size={13} color={TEAL} />
                   </div>
                   <span style={{ fontSize: 10.5, fontFamily: ffMono, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.12em', color: '#0F172A' }}>
-                    Upcoming Consultation
+                    {isNextApptToday ? "Today's Consultation" : "Upcoming Consultation"}
                   </span>
+                  {isNextApptToday && (
+                    <span style={{
+                      fontSize: 9, fontFamily: ffMono, fontWeight: 800, textTransform: 'uppercase',
+                      padding: '2px 7px', borderRadius: 9999,
+                      background: '#D1FAE5', color: '#047857', border: '1px solid #A7F3D0',
+                      letterSpacing: '0.05em', display: 'inline-flex', alignItems: 'center', gap: 4
+                    }}>
+                      <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#10B981', display: 'inline-block' }} />
+                      Today's Booking
+                    </span>
+                  )}
                 </div>
-                <button onClick={() => setActiveTab('appointments')}
-                  style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 10, fontFamily: ffMono, fontWeight: 700, color: TEAL, background: 'none', border: 'none', cursor: 'pointer', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                  View All <ArrowRight size={11} />
-                </button>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  {upcomingAppts.length > 1 && (
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: '#FFFFFF', padding: '2px 6px', borderRadius: 8, border: '1px solid #E2E8F0' }}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedApptIndex((prev) => (prev > 0 ? prev - 1 : upcomingAppts.length - 1))}
+                        style={{
+                          width: 20, height: 20, borderRadius: 4, border: 'none',
+                          background: 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                          cursor: 'pointer', color: '#64748B', padding: 0
+                        }}
+                        title="Previous consultation"
+                        aria-label="Previous consultation"
+                      >
+                        <ChevronLeft size={13} />
+                      </button>
+                      <span style={{ fontSize: 9.5, fontFamily: ffMono, fontWeight: 700, color: '#475569', minWidth: 32, textAlign: 'center' }}>
+                        {safeApptIndex + 1} / {upcomingAppts.length}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedApptIndex((prev) => (prev < upcomingAppts.length - 1 ? prev + 1 : 0))}
+                        style={{
+                          width: 20, height: 20, borderRadius: 4, border: 'none',
+                          background: 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                          cursor: 'pointer', color: '#64748B', padding: 0
+                        }}
+                        title="Next consultation"
+                        aria-label="Next consultation"
+                      >
+                        <ChevronRight size={13} />
+                      </button>
+                    </div>
+                  )}
+                  <button onClick={() => setActiveTab('appointments')}
+                    style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 10, fontFamily: ffMono, fontWeight: 700, color: TEAL, background: 'none', border: 'none', cursor: 'pointer', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                    View All <ArrowRight size={11} />
+                  </button>
+                </div>
               </div>
 
               <div className="appt-card-body" style={{ padding: '12px 14px', width: '100%', boxSizing: 'border-box' }}>
                 {nextAppt ? (
                   <div>
+                    {upcomingAppts.length > 1 && (
+                      <div style={{ display: 'flex', gap: 6, marginBottom: 12, overflowX: 'auto', paddingBottom: 2 }}>
+                        {upcomingAppts.map((apt, idx) => {
+                          const aptRaw = apt.date || apt.appointmentDateTime || '';
+                          const isThisToday = String(aptRaw).slice(0, 10) === todayStr;
+                          const isSelected = idx === safeApptIndex;
+                          return (
+                            <button
+                              key={apt.id || apt.rawId || idx}
+                              type="button"
+                              onClick={() => setSelectedApptIndex(idx)}
+                              style={{
+                                padding: '5px 11px',
+                                borderRadius: 8,
+                                border: `1.5px solid ${isSelected ? (isThisToday ? '#059669' : TEAL) : (isThisToday ? '#A7F3D0' : '#E2E8F0')}`,
+                                background: isSelected ? (isThisToday ? '#ECFDF5' : '#F0FDFA') : (isThisToday ? '#F0FDF4' : '#FFFFFF'),
+                                color: isSelected ? (isThisToday ? '#047857' : TEAL_DARK) : (isThisToday ? '#065F46' : '#64748B'),
+                                fontSize: 9.5,
+                                fontFamily: ffMono,
+                                fontWeight: 700,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 6,
+                                cursor: 'pointer',
+                                whiteSpace: 'nowrap',
+                                boxShadow: isSelected ? '0 1px 3px rgba(0,0,0,0.06)' : 'none',
+                                transition: 'all 0.15s ease'
+                              }}
+                            >
+                              <span style={{
+                                width: 7, height: 7, borderRadius: '50%',
+                                background: isThisToday ? '#10B981' : (isSelected ? TEAL : '#94A3B8'),
+                                display: 'inline-block'
+                              }} />
+                              {isThisToday ? `Today's Booking (${apt.time || 'Today'})` : `${apt.date} · ${apt.doctorName || 'Doctor'}`}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
                     <div className="appt-hero-header" style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginBottom: 10 }}>
                       <div style={{ position: 'relative', flexShrink: 0 }}>
                         <img src={nextAppt.doctorAvatar} alt={nextAppt.doctorName}
@@ -758,19 +1065,33 @@ const DashboardOverview = () => {
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <h3 style={{ fontSize: 15, fontWeight: 700, color: '#0F172A', margin: 0, lineHeight: 1.2, wordBreak: 'break-word' }}>{nextAppt.doctorName}</h3>
                         <p style={{ fontSize: 12, color: TEAL, margin: '3px 0 6px', fontWeight: 600 }}>{nextAppt.doctorSpecialty}</p>
-                        <span style={{
-                          fontSize: 9.5, fontFamily: ffMono, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em',
-                          padding: '3px 8px', borderRadius: 6,
-                          background: nextAppt.mode === 'Video Call' ? '#E0F2FE' : '#F0FDFA',
-                          color: nextAppt.mode === 'Video Call' ? CYAN : TEAL,
-                          border: `1px solid ${nextAppt.mode === 'Video Call' ? '#BAE6FD' : '#CCFBF1'}`,
-                        }}>
-                          {nextAppt.mode}
-                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <span style={{
+                            fontSize: 9.5, fontFamily: ffMono, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em',
+                            padding: '3px 8px', borderRadius: 6,
+                            background: nextAppt.mode === 'Video Call' ? '#E0F2FE' : '#F0FDFA',
+                            color: nextAppt.mode === 'Video Call' ? CYAN : TEAL,
+                            border: `1px solid ${nextAppt.mode === 'Video Call' ? '#BAE6FD' : '#CCFBF1'}`,
+                          }}>
+                            {nextAppt.mode}
+                          </span>
+                          {isNextApptToday && (
+                            <span style={{
+                              fontSize: 9.5, fontFamily: ffMono, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em',
+                              padding: '3px 8px', borderRadius: 6,
+                              background: '#ECFDF5', color: '#047857',
+                              border: '1px solid #A7F3D0',
+                              display: 'inline-flex', alignItems: 'center', gap: 4
+                            }}>
+                              <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#10B981' }} />
+                              Today
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <div className="appt-countdown-box" style={{ textAlign: 'right' }}>
                         <div style={{ fontSize: 9.5, fontFamily: ffMono, color: '#64748B', textTransform: 'uppercase', marginBottom: 4, fontWeight: 600 }}>Countdown</div>
-                        <Countdown dateStr={nextAppt.date} />
+                        <Countdown dateStr={nextAppt.date} timeStr={nextAppt.time} appointmentDateTime={nextAppt.appointmentDateTime} isToday={isNextApptToday} />
                       </div>
                     </div>
 
@@ -786,7 +1107,9 @@ const DashboardOverview = () => {
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
                         <Clock size={14} color={TEAL} style={{ flexShrink: 0 }} />
-                        <span style={{ fontSize: 12, color: '#475569', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{nextAppt.date} · {nextAppt.time}</span>
+                        <span style={{ fontSize: 12, color: '#475569', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {isNextApptToday ? <strong style={{ color: '#047857' }}>Today ({nextAppt.date})</strong> : nextAppt.date} · {nextAppt.time}
+                        </span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
                         {nextAppt.mode === 'Video Call' ? <Video size={14} color={CYAN} style={{ flexShrink: 0 }} /> : <MapPin size={14} color={TEAL} style={{ flexShrink: 0 }} />}
@@ -863,7 +1186,7 @@ const DashboardOverview = () => {
               <QuickAction icon={FileText} label="Medical Records" sublabel="Lab & reports" color={CYAN} onClick={() => setActiveTab('reports')} />
               <QuickAction icon={Heart} label="Prescriptions" sublabel="Active meds" color={GREEN} onClick={() => setActiveTab('prescriptions')} />
               <QuickAction icon={Activity} label="Lab Reports" sublabel="Latest results" color={AMBER} onClick={() => setActiveTab('reports')} />
-              <QuickAction icon={Stethoscope} label="Contact Doctor" sublabel="Message / Call" color={TEAL} onClick={() => setActiveTab('appointments')} />
+              <QuickAction icon={Stethoscope} label="Contact Doctor" sublabel="Call 1800-LUNAR" color={TEAL} onClick={() => { window.location.href = 'tel:1800-LUNAR'; }} />
               <QuickAction icon={CreditCard} label="Pay Bills" sublabel={pendingInvoices.length > 0 ? `${pendingInvoices.length} pending` : 'All clear'} color={pendingInvoices.length > 0 ? ROSE : GREEN} onClick={() => setActiveTab('payments')} />
             </motion.div>
           </motion.div>
@@ -1021,17 +1344,17 @@ const DashboardOverview = () => {
                 />
                 <HealthRing
                   value={patientHeight > 0 ? patientHeight : '--'} max={220} color={CYAN} label="Height" icon={Activity} unit="cm"
-                  doctorName={doctors[1]?.name || doctors[0]?.name || 'General Practitioner'} doctorSpec={doctors[1]?.specialty || doctors[0]?.specialty || 'General Medicine'}
+                  doctorName={doctors[1]?.name || doctors[0]?.name || 'General Practitioner'} doctorSpec={doctors[1]?.specialty || doctors[1]?.specialization || doctors[0]?.specialty || 'General Medicine'}
                   onBook={() => startBookingWithDoctor(doctors[1] || doctors[0])}
                 />
                 <HealthRing
                   value={patientBmi > 0 ? patientBmi : '--'} max={40} color={patientBmi > 0 && patientBmi <= 24.9 ? GREEN : patientBmi > 24.9 ? ROSE : TEAL} label="BMI Index" icon={TrendingUp} unit="BMI"
-                  doctorName={doctors[2]?.name || doctors[0]?.name || 'Internal Medicine'} doctorSpec={doctors[2]?.specialty || doctors[0]?.specialty || 'Internal Medicine'}
+                  doctorName={doctors[2]?.name || doctors[0]?.name || 'Cardiologist'} doctorSpec={doctors[2]?.specialty || doctors[2]?.specialization || 'Cardiology'}
                   onBook={() => startBookingWithDoctor(doctors[2] || doctors[0])}
                 />
                 <HealthRing
                   value={visitsCount} max={Math.max(10, visitsCount)} color={ROSE} label="Visits" icon={Heart} unit="Visits"
-                  doctorName={doctors[3]?.name || doctors[0]?.name || 'Lead Specialist'} doctorSpec={doctors[3]?.specialty || doctors[0]?.specialty || 'Outpatient Clinic'}
+                  doctorName={doctors[3]?.name || doctors[0]?.name || 'Lead Specialist'} doctorSpec={doctors[3]?.specialty || doctors[3]?.specialization || 'Neurology'}
                   onBook={() => startBookingWithDoctor(doctors[3] || doctors[0])}
                 />
               </div>
@@ -1055,7 +1378,7 @@ const DashboardOverview = () => {
             </GCard>
           </motion.div>
 
-          {/* Activity Stream */}
+          {/* Activity Stream (BUG_013 & BUG_028: Newest first, Cancelled activity appears first) */}
           <motion.div variants={fadeUp}>
             <GCard style={{ padding: '12px 14px' }}>
               <div style={{ marginBottom: 5 }}>
@@ -1065,11 +1388,91 @@ const DashboardOverview = () => {
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
                 {(() => {
-                  const recentItems = [
-                    ...(appointments || []).slice(0, 2).map((a) => ({ type: 'appointment', title: `${a.doctorSpecialty || a.specialization || 'Doctor'} Visit`, sub: a.date || a.displayDateTime || 'Scheduled', color: TEAL, icon: Calendar })),
-                    ...(allReports || []).slice(0, 2).map((r) => ({ type: 'report', title: (r.title || r.documentName || r.fileName || 'Lab Document').split(' ').slice(0, 3).join(' '), sub: r.date || r.uploadedAt || 'Recent', color: CYAN, icon: FileText })),
-                    ...(invoices || []).slice(0, 1).map((i) => ({ type: 'invoice', title: (i.service || 'Medical Service').split(' ').slice(0, 3).join(' '), sub: i.date || 'Recent', color: i.status === 'Paid' ? GREEN : ROSE, icon: CreditCard })),
-                  ];
+                  const activityList = [];
+                  const seenActivityKeys = new Set();
+
+                  // 1. Appointments (BUG_028 & BUG_013: Newest first, Cancelled activity appears first, no duplicates)
+                  (appointments || []).forEach((a) => {
+                    if (!a) return;
+                    const aptKey = String(a.rawId || a.appointmentId || a.id || `${a.date}-${a.time}`);
+                    if (seenActivityKeys.has(aptKey)) return;
+                    seenActivityKeys.add(aptKey);
+
+                    const isCancelled = String(a.status || '').toLowerCase() === 'cancelled' || String(a.status || '').toLowerCase() === 'canceled';
+                    const docSpec = a.doctorSpecialty || a.specialization || a.departmentName || 'Doctor';
+
+                    if (isCancelled) {
+                      activityList.push({
+                        key: `cancel-${aptKey}`,
+                        type: 'appointment_cancelled',
+                        timestamp: a.cancelledAt ? new Date(a.cancelledAt).getTime() : Date.now(),
+                        title: `Cancelled: ${docSpec} Visit`,
+                        sub: `Cancelled • ${a.date || a.displayDateTime || 'Recently'}`,
+                        color: ROSE,
+                        icon: AlertCircle,
+                      });
+                    } else {
+                      const timeVal = a.updatedAt || a.createdAt || (a.appointmentDateTime ? new Date(a.appointmentDateTime).getTime() : (a.date ? new Date(`${a.date}T10:00:00`).getTime() : Date.now() - 86400000));
+                      activityList.push({
+                        key: `appt-${aptKey}`,
+                        type: 'appointment',
+                        timestamp: typeof timeVal === 'number' ? timeVal : (new Date(timeVal).getTime() || Date.now()),
+                        title: `${docSpec} Consultation`,
+                        sub: `${a.status || 'Scheduled'} • ${a.displayDateTime || a.date || 'Upcoming'}`,
+                        color: TEAL,
+                        icon: Calendar,
+                      });
+                    }
+                  });
+
+                  // 2. Clinical lab reports / documents
+                  (allReports || []).forEach((r) => {
+                    if (!r) return;
+                    const repKey = String(r.documentId || r.id || r.title || '');
+                    if (seenActivityKeys.has(`rep-${repKey}`)) return;
+                    seenActivityKeys.add(`rep-${repKey}`);
+
+                    const timeVal = r.uploadedAtRaw || r.uploadedAt || r.date || r.createdAt || Date.now() - 3600000;
+                    const docName = (r.title || r.documentName || r.fileName || 'Lab Report').split(' ').slice(0, 3).join(' ');
+                    activityList.push({
+                      key: `rep-${repKey}`,
+                      type: 'report',
+                      timestamp: typeof timeVal === 'number' ? timeVal : (new Date(timeVal).getTime() || (Date.now() - 3600000)),
+                      title: `${docName}`,
+                      sub: `Uploaded • ${r.uploadedAt || r.date || 'Recent'}`,
+                      color: CYAN,
+                      icon: FileText,
+                    });
+                  });
+
+                  // 3. Billing & Invoices (Exclude auto-generated invoices for appointments to avoid duplicate activity events)
+                  (invoices || []).forEach((i) => {
+                    if (!i) return;
+                    // Skip appointment invoices since the appointment activity already represents the event
+                    if (String(i.id).startsWith('INV-APT-')) return;
+
+                    const invKey = String(i.id);
+                    if (seenActivityKeys.has(invKey)) return;
+                    seenActivityKeys.add(invKey);
+
+                    const timeVal = i.createdAt || i.date || i.issueDate || Date.now() - 7200000;
+                    const isPaid = i.status === 'Paid';
+                    activityList.push({
+                      key: `inv-${invKey}`,
+                      type: 'invoice',
+                      timestamp: typeof timeVal === 'number' ? timeVal : (new Date(timeVal).getTime() || (Date.now() - 7200000)),
+                      title: (i.service || 'Medical Service').split(' ').slice(0, 3).join(' '),
+                      sub: `${i.status || 'Invoice'} • ${i.date || 'Recent'}`,
+                      color: isPaid ? GREEN : ROSE,
+                      icon: CreditCard,
+                    });
+                  });
+
+                  // Sort strictly descending by timestamp (newest first!)
+                  activityList.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+
+                  const recentItems = activityList.slice(0, 4);
+
                   if (recentItems.length === 0) {
                     return (
                       <div style={{ padding: '14px 4px', textAlign: 'center', fontSize: 11, color: '#94A3B8', fontStyle: 'italic', fontFamily: ffMono }}>
@@ -1244,7 +1647,7 @@ const DashboardOverview = () => {
       <motion.div variants={fadeUp} style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box' }}>
         <GCard className="anatomy-card-wrapper" style={{ padding: 14, width: '100%' }}>
           <InteractiveAnatomy
-            onBookAppointment={() => setActiveTab('book')}
+            onBookAppointment={handleBookFromTriage}
             onSubmit={handleBodyMapSubmit}
           />
         </GCard>

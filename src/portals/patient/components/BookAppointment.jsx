@@ -106,11 +106,20 @@ const BookAppointment = () => {
         fetchedAvailabilityIdRef.current = activeDoctorId;
         if (Array.isArray(sched) && sched.length > 0) {
           const daysMap = {
-            Monday: 'Mon', Tuesday: 'Tue', Wednesday: 'Wed',
-            Thursday: 'Thu', Friday: 'Fri', Saturday: 'Sat', Sunday: 'Sun'
+            Monday: 'Mon', monday: 'Mon',
+            Tuesday: 'Tue', tuesday: 'Tue',
+            Wednesday: 'Wed', wednesday: 'Wed',
+            Thursday: 'Thu', thursday: 'Thu',
+            Friday: 'Fri', friday: 'Fri',
+            Saturday: 'Sat', saturday: 'Sat',
+            Sunday: 'Sun', sunday: 'Sun',
+            Mon: 'Mon', Tue: 'Tue', Wed: 'Wed', Thu: 'Thu', Fri: 'Fri', Sat: 'Sat', Sun: 'Sun'
           };
-          const rawDays = [...new Set(sched.map((s) => s.DayOfWeek || s.dayOfWeek).filter(Boolean))];
-          const shortDays = rawDays.map((d) => daysMap[d] || d);
+          const WEEKDAY_ORDER = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+          const rawDays = sched.map((s) => s.DayOfWeek || s.dayOfWeek).filter(Boolean);
+          const shortDays = Array.from(new Set(rawDays.map((d) => daysMap[d] || d))).sort(
+            (a, b) => WEEKDAY_ORDER.indexOf(a) - WEEKDAY_ORDER.indexOf(b)
+          );
           const fee = sched[0]?.ConsultationFee ?? sched[0]?.consultationFee;
           setSelectedDoctor((prev) => {
             if (!prev || (prev.DoctorId || prev.id) !== activeDoctorId) return prev;
@@ -133,9 +142,9 @@ const BookAppointment = () => {
     };
   }, [step, activeDoctorId]);
 
-  // Fetch live 15-minute slots ONLY on Step 2 after BOTH a doctor and a date are selected
+  // Fetch live 15-minute slots after BOTH a doctor and a date are selected (preserve selectedSlot across review steps)
   useEffect(() => {
-    if (step !== 2 || !activeDoctorId || !selectedDate) {
+    if (!activeDoctorId || !selectedDate) {
       setLiveSlots([]);
       setNoSlotsMessage('');
       setSelectedSlot('');
@@ -147,7 +156,6 @@ const BookAppointment = () => {
     const fetchSlots = async () => {
       setIsLoadingSlots(true);
       setNoSlotsMessage('');
-      setSelectedSlot('');
       try {
         const slots = await patientService.getDoctorSlots(activeDoctorId, selectedDate);
         if (!isMounted) return;
@@ -158,7 +166,8 @@ const BookAppointment = () => {
 
         if (processedSlots.length === 0) {
           const doc = selectedDoctorRef.current;
-          const dateObj = new Date(selectedDate + 'T00:00:00');
+          const [y, m, d] = selectedDate.split('-').map(Number);
+          const dateObj = new Date(y, m - 1, d);
           const dayName = dateObj.toLocaleDateString('en-US', { weekday: 'long' });
           const daysAvailable = doc?.availableDays?.join(', ') || 'scheduled weekdays';
           const docLabel = (doc?.name || 'Doctor').replace(/^Dr\.\s*/i, '');
@@ -167,8 +176,14 @@ const BookAppointment = () => {
           );
           setSelectedSlot('');
         } else {
-          const firstAvailable = processedSlots.find(s => !s.isBooked);
-          setSelectedSlot(firstAvailable ? firstAvailable.rawTime : '');
+          // If previous selected slot is not valid for this date, pick the first available
+          setSelectedSlot((prev) => {
+            if (prev && processedSlots.some(s => !s.isBooked && (s.rawTime === prev || s.display12h === prev))) {
+              return prev;
+            }
+            const firstAvailable = processedSlots.find(s => !s.isBooked);
+            return firstAvailable ? firstAvailable.rawTime : '';
+          });
         }
       } catch (err) {
         if (!isMounted) return;
@@ -182,9 +197,10 @@ const BookAppointment = () => {
           status: 'Available'
         }));
         setLiveSlots(fallback);
-        if (fallback.length > 0) {
-          setSelectedSlot(fallback[0].rawTime);
-        }
+        setSelectedSlot((prev) => {
+          if (prev && fallback.some(s => s.rawTime === prev || s.display12h === prev)) return prev;
+          return fallback.length > 0 ? fallback[0].rawTime : '';
+        });
       } finally {
         if (isMounted) setIsLoadingSlots(false);
       }
@@ -195,7 +211,7 @@ const BookAppointment = () => {
     return () => {
       isMounted = false;
     };
-  }, [step, activeDoctorId, selectedDate]);
+  }, [activeDoctorId, selectedDate]);
 
   // Screen flow 1: Only when Step 1 is active, load departments (API 1) once
   useEffect(() => {
@@ -285,6 +301,12 @@ const BookAppointment = () => {
   }, [selectedDepartmentId, departmentsList]);
 
   const filteredDoctors = doctorsList.filter((doc) => {
+    // BUG_052: Filter out test/corrupted doctor profiles with digits or invalid names
+    if (!doc || !doc.name) return false;
+    const cleanDocName = String(doc.name).replace(/^Dr\.\s*/i, '').trim();
+    if (/\d/.test(cleanDocName)) return false;
+    if (!/^[a-zA-Z\s.,'-]+$/.test(cleanDocName)) return false;
+
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase().trim();
     return (
@@ -319,11 +341,39 @@ const BookAppointment = () => {
     setStep(1);
   };
 
-  const handleConfirmBooking = async (e) => {
-    e.preventDefault();
+  const handleProceedToReview = (e) => {
+    if (e && e.preventDefault) e.preventDefault();
     setBookingError('');
+    if (!selectedSlot) {
+      setBookingError('Please select an available appointment time slot.');
+      setStep(2);
+      return;
+    }
     if (!reason.trim()) {
       setBookingError('Please describe your symptom or reason for visit.');
+      return;
+    }
+    if (hasProfile === false) {
+      setBookingError('A completed patient profile is required before booking an appointment.');
+      return;
+    }
+    setStep(4);
+  };
+
+  const handleConfirmBooking = async (e) => {
+    if (e && e.preventDefault) e.preventDefault();
+    if (isSubmitting) return;
+    setBookingError('');
+
+    if (!selectedSlot) {
+      setBookingError('Please select an available time slot.');
+      setStep(2);
+      return;
+    }
+
+    if (!reason.trim()) {
+      setBookingError('Please describe your symptom or reason for visit.');
+      setStep(3);
       return;
     }
 
@@ -335,6 +385,11 @@ const BookAppointment = () => {
     const appointmentDateTime = formatSlotTo24h(selectedDate, selectedSlot);
     const resolvedMode = (VIDEO_CALL_ENABLED && appointmentMode === 'Video Call') ? 'Video Call' : 'In-Person';
     const appointmentType = resolvedMode === 'Video Call' ? 'Video Consultation' : 'OPD';
+
+    // BUG_026 & BUG_041: Accurate consultation fee and OPD location
+    const consultationFeeNum = selectedDoctor.consultationFee || parseFloat(String(selectedDoctor.fee).replace(/[^0-9.]/g, '')) || 300;
+    const consultationFeeDisplay = `₹${consultationFeeNum}`;
+    const opdLocation = selectedDoctor.opdCabin || selectedDoctor.location || 'OPD Suite 201';
 
     setIsSubmitting(true);
     try {
@@ -353,12 +408,13 @@ const BookAppointment = () => {
         doctorSpecialty: selectedDoctor.DepartmentName || selectedDoctor.departmentName || selectedDoctor.specialty,
         doctorAvatar: selectedDoctor.avatar,
         mode: resolvedMode,
-        location: resolvedMode === 'In-Person' ? selectedDoctor.location : 'Telehealth Virtual Suite',
-        fee: selectedDoctor.fee
+        location: resolvedMode === 'In-Person' ? opdLocation : 'Telehealth Virtual Suite',
+        consultationFee: consultationFeeNum,
+        fee: consultationFeeDisplay
       });
 
       setCreatedBooking(newAppt);
-      setStep(4);
+      setStep(5);
     } catch (err) {
       setBookingError(err.message || 'Failed to book appointment. Please verify the time slot and try again.');
     } finally {
@@ -370,7 +426,8 @@ const BookAppointment = () => {
     { num: 1, label: 'Select Doctor' },
     { num: 2, label: 'Date & Slot' },
     { num: 3, label: 'Visit Reason' },
-    { num: 4, label: 'Confirmed' },
+    { num: 4, label: 'Review Details' },
+    { num: 5, label: 'Confirmed' },
   ];
 
   return (
@@ -924,7 +981,7 @@ const BookAppointment = () => {
 
       {/* Step 3: Visit Reason */}
       {step === 3 && selectedDoctor && (
-        <form onSubmit={handleConfirmBooking} className="bg-white p-4 sm:p-8 rounded-2xl border border-slate-200/80 shadow-xs space-y-6">
+        <form onSubmit={handleProceedToReview} className="bg-white p-4 sm:p-8 rounded-2xl border border-slate-200/80 shadow-xs space-y-6">
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
@@ -957,7 +1014,7 @@ const BookAppointment = () => {
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
               {[
-                { mode: 'In-Person', icon: MapPin, subtitle: selectedDoctor.location, isAvailable: true },
+                { mode: 'In-Person', icon: MapPin, subtitle: selectedDoctor.location || 'OPD Suite 201', isAvailable: true },
                 { mode: 'Video Call', icon: Video, subtitle: 'Virtual Room Telehealth', isAvailable: VIDEO_CALL_ENABLED },
               ].map(({ mode, icon: Icon, subtitle, isAvailable }) => {
                 const isSelected = isAvailable && appointmentMode === mode;
@@ -1039,6 +1096,144 @@ const BookAppointment = () => {
             </button>
             <button
               type="submit"
+              disabled={hasProfile === false || !reason.trim()}
+              className="w-full sm:w-auto text-white font-mono font-bold py-3.5 px-8 rounded-full text-[10.5px] uppercase tracking-[0.12em] flex items-center justify-center gap-2 shadow-md cursor-pointer group active:scale-[0.98] disabled:opacity-50"
+              style={{ background: PRIMARY }}
+              onMouseEnter={e => { e.currentTarget.style.background = PRIMARY_DARK; }}
+              onMouseLeave={e => { e.currentTarget.style.background = PRIMARY; }}
+            >
+              CONTINUE TO REVIEW <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Step 4: Appointment Review Screen (BUG_040) */}
+      {step === 4 && selectedDoctor && (
+        <div className="bg-white p-4 sm:p-8 rounded-2xl border border-slate-200/80 shadow-xs space-y-6">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setStep(3)}
+              className="text-[10.5px] font-mono font-bold uppercase tracking-wide flex items-center gap-1 cursor-pointer shrink-0"
+              style={{ color: PRIMARY }}
+            >
+              <ArrowLeft className="w-4 h-4" /> EDIT DETAILS
+            </button>
+            <span
+              className="text-[10px] font-mono font-bold px-3 py-1 rounded-full uppercase tracking-wide"
+              style={{ color: PRIMARY, background: `${PRIMARY}12` }}
+            >
+              REVIEW STEP
+            </span>
+          </div>
+
+          <div>
+            <div className="flex items-center gap-2 mb-1">
+              <span className="text-[9px] font-mono tracking-[0.2em] font-bold uppercase" style={{ color: PRIMARY }}>
+                LUNAR HOSPITALS — STEP 4
+              </span>
+            </div>
+            <h2 className="text-xl sm:text-2xl font-extrabold uppercase tracking-tight" style={{ color: '#0F172A' }}>
+              REVIEW APPOINTMENT DETAILS
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-500 mt-1">
+              Please verify your appointment schedule and consultation details before final confirmation.
+            </p>
+          </div>
+
+          {/* Doctor Profile Banner */}
+          <div className="p-4 sm:p-5 rounded-2xl bg-teal-50/50 border border-teal-200/70 flex items-center gap-4">
+            <img
+              src={selectedDoctor.avatar}
+              alt={selectedDoctor.name}
+              className="w-16 h-16 rounded-2xl object-cover border-2 border-white shadow-xs shrink-0"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="font-extrabold text-base sm:text-lg text-slate-900 truncate">{selectedDoctor.name}</h3>
+                {selectedDoctor.doctorCode && (
+                  <span className="text-[9.5px] font-mono font-bold px-2 py-0.5 rounded bg-white text-teal-800 border border-teal-200 shrink-0">
+                    {selectedDoctor.doctorCode}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs font-bold text-teal-700 mt-0.5">
+                {selectedDoctor.DepartmentName || selectedDoctor.departmentName || selectedDoctor.specialty}
+              </p>
+              <p className="text-[11px] text-slate-500 mt-1">
+                {selectedDoctor.qualification} • {selectedDoctor.experience || `${selectedDoctor.yearsOfExperience || 8} years exp`}
+              </p>
+            </div>
+          </div>
+
+          {/* Detailed Verification Summary Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="p-4 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-1">
+              <span className="text-[9.5px] font-mono font-bold text-slate-400 uppercase tracking-wider block">Doctor Name</span>
+              <span className="text-sm font-bold text-slate-900 block">{selectedDoctor.name}</span>
+            </div>
+
+            <div className="p-4 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-1">
+              <span className="text-[9.5px] font-mono font-bold text-slate-400 uppercase tracking-wider block">Doctor Speciality</span>
+              <span className="text-sm font-bold text-teal-700 block">
+                {selectedDoctor.specialty || selectedDoctor.specialization || selectedDoctor.departmentName || 'General Medicine'}
+              </span>
+            </div>
+
+            <div className="p-4 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-1">
+              <span className="text-[9.5px] font-mono font-bold text-slate-400 uppercase tracking-wider block">Selected Department</span>
+              <span className="text-sm font-bold text-slate-800 block">
+                {selectedDoctor.DepartmentName || selectedDoctor.departmentName || selectedDoctor.specialty || 'General Medicine'}
+              </span>
+            </div>
+
+            <div className="p-4 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-1">
+              <span className="text-[9.5px] font-mono font-bold text-slate-400 uppercase tracking-wider block">Appointment Date</span>
+              <span className="text-sm font-bold text-slate-900 block">{selectedDate}</span>
+            </div>
+
+            <div className="p-4 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-1">
+              <span className="text-[9.5px] font-mono font-bold text-slate-400 uppercase tracking-wider block">Appointment Time</span>
+              <span className="text-sm font-bold text-slate-900 font-mono block">
+                {formatSlotTo12h(selectedSlot)} ({selectedSlot})
+              </span>
+            </div>
+
+            <div className="p-4 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-1">
+              <span className="text-[9.5px] font-mono font-bold text-slate-400 uppercase tracking-wider block">Consultation Fee</span>
+              <span className="text-base font-extrabold text-slate-900 block">
+                {selectedDoctor.fee || `₹${selectedDoctor.consultationFee || 300}`}
+              </span>
+            </div>
+
+            <div className="p-4 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-1">
+              <span className="text-[9.5px] font-mono font-bold text-slate-400 uppercase tracking-wider block">Consultation Mode & Location</span>
+              <span className="text-sm font-semibold text-slate-800 block">
+                {appointmentMode} — {selectedDoctor.opdCabin || selectedDoctor.location || 'OPD Suite 201'}
+              </span>
+            </div>
+
+            <div className="p-4 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-1">
+              <span className="text-[9.5px] font-mono font-bold text-slate-400 uppercase tracking-wider block">Reason for Visit</span>
+              <span className="text-xs text-slate-700 font-medium block truncate" title={reason}>
+                {reason}
+              </span>
+            </div>
+          </div>
+
+          <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => setStep(3)}
+              disabled={isSubmitting}
+              className="w-full sm:w-auto px-6 py-3.5 rounded-full border border-slate-200 text-slate-600 hover:text-slate-900 hover:border-slate-300 hover:bg-slate-50 font-mono font-bold text-[10.5px] uppercase tracking-[0.12em] flex items-center justify-center gap-2 transition-all cursor-pointer bg-white active:scale-[0.98] disabled:opacity-50"
+            >
+              <ArrowLeft className="w-4 h-4" /> BACK / EDIT
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirmBooking}
               disabled={isSubmitting || hasProfile === false}
               className="w-full sm:w-auto text-white font-mono font-bold py-3.5 px-8 rounded-full text-[10.5px] uppercase tracking-[0.12em] flex items-center justify-center gap-2 shadow-md cursor-pointer group active:scale-[0.98] disabled:opacity-50"
               style={{ background: PRIMARY }}
@@ -1057,11 +1252,11 @@ const BookAppointment = () => {
               )}
             </button>
           </div>
-        </form>
+        </div>
       )}
 
-      {/* Step 4: Confirmation */}
-      {step === 4 && createdBooking && (
+      {/* Step 5: Confirmation Slip */}
+      {step === 5 && createdBooking && (
         <div className="bg-white p-5 sm:p-8 rounded-2xl border border-slate-200/80 shadow-xl text-center space-y-6">
           <div
             className="w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center mx-auto"
