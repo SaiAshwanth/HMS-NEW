@@ -132,9 +132,8 @@ export const fetchLandingDoctors = async (departmentId = null) => {
   }
 };
 
-// { all: true } lists every active doctor (no speciality filter); used by the portal booking popup's doctor search
-export const fetchDoctorsBySpecialization = async (specialization, { all = false } = {}) => {
-  if (!all && (!specialization || !String(specialization).trim())) {
+export const fetchDoctorsBySpecialization = async (specialization) => {
+  if (!specialization || !String(specialization).trim()) {
     return [];
   }
 
@@ -149,7 +148,9 @@ export const fetchDoctorsBySpecialization = async (specialization, { all = false
     } else {
       try {
         const response = await axiosInstance.get('/doctors', {
-          params: all ? {} : { specialization: String(specialization).trim() },
+          params: {
+            specialization: String(specialization).trim(),
+          },
           timeout: 8000,
         });
         rawList = response.data?.data || [];
