@@ -81,7 +81,7 @@ const splitDateTime = (value) => {
 
 // One appointment's details, loaded with GET /admin/appointments/:id when a row is clicked.
 // Reads camelCase or PascalCase fields, since the API's exact naming may differ; empty fields are left out.
-const AppointmentDetailModal = ({ appointmentId, onClose }) => {
+export const AppointmentDetailModal = ({ appointmentId, onClose }) => {
   const [apt, setApt] = useState(null);
   const [error, setError] = useState('');
 
@@ -234,7 +234,7 @@ const AppointmentDetailModal = ({ appointmentId, onClose }) => {
 // Every appointment, server-paged. Same layout, metric cards, filter panel and table as the Super Admin
 // "OPD & Specialist Consultation Tokens" page, on the Admin APIs (GET /admin/appointments, /:id, PATCH /:id/...).
 export const AdminAppointmentsView = () => {
-  const { setIsBookingModalOpen, appointmentsVersion, doctors = [], showToast, logAudit } = useAdmin();
+  const { setIsBookingModalOpen, appointmentsVersion, setAppointmentsVersion, appointmentCounts, doctors = [], showToast, logAudit } = useAdmin();
   const [searchQuery, setSearchQuery] = useState(''); // local: each page searches on its own
   const [status, setStatus] = useState('');
   const [doctorId, setDoctorId] = useState('');
@@ -279,17 +279,14 @@ export const AdminAppointmentsView = () => {
     if (!loading && currentPage > totalPages) setCurrentPage(totalPages);
   }, [loading, totalPages, currentPage]);
 
-  // Metric cards, counted from the current page of results (as the Super Admin page does)
-  const metrics = useMemo(() => {
-    const count = (s) => appointments.filter((a) => statusKey(a.status) === s).length;
-    return {
-      total: appointments.length,
-      scheduled: count('scheduled'),
-      inConsultation: count('in consultation'),
-      completed: count('completed'),
-      cancelled: count('cancelled'),
-    };
-  }, [appointments]);
+  // Metric cards: hospital-wide totals from the server (not just this page); "Scheduled" = Scheduled + Booked + Rescheduled
+  const metrics = {
+    total: appointmentCounts.total,
+    scheduled: appointmentCounts.upcoming,
+    inConsultation: appointmentCounts.inConsultation,
+    completed: appointmentCounts.completed,
+    cancelled: appointmentCounts.cancelled,
+  };
 
   const hasFilters = searchQuery || status || doctorId || fromDate || toDate;
   const clearFilters = () => {
@@ -358,12 +355,13 @@ export const AdminAppointmentsView = () => {
     }
     try {
       const res = await adminService.updateAppointmentStatus(apt.appointmentId, newStatus);
-      showToast('Status Updated', res?.message || `Appointment #${apt.appointmentId} marked as ${newStatus}.`);
+      showToast('Status Updated', res?.message || res?.Message || res?.data?.Message || `Appointment #${apt.appointmentId} marked as ${newStatus}.`);
       logAudit('Appointment', 'Appointment Status Updated', `Set appointment #${apt.appointmentId} to ${newStatus}.`);
+      setAppointmentsVersion((v) => v + 1); // list, counts, sidebar badge and notifications all reload
     } catch (err) {
       showToast('Action Failed', extractApiError(err, `Could not mark the appointment as ${newStatus}.`).message, 'warning');
+      reload();
     }
-    reload();
   };
 
   const metricCards = [
@@ -662,7 +660,8 @@ export const AdminAppointmentsView = () => {
                               <Eye className="w-3.5 h-3.5" />
                             </button>
 
-                            {!isClosed && (
+                            {/* Backend rules: In Consultation can only be Completed; closed ones allow nothing */}
+                            {!isClosed && !isInConsultation && (
                               <button
                                 onClick={() => setRescheduleTarget(apt)}
                                 className="p-1.5 text-teal-700 hover:text-teal-900 hover:bg-teal-50 rounded-md transition-colors cursor-pointer"
@@ -681,7 +680,7 @@ export const AdminAppointmentsView = () => {
                               </button>
                             )}
 
-                            {!isClosed && (
+                            {!isClosed && !isInConsultation && (
                               <button
                                 onClick={() => handleOpenCancelModal(apt)}
                                 className="px-2 py-1 text-[11px] font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-md transition-colors cursor-pointer"

@@ -1,4 +1,6 @@
 import axiosInstance from '../../../axios/axios';
+import { formatDoctorDisplayName } from '../../../utils/format.jsx';
+import { savePatientEmergencyContact } from '../../../utils/patientEmergencyCache.js';
 
 /**
  * Extract error message and inline validation errors from CareSphere API responses.
@@ -26,13 +28,15 @@ export const extractApiError = (error, defaultMessage = 'An error occurred. Plea
   }
 
   if (status === 401) {
-    message = data?.message || data?.Message || 'Invalid username/email or password.';
+    message = data?.message || data?.Message || 'Authentication required / Invalid or expired token.';
   } else if (status === 403) {
-    message = data?.message || data?.Message || 'Your account is inactive or access is forbidden.';
+    message = data?.message || data?.Message || 'Only Patient users can perform this action / Access forbidden.';
+  } else if (status === 404) {
+    message = data?.message || data?.Message || 'Appointment or requested resource not found.';
   } else if (status === 423) {
     message = data?.message || data?.Message || 'Your account is locked. Please contact support.';
   } else if (status === 409) {
-    message = data?.message || data?.Message || 'An account with these details already exists.';
+    message = data?.message || data?.Message || 'Conflict occurred. Please select another slot or try again.';
   }
 
   if (!error.response && (error.code === 'ERR_NETWORK' || error.message?.includes('Network Error'))) {
@@ -94,6 +98,87 @@ export const formatAppointmentDateTime = (isoString) => {
   };
 };
 
+/**
+ * Normalizes doctor object returned by API 2: GET /patient-appointments/doctors
+ */
+export const normalizeDoctor = (d) => {
+  if (!d) return null;
+  const id = Number(d.DoctorId ?? d.id ?? 0);
+  const firstName = (d.FirstName || d.firstName || d.first_name || '').trim();
+  const lastName = (d.LastName || d.lastName || d.last_name || '').trim();
+  const rawName = (firstName || lastName)
+    ? `${firstName} ${lastName}`.trim()
+    : (d.DoctorName || d.name || `Doctor #${id}`);
+  const name = formatDoctorDisplayName ? formatDoctorDisplayName(rawName) : (rawName.startsWith('Dr.') ? rawName : `Dr. ${rawName}`);
+
+  const departmentId = d.DepartmentId !== undefined && d.DepartmentId !== null
+    ? Number(d.DepartmentId)
+    : (d.departmentId !== undefined && d.departmentId !== null ? Number(d.departmentId) : null);
+
+  const departmentName = d.DepartmentName || d.departmentName || d.Specialization || d.specialization || d.specialty || 'General Medicine';
+
+  const years = d.YearsOfExperience ?? d.yearsOfExperience ?? d.experience ?? 0;
+  const experienceStr = typeof years === 'number'
+    ? `${years} years`
+    : (String(years).toLowerCase().includes('year') ? years : `${years} years`);
+
+  const feeNum = d.ConsultationFee ?? d.consultationFee ?? d.fee ?? 1000;
+  const cleanFeeNum = typeof feeNum === 'number' ? feeNum : (parseFloat(String(feeNum).replace(/[^0-9.]/g, '')) || 1000);
+  const feeDisplay = `₹${cleanFeeNum}`;
+
+  let availableDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+  const rawDays = d.AvailableDays ?? d.availableDays;
+  if (typeof rawDays === 'string' && rawDays.trim()) {
+    availableDays = rawDays.split(',').map((s) => s.trim()).filter(Boolean);
+  } else if (Array.isArray(rawDays) && rawDays.length > 0) {
+    availableDays = rawDays;
+  }
+
+  const genderLower = String(d.Gender || d.gender || '').toLowerCase();
+  const defaultAvatar = genderLower === 'female'
+    ? 'https://images.unsplash.com/photo-1594824813566-8185b378f7d5?auto=format&fit=crop&w=400&q=80'
+    : 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&w=400&q=80';
+  const avatar = d.avatar || d.Avatar || defaultAvatar;
+
+  const opdCabin = d.OpdCabin || d.opdCabin || 'OPD Suite 201';
+  const location = opdCabin ? `${opdCabin}` : 'Main Hospital Campus - OPD Block';
+
+  return {
+    ...d,
+    id,
+    DoctorId: id,
+    doctorId: id,
+    doctorCode: d.DoctorCode || d.doctorCode || `DOC-${String(id).padStart(3, '0')}`,
+    firstName,
+    lastName,
+    name,
+    gender: d.Gender || d.gender || 'Female',
+    qualification: d.Qualification || d.qualification || 'MBBS',
+    departmentId,
+    DepartmentId: departmentId,
+    departmentName,
+    DepartmentName: departmentName,
+    specialty: departmentName,
+    specialization: departmentName,
+    yearsOfExperience: typeof years === 'number' ? years : parseInt(years, 10) || 0,
+    experience: experienceStr,
+    consultationFee: cleanFeeNum,
+    ConsultationFee: cleanFeeNum,
+    fee: feeDisplay,
+    availableDays,
+    availableDaysRaw: typeof rawDays === 'string' ? rawDays : availableDays.join(','),
+    opdStartTime: d.OpdStartTime || d.opdStartTime || '09:00',
+    opdEndTime: d.OpdEndTime || d.opdEndTime || '14:00',
+    opdCabin,
+    dutyStatus: d.DutyStatus || d.dutyStatus || 'On Duty',
+    location,
+    avatar,
+    rating: d.rating ? Number(d.rating) : 4.9,
+    reviews: d.reviews ? Number(d.reviews) : 120,
+    timeSlots: d.timeSlots || ['09:00 AM', '10:00 AM', '11:00 AM', '02:00 PM', '04:00 PM']
+  };
+};
+
 export const patientService = {
   /**
    * Step 1: Register Patient (Landing page self-registration: no token; SuperAdmin console: SuperAdmin token)
@@ -102,20 +187,36 @@ export const patientService = {
    */
   register: async (registrationData) => {
     try {
+      const fullName = registrationData.fullName?.trim() || '';
+      const firstName =
+        registrationData.firstName?.trim() ||
+        (fullName ? fullName.split(/\s+/)[0] : '');
+      const lastName =
+        registrationData.lastName !== undefined && registrationData.lastName !== null
+          ? String(registrationData.lastName).trim()
+          : (fullName ? fullName.split(/\s+/).slice(1).join(' ').trim() : '');
+      const cleanPhone = String(registrationData.phone || '').replace(/\D/g, '').slice(-10);
+      const cleanRelativePhone = String(registrationData.relativePhone || '').replace(/\D/g, '').slice(-10);
+      const relativeName = registrationData.relativeName?.trim() || '';
+      const relativeRelationship =
+        registrationData.relativeRelationship?.trim() || registrationData.relationship?.trim() || '';
+
       const payload = {
         username: registrationData.username?.trim(),
         password: registrationData.password,
         email: registrationData.email?.trim(),
-        fullName: registrationData.fullName?.trim(),
+        firstName: firstName || undefined,
+        lastName: lastName || undefined,
+        fullName: fullName || [firstName, lastName].filter(Boolean).join(' '),
         gender: registrationData.gender,
         dateOfBirth: registrationData.dateOfBirth || registrationData.dob,
-        phone: registrationData.phone?.trim(),
+        phone: cleanPhone || registrationData.phone?.trim(),
         address: registrationData.address?.trim(),
-        bloodGroup: registrationData.bloodGroup && registrationData.bloodGroup !== 'Not Tested' ? registrationData.bloodGroup : null,
+        bloodGroup: registrationData.bloodGroup && registrationData.bloodGroup !== 'Not Tested' && registrationData.bloodGroup !== 'Unknown / Not Tested' ? registrationData.bloodGroup : null,
         allergies: registrationData.allergies ? (Array.isArray(registrationData.allergies) ? registrationData.allergies.join(', ') : registrationData.allergies) : null,
-        relativeName: registrationData.relativeName?.trim(),
-        relativeRelationship: registrationData.relativeRelationship?.trim() || registrationData.relationship?.trim(),
-        relativePhone: registrationData.relativePhone?.trim(),
+        relativeName,
+        relativeRelationship,
+        relativePhone: cleanRelativePhone || registrationData.relativePhone?.trim(),
         department: registrationData.department || undefined,
         doctorId: registrationData.doctorId ? Number(registrationData.doctorId) : undefined,
         admissionType: registrationData.admissionType || undefined,
@@ -128,12 +229,25 @@ export const patientService = {
         const rawUser = sessionStorage.getItem('authUser');
         const user = rawUser ? JSON.parse(rawUser) : null;
         isSuperAdmin = user?.role === 'super_admin' || user?.role === 'superadmin';
-      } catch {}
+      } catch { }
 
       // For public self-registration, do not send Authorization header
       const config = isSuperAdmin ? {} : { skipAuth: true, headers: { Authorization: '' } };
 
       const response = await axiosInstance.post('/patient-auth/register', payload, config);
+      const respData = response.data?.data || response.data || {};
+      savePatientEmergencyContact({
+        userId: respData.UserId || respData.userId,
+        patientId: respData.PatientId || respData.patientId,
+        patientMRN: respData.PatientMRN || respData.patientMRN || respData.mrn,
+        username: payload.username,
+        email: payload.email,
+        phone: payload.phone,
+        fullName: payload.fullName,
+        relativeName: payload.relativeName,
+        relativeRelationship: payload.relativeRelationship,
+        relativePhone: payload.relativePhone,
+      });
       return response.data;
     } catch (error) {
       throw extractApiError(error, 'Patient registration failed.');
@@ -158,13 +272,42 @@ export const patientService = {
   },
 
   /**
+   * Step 2b: Forgot Password Request
+   * POST /patient-auth/forgot-password or /auth/forgot-password
+   * @param {string} email
+   */
+  forgotPassword: async (email) => {
+    try {
+      const response = await axiosInstance.post(
+        '/patient-auth/forgot-password',
+        { email: email?.trim() },
+        { skipAuth: true }
+      );
+      return response.data;
+    } catch (error) {
+      // Fallback to unified auth/forgot-password
+      try {
+        const fallbackRes = await axiosInstance.post(
+          '/auth/forgot-password',
+          { email: email?.trim() },
+          { skipAuth: true }
+        );
+        return fallbackRes.data;
+      } catch {
+        throw extractApiError(error, 'Unable to send reset link. Please verify your email and try again.');
+      }
+    }
+  },
+
+  /**
    * Step 3: Get Patient Profile
    * GET /patient-profile
    * Auth: Patient Bearer token
    */
-  getProfile: async () => {
+  getProfile: async (options = {}) => {
     try {
-      const response = await axiosInstance.get('/patient-profile');
+      const config = options?.force ? { forceRefresh: true } : {};
+      const response = await axiosInstance.get('/patient-profile', config);
       return response.data;
     } catch (error) {
       throw extractApiError(error, 'Failed to fetch patient profile.');
@@ -175,25 +318,38 @@ export const patientService = {
    * Step 4: Update Patient Profile
    * PUT /patient-profile
    * Auth: Patient Bearer token
-   * Body: fullName, gender, dateOfBirth, phone, email, address, bloodGroup, height, weight, allergies, relativeName, relativeRelationship, relativePhone
+   * Body: firstName, lastName, fullName, gender, dateOfBirth, phone, email, address, bloodGroup, height, weight, allergies, relativeName, relativeRelationship, relativePhone
    */
   updateProfile: async (profileData) => {
     try {
-      const fullName = (profileData.fullName || `${profileData.firstName || ''} ${profileData.lastName || ''}`.trim()) || '';
+      const firstName = (
+        profileData.firstName ||
+        (profileData.fullName ? profileData.fullName.trim().split(' ')[0] : '') ||
+        ''
+      ).trim();
+
+      const lastName = profileData.lastName !== undefined && profileData.lastName !== null
+        ? String(profileData.lastName).trim()
+        : (profileData.fullName ? profileData.fullName.trim().split(' ').slice(1).join(' ').trim() : '');
+
+      const fullName = (profileData.fullName || `${firstName} ${lastName}`.trim()) || firstName;
+
       const payload = {
+        firstName,
+        lastName: lastName || null,
         fullName,
         gender: profileData.gender || 'Male',
         dateOfBirth: profileData.dateOfBirth || profileData.dob,
-        phone: profileData.phone?.trim() || '',
+        phone: (profileData.phone || '').trim(),
         email: profileData.email ? profileData.email.trim() : null,
-        address: profileData.address?.trim() || '',
-        bloodGroup: profileData.bloodGroup && profileData.bloodGroup !== 'Not Tested' ? profileData.bloodGroup : null,
+        address: (profileData.address || '').trim(),
+        bloodGroup: profileData.bloodGroup && profileData.bloodGroup !== 'Not Tested' ? profileData.bloodGroup : 'O+',
         height: profileData.height !== undefined && profileData.height !== null && profileData.height !== '' ? Number(profileData.height) : null,
         weight: profileData.weight !== undefined && profileData.weight !== null && profileData.weight !== '' ? Number(profileData.weight) : null,
         allergies: profileData.allergies ? (Array.isArray(profileData.allergies) ? profileData.allergies.join(', ') : profileData.allergies) : null,
-        relativeName: profileData.relativeName || profileData.emergencyName || null,
-        relativeRelationship: profileData.relativeRelationship || profileData.emergencyRelation || null,
-        relativePhone: profileData.relativePhone || profileData.emergencyPhone || null
+        relativeName: (profileData.relativeName || profileData.emergencyName || '').trim() || null,
+        relativeRelationship: (profileData.relativeRelationship || profileData.emergencyRelation || '').trim() || null,
+        relativePhone: String(profileData.relativePhone || profileData.emergencyPhone || '').replace(/\D/g, '').slice(-10) || null
       };
 
       const response = await axiosInstance.put('/patient-profile', payload);
@@ -212,16 +368,85 @@ export const patientService = {
   },
 
   /**
+   * API 1: Get Departments that have doctors (A to Z)
+   * GET /api/v1/patient-appointments/doctors/departments
+   * Auth: Patient Bearer token
+   */
+  getDoctorDepartments: async (options = {}) => {
+    try {
+      const config = options?.force ? { forceRefresh: true } : {};
+      const response = await axiosInstance.get('/patient-appointments/doctors/departments', config);
+      return response.data;
+    } catch (error) {
+      throw extractApiError(error, 'Failed to fetch departments.');
+    }
+  },
+
+  getDepartments: async (options = {}) => {
+    return patientService.getDoctorDepartments(options);
+  },
+
+  /**
+   * API 2: Get Doctors (all, or filtered by departmentId)
+   * GET /api/v1/patient-appointments/doctors?departmentId=1&page=1
+   * Auth: Patient Bearer token
+   * @param {Object} params { departmentId, page = 1, pageSize = 10, force }
+   */
+  getDoctors: async (params = {}) => {
+    try {
+      const queryParams = {};
+      if (
+        params.departmentId !== undefined &&
+        params.departmentId !== null &&
+        params.departmentId !== '' &&
+        params.departmentId !== 'All' &&
+        params.departmentId !== 'all'
+      ) {
+        const numId = Number(params.departmentId);
+        if (!isNaN(numId)) {
+          queryParams.departmentId = numId;
+        }
+      }
+
+      if (params.page !== undefined && params.page !== null) {
+        const pageNum = Number(params.page);
+        if (!isNaN(pageNum) && pageNum >= 1) {
+          queryParams.page = pageNum;
+        }
+      }
+
+      if (params.pageSize !== undefined && params.pageSize !== null) {
+        const pageSizeNum = Number(params.pageSize);
+        if (!isNaN(pageSizeNum) && pageSizeNum >= 1 && pageSizeNum <= 100) {
+          queryParams.pageSize = pageSizeNum;
+        }
+      }
+
+      const response = await axiosInstance.get('/patient-appointments/doctors', {
+        params: queryParams,
+        ...(params.force ? { forceRefresh: true } : {})
+      });
+      return response.data;
+    } catch (error) {
+      throw extractApiError(error, 'Failed to fetch doctors.');
+    }
+  },
+
+  /**
    * Step 4: Book an Appointment
    * POST /api/v1/patient-appointments
-   * @param {Object} bookingData { doctorId, appointmentDateTime, reason }
+   * @param {Object} bookingData { doctorId, appointmentDateTime, reason, appointmentType, departmentId, specialization }
    */
-  bookAppointment: async ({ doctorId, appointmentDateTime, reason }) => {
+  bookAppointment: async ({ doctorId, appointmentDateTime, reason, appointmentType = 'OPD', departmentId, specialization }) => {
     try {
       const payload = {
         doctorId: Number(doctorId),
         appointmentDateTime, // Expected format: "YYYY-MM-DDTHH:mm"
-        reason: reason?.trim() || ''
+        appointmentType: appointmentType || 'OPD',
+        reason: reason?.trim() || '',
+        ...(departmentId !== undefined && departmentId !== null && !isNaN(Number(departmentId))
+          ? { departmentId: Number(departmentId) }
+          : {})
       };
 
       const response = await axiosInstance.post('/api/v1/patient-appointments', payload);
@@ -235,9 +460,10 @@ export const patientService = {
    * Step 5: List My Appointments
    * GET /api/v1/patient-appointments
    */
-  getAppointments: async () => {
+  getAppointments: async (options = {}) => {
     try {
-      const response = await axiosInstance.get('/api/v1/patient-appointments');
+      const config = options?.force ? { forceRefresh: true } : {};
+      const response = await axiosInstance.get('/api/v1/patient-appointments', config);
       return response.data;
     } catch (error) {
       throw extractApiError(error, 'Failed to fetch appointments.');
@@ -251,10 +477,74 @@ export const patientService = {
    */
   cancelAppointment: async (appointmentId) => {
     try {
-      const response = await axiosInstance.patch(`/api/v1/patient-appointments/${appointmentId}/cancel`);
+      const cleanId = String(appointmentId).replace(/^APT-/i, '');
+      const response = await axiosInstance.patch(`/api/v1/patient-appointments/${cleanId}/cancel`);
       return response.data;
     } catch (error) {
       throw extractApiError(error, 'Failed to cancel appointment.');
+    }
+  },
+
+  /**
+   * Step 7: Reschedule an Appointment
+   * PATCH /api/v1/patient-appointments/{appointmentId}/reschedule
+   * @param {number|string} appointmentId
+   * @param {string} newAppointmentDateTime - Format: "YYYY-MM-DDTHH:mm" (e.g. "2026-11-23T10:00")
+   */
+  rescheduleAppointment: async (appointmentId, newAppointmentDateTime) => {
+    try {
+      const cleanId = String(appointmentId).replace(/^APT-/i, '');
+      const response = await axiosInstance.patch(`/api/v1/patient-appointments/${cleanId}/reschedule`, {
+        newAppointmentDateTime
+      });
+      return response.data;
+    } catch (error) {
+      throw extractApiError(error, 'Failed to reschedule appointment.');
+    }
+  },
+
+  /**
+   * Get 15-minute slots for a doctor on a specific date
+   * GET /api/v1/doctor-availability/:doctorId/slots?date=YYYY-MM-DD
+   * @param {number|string} doctorId
+   * @param {string} date - "YYYY-MM-DD" or "DD/MM/YYYY"
+   * @returns {Promise<Array<{SlotTime: string, SlotStatus: 'Available'|'Booked'}>>}
+   */
+  getDoctorSlots: async (doctorId, date) => {
+    try {
+      const response = await axiosInstance.get(`/doctor-availability/${encodeURIComponent(doctorId)}/slots`, {
+        params: { date }
+      });
+      return Array.isArray(response.data?.data) ? response.data.data : [];
+    } catch (error) {
+      if (error?.response?.status === 404) {
+        // Doctor is not available on selected date
+        return [];
+      }
+      if (error?.response?.status === 403) {
+        const customErr = new Error('Doctor slots endpoint requires patient access permissions (HTTP 403).');
+        customErr.status = 403;
+        throw customErr;
+      }
+      throw extractApiError(error, 'Failed to fetch doctor availability slots.');
+    }
+  },
+
+  /**
+   * Get doctor weekly availability schedule
+   * GET /api/v1/doctor-availability/:doctorId
+   * @param {number|string} doctorId
+   * @returns {Promise<Array>} List of weekly working schedule rows
+   */
+  getDoctorAvailability: async (doctorId) => {
+    try {
+      const response = await axiosInstance.get(`/doctor-availability/${encodeURIComponent(doctorId)}`);
+      return Array.isArray(response.data?.data) ? response.data.data : [];
+    } catch (error) {
+      if (error?.response?.status === 404) {
+        return [];
+      }
+      throw extractApiError(error, 'Failed to fetch doctor schedule.');
     }
   },
 
@@ -276,9 +566,10 @@ export const patientService = {
    * Step 9: List My Documents
    * GET /api/v1/patient-documents
    */
-  getDocuments: async () => {
+  getDocuments: async (options = {}) => {
     try {
-      const response = await axiosInstance.get('/api/v1/patient-documents');
+      const config = options?.force ? { forceRefresh: true } : {};
+      const response = await axiosInstance.get('/api/v1/patient-documents', config);
       return response.data;
     } catch (error) {
       throw extractApiError(error, 'Failed to fetch documents.');
@@ -315,6 +606,21 @@ export const patientService = {
       return { blob, objectUrl };
     } catch (error) {
       throw extractApiError(error, 'Failed to download document file.');
+    }
+  },
+
+  /**
+   * Step 12: Delete a Document
+   * DELETE /api/v1/patient-documents/{documentId}
+   * @param {number|string} documentId
+   */
+  deleteDocument: async (documentId) => {
+    try {
+      const cleanId = String(documentId).replace(/^DOC-/i, '');
+      const response = await axiosInstance.delete(`/api/v1/patient-documents/${encodeURIComponent(cleanId)}`);
+      return response.data;
+    } catch (error) {
+      throw extractApiError(error, 'Failed to delete document.');
     }
   }
 };

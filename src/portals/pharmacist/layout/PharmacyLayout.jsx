@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Sidebar, MobileSidebar } from './Sidebar';
 import { PharmacyHeader } from './PharmacyHeader';
 import { usePharmacyStore } from '../store/pharmacyStore';
@@ -8,6 +8,13 @@ export const PharmacyLayout = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const finishLoading = usePharmacyStore((s) => s.finishLoading);
   const location = useLocation();
+  const navigate = useNavigate();
+
+  // Pages opened with an instruction ("open this medicine", "create a PO for this") read it once
+  // when they load. The browser keeps it on refresh, so clear it — otherwise F5 reopens what was closed.
+  useEffect(() => {
+    if (location.state) navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+  }, [location, navigate]);
 
   useEffect(() => {
     const t = setTimeout(finishLoading, 450);

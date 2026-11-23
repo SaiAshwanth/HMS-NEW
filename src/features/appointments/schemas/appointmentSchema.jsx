@@ -11,8 +11,8 @@ export const appointmentSchema = z.object({
     .refine((val) => {
       const today = getTodayDateString();
       return val >= today;
-    }, 'Appointment date must be today or in the future'),
-  timeSlot: z.string().min(1, 'Please select a time slot'),
+    }, 'Appointment date cannot be in the past'),
+  timeSlot: z.string().min(1, 'Please select a consultation time slot'),
   patientName: z
     .string()
     .min(2, 'Full name must be at least 2 characters')
@@ -47,3 +47,5 @@ export const appointmentSchema = z.object({
     .or(z.literal('')),
   isFirstVisit: z.boolean().default(true),
 });
+
+

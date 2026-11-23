@@ -36,38 +36,52 @@ export const formatSpecialityDoctorError = (error, fallbackMsg) => {
 };
 
 /**
- * API 1 – Get Specialities
- * GET /doctors/specializations
+ * API 1 – Get Specialities / Departments
+ * Public: Built from landing-doctors response (DepartmentId + DepartmentName).
+ * SuperAdmin / Admin token: GET /doctors/departments
  *
- * Returns each speciality once, sorted A-Z.
- * Each string in `data` is one dropdown option.
+ * Returns each department once, sorted A-Z.
  *
- * @returns {Promise<string[]>} List of specialities
+ * @returns {Promise<string[]>} List of departments
  */
 export const fetchSpecializations = async () => {
+  const token = typeof window !== 'undefined' ? sessionStorage.getItem('authToken') : null;
+
   try {
-    const response = await axiosInstance.get('/doctors/specializations');
-    const rawData = response.data?.data;
+    let rawData = [];
+    if (token) {
+      try {
+        const response = await axiosInstance.get('/doctors/departments');
+        rawData = response.data?.data || [];
+      } catch (_) {
+        // Fallback to public landing-doctors if 403 or unavailable
+        rawData = await fetchLandingDoctors();
+      }
+    } else {
+      rawData = await fetchLandingDoctors();
+    }
 
     if (!Array.isArray(rawData)) {
       return [];
     }
 
-    // Display each speciality only once, preserving order returned by the API
     const seen = new Set();
-    const uniqueSpecialities = [];
+    const uniqueDepartments = [];
 
     for (const item of rawData) {
-      const name = typeof item === 'string' ? item.trim() : String(item?.specialization || item?.name || '').trim();
+      const name =
+        typeof item === 'string'
+          ? item.trim()
+          : String(item?.DepartmentName || item?.departmentName || item?.specialization || item?.name || '').trim();
       if (name && !seen.has(name)) {
         seen.add(name);
-        uniqueSpecialities.push(name);
+        uniqueDepartments.push(name);
       }
     }
 
-    return uniqueSpecialities;
+    return uniqueDepartments.sort((a, b) => a.localeCompare(b));
   } catch (error) {
-    throw formatSpecialityDoctorError(error, 'Failed to load specialities from backend.');
+    throw formatSpecialityDoctorError(error, 'Failed to load departments.');
   }
 };
 
@@ -93,27 +107,61 @@ export const fetchDepartments = async () => {
  * API 2 – Get Doctors by Speciality
  * GET /doctors?specialization=<selected speciality>
  *
- * Query param `specialization`: exact speciality text, URL-encoded automatically by Axios params.
- * Note: Do NOT send `page` or `pageSize` parameters, so the full list comes back.
- * Only active doctors returned.
- *
- * @param {string} specialization
- * @returns {Promise<Array<{DoctorId: number|string, DoctorName: string, Specialization: string, ConsultationFee?: number, AvailableDays?: string, ShiftTime?: string}>>}
+ * @param {number|string|null} [departmentId] - Optional numeric department filter
+ * @returns {Promise<Array<{DoctorId: number, DoctorName: string, DepartmentId: number, DepartmentName: string}>>}
  */
-export const fetchDoctorsBySpecialization = async (specialization) => {
-  if (!specialization || !String(specialization).trim()) {
-    return [];
+export const fetchLandingDoctors = async (departmentId = null) => {
+  const params = {};
+  if (departmentId !== null && departmentId !== undefined && departmentId !== 'All') {
+    const num = Number(departmentId);
+    if (!isNaN(num) && num > 0) {
+      params.departmentId = num;
+    }
   }
 
   try {
-    // Axios params automatically handles URL encoding for special characters such as '&' and spaces
-    const response = await axiosInstance.get('/doctors', {
-      params: {
-        specialization: String(specialization).trim(),
-      },
+    const response = await axiosInstance.get('/patient-appointments/landing-doctors', {
+      params: Object.keys(params).length > 0 ? params : undefined,
+      skipAuth: true,
+      headers: { Authorization: '' },
+      timeout: 8000,
     });
+    return response.data?.data || [];
+  } catch (error) {
+    throw formatSpecialityDoctorError(error, 'Failed to load landing doctors.');
+  }
+};
 
-    const rawList = response.data?.data;
+// { all: true } lists every active doctor (no speciality filter); used by the portal booking popup's doctor search
+export const fetchDoctorsBySpecialization = async (specialization, { all = false } = {}) => {
+  if (!all && (!specialization || !String(specialization).trim())) {
+    return [];
+  }
+
+  const token = typeof window !== 'undefined' ? sessionStorage.getItem('authToken') : null;
+
+  try {
+    let rawList = [];
+
+    // If unauthenticated (landing page visitor), directly use public landing-doctors endpoint
+    if (!token) {
+      rawList = await fetchLandingDoctors(specialization);
+    } else {
+      try {
+        const response = await axiosInstance.get('/doctors', {
+          params: all ? {} : { specialization: String(specialization).trim() },
+          timeout: 8000,
+        });
+        rawList = response.data?.data || [];
+      } catch (err) {
+        if (err.response?.status === 403 || err.response?.status === 401) {
+          rawList = await fetchLandingDoctors(specialization);
+        } else {
+          throw err;
+        }
+      }
+    }
+
     if (!Array.isArray(rawList)) {
       return [];
     }
@@ -155,6 +203,7 @@ export default {
   fetchSpecializations,
   fetchDepartments,
   fetchDoctorsBySpecialization,
+  fetchLandingDoctors,
   formatSpecialityDoctorError,
 };
 

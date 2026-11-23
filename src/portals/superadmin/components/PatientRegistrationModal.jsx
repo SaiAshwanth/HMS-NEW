@@ -1276,7 +1276,7 @@
 //                   onChange={(e) => {
 //                     setFirstName(e.target.value);
 //                     if (errors.firstName) setErrors((prev) => ({ ...prev, firstName: '' }));
-                    
+
 //                   }}
 //                   className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
 //                     errors.firstName
@@ -2680,7 +2680,7 @@
 //                   onChange={(e) => {
 //                     setFirstName(e.target.value);
 //                     if (errors.firstName) setErrors((prev) => ({ ...prev, firstName: '' }));
-                    
+
 //                   }}
 //                   className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.firstName ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
 //                     }`}
@@ -2749,7 +2749,7 @@
 //                   onChange={(digits) => {
 //                     setPhone(digits);
 //                     if (errors.phone) setErrors((prev) => ({ ...prev, phone: '' }));
-                    
+
 //                   }}
 //                   error={errors.phone || (patientExists ? patientMsg : '')}
 //                   bgClassName="bg-white"
@@ -3130,7 +3130,7 @@
 
 
 
-​import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   User,
@@ -3349,6 +3349,14 @@ const checkDuplicateFromPatientLists = async (
 // ---------------------------------------------------------
 
 export const PatientRegistrationModal = () => {
+  // Names take letters and spaces only; a blocked character shows a hint under that field
+  const [nameHint, setNameHint] = useState('');
+  const onlyLetters = (field, value) => {
+    const clean = lettersOnly(value);
+    setNameHint((h) => (clean !== value ? field : h === field ? '' : h));
+    return clean;
+  };
+
   const {
     isPatientModalOpen,
     setIsPatientModalOpen,
@@ -4177,16 +4185,16 @@ export const PatientRegistrationModal = () => {
                   placeholder="e.g. Ramesh"
                   value={firstName}
                   onChange={event => {
-                    setFirstName(lettersOnly(event.target.value));
+                    setFirstName(onlyLetters('firstName', event.target.value));
                     clearServerError('firstName');
                     clearServerError('general');
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.firstName || duplicateMsg
-                      ? 'border-rose-400 bg-rose-50/20'
-                      : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.firstName || duplicateMsg
+                    ? 'border-rose-400 bg-rose-50/20'
+                    : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
+                {nameHint === 'firstName' && <p className="text-[11px] text-amber-600 mt-1">Only letters and spaces are allowed in names.</p>}
                 {(errors.firstName || duplicateMsg) && (
                   <p className="text-[11px] text-rose-500 mt-1">
                     {errors.firstName || duplicateMsg}
@@ -4204,9 +4212,10 @@ export const PatientRegistrationModal = () => {
                   name="lastName"
                   placeholder="e.g. Sharma"
                   value={lastName}
-                  onChange={event => setLastName(lettersOnly(event.target.value))}
+                  onChange={event => setLastName(onlyLetters('lastName', event.target.value))}
                   className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
                 />
+                {nameHint === 'lastName' && <p className="text-[11px] text-amber-600 mt-1">Only letters and spaces are allowed in names.</p>}
               </div>
 
               {/* Gender */}
@@ -4244,11 +4253,10 @@ export const PatientRegistrationModal = () => {
                     setDob(event.target.value);
                     clearServerError('dob');
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.dob
-                      ? 'border-rose-400 bg-rose-50/20'
-                      : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.dob
+                    ? 'border-rose-400 bg-rose-50/20'
+                    : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
                 {errors.dob && (
                   <p className="text-[11px] text-rose-500 mt-1">{errors.dob}</p>
@@ -4301,11 +4309,10 @@ export const PatientRegistrationModal = () => {
                     setEmail(event.target.value);
                     clearServerError('email');
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.email
-                      ? 'border-rose-400 bg-rose-50/20'
-                      : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.email
+                    ? 'border-rose-400 bg-rose-50/20'
+                    : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
                 {errors.email && (
                   <p className="text-[11px] text-rose-500 mt-1">{errors.email}</p>
@@ -4327,11 +4334,10 @@ export const PatientRegistrationModal = () => {
                     setAddress(event.target.value);
                     clearServerError('address');
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.address
-                      ? 'border-rose-400 bg-rose-50/20'
-                      : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.address
+                    ? 'border-rose-400 bg-rose-50/20'
+                    : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
                 {errors.address && (
                   <p className="text-[11px] text-rose-500 mt-1">{errors.address}</p>
@@ -4366,15 +4372,15 @@ export const PatientRegistrationModal = () => {
                   placeholder="e.g. Sunita Sharma"
                   value={relativeName}
                   onChange={event => {
-                    setRelativeName(lettersOnly(event.target.value));
+                    setRelativeName(onlyLetters('relativeName', event.target.value));
                     clearServerError('relativeName');
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.relativeName
-                      ? 'border-rose-400 bg-rose-50/20'
-                      : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.relativeName
+                    ? 'border-rose-400 bg-rose-50/20'
+                    : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
+                {nameHint === 'relativeName' && <p className="text-[11px] text-amber-600 mt-1">Only letters and spaces are allowed in names.</p>}
                 {errors.relativeName && (
                   <p className="text-[11px] text-rose-500 mt-1">{errors.relativeName}</p>
                 )}
@@ -4594,11 +4600,10 @@ export const PatientRegistrationModal = () => {
                     setChiefComplaint(event.target.value);
                     clearServerError('chiefComplaint');
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.chiefComplaint
-                      ? 'border-rose-400 bg-rose-50/20'
-                      : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.chiefComplaint
+                    ? 'border-rose-400 bg-rose-50/20'
+                    : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
                 {errors.chiefComplaint && (
                   <p className="text-[11px] text-rose-500 mt-1">{errors.chiefComplaint}</p>
@@ -4667,13 +4672,12 @@ export const PatientRegistrationModal = () => {
                       setUsername(event.target.value);
                       clearServerError('username');
                     }}
-                    className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                      errors.username || usernameTaken
-                        ? 'border-rose-400 bg-rose-50/20'
-                        : usernameMsg && !usernameTaken
-                          ? 'border-emerald-500 bg-emerald-50/20 focus:border-emerald-600'
-                          : 'border-slate-200 focus:border-teal-600'
-                    }`}
+                    className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.username || usernameTaken
+                      ? 'border-rose-400 bg-rose-50/20'
+                      : usernameMsg && !usernameTaken
+                        ? 'border-emerald-500 bg-emerald-50/20 focus:border-emerald-600'
+                        : 'border-slate-200 focus:border-teal-600'
+                      }`}
                   />
                   {isCheckingUsername && (
                     <span className="absolute right-3 top-2.5 text-[10px] text-slate-400 animate-pulse">
@@ -4685,9 +4689,8 @@ export const PatientRegistrationModal = () => {
                   <p className="text-[11px] text-rose-500 mt-1">{errors.username}</p>
                 ) : usernameMsg ? (
                   <p
-                    className={`text-[11px] mt-1 font-medium ${
-                      usernameTaken ? 'text-rose-600' : 'text-emerald-600'
-                    }`}
+                    className={`text-[11px] mt-1 font-medium ${usernameTaken ? 'text-rose-600' : 'text-emerald-600'
+                      }`}
                   >
                     {usernameMsg}
                   </p>
@@ -4708,11 +4711,10 @@ export const PatientRegistrationModal = () => {
                     setPassword(event.target.value);
                     clearServerError('password');
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.password
-                      ? 'border-rose-400 bg-rose-50/20'
-                      : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.password
+                    ? 'border-rose-400 bg-rose-50/20'
+                    : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
                 {errors.password && (
                   <p className="text-[11px] text-rose-500 mt-1">{errors.password}</p>
@@ -4733,11 +4735,10 @@ export const PatientRegistrationModal = () => {
                     setConfirmPassword(event.target.value);
                     clearServerError('confirmPassword');
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.confirmPassword
-                      ? 'border-rose-400 bg-rose-50/20'
-                      : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.confirmPassword
+                    ? 'border-rose-400 bg-rose-50/20'
+                    : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
                 {errors.confirmPassword && (
                   <p className="text-[11px] text-rose-500 mt-1">{errors.confirmPassword}</p>

@@ -14,22 +14,22 @@ export const RescheduleModal = ({ appointment, onClose }) => {
   })();
 
   const [selectedDate, setSelectedDate] = useState(tomorrowIso);
-  const [selectedSlot, setSelectedSlot] = useState('10:00 AM - 10:20 AM');
+  const [selectedSlot, setSelectedSlot] = useState('10:00 AM - 10:30 AM');
   const [reason, setReason] = useState('Patient request for morning slot adjustment');
 
   if (!appointment) return null;
 
   const availableSlots = [
-    '09:00 AM - 09:20 AM',
-    '09:30 AM - 09:50 AM',
-    '10:00 AM - 10:20 AM',
-    '10:30 AM - 10:50 AM',
-    '11:00 AM - 11:20 AM',
-    '11:30 AM - 11:50 AM',
-    '04:00 PM - 04:20 PM',
-    '04:30 PM - 04:50 PM',
-    '05:00 PM - 05:20 PM',
-    '05:30 PM - 05:50 PM',
+    '09:00 AM - 09:30 AM',
+    '09:30 AM - 10:00 AM',
+    '10:00 AM - 10:30 AM',
+    '10:30 AM - 11:00 AM',
+    '11:00 AM - 11:30 AM',
+    '11:30 AM - 12:00 PM',
+    '04:00 PM - 04:30 PM',
+    '04:30 PM - 05:00 PM',
+    '05:00 PM - 05:30 PM',
+    '05:30 PM - 06:00 PM',
   ];
 
   const handleSubmit = (e) => {

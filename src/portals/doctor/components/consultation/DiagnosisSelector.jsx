@@ -20,10 +20,10 @@ export const DiagnosisSelector = ({ selectedDiagnoses = [], onChange }) => {
       activeCategory === 'All'
         ? true
         : activeCategory === 'Cardiac'
-        ? d.category.includes('Cardio') || d.category.includes('Ischemic') || d.category.includes('Heart')
-        : activeCategory === 'Vascular'
-        ? d.category.includes('Vascular') || d.category.includes('Hypertension')
-        : d.category.includes('Metabolic') || d.category.includes('Diabetes');
+          ? d.category.includes('Cardio') || d.category.includes('Ischemic') || d.category.includes('Heart')
+          : activeCategory === 'Vascular'
+            ? d.category.includes('Vascular') || d.category.includes('Hypertension')
+            : d.category.includes('Metabolic') || d.category.includes('Diabetes');
 
     return matchesQuery && matchesCategory;
   });
@@ -70,9 +70,6 @@ export const DiagnosisSelector = ({ selectedDiagnoses = [], onChange }) => {
                 exit={{ scale: 0.85, opacity: 0 }}
                 className="inline-flex items-center gap-2 bg-white text-slate-900 border border-teal-200/80 px-3 py-1 rounded-xl text-xs font-semibold shadow-2xs group hover:border-teal-400 transition-all"
               >
-                <span className="font-mono text-[10px] text-teal-800 bg-teal-50 px-1.5 py-0.5 rounded font-black border border-teal-100">
-                  {d.code}
-                </span>
                 <span>{d.name}</span>
                 <button
                   type="button"
@@ -108,11 +105,10 @@ export const DiagnosisSelector = ({ selectedDiagnoses = [], onChange }) => {
                 type="button"
                 key={cat}
                 onClick={() => setActiveCategory(cat)}
-                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
-                  activeCategory === cat
-                    ? 'bg-teal-800 text-white border-teal-800 shadow-2xs'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200/80'
-                }`}
+                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${activeCategory === cat
+                  ? 'bg-teal-800 text-white border-teal-800 shadow-2xs'
+                  : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200/80'
+                  }`}
               >
                 {cat}
               </button>
@@ -131,11 +127,10 @@ export const DiagnosisSelector = ({ selectedDiagnoses = [], onChange }) => {
                 key={d.code}
                 disabled={isSelected}
                 onClick={() => handleAdd(d)}
-                className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition-all text-left flex items-center gap-1.5 cursor-pointer ${
-                  isSelected
-                    ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-60'
-                    : 'bg-white hover:bg-teal-50 hover:border-teal-300 text-slate-700 border-slate-200/80 shadow-2xs hover:shadow-xs'
-                }`}
+                className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition-all text-left flex items-center gap-1.5 cursor-pointer ${isSelected
+                  ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-60'
+                  : 'bg-white hover:bg-teal-50 hover:border-teal-300 text-slate-700 border-slate-200/80 shadow-2xs hover:shadow-xs'
+                  }`}
               >
                 <span className="font-mono font-bold text-slate-500 text-[10px]">{d.code}</span>
                 <span className="truncate max-w-[200px]">{d.name}</span>

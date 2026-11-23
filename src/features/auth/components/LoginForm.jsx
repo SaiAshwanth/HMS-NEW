@@ -4,7 +4,7 @@ import RoleSelector from './RoleSelector';
 import { Link } from 'react-router-dom';
 
 const LoginForm = ({ onSubmit, isLoading, onRoleChange }) => {
-  const [role, setRole] = useState('patient');
+ const [role, setRole] = useState(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);

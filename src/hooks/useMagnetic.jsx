@@ -12,6 +12,8 @@ export function useMagnetic(strength = 0.25) {
         const centerY = top + height / 2;
         const distanceX = (e.clientX - centerX) * strength;
         const distanceY = (e.clientY - centerY) * strength;
+
+        
         setPosition({ x: distanceX, y: distanceY });
     };
     const handleMouseLeave = () => {

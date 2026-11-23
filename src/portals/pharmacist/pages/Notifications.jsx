@@ -52,7 +52,7 @@ export const Notifications = () => {
                 </span>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm text-slate-800">{n.message}</p>
-                  <p className="text-[11px] text-slate-400 mt-1">{formatDateTime(n.timestamp)}</p>
+                  {n.timestamp && <p className="text-[11px] text-slate-400 mt-1">{formatDateTime(n.timestamp)}</p>}
                 </div>
                 {!n.read && (
                   <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); markNotificationRead(n.key); }} className="shrink-0">Mark read</Button>

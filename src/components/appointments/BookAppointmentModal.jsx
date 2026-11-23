@@ -20,10 +20,10 @@ import {
   Sunset,
   AlertCircle,
   Loader2,
-  BadgeAlert,
   ClipboardList,
+  CalendarX,
 } from 'lucide-react';
-import { fetchDepartments, fetchDoctorsBySpecialization } from '../../services/specialityDoctorService.js';
+import { fetchDoctorsBySpecialization, fetchSpecializations } from '../../services/specialityDoctorService.js';
 import { doctorAvailabilityService } from '../../services/doctorAvailabilityService.js';
 import { extractApiError } from '../../portals/superadmin/context/HMSContext.jsx';
 import { formatPersonName, formatDoctorDisplayName } from '../../utils/format.jsx';
@@ -39,6 +39,10 @@ const workingDaysText = (days) => {
 };
 const doctorDays = (doc) => workingDaysText(doc?.AvailableDays ?? doc?.raw?.availableDays ?? doc?.raw?.AvailableDays);
 const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const deptOf = (d) =>
+  String(
+    d?.raw?.departmentName ?? d?.raw?.DepartmentName ?? d?.raw?.Specialization ?? d?.raw?.specialization ?? d?.raw?.Department ?? d?.raw?.department ?? ''
+  ).trim();
 
 // One doctor row in the searchable doctor dropdown: photo, name, credentials, fee and the week's working days
 const DoctorOption = ({ doc, isSelected }) => {
@@ -106,7 +110,12 @@ const addDays = (n) => {
 };
 // "2026-11-17" -> "Tue, 17 Nov 2026"
 const fmtDate = (ymd) =>
-  new Date(`${ymd}T00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+  ymd ? new Date(`${ymd}T00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }) : 'Select date';
+const shortDay = (ymd) => DAY_NAMES[new Date(`${ymd}T00:00`).getDay()].slice(0, 3);
+// "20 Nov" / "Fri, 20 Nov"
+const dayMonth = (ymd) => new Date(`${ymd}T00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+// "09:00" or "1970-01-01T09:00:00Z" -> "09:00"
+const hhmm = (t) => (t ? (String(t).includes('T') ? String(t).slice(11, 16) : String(t).slice(0, 5)) : '');
 // "14:30" -> "02:30 PM", the way the landing page shows slots
 const to12h = (hhmm) => {
   const [h, m] = hhmm.split(':').map(Number);
@@ -190,11 +199,11 @@ export const BookAppointmentModal = ({
   // Step 2: speciality, doctor, date, slot
   const [specialities, setSpecialities] = useState([]);
   const [speciality, setSpeciality] = useState('');
-  const [doctors, setDoctors] = useState([]);
+  const [allDoctors, setAllDoctors] = useState([]); // every active doctor, so a doctor can be searched before a department
   const [loadingDoctors, setLoadingDoctors] = useState(false);
   const [doctorId, setDoctorId] = useState('');
   const [workingDays, setWorkingDays] = useState([]);
-  const [date, setDate] = useState(localDate());
+  const [date, setDate] = useState('');
   const [slots, setSlots] = useState([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [slotsMessage, setSlotsMessage] = useState('');
@@ -209,19 +218,37 @@ export const BookAppointmentModal = ({
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [confirmed, setConfirmed] = useState(null); // booking result for the confirmation pass
+  const loadedSpecialitiesVersionRef = useRef(-1);
 
   const today = localDate();
-  const quickDates = [
-    { label: 'Today', date: today },
-    { label: 'Tomorrow', date: addDays(1) },
-    { label: 'In 2 Days', date: addDays(2) },
-  ];
+  // Doctor options: the chosen department's doctors, or everyone when no department is chosen.
+  // Reschedule: only the appointment's own doctor (its name from the appointment if the list lacks it).
+  const doctors = useMemo(() => {
+    if (locked) {
+      const own = allDoctors.filter((d) => String(d.DoctorId) === lockedDoctorId);
+      return own.length ? own : [{ DoctorId: lockedDoctorId, DoctorName: rescheduleAppointment.doctorName || '', Specialization: speciality, raw: {} }];
+    }
+    const want = speciality.trim().toLowerCase();
+    return want ? allDoctors.filter((d) => deptOf(d).toLowerCase() === want) : allDoctors;
+  }, [allDoctors, speciality, locked, lockedDoctorId]);
   const selectedDoctor = doctors.find((d) => String(d.DoctorId) === String(doctorId));
   const doctorRaw = selectedDoctor?.raw || {};
-  const dayName = DAY_NAMES[new Date(`${date}T00:00`).getDay()];
-  const worksThatDay =
-    workingDays.length === 0 || workingDays.some((w) => String(w.DayOfWeek ?? w.dayOfWeek).toLowerCase() === dayName.toLowerCase());
-  const shift = workingDays.find((w) => String(w.DayOfWeek ?? w.dayOfWeek).toLowerCase() === dayName.toLowerCase());
+  const dayName = date ? DAY_NAMES[new Date(`${date}T00:00`).getDay()] : '';
+  const shift = date ? workingDays.find((w) => String(w.DayOfWeek ?? w.dayOfWeek).toLowerCase() === dayName.toLowerCase()) : null;
+  // Working days ("Mon"...): the bookable schedule once loaded, else the doctor profile's OPD days; none known = every day
+  const docDays = (workingDaysText(workingDays) || doctorDays(selectedDoctor)).split(', ').filter(Boolean);
+  const worksOn = (ymd) => docDays.length === 0 || docDays.includes(shortDay(ymd));
+  const worksThatDay = !date || worksOn(date);
+  const next7 = Array.from({ length: 7 }, (_, i) => addDays(i));
+  // next working day after the chosen one (4 weeks ahead at most), for the "jump" buttons
+  const nextWorkingDate = Array.from({ length: 28 }, (_, i) => addDays(i)).find((d) => d > (date || '') && worksOn(d)) || '';
+  const anyShift = shift || workingDays[0];
+  const hours = anyShift
+    ? `${to12h(hhmm(anyShift.StartTime ?? anyShift.startTime) || '00:00')} - ${to12h(hhmm(anyShift.EndTime ?? anyShift.endTime) || '00:00')}`
+    : doctorRaw.ShiftTime || doctorRaw.shiftTime || '';
+  const cabin = doctorRaw.OpdCabin || doctorRaw.opdCabin || '';
+  const slotMinutes = shift?.SlotMinutes ?? shift?.slotMinutes ?? 15;
+  const openSlots = slots.filter((x) => x.available && !x.passed).length;
   // slots = [{ time: "HH:mm", available }]; booked ones are shown greyed out, not hidden
   const morningSlots = useMemo(() => slots.filter((s) => s.time < '12:00'), [slots]);
   const afternoonSlots = useMemo(() => slots.filter((s) => s.time >= '12:00'), [slots]);
@@ -234,11 +261,12 @@ export const BookAppointmentModal = ({
     setAppointmentType('OPD');
     setReason('');
     setPatientError('');
+    setSpecialities([]);
     setSpeciality('');
-    setDoctors([]);
+    setAllDoctors([]);
     setDoctorId('');
     setWorkingDays([]);
-    setDate(localDate());
+    setDate('');
     setSlots([]);
     setSlotsMessage('');
     setSlot('');
@@ -246,6 +274,7 @@ export const BookAppointmentModal = ({
     setSpecialitiesError('');
     setDoctorsError('');
     setConfirmed(null);
+    loadedSpecialitiesVersionRef.current = -1;
   };
 
   const close = () => {
@@ -278,6 +307,7 @@ export const BookAppointmentModal = ({
     setAppointmentType(a.appointmentType || a.AppointmentType || 'OPD');
     setReason(a.reason || a.Reason || '');
     setSpeciality(a.department && a.department !== 'General Outpatient' ? a.department : '');
+    setDoctorId(String(a.doctorId ?? a.DoctorId ?? ''));
     if (currentDate) setDate(currentDate >= localDate() ? currentDate : localDate());
     setScreen(1);
   }, [isOpen, rescheduleAppointment]);
@@ -294,21 +324,26 @@ export const BookAppointmentModal = ({
     };
   });
 
-  // Step 1: specialities = department names (GET /doctors/departments; /doctors/specializations was removed),
-  // each time the popup opens (or Try again is clicked)
+  // PDF step 1: specialities (GET /doctors/specializations), ONLY after patient is selected and Step 2 opens
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || screen !== 2 || !patient) return;
+    if (loadedSpecialitiesVersionRef.current === listsVersion && specialities.length > 0) return;
+
+    let alive = true;
     setSpecialitiesError('');
     setLoadingSpecialities(true);
-    fetchDepartments()
-      .then((depts) => {
-        const list = depts.map((d) => d.name);
+    fetchSpecializations()
+      .then((list) => {
+        if (!alive) return;
         setSpecialities(list);
-        setSpeciality((s) => s || (locked ? '' : list[0]) || ''); // reschedule keeps the appointment's own
+        loadedSpecialitiesVersionRef.current = listsVersion;
       })
-      .catch((err) => setSpecialitiesError(listLoadError('specialities', err)))
-      .finally(() => setLoadingSpecialities(false));
-  }, [isOpen, listsVersion]);
+      .catch((err) => alive && setSpecialitiesError(listLoadError('specialities', err)))
+      .finally(() => alive && setLoadingSpecialities(false));
+    return () => {
+      alive = false;
+    };
+  }, [isOpen, screen, patient, listsVersion, specialities.length]);
 
   // Preload once per opening (not needed when the patient is already fixed)
   useEffect(() => {
@@ -362,58 +397,25 @@ export const BookAppointmentModal = ({
     };
   }, [patientSearch, patient, preloadedPatients]);
 
-  // PDF step 2: doctors for the speciality (GET /doctors?specialization=); first one pre-selected like the landing page
+  // PDF step 2: every active doctor (GET /doctors), once step 2 opens; filtered by department on the client
   useEffect(() => {
-    setDoctors([]);
-    setDoctorId('');
     setDoctorsError('');
-    // Reschedule: only the appointment's own doctor (its name from the appointment if the list lacks it)
-    const lockedDoctor = locked && {
-      DoctorId: lockedDoctorId,
-      DoctorName: rescheduleAppointment.doctorName || '',
-      Specialization: speciality,
-      raw: {},
-    };
-    const applyLockedDoctor = (list = []) => {
-      const own = list.filter((d) => String(d.DoctorId) === lockedDoctorId);
-      setDoctors(own.length ? own : [lockedDoctor]);
-      setDoctorId(lockedDoctorId);
-    };
-    if (!speciality) {
-      if (lockedDoctor) applyLockedDoctor();
-      return;
-    }
+    if (!isOpen || screen !== 2 || !patient) return;
     let alive = true;
     setLoadingDoctors(true);
-    fetchDoctorsBySpecialization(speciality)
-      .then((all) => {
-        if (!alive) return;
-        // The server has returned every doctor regardless of ?specialization=, so keep only this speciality's.
-        // Uses the doctor's own specialization (raw), not the fallback the shared service fills in.
-        const want = speciality.trim().toLowerCase();
-        const list = all.filter((d) => {
-          // Specialization was renamed Department in the DB; read either
-          const own = d.raw?.departmentName ?? d.raw?.DepartmentName ?? d.raw?.Specialization ?? d.raw?.specialization ?? d.raw?.Department ?? d.raw?.department;
-          return !own || String(own).trim().toLowerCase() === want;
-        });
-        if (lockedDoctor) return applyLockedDoctor(list);
-        setDoctors(list); // nothing pre-selected: the user picks the doctor
-      })
-      .catch((err) => {
-        if (!alive) return;
-        if (lockedDoctor) return applyLockedDoctor();
-        setDoctorsError(listLoadError('doctors', err));
-      })
+    fetchDoctorsBySpecialization('', { all: true })
+      .then((list) => alive && setAllDoctors(list))
+      .catch((err) => alive && setDoctorsError(listLoadError('doctors', err)))
       .finally(() => alive && setLoadingDoctors(false));
     return () => {
       alive = false;
     };
-  }, [speciality, listsVersion, locked, lockedDoctorId]);
+  }, [isOpen, screen, patient, listsVersion]);
 
-  // PDF step 3 (optional): the doctor's working days (GET /doctor-availability/:doctorId)
+  // PDF step 3 (optional): the doctor's working days (GET /doctor-availability/:doctorId), ONLY after a doctor is selected
   useEffect(() => {
     setWorkingDays([]);
-    if (!doctorId) return;
+    if (!isOpen || screen !== 2 || !patient || !doctorId) return;
     let alive = true;
     doctorAvailabilityService
       .getDoctorAvailability(doctorId)
@@ -422,25 +424,38 @@ export const BookAppointmentModal = ({
     return () => {
       alive = false;
     };
-  }, [doctorId]);
+  }, [isOpen, screen, patient, doctorId]);
 
-  // PDF step 4: slots for the date (GET /doctor-availability/:doctorId/slots?date=); only Available ones can be picked
+  // Once a doctor is chosen, open on their first working day this week (reschedule keeps the appointment's date)
+  const daysKey = docDays.join(',');
+  // (re-checked when the real schedule loads, since the profile's OPD days can differ from it)
+  useEffect(() => {
+    if (!doctorId) return;
+    if (!date || (!locked && !worksOn(date))) setDate(next7.find(worksOn) || nextWorkingDate || today);
+  }, [doctorId, daysKey]);
+
+  // PDF step 4: slots for the date (GET /doctor-availability/:doctorId/slots?date=), ONLY after doctor AND date are selected
   useEffect(() => {
     setSlots([]);
     setSlot('');
     setSlotsMessage('');
-    if (!doctorId || !date) return;
+    if (!isOpen || screen !== 2 || !patient || !doctorId || !date) {
+      setLoadingSlots(false);
+      return;
+    }
     let alive = true;
     setLoadingSlots(true);
     doctorAvailabilityService
       .getDoctorSlots(doctorId, date)
       .then((all) => {
         if (!alive) return;
-        const upcoming = date === localDate() ? all.filter((s) => s.time > localTime()) : all; // past times are left out
-        setSlots(upcoming);
-        if (!upcoming.some((s) => s.available)) {
+        // today's past times stay visible but can't be picked
+        const now = localTime();
+        const marked = all.map((x) => ({ ...x, passed: date === localDate() && x.time <= now }));
+        setSlots(marked);
+        if (!marked.some((x) => x.available && !x.passed)) {
           setSlotsMessage(
-            upcoming.length ? 'All times on this date are booked. Please choose another date.' : 'No times are left on this date. Please choose another date.'
+            marked.some((x) => !x.available) ? 'All times on this date are booked. Please choose another date.' : 'No times are left on this date. Please choose another date.'
           );
         }
       })
@@ -456,7 +471,7 @@ export const BookAppointmentModal = ({
     return () => {
       alive = false;
     };
-  }, [doctorId, date, slotsVersion]);
+  }, [isOpen, screen, patient, doctorId, date, slotsVersion]);
 
   if (!isOpen) return null;
 
@@ -473,8 +488,10 @@ export const BookAppointmentModal = ({
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (submitting) return;
-    if (!doctorId || !slot) {
-      setSubmitError(!doctorId ? 'Please select a doctor.' : 'Please select a consultation time.');
+    if (!doctorId || !date || !slot) {
+      setSubmitError(
+        !doctorId ? 'Please select a doctor.' : !date ? 'Please select a consultation date.' : 'Please select a consultation time.'
+      );
       return;
     }
     setSubmitting(true);
@@ -854,61 +871,52 @@ export const BookAppointmentModal = ({
                         transition={{ duration: 0.25 }}
                         className="space-y-4"
                       >
-                        {/* 1. Speciality */}
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between">
-                            <label className={labelCls}>
-                              <Building2 className="w-3.5 h-3.5 text-teal-600" />
-                              <span>1. Clinical Speciality *</span>
+                        {/* 1-2. Speciality and doctor, side by side (as on the landing page) */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-slate-700">
+                              Department / Speciality <span className="text-rose-500">*</span>
                             </label>
-                            <span className="text-[10px] font-mono text-emerald-800 font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                              {specialities.length} {specialities.length === 1 ? 'Speciality' : 'Specialities'}
-                            </span>
+                            <Autocomplete
+                              value={speciality}
+                              disabled={locked || loadingSpecialities}
+                              onChange={(v) => {
+                                setSpeciality(v || '');
+                                if (selectedDoctor && v && deptOf(selectedDoctor).toLowerCase() !== String(v).toLowerCase()) {
+                                  setDoctorId('');
+                                  setWorkingDays([]);
+                                  setDate('');
+                                  setSlots([]);
+                                  setSlot('');
+                                  setSlotsMessage('');
+                                }
+                              }}
+                              // keep the appointment's department selectable even if it is missing from the list
+                              options={speciality && !specialities.includes(speciality) ? [speciality, ...specialities] : specialities}
+                              placeholder={
+                                loadingSpecialities ? 'Loading specialities...' : specialitiesError ? 'Specialities could not be loaded' : 'Search or select a speciality'
+                              }
+                            />
+                            {specialitiesError && <ListError message={specialitiesError} onRetry={() => setListsVersion((v) => v + 1)} />}
                           </div>
-                          <Autocomplete
-                            value={speciality}
-                            disabled={locked || loadingSpecialities}
-                            onChange={(v) => setSpeciality(v)}
-                            // keep the appointment's department selectable even if it is missing from the list
-                            options={speciality && !specialities.includes(speciality) ? [speciality, ...specialities] : specialities}
-                            placeholder={
-                              loadingSpecialities ? 'Loading specialities...' : specialitiesError ? 'Specialities could not be loaded' : 'Search or select a speciality'
-                            }
-                          />
-                          {specialitiesError && <ListError message={specialitiesError} onRetry={() => setListsVersion((v) => v + 1)} />}
-                        </div>
 
-                        {/* 2. Doctor */}
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between">
-                            <label className={labelCls}>
-                              <Stethoscope className="w-3.5 h-3.5 text-teal-600" />
-                              <span>2. Select Attending Doctor *</span>
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-slate-700">
+                              Attending Doctor <span className="text-rose-500">*</span>
                             </label>
-                            <span className="text-[10px] font-mono text-teal-800 font-bold bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
-                              {doctors.length} {doctors.length === 1 ? 'Doctor' : 'Doctors'}
-                            </span>
-                          </div>
-                          {loadingDoctors ? (
-                            <p className="p-4 text-center text-xs font-mono text-slate-500 flex items-center justify-center gap-2">
-                              <Loader2 className="w-4 h-4 animate-spin text-teal-600" /> Loading doctors...
-                            </p>
-                          ) : doctorsError ? (
-                            <ListError message={doctorsError} onRetry={() => setListsVersion((v) => v + 1)} />
-                          ) : !speciality ? (
-                            <div className="p-4 text-center rounded-2xl bg-slate-50 border border-slate-200 text-xs font-mono text-slate-500">
-                              Choose a speciality to see its doctors.
-                            </div>
-                          ) : doctors.length === 0 ? (
-                            <div className="p-4 text-center rounded-2xl bg-amber-50 border border-amber-200 text-xs font-mono text-amber-800">
-                              No doctors are available for this speciality.
-                            </div>
-                          ) : (
-                            <div className="space-y-2">
+                            {doctorsError ? (
+                              <ListError message={doctorsError} onRetry={() => setListsVersion((v) => v + 1)} />
+                            ) : (
                               <Autocomplete
                                 value={doctorId}
-                                disabled={locked}
-                                onChange={(v) => setDoctorId(v ? String(v) : '')}
+                                disabled={locked || loadingDoctors}
+                                onChange={(v) => {
+                                  setDoctorId(v ? String(v) : '');
+                                  setDate('');
+                                  const doc = doctors.find((d) => String(d.DoctorId) === String(v));
+                                  const dept = deptOf(doc);
+                                  if (dept) setSpeciality(specialities.find((x) => x.toLowerCase() === dept.toLowerCase()) || dept);
+                                }}
                                 options={doctors}
                                 getOptionLabel={(d) => formatDoctorDisplayName(d.DoctorName)}
                                 getOptionValue={(d) => String(d.DoctorId)}
@@ -917,6 +925,7 @@ export const BookAppointmentModal = ({
                                   const exp = raw.YearsOfExperience ?? raw.yearsOfExperience;
                                   const days = doctorDays(d);
                                   return [
+                                    deptOf(d),
                                     raw.QualificationDegree || raw.qualificationDegree || raw.Qualification || raw.qualification,
                                     exp != null && `${exp} Yrs Exp`,
                                     d.ConsultationFee != null && `₹${Number(d.ConsultationFee).toLocaleString('en-IN')}`,
@@ -926,199 +935,325 @@ export const BookAppointmentModal = ({
                                     .join(' • ');
                                 }}
                                 renderOption={(d, { isSelected }) => <DoctorOption doc={d} isSelected={isSelected} />}
-                                placeholder="Search or select a doctor"
+                                placeholder={
+                                  loadingDoctors
+                                    ? 'Loading doctors...'
+                                    : doctors.length === 0
+                                    ? speciality
+                                      ? 'No doctors in this department'
+                                      : 'No doctors found'
+                                    : 'Search a doctor by name or department'
+                                }
                               />
-                              {selectedDoctor &&
-                                (() => {
-                                  const raw = selectedDoctor.raw || {};
-                                  const qualification = raw.QualificationDegree || raw.qualificationDegree || raw.Qualification || raw.qualification;
-                                  const experience = raw.YearsOfExperience ?? raw.yearsOfExperience;
-                                  // the bookable schedule when loaded, else the profile's OPD days
-                                  const days = workingDaysText(workingDays) || doctorDays(selectedDoctor);
-                                  return (
-                                    <div className="p-2.5 sm:p-3 rounded-2xl border bg-teal-50/80 border-teal-600 ring-2 ring-teal-500/20 flex items-center gap-3">
-                                      <div className="relative shrink-0">
-                                        <img
-                                          src="/assets/doctor-profile.png"
-                                          alt=""
-                                          className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl object-cover object-top border border-slate-200"
-                                        />
-                                        <span className="absolute -bottom-1 -right-1 w-3 h-3 bg-emerald-500 border-2 border-white rounded-full" />
-                                      </div>
-                                      <div className="min-w-0">
-                                        <div className="flex items-center gap-2">
-                                          <h4 className="text-sm font-bold text-slate-900 font-sans truncate">
-                                            {formatDoctorDisplayName(selectedDoctor.DoctorName)}
-                                          </h4>
-                                          <span className="text-[10px] font-mono text-slate-400">(ID: {selectedDoctor.DoctorId})</span>
-                                        </div>
-                                        <p className="text-[11px] text-teal-800 font-medium truncate font-sans">
-                                          {[qualification, experience != null && `${experience} Yrs Exp`, selectedDoctor.Specialization].filter(Boolean).join(' • ')}
-                                        </p>
-                                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5 text-[10px] font-mono">
-                                          {selectedDoctor.ConsultationFee != null && (
-                                            <span className="text-emerald-700 font-bold">₹{Number(selectedDoctor.ConsultationFee).toLocaleString('en-IN')} Fee</span>
-                                          )}
-                                          <span className="flex flex-wrap items-center gap-1 text-slate-600">
-                                            <span className="font-bold">Working days:</span>
-                                            {days
-                                              ? WEEK.map((d) => (
-                                                  <span
-                                                    key={d}
-                                                    className={`text-[9px] font-bold px-1.5 py-px rounded ${
-                                                      days.includes(d) ? 'bg-teal-600 text-white' : 'bg-white text-slate-300 border border-slate-200'
-                                                    }`}
-                                                  >
-                                                    {d}
-                                                  </span>
-                                                ))
-                                              : 'Not set'}
-                                          </span>
-                                        </div>
-                                      </div>
-                                    </div>
-                                  );
-                                })()}
-                            </div>
-                          )}
+                            )}
+                          </div>
                         </div>
 
-                        {/* 3. Date & slots */}
-                        <div className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-3.5 sm:p-4 space-y-3.5">
-                          <div>
-                            <div className="flex items-center justify-between mb-2">
-                              <label className={labelCls}>
-                                <Calendar className="w-3.5 h-3.5 text-teal-600" />
-                                <span>3. Consultation Date *</span>
-                              </label>
-                              <span className="text-[11px] font-mono text-teal-800 font-bold bg-teal-100/60 px-2 py-0.5 rounded border border-teal-200">
-                                {fmtDate(date)}
-                              </span>
+                        {!selectedDoctor ? (
+                          /* Date and slots stay locked until a doctor is chosen */
+                          <div className="p-6 sm:p-7 rounded-2xl bg-gradient-to-br from-slate-50 via-teal-50/20 to-slate-50 border-2 border-dashed border-teal-200/80 text-center space-y-3">
+                            <div className="w-12 h-12 rounded-2xl bg-teal-100/80 text-teal-700 flex items-center justify-center mx-auto shadow-2xs">
+                              <Stethoscope className="w-6 h-6 text-teal-700" />
+                            </div>
+                            <div className="max-w-md mx-auto space-y-1">
+                              <h4 className="text-sm sm:text-base font-bold text-slate-900 font-sans">Consultation Schedule &amp; Slots Locked</h4>
+                              <p className="text-xs text-slate-500 font-mono">
+                                Please select an attending doctor above to view their consultation calendar, working days, and available appointment slots.
+                              </p>
+                            </div>
+                            <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-white rounded-full border border-teal-200 text-[11px] font-mono text-teal-800 font-semibold shadow-2xs">
+                              <Calendar className="w-3.5 h-3.5 text-teal-600" />
+                              <span>Select a doctor to unlock date &amp; time slots</span>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-4">
+                            {/* Chosen doctor */}
+                            <div className="p-3 sm:p-3.5 rounded-2xl bg-teal-50/80 border border-teal-200 flex flex-wrap items-center justify-between gap-2.5">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <img
+                                  src="/assets/doctor-profile.png"
+                                  alt=""
+                                  className="w-10 h-10 rounded-xl object-cover object-top border border-teal-200 shrink-0"
+                                />
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="text-xs sm:text-sm font-bold text-slate-900 font-sans truncate">
+                                      {formatDoctorDisplayName(selectedDoctor.DoctorName)}
+                                    </span>
+                                    {speciality && (
+                                      <span className="text-[10px] font-mono font-bold bg-teal-100 text-teal-800 px-2 py-0.5 rounded border border-teal-300">
+                                        {speciality}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-[11px] text-teal-900 font-mono mt-0.5">
+                                    Consulting Days: <strong className="text-teal-950 font-bold">{docDays.join(', ') || 'Not set'}</strong>
+                                    {hours && ` • ${hours}`}
+                                    {cabin && ` • ${cabin}`}
+                                  </p>
+                                </div>
+                              </div>
+                              {selectedDoctor.ConsultationFee != null && (
+                                <div className="text-right shrink-0">
+                                  <span className="text-[10px] font-mono text-slate-400 block uppercase">Fee</span>
+                                  <span className="text-xs sm:text-sm font-mono font-bold text-emerald-700">
+                                    ₹{Number(selectedDoctor.ConsultationFee).toLocaleString('en-IN')}
+                                  </span>
+                                </div>
+                              )}
                             </div>
 
-                            {/* Working days from GET /doctor-availability/:doctorId */}
-                            {!worksThatDay && (
-                              <div className="mb-2 p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 flex items-center gap-2 font-mono">
-                                <BadgeAlert className="w-4 h-4 text-amber-600 shrink-0" />
-                                <span>
-                                  {formatDoctorDisplayName(selectedDoctor?.DoctorName || '')} works only on{' '}
-                                  <strong className="underline">
-                                    {workingDays.map((w) => String(w.DayOfWeek ?? w.dayOfWeek).slice(0, 3)).join(', ')}
-                                  </strong>
-                                  . Please choose one of these days.
-                                </span>
-                              </div>
-                            )}
-
-                            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                              <div className="flex items-center gap-1.5 flex-1">
-                                {quickDates.map((item) => (
-                                  <button
-                                    type="button"
-                                    key={item.label}
-                                    onClick={() => setDate(item.date)}
-                                    className={`flex-1 py-2 px-2 rounded-xl text-xs font-mono font-bold transition-all border cursor-pointer text-center ${
-                                      date === item.date ? 'bg-teal-700 text-white border-teal-700 shadow-2xs' : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
+                            {/* 3. Date & 4. slots */}
+                            <div className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-3.5 sm:p-4 space-y-3.5">
+                              <div>
+                                <div className="flex items-center justify-between mb-2">
+                                  <label className={labelCls}>
+                                    <Calendar className="w-3.5 h-3.5 text-teal-600" />
+                                    <span>3. Consultation Date *</span>
+                                  </label>
+                                  <span
+                                    className={`text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full border ${
+                                      !date
+                                        ? 'text-slate-500 bg-slate-100 border-slate-200'
+                                        : worksThatDay
+                                        ? 'text-teal-800 bg-teal-100/80 border-teal-300'
+                                        : 'text-amber-800 bg-amber-100 border-amber-300'
                                     }`}
                                   >
-                                    {item.label}
-                                  </button>
-                                ))}
-                              </div>
-                              <input
-                                type="date"
-                                min={today}
-                                value={date}
-                                onChange={(e) => e.target.value && setDate(e.target.value)}
-                                className="w-full sm:w-44 py-2 px-3 bg-white border border-slate-200 rounded-xl text-slate-800 font-mono text-xs font-bold focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 cursor-pointer"
-                              />
-                            </div>
-                          </div>
-
-                          {/* Time Slots from GET /doctor-availability/:doctorId/slots */}
-                          <div className="pt-3 border-t border-slate-200/60 space-y-2.5">
-                            <div className="flex items-center justify-between">
-                              <label className={labelCls}>
-                                <Clock className="w-3.5 h-3.5 text-teal-600" />
-                                <span>
-                                  Consultation Time
-                                  {shift ? ` (Doctor's hours: ${shift.StartTime ?? shift.startTime}-${shift.EndTime ?? shift.endTime})` : ''} *
-                                </span>
-                              </label>
-                              <div className="text-right">
-                                {currentDate && (
-                                  <span className="block text-[11px] font-mono text-amber-700 font-bold">
-                                    Current: {fmtDate(currentDate)} at {to12h(currentTime)}
+                                    {date ? fmtDate(date) : 'No Date Selected'}
                                   </span>
+                                </div>
+
+                                {date && !next7.includes(date) ? (
+                                  /* A calendar date beyond this week: show only that date and whether the doctor works on it */
+                                  <div className="mb-3 space-y-1.5">
+                                    <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider block">Selected Consultation Date</span>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <div className="px-3 py-2 rounded-xl border border-teal-700 bg-teal-700 text-white shadow-sm ring-2 ring-teal-500/30 flex items-center gap-3">
+                                        <div className="flex flex-col items-start gap-0.5">
+                                          <span className="text-[10px] font-mono uppercase font-bold text-teal-100">{dayName}</span>
+                                          <span className="text-xs sm:text-sm font-mono font-black">
+                                            {new Date(`${date}T00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                                          </span>
+                                        </div>
+                                        <span
+                                          className={`text-[9px] font-mono px-2 py-0.5 rounded-full font-bold ${
+                                            worksThatDay ? 'bg-white/20 text-white' : 'bg-amber-400 text-amber-950'
+                                          }`}
+                                        >
+                                          {worksThatDay ? 'Available' : 'Off Duty'}
+                                        </span>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => setDate(next7.find(worksOn) || today)}
+                                        className="px-3 py-2 text-xs font-mono font-bold text-teal-700 hover:text-teal-800 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl cursor-pointer flex items-center gap-1.5 shadow-2xs"
+                                      >
+                                        <Calendar className="w-3.5 h-3.5 text-teal-600" />
+                                        <span>Show All 7 Days</span>
+                                      </button>
+                                    </div>
+                                  </div>
+                                ) : (
+                                <>
+                                <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider block mb-1.5">Quick Schedule (Upcoming 7 Days)</span>
+                                <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5 mb-3">
+                                  {next7.map((d, i) => {
+                                    const isSelected = date === d;
+                                    const works = worksOn(d);
+                                    return (
+                                      <button
+                                        type="button"
+                                        key={d}
+                                        onClick={() => setDate(d)}
+                                        className={`p-2 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
+                                          isSelected
+                                            ? 'bg-teal-700 text-white border-teal-700 shadow-sm ring-2 ring-teal-500/30'
+                                            : works
+                                            ? 'bg-white hover:bg-slate-100 text-slate-800 border-slate-200'
+                                            : 'bg-slate-100/80 hover:bg-slate-200/80 text-slate-500 border-slate-200 opacity-75'
+                                        }`}
+                                      >
+                                        <span className={`text-[10px] font-mono uppercase font-bold ${isSelected ? 'text-teal-100' : 'text-slate-500'}`}>
+                                          {i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : shortDay(d)}
+                                        </span>
+                                        <span className="text-xs font-mono font-black">{dayMonth(d)}</span>
+                                        <span
+                                          className={`text-[9px] font-mono px-1 rounded font-bold ${
+                                            isSelected ? 'bg-white/20 text-white' : works ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                                          }`}
+                                        >
+                                          {works ? 'Available' : 'Off Duty'}
+                                        </span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                                </>
                                 )}
-                                <span className="text-[11px] font-mono text-teal-800 font-bold">Selected: {slot ? to12h(slot) : 'None'}</span>
+
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 border-t border-slate-200/60">
+                                  <span className="text-[11px] font-mono text-slate-500">Or select an upcoming date from calendar (past dates disabled):</span>
+                                  <input
+                                    type="date"
+                                    min={today}
+                                    value={date}
+                                    onChange={(e) => setDate(e.target.value && e.target.value < today ? today : e.target.value)}
+                                    className="w-full sm:w-48 py-2 px-3 bg-white border border-slate-200 rounded-xl text-slate-800 font-mono text-xs font-bold focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 cursor-pointer"
+                                  />
+                                </div>
+                              </div>
+
+                              {/* Availability banner for the chosen date */}
+                              {date && !worksThatDay ? (
+                                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 space-y-2">
+                                  <div className="flex items-start gap-2.5">
+                                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                                    <div className="flex-1 min-w-0">
+                                      <span className="font-bold text-[10px] font-mono uppercase tracking-wide bg-amber-200/80 text-amber-900 px-2 py-0.5 rounded">
+                                        Doctor Not Available on This Date
+                                      </span>
+                                      <p className="text-xs font-bold mt-1">
+                                        {formatDoctorDisplayName(selectedDoctor.DoctorName)} does not work on {dayName} ({date})
+                                      </p>
+                                    </div>
+                                  </div>
+                                  {nextWorkingDate && (
+                                    <div className="pt-2 border-t border-amber-200/80 flex items-center justify-between flex-wrap gap-2">
+                                      <span className="text-[11px] font-mono">
+                                        Next available date: <strong>{fmtDate(nextWorkingDate)}</strong>
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => setDate(nextWorkingDate)}
+                                        className="px-3 py-1.5 bg-amber-700 hover:bg-amber-800 text-white rounded-lg text-xs font-mono font-bold cursor-pointer inline-flex items-center gap-1.5"
+                                      >
+                                        <span>Jump to Next Available Date</span>
+                                        <ChevronRight className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              ) : (
+                                date &&
+                                !loadingSlots &&
+                                openSlots > 0 && (
+                                  <div className="p-2.5 px-3 rounded-xl bg-emerald-50/90 border border-emerald-200/90 flex items-center justify-between gap-2 text-xs text-emerald-900">
+                                    <div className="flex items-center gap-2">
+                                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                                      <span className="font-bold font-sans">
+                                        {formatDoctorDisplayName(selectedDoctor.DoctorName)} is Available on {dayName} ({date})
+                                      </span>
+                                    </div>
+                                    <span className="font-mono text-[11px] text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full font-bold shrink-0">
+                                      {openSlots} of {slots.length} Slots Open
+                                    </span>
+                                  </div>
+                                )
+                              )}
+
+                              {/* Slots from GET /doctor-availability/:doctorId/slots */}
+                              <div className="pt-3 border-t border-slate-200/60 space-y-2.5">
+                                <div className="flex items-center justify-between gap-2">
+                                  <label className={labelCls}>
+                                    <Clock className="w-3.5 h-3.5 text-teal-600" />
+                                    <span>4. Consultation Slot ({slotMinutes}-min Live OPD Sessions) *</span>
+                                  </label>
+                                  <div className="text-right shrink-0">
+                                    {currentDate && (
+                                      <span className="block text-[11px] font-mono text-amber-700 font-bold">
+                                        Current: {fmtDate(currentDate)} at {to12h(currentTime)}
+                                      </span>
+                                    )}
+                                    <span className={`text-[11px] font-mono font-bold ${slot ? 'text-teal-800' : 'text-slate-400'}`}>
+                                      {slot ? `Selected: ${to12h(slot)}` : 'No Slot Selected'}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                {!date ? (
+                                  <p className="p-3 bg-white border border-dashed border-slate-300 rounded-xl text-xs text-slate-500 font-mono text-center">
+                                    Select a consultation date above to load available time slots.
+                                  </p>
+                                ) : loadingSlots ? (
+                                  <div className="p-5 rounded-2xl bg-teal-50/70 border border-teal-200/80 text-center space-y-2 animate-pulse">
+                                    <Loader2 className="w-5 h-5 animate-spin text-teal-600 mx-auto" />
+                                    <p className="text-xs font-mono font-bold text-teal-900">Checking Doctor Availability &amp; Open Slots...</p>
+                                  </div>
+                                ) : slotsMessage ? (
+                                  <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 text-center space-y-2">
+                                    <CalendarX className="w-5 h-5 text-amber-600 mx-auto" />
+                                    <p className="text-xs font-mono font-bold text-amber-900">{slotsMessage}</p>
+                                    {nextWorkingDate && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setDate(nextWorkingDate)}
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-teal-700 hover:bg-teal-800 text-white rounded-xl text-xs font-mono font-bold cursor-pointer"
+                                      >
+                                        <Calendar className="w-3.5 h-3.5" />
+                                        <span>Switch to Next Available Date ({fmtDate(nextWorkingDate)})</span>
+                                      </button>
+                                    )}
+                                  </div>
+                                ) : null}
+
+                                {date &&
+                                  !loadingSlots &&
+                                  [
+                                    ['Morning Sessions', Sun, 'text-amber-500', morningSlots],
+                                    ['Afternoon & Evening Sessions', Sunset, 'text-indigo-500', afternoonSlots],
+                                  ].map(
+                                    ([title, Icon, iconCls, list]) =>
+                                      list.length > 0 && (
+                                        <div key={title} className="space-y-1.5">
+                                          <span className="flex items-center gap-1 text-[10px] font-mono text-slate-500 font-semibold uppercase tracking-wider">
+                                            <Icon className={`w-3 h-3 ${iconCls}`} />
+                                            <span>{title}</span>
+                                          </span>
+                                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                                          {list.map(({ time, available, passed }) => {
+                                            const isCurrent = date === currentDate && time === currentTime;
+                                            const isSelected = slot === time;
+                                            const pickable = available && !passed && !isCurrent;
+                                            return (
+                                              <button
+                                                type="button"
+                                                key={time}
+                                                disabled={!pickable}
+                                                onClick={() => setSlot(time)}
+                                                title={isCurrent ? 'Current appointment time' : !available ? 'Slot already booked' : passed ? 'Slot concluded' : 'Available slot'}
+                                                className={`py-2 px-1.5 rounded-xl text-xs font-mono font-bold transition-all border text-center flex flex-col items-center justify-center gap-0.5 ${
+                                                  isSelected
+                                                    ? 'bg-teal-700 text-white border-teal-700 shadow-2xs scale-[1.01]'
+                                                    : isCurrent
+                                                    ? 'bg-amber-50 text-amber-800 border-amber-300 cursor-not-allowed'
+                                                    : !available
+                                                    ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-60'
+                                                    : passed
+                                                    ? 'bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed'
+                                                    : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200 cursor-pointer hover:border-teal-300'
+                                                }`}
+                                              >
+                                                <span className={!available && !isCurrent ? 'line-through text-slate-400' : ''}>{to12h(time)}</span>
+                                                {isCurrent ? (
+                                                  <span className="text-[8px] font-mono uppercase font-bold text-amber-700">Current</span>
+                                                ) : !available ? (
+                                                  <span className="text-[8px] font-mono uppercase font-bold text-rose-500 bg-rose-50 px-1 rounded border border-rose-200">Booked</span>
+                                                ) : (
+                                                  <span className={`text-[8px] font-mono uppercase ${isSelected ? 'text-teal-100' : 'text-emerald-700'}`}>Available</span>
+                                                )}
+                                              </button>
+                                            );
+                                          })}
+                                          </div>
+                                        </div>
+                                      )
+                                  )}
                               </div>
                             </div>
-
-                            {!doctorId ? (
-                              <p className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-500 font-mono">
-                                Select a doctor to see the available times.
-                              </p>
-                            ) : loadingSlots ? (
-                              <p className="text-xs font-mono text-slate-500 flex items-center gap-2">
-                                <Loader2 className="w-4 h-4 animate-spin text-teal-600" /> Loading available times...
-                              </p>
-                            ) : (
-                              <>
-                                {slotsMessage && (
-                                  <p className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 font-mono">{slotsMessage}</p>
-                                )}
-                                {[
-                                  ['Morning Sessions', Sun, 'text-amber-500', morningSlots],
-                                  ['Afternoon Sessions', Sunset, 'text-indigo-500', afternoonSlots],
-                                ].map(
-                                  ([title, Icon, iconCls, list]) =>
-                                    list.length > 0 && (
-                                      <div key={title} className="space-y-1.5">
-                                        <span className="flex items-center gap-1 text-[10px] font-mono text-slate-500 font-semibold uppercase tracking-wider">
-                                          <Icon className={`w-3 h-3 ${iconCls}`} />
-                                          <span>{title}</span>
-                                        </span>
-                                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                                          {list.map(({ time, available }) =>
-                                            date === currentDate && time === currentTime ? (
-                                              // Reschedule: this appointment's present slot, shown for reference
-                                              <button
-                                                type="button"
-                                                key={time}
-                                                disabled
-                                                title="Current appointment time"
-                                                className="py-1.5 px-1 rounded-xl text-xs font-mono font-bold border text-center bg-amber-50 text-amber-800 border-amber-300 cursor-not-allowed"
-                                              >
-                                                <span>{to12h(time)}</span>
-                                                <span className="block text-[9px] font-semibold uppercase tracking-wider">Current</span>
-                                              </button>
-                                            ) : available ? (
-                                              <button type="button" key={time} onClick={() => setSlot(time)} className={chipCls(slot === time)}>
-                                                {to12h(time)}
-                                              </button>
-                                            ) : (
-                                              // Booked: shown greyed out so the gap is explained, but it can't be picked
-                                              <button
-                                                type="button"
-                                                key={time}
-                                                disabled
-                                                title="Already booked"
-                                                className="py-1.5 px-1 rounded-xl text-xs font-mono font-bold border text-center bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed"
-                                              >
-                                                <span className="line-through">{to12h(time)}</span>
-                                                <span className="block text-[9px] font-semibold uppercase tracking-wider no-underline">Booked</span>
-                                              </button>
-                                            )
-                                          )}
-                                        </div>
-                                      </div>
-                                    )
-                                )}
-                              </>
-                            )}
                           </div>
-                        </div>
+                        )}
 
                         {/* 4. Live Booking Summary Strip */}
                         <div className="p-3 sm:p-3.5 rounded-xl sm:rounded-2xl bg-gradient-to-r from-teal-50 via-teal-50/70 to-emerald-50/50 border border-teal-200/80 flex flex-wrap items-center justify-between gap-2.5 text-xs">

@@ -22,11 +22,16 @@ import {
 } from '../../../services/pharmacistService.js';
 import { useHMS } from '../context/HMSContext.jsx';
 
+// "09:00", "09:00:00" or "1970-01-01T09:00:00.000Z" -> "09:00" (time inputs need HH:mm)
+const toHHMM = (t) => (t ? (String(t).includes('T') ? String(t).slice(11, 16) : String(t).slice(0, 5)) : '');
+
 export const PharmacistDetailModal = ({
   isOpen,
   onClose,
   pharmacist: initialPharmacist,
   onUpdated,
+  readOnly = false, // Admin portal: view only, no Edit
+  fetchById = pharmacistService.getPharmacistById, // Admin passes GET /admin/pharmacists/:id
 }) => {
   const { showToast } = useHMS();
 
@@ -58,7 +63,7 @@ export const PharmacistDetailModal = ({
     setLoading(true);
     setError(null);
     try {
-      const res = await pharmacistService.getPharmacistById(pharmacistId);
+      const res = await fetchById(pharmacistId);
       const data = res.pharmacist;
       setPharmacist(data);
       setFormData({
@@ -66,8 +71,8 @@ export const PharmacistDetailModal = ({
         lastName: data.LastName || data.lastName || '',
         phone: data.Phone || data.phone || '',
         email: data.Email || data.email || '',
-        shiftStartTime: data.ShiftStartTime || data.shiftStartTime || '09:00',
-        shiftEndTime: data.ShiftEndTime || data.shiftEndTime || '17:00',
+        shiftStartTime: toHHMM(data.ShiftStartTime || data.shiftStartTime) || '09:00',
+        shiftEndTime: toHHMM(data.ShiftEndTime || data.shiftEndTime) || '17:00',
       });
     } catch (err) {
       const parsed = extractPharmacistApiError(err, 'Failed to fetch pharmacist details.');
@@ -79,14 +84,14 @@ export const PharmacistDetailModal = ({
           lastName: initialPharmacist.LastName || initialPharmacist.lastName || '',
           phone: initialPharmacist.Phone || initialPharmacist.phone || '',
           email: initialPharmacist.Email || initialPharmacist.email || '',
-          shiftStartTime: initialPharmacist.ShiftStartTime || initialPharmacist.shiftStartTime || '09:00',
-          shiftEndTime: initialPharmacist.ShiftEndTime || initialPharmacist.shiftEndTime || '17:00',
+          shiftStartTime: toHHMM(initialPharmacist.ShiftStartTime || initialPharmacist.shiftStartTime) || '09:00',
+          shiftEndTime: toHHMM(initialPharmacist.ShiftEndTime || initialPharmacist.shiftEndTime) || '17:00',
         });
       }
     } finally {
       setLoading(false);
     }
-  }, [pharmacistId, initialPharmacist]);
+  }, [pharmacistId, initialPharmacist, fetchById]);
 
   useEffect(() => {
     if (isOpen && pharmacistId) {
@@ -175,9 +180,14 @@ export const PharmacistDetailModal = ({
   const currentPhone = formData.phone || pharmacist?.Phone || pharmacist?.phone || 'N/A';
   const currentEmail = formData.email || pharmacist?.Email || pharmacist?.email || 'N/A';
   const currentUsername = pharmacist?.Username || pharmacist?.username || initialPharmacist?.Username || 'N/A';
-  const currentStart = pharmacist?.ShiftStartTime || pharmacist?.shiftStartTime || formData.shiftStartTime;
-  const currentEnd = pharmacist?.ShiftEndTime || pharmacist?.shiftEndTime || formData.shiftEndTime;
-  const isActive = pharmacist?.IsActive !== false && initialPharmacist?.IsActive !== false;
+  const shiftOf = (k) => {
+    const t = pharmacist?.[k[0]] ?? pharmacist?.[k[1]] ?? initialPharmacist?.[k[0]] ?? initialPharmacist?.[k[1]];
+    return t ? (String(t).includes('T') ? String(t).slice(11, 16) : String(t).slice(0, 5)) : '';
+  };
+  const viewStart = shiftOf(['ShiftStartTime', 'shiftStartTime']);
+  const viewEnd = shiftOf(['ShiftEndTime', 'shiftEndTime']);
+  const activeFlag = pharmacist?.IsActive ?? pharmacist?.isActive ?? initialPharmacist?.IsActive ?? initialPharmacist?.isActive;
+  const isActive = activeFlag !== false && activeFlag !== 0;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
@@ -221,7 +231,7 @@ export const PharmacistDetailModal = ({
           {loading && (
             <div className="py-8 flex flex-col items-center justify-center gap-2 text-slate-500">
               <RefreshCw className="w-6 h-6 animate-spin text-teal-600" />
-              <span className="text-xs">Loading pharmacist details (GET /superadmin/pharmacists/{pharmacistId})...</span>
+              <span className="text-xs">Loading pharmacist details (#{pharmacistId})...</span>
             </div>
           )}
 
@@ -302,7 +312,7 @@ export const PharmacistDetailModal = ({
                     Shift Timings (24-Hour HH:mm)
                   </span>
                   <p className="font-bold text-slate-900 font-mono">
-                    {currentStart && currentEnd ? `${currentStart} – ${currentEnd} IST` : '09:00 – 17:00 IST'}
+                    {viewStart && viewEnd ? `${viewStart} – ${viewEnd} IST` : 'Not set'}
                   </p>
                 </div>
               </div>
@@ -428,6 +438,7 @@ export const PharmacistDetailModal = ({
         <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2.5 px-4 sm:px-6 py-3.5 bg-slate-50 border-t border-slate-200 shrink-0">
           {!isEditing ? (
             <>
+              {readOnly ? <span /> : (
               <button
                 type="button"
                 onClick={() => setIsEditing(true)}
@@ -436,6 +447,7 @@ export const PharmacistDetailModal = ({
                 <Edit2 className="w-3.5 h-3.5 text-teal-600" />
                 <span>Edit Pharmacist Profile</span>
               </button>
+              )}
 
               <button
                 type="button"
