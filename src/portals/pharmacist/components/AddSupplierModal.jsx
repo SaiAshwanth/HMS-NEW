@@ -32,7 +32,9 @@ export const AddSupplierModal = ({ open, initialName = '', existing = [], onClos
   else if (name.length > 150) errors.supplierName = 'Supplier name can be at most 150 characters.';
   else if (duplicate) errors.supplierName = `${duplicate.SupplierName} already exists — select it from the list.`;
   if (!f.phone.trim()) errors.phone = 'Enter the phone number.';
-  else if (!/^[0-9+\-\s()]{7,20}$/.test(f.phone.trim())) errors.phone = 'Enter a valid phone number: 7-20 digits (+, -, spaces and brackets allowed).';
+  // Same rule as sp_CreateSupplier: only digits, +, -, spaces and brackets, with 7-20 actual digits.
+  // The whole text is also capped at 20 characters (the phone column), so nothing is cut off on save.
+  else if (!/^[0-9+\-\s()]+$/.test(f.phone.trim()) || f.phone.trim().length > 20 || !/^\d{7,20}$/.test(f.phone.replace(/\D/g, ''))) errors.phone = 'Enter a valid phone number: 7-20 digits, at most 20 characters (+, -, spaces and brackets allowed).';
   if (f.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) errors.email = 'Enter a valid email address.';
   if (cleanText(f.contactPerson).length > 100) errors.contactPerson = 'Contact person can be at most 100 characters.';
   if (f.address.trim().length > 255) errors.address = 'Address can be at most 255 characters.';

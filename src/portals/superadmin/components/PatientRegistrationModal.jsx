@@ -1276,7 +1276,7 @@
 //                   onChange={(e) => {
 //                     setFirstName(e.target.value);
 //                     if (errors.firstName) setErrors((prev) => ({ ...prev, firstName: '' }));
-                    
+
 //                   }}
 //                   className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
 //                     errors.firstName
@@ -2680,7 +2680,7 @@
 //                   onChange={(e) => {
 //                     setFirstName(e.target.value);
 //                     if (errors.firstName) setErrors((prev) => ({ ...prev, firstName: '' }));
-                    
+
 //                   }}
 //                   className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.firstName ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
 //                     }`}
@@ -2749,7 +2749,7 @@
 //                   onChange={(digits) => {
 //                     setPhone(digits);
 //                     if (errors.phone) setErrors((prev) => ({ ...prev, phone: '' }));
-                    
+
 //                   }}
 //                   error={errors.phone || (patientExists ? patientMsg : '')}
 //                   bgClassName="bg-white"
@@ -3151,6 +3151,8 @@ import { PasswordInput } from './PasswordInput.jsx';
 import { Autocomplete } from './Autocomplete.jsx';
 import axiosInstance from '../../../axios/axios.js';
 
+import { lettersOnly } from '../../../utils/format.jsx';
+
 const DEFAULT_DUPLICATE_MSG =
   'A patient with this name and phone number already exists.';
 
@@ -3347,6 +3349,14 @@ const checkDuplicateFromPatientLists = async (
 // ---------------------------------------------------------
 
 export const PatientRegistrationModal = () => {
+  // Names take letters and spaces only; a blocked character shows a hint under that field
+  const [nameHint, setNameHint] = useState('');
+  const onlyLetters = (field, value) => {
+    const clean = lettersOnly(value);
+    setNameHint((h) => (clean !== value ? field : h === field ? '' : h));
+    return clean;
+  };
+
   const {
     isPatientModalOpen,
     setIsPatientModalOpen,
@@ -3449,18 +3459,18 @@ export const PatientRegistrationModal = () => {
     let isMounted = true;
 
     const loadInitialData = async () => {
-      // GET /doctors/specializations
+      // GET /doctors/departments (/doctors/specializations was removed after the Department change)
       setIsLoadingSpecialities(true);
       setSpecialitiesError(null);
 
       try {
-        const response = await axiosInstance.get('/doctors/specializations');
+        const response = await axiosInstance.get('/doctors/departments');
 
         const formattedSpecialities = extractList(response)
           .map(item =>
             typeof item === 'string'
               ? item
-              : item?.specialization || item?.name || item?.specialty || ''
+              : item?.DepartmentName || item?.departmentName || item?.specialization || item?.name || ''
           )
           .filter(Boolean);
 
@@ -3468,7 +3478,7 @@ export const PatientRegistrationModal = () => {
           setSpecialityOptions(formattedSpecialities);
         }
       } catch (error) {
-        console.warn('Could not load /doctors/specializations, using fallback:', error.message);
+        console.warn('Could not load /doctors/departments, using fallback:', error.message);
         if (isMounted) {
           setSpecialitiesError(
             error.response?.data?.message || 'Unable to load specialities.'
@@ -4175,16 +4185,16 @@ export const PatientRegistrationModal = () => {
                   placeholder="e.g. Ramesh"
                   value={firstName}
                   onChange={event => {
-                    setFirstName(event.target.value);
+                    setFirstName(onlyLetters('firstName', event.target.value));
                     clearServerError('firstName');
                     clearServerError('general');
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.firstName || duplicateMsg
-                      ? 'border-rose-400 bg-rose-50/20'
-                      : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.firstName || duplicateMsg
+                    ? 'border-rose-400 bg-rose-50/20'
+                    : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
+                {nameHint === 'firstName' && <p className="text-[11px] text-amber-600 mt-1">Only letters and spaces are allowed in names.</p>}
                 {(errors.firstName || duplicateMsg) && (
                   <p className="text-[11px] text-rose-500 mt-1">
                     {errors.firstName || duplicateMsg}
@@ -4202,9 +4212,10 @@ export const PatientRegistrationModal = () => {
                   name="lastName"
                   placeholder="e.g. Sharma"
                   value={lastName}
-                  onChange={event => setLastName(event.target.value)}
+                  onChange={event => setLastName(onlyLetters('lastName', event.target.value))}
                   className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
                 />
+                {nameHint === 'lastName' && <p className="text-[11px] text-amber-600 mt-1">Only letters and spaces are allowed in names.</p>}
               </div>
 
               {/* Gender */}
@@ -4212,19 +4223,16 @@ export const PatientRegistrationModal = () => {
                 <label className="block text-xs font-semibold text-slate-800 mb-1">
                   Gender <span className="text-rose-500">*</span>
                 </label>
-                <select
+                <Autocomplete
                   name="gender"
                   value={gender}
-                  onChange={event => {
-                    setGender(event.target.value);
+                  onChange={v => {
+                    setGender(v);
                     clearServerError('gender');
                   }}
-                  className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
-                >
-                  <option value="Male">Male</option>
-                  <option value="Female">Female</option>
-                  <option value="Other">Other</option>
-                </select>
+                  options={['Male', 'Female', 'Other']}
+                  placeholder="Select Gender"
+                />
                 {errors.gender && (
                   <p className="text-[11px] text-rose-500 mt-1">{errors.gender}</p>
                 )}
@@ -4245,11 +4253,10 @@ export const PatientRegistrationModal = () => {
                     setDob(event.target.value);
                     clearServerError('dob');
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.dob
-                      ? 'border-rose-400 bg-rose-50/20'
-                      : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.dob
+                    ? 'border-rose-400 bg-rose-50/20'
+                    : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
                 {errors.dob && (
                   <p className="text-[11px] text-rose-500 mt-1">{errors.dob}</p>
@@ -4302,11 +4309,10 @@ export const PatientRegistrationModal = () => {
                     setEmail(event.target.value);
                     clearServerError('email');
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.email
-                      ? 'border-rose-400 bg-rose-50/20'
-                      : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.email
+                    ? 'border-rose-400 bg-rose-50/20'
+                    : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
                 {errors.email && (
                   <p className="text-[11px] text-rose-500 mt-1">{errors.email}</p>
@@ -4328,11 +4334,10 @@ export const PatientRegistrationModal = () => {
                     setAddress(event.target.value);
                     clearServerError('address');
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.address
-                      ? 'border-rose-400 bg-rose-50/20'
-                      : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.address
+                    ? 'border-rose-400 bg-rose-50/20'
+                    : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
                 {errors.address && (
                   <p className="text-[11px] text-rose-500 mt-1">{errors.address}</p>
@@ -4367,15 +4372,15 @@ export const PatientRegistrationModal = () => {
                   placeholder="e.g. Sunita Sharma"
                   value={relativeName}
                   onChange={event => {
-                    setRelativeName(event.target.value);
+                    setRelativeName(onlyLetters('relativeName', event.target.value));
                     clearServerError('relativeName');
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.relativeName
-                      ? 'border-rose-400 bg-rose-50/20'
-                      : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.relativeName
+                    ? 'border-rose-400 bg-rose-50/20'
+                    : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
+                {nameHint === 'relativeName' && <p className="text-[11px] text-amber-600 mt-1">Only letters and spaces are allowed in names.</p>}
                 {errors.relativeName && (
                   <p className="text-[11px] text-rose-500 mt-1">{errors.relativeName}</p>
                 )}
@@ -4386,22 +4391,12 @@ export const PatientRegistrationModal = () => {
                 <label className="block text-xs font-semibold text-slate-800 mb-1">
                   Relationship to Patient <span className="text-rose-500">*</span>
                 </label>
-                <select
+                <Autocomplete
                   value={relativeRelation}
-                  onChange={event => setRelativeRelation(event.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
-                >
-                  <option value="Spouse">Spouse</option>
-                  <option value="Father">Father</option>
-                  <option value="Mother">Mother</option>
-                  <option value="Son">Son</option>
-                  <option value="Daughter">Daughter</option>
-                  <option value="Brother">Brother</option>
-                  <option value="Sister">Sister</option>
-                  <option value="Legal Guardian">Legal Guardian</option>
-                  <option value="Friend / Caregiver">Friend / Caregiver</option>
-                  <option value="Other Relative">Other Relative</option>
-                </select>
+                  onChange={v => setRelativeRelation(v)}
+                  options={['Spouse', 'Father', 'Mother', 'Son', 'Daughter', 'Brother', 'Sister', 'Legal Guardian', 'Friend / Caregiver', 'Other Relative']}
+                  placeholder="Select Relation"
+                />
               </div>
 
               {/* Relative Phone */}
@@ -4445,30 +4440,27 @@ export const PatientRegistrationModal = () => {
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Blood Group <span className="text-rose-500">*</span>
                 </label>
-                <select
+                <Autocomplete
                   name="bloodGroup"
                   value={bloodGroup}
-                  onChange={event => {
-                    setBloodGroup(event.target.value);
+                  onChange={v => {
+                    setBloodGroup(v);
                     clearServerError('bloodGroup');
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 font-medium ${
-                    errors.bloodGroup
-                      ? 'border-rose-400 bg-rose-50/20'
-                      : 'border-slate-200 focus:border-teal-600'
-                  }`}
-                >
-                  <option value="">-- Select Blood Group --</option>
-                  <option value="A+">A+ (A Positive)</option>
-                  <option value="A-">A- (A Negative)</option>
-                  <option value="B+">B+ (B Positive)</option>
-                  <option value="B-">B- (B Negative)</option>
-                  <option value="AB+">AB+ (AB Positive)</option>
-                  <option value="AB-">AB- (AB Negative)</option>
-                  <option value="O+">O+ (O Positive)</option>
-                  <option value="O-">O- (O Negative)</option>
-                  <option value="Unknown / Not Tested">Unknown / Pending Lab Confirmation</option>
-                </select>
+                  options={[
+                    { value: 'A+', label: 'A+ (A Positive)' },
+                    { value: 'A-', label: 'A- (A Negative)' },
+                    { value: 'B+', label: 'B+ (B Positive)' },
+                    { value: 'B-', label: 'B- (B Negative)' },
+                    { value: 'AB+', label: 'AB+ (AB Positive)' },
+                    { value: 'AB-', label: 'AB- (AB Negative)' },
+                    { value: 'O+', label: 'O+ (O Positive)' },
+                    { value: 'O-', label: 'O- (O Negative)' },
+                    { value: 'Unknown / Not Tested', label: 'Unknown / Pending Lab Confirmation' },
+                  ]}
+                  placeholder="-- Select Blood Group --"
+                  error={Boolean(errors.bloodGroup)}
+                />
                 {errors.bloodGroup && (
                   <p className="text-[11px] text-rose-500 mt-1">{errors.bloodGroup}</p>
                 )}
@@ -4555,18 +4547,19 @@ export const PatientRegistrationModal = () => {
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Admission Type <span className="text-rose-500">*</span>
                 </label>
-                <select
+                <Autocomplete
                   value={admissionType}
-                  onChange={event => {
-                    setAdmissionType(event.target.value);
+                  onChange={v => {
+                    setAdmissionType(v || 'OPD');
                     setSelectedBed('');
                   }}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
-                >
-                  <option value="OPD">Outpatient (OPD)</option>
-                  <option value="Inpatient">Inpatient Admission (IPD)</option>
-                  <option value="Emergency">Trauma / Emergency Admission</option>
-                </select>
+                  options={[
+                    { value: 'OPD', label: 'Outpatient (OPD)' },
+                    { value: 'Inpatient', label: 'Inpatient Admission (IPD)' },
+                    { value: 'Emergency', label: 'Trauma / Emergency Admission' },
+                  ]}
+                  placeholder="Select Admission Type"
+                />
               </div>
 
               {/* Ward Bed */}
@@ -4575,18 +4568,15 @@ export const PatientRegistrationModal = () => {
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Allocate Ward Bed (Available: {availableBeds.length} beds)
                   </label>
-                  <select
+                  <Autocomplete
                     value={selectedBed}
-                    onChange={event => setSelectedBed(event.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 font-mono"
-                  >
-                    <option value="">-- Select Available Ward Bed --</option>
-                    {availableBeds.map(bed => (
-                      <option key={bed.id} value={`${bed.ward} - ${bed.bedNumber}`}>
-                        {bed.ward} — Bed #{bed.bedNumber} (Sanitized)
-                      </option>
-                    ))}
-                  </select>
+                    onChange={v => setSelectedBed(v)}
+                    options={availableBeds.map(bed => ({
+                      value: `${bed.ward} - ${bed.bedNumber}`,
+                      label: `${bed.ward} — Bed #${bed.bedNumber} (Sanitized)`,
+                    }))}
+                    placeholder="-- Select Available Ward Bed --"
+                  />
                   {availableBeds.length === 0 && (
                     <p className="text-[11px] text-rose-500 mt-1">
                       No available beds at the moment.
@@ -4610,11 +4600,10 @@ export const PatientRegistrationModal = () => {
                     setChiefComplaint(event.target.value);
                     clearServerError('chiefComplaint');
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.chiefComplaint
-                      ? 'border-rose-400 bg-rose-50/20'
-                      : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.chiefComplaint
+                    ? 'border-rose-400 bg-rose-50/20'
+                    : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
                 {errors.chiefComplaint && (
                   <p className="text-[11px] text-rose-500 mt-1">{errors.chiefComplaint}</p>
@@ -4683,13 +4672,12 @@ export const PatientRegistrationModal = () => {
                       setUsername(event.target.value);
                       clearServerError('username');
                     }}
-                    className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                      errors.username || usernameTaken
-                        ? 'border-rose-400 bg-rose-50/20'
-                        : usernameMsg && !usernameTaken
-                          ? 'border-emerald-500 bg-emerald-50/20 focus:border-emerald-600'
-                          : 'border-slate-200 focus:border-teal-600'
-                    }`}
+                    className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.username || usernameTaken
+                      ? 'border-rose-400 bg-rose-50/20'
+                      : usernameMsg && !usernameTaken
+                        ? 'border-emerald-500 bg-emerald-50/20 focus:border-emerald-600'
+                        : 'border-slate-200 focus:border-teal-600'
+                      }`}
                   />
                   {isCheckingUsername && (
                     <span className="absolute right-3 top-2.5 text-[10px] text-slate-400 animate-pulse">
@@ -4701,9 +4689,8 @@ export const PatientRegistrationModal = () => {
                   <p className="text-[11px] text-rose-500 mt-1">{errors.username}</p>
                 ) : usernameMsg ? (
                   <p
-                    className={`text-[11px] mt-1 font-medium ${
-                      usernameTaken ? 'text-rose-600' : 'text-emerald-600'
-                    }`}
+                    className={`text-[11px] mt-1 font-medium ${usernameTaken ? 'text-rose-600' : 'text-emerald-600'
+                      }`}
                   >
                     {usernameMsg}
                   </p>
@@ -4724,11 +4711,10 @@ export const PatientRegistrationModal = () => {
                     setPassword(event.target.value);
                     clearServerError('password');
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.password
-                      ? 'border-rose-400 bg-rose-50/20'
-                      : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.password
+                    ? 'border-rose-400 bg-rose-50/20'
+                    : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
                 {errors.password && (
                   <p className="text-[11px] text-rose-500 mt-1">{errors.password}</p>
@@ -4749,11 +4735,10 @@ export const PatientRegistrationModal = () => {
                     setConfirmPassword(event.target.value);
                     clearServerError('confirmPassword');
                   }}
-                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.confirmPassword
-                      ? 'border-rose-400 bg-rose-50/20'
-                      : 'border-slate-200 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.confirmPassword
+                    ? 'border-rose-400 bg-rose-50/20'
+                    : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
                 {errors.confirmPassword && (
                   <p className="text-[11px] text-rose-500 mt-1">{errors.confirmPassword}</p>

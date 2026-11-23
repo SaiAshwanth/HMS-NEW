@@ -25,6 +25,7 @@ export const AdminProvider = ({ children }) => {
   const [doctorsStatus, setDoctorsStatus] = useState(null);
 
   const [pharmacists, setPharmacists] = useState([]);
+  const [pharmacistsTotal, setPharmacistsTotal] = useState(0);
   const [loadingPharmacists, setLoadingPharmacists] = useState(true);
   const [pharmacistsError, setPharmacistsError] = useState(null);
   const [pharmacistsStatus, setPharmacistsStatus] = useState(null);
@@ -51,6 +52,26 @@ export const AdminProvider = ({ children }) => {
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
   const [bookingPatient, setBookingPatient] = useState(null); // set when booking from a Patient Management row
   const [appointmentsVersion, setAppointmentsVersion] = useState(0);
+
+  // Appointment counts for the sidebar badge and dashboard card, from GET /admin/appointments
+  // (tiny pages, reading meta totals); reload after each booking.
+  // ponytail: 7 calls, swap for a summary/counts API when the backend adds one.
+  const [appointmentCounts, setAppointmentCounts] = useState({ total: 0, active: 0, upcoming: 0, inConsultation: 0, completed: 0, cancelled: 0 });
+  useEffect(() => {
+    let alive = true;
+    const count = (status) =>
+      adminService.getAppointmentsPage({ page: 1, pageSize: 1, status }).then((r) => (status ? r.total : r.overallTotal)).catch(() => 0);
+    Promise.all([count(), ...['Scheduled', 'Booked', 'Rescheduled', 'In Consultation', 'Completed', 'Cancelled'].map(count)]).then(
+      ([total, scheduled, booked, rescheduled, inConsultation, completed, cancelled]) => {
+        if (!alive) return;
+        const upcoming = scheduled + booked + rescheduled;
+        setAppointmentCounts({ total, active: upcoming + inConsultation, upcoming, inConsultation, completed, cancelled });
+      }
+    );
+    return () => {
+      alive = false;
+    };
+  }, [appointmentsVersion]);
 
   // Toast feedback
   const [toast, setToast] = useState(null);
@@ -147,19 +168,15 @@ export const AdminProvider = ({ children }) => {
     }
   }, []);
 
-  // Fetch Pharmacists from GET /admin-profile/pharmacists
+  // Pharmacists from GET /admin/pharmacists: the newest 10 plus the overall count (sidebar badge, dashboard card).
+  // The Pharmacists page pages and searches on its own.
   const fetchPharmacists = useCallback(async () => {
     setLoadingPharmacists(true);
     setPharmacistsError(null);
     try {
-      const response = await adminService.getPharmacists();
-      const data = Array.isArray(response?.data)
-        ? response.data
-        : Array.isArray(response)
-        ? response
-        : [];
-
-      setPharmacists(data);
+      const { items, overallTotal } = await adminService.getPharmacistsPage({ page: 1, pageSize: 10 });
+      setPharmacists(items);
+      setPharmacistsTotal(overallTotal);
       setPharmacistsStatus(200);
     } catch (err) {
       const status = err.response?.status;
@@ -224,6 +241,7 @@ export const AdminProvider = ({ children }) => {
 
     // Pharmacists
     pharmacists,
+    pharmacistsTotal,
     loadingPharmacists,
     pharmacistsError,
     pharmacistsStatus,
@@ -239,6 +257,7 @@ export const AdminProvider = ({ children }) => {
     bookingPatient,
     setBookingPatient,
     appointmentsVersion,
+    appointmentCounts,
     setAppointmentsVersion,
 
     // Modules data

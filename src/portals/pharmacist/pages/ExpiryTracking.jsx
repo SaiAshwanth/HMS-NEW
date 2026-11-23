@@ -3,7 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { CalendarClock, Eye, Trash2, Undo2, Truck, CheckCircle2 } from 'lucide-react';
 import { useToast } from '../components/Toast';
 import { ConfirmDialog } from '../components/Overlay';
-import { PageHeader, StatusBadge, Table, THead, Th, Tr, Td, EmptyState, IconButton, Button } from '../components/PharmacyUI';
+import { PageHeader, StatusBadge, Table, THead, Th, Tr, Td, EmptyState, IconButton, Button, SearchInput } from '../components/PharmacyUI';
 import { pharmacyService, apiErrorMessage } from '../services/pharmacyService';
 import { formatDate } from '../utils/date';
 import { cn } from '../../../utils/cn';
@@ -57,6 +57,7 @@ export const ExpiryTracking = () => {
   const location = useLocation();
   const toast = useToast();
   const [active, setActive] = useState(location.state?.bucket || 'expired');
+  const [search, setSearch] = useState('');
   const [disposeRow, setDisposeRow] = useState(null);
   const [returnRow, setReturnRow] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -80,8 +81,12 @@ export const ExpiryTracking = () => {
 
   const rows = batches.rows;
   const returns = returnsList.rows;
-  const counts = Object.fromEntries(GROUPS.map((g) => [g.key, rows.filter((r) => r.group === g.key).length]));
-  const activeRows = rows.filter((r) => r.group === active);
+  // Search narrows every tab (medicine, batch or supplier), so the tab counts show where the matches are.
+  const q = search.trim().toLowerCase();
+  const matched = q ? rows.filter((r) => `${r.medicineName} ${r.batchNumber} ${r.supplier}`.toLowerCase().includes(q)) : rows;
+  const counts = Object.fromEntries(GROUPS.map((g) => [g.key, matched.filter((r) => r.group === g.key).length]));
+  const activeRows = matched.filter((r) => r.group === active);
+  const otherTabs = q && !activeRows.length ? GROUPS.filter((g) => counts[g.key] > 0) : [];
 
   // Sending a batch back takes it out of stock, so it asks for confirmation first.
   const confirmReturn = async () => {
@@ -141,6 +146,8 @@ export const ExpiryTracking = () => {
     <div>
       <PageHeader title="Expiry Tracking" subtitle="Batches grouped by time remaining until expiry." />
 
+      <SearchInput value={search} onChange={setSearch} placeholder="Search medicine, batch or supplier..." className="w-full sm:w-80 mb-4" />
+
       <div className="flex flex-wrap gap-2 mb-5">
         {GROUPS.map((g) => (
           <button
@@ -158,7 +165,16 @@ export const ExpiryTracking = () => {
       ) : batches.error ? (
         <EmptyState icon={CalendarClock} title="Could not load batches" subtitle={batches.error} />
       ) : activeRows.length === 0 ? (
-        <EmptyState icon={CalendarClock} title="Nothing in this window" subtitle="No batches fall into this expiry range." />
+        q ? (
+          <EmptyState
+            icon={CalendarClock}
+            title={`No batches match “${search.trim()}” in this tab`}
+            subtitle={otherTabs.length ? `Found in: ${otherTabs.map((g) => `${g.label} (${counts[g.key]})`).join(', ')}.` : 'Try a different medicine, batch or supplier.'}
+            action={otherTabs.length ? <Button size="sm" variant="secondary" onClick={() => setActive(otherTabs[0].key)}>Show {otherTabs[0].label}</Button> : <Button size="sm" variant="secondary" onClick={() => setSearch('')}>Clear search</Button>}
+          />
+        ) : (
+          <EmptyState icon={CalendarClock} title="Nothing in this window" subtitle="No batches fall into this expiry range." />
+        )
       ) : (
         <Table>
           <THead>

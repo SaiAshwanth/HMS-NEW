@@ -15,6 +15,9 @@ import {
 import { useHMS } from '../context/HMSContext.jsx';
 import { Pagination } from './Pagination.jsx';
 
+// "09:00", "09:00:00" or "1970-01-01T09:00:00.000Z" -> "09:00"
+const hhmm = (t) => (t ? (String(t).includes('T') ? String(t).slice(11, 16) : String(t).slice(0, 5)) : '');
+
 export const PharmacyView = () => {
   const {
     pharmacyItems,
@@ -26,7 +29,10 @@ export const PharmacyView = () => {
     fetchPharmacists,
     setIsPharmacistModalOpen,
     setSelectedPharmacistForDetail,
-    resetPharmacistSearch
+    resetPharmacistSearch,
+    // Admin portal: view-only roster (no Register / Edit, no formulary tab) on its own list API
+    pharmacistReadOnly = false,
+    pharmacistApiPath = 'GET /api/v1/superadmin/pharmacists',
   } = useHMS();
 
   const [activeTab, setActiveTab] = useState('pharmacists'); // 'pharmacists' | 'formularies'
@@ -63,7 +69,8 @@ export const PharmacyView = () => {
     setCurrentPage(1);
   };
 
-  const totalRecords = pharmacistPaginationMeta?.total ?? pharmacists.length;
+  const totalRecords = pharmacistPaginationMeta?.total ?? pharmacists.length; // matches for the current search
+  const registeredTotal = pharmacistPaginationMeta?.overallTotal ?? totalRecords; // everyone, for the header badges
   const totalPages = Math.max(1, pharmacistPaginationMeta?.totalPages || Math.ceil(totalRecords / pageSize));
 
   // Automatically adjust current page if total pages decreases
@@ -97,11 +104,13 @@ export const PharmacyView = () => {
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-lg sm:text-xl font-bold text-slate-900 break-words">Hospital Pharmacy & Central Dispensary</h1>
             <span className="text-[11px] sm:text-xs font-mono font-semibold px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200 shrink-0">
-              {totalRecords} Registered Staff · Lunar Hospitals HMS
+              {registeredTotal} Registered Staff · Lunar Hospitals HMS
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Super Admin management of dispensary pharmacists roster, shifts, and medical supplies inventory.
+            {pharmacistReadOnly
+              ? 'View-only roster of dispensary pharmacists, their contact details and shift timings.'
+              : 'Super Admin management of dispensary pharmacists roster, shifts, and medical supplies inventory.'}
           </p>
         </div>
 
@@ -120,6 +129,7 @@ export const PharmacyView = () => {
                 <span>Sync API</span>
               </button>
 
+              {!pharmacistReadOnly && (
               <button
                 type="button"
                 onClick={() => setIsPharmacistModalOpen(true)}
@@ -128,6 +138,7 @@ export const PharmacyView = () => {
                 <Plus className="w-3.5 h-3.5" />
                 <span>Register Pharmacist</span>
               </button>
+              )}
             </>
           )}
         </div>
@@ -151,10 +162,11 @@ export const PharmacyView = () => {
               activeTab === 'pharmacists' ? 'bg-teal-900 text-teal-100' : 'bg-slate-200 text-slate-700'
             }`}
           >
-            {totalRecords}
+            {registeredTotal}
           </span>
         </button>
 
+        {!pharmacistReadOnly && (
         <button
           type="button"
           onClick={() => setActiveTab('formularies')}
@@ -174,6 +186,7 @@ export const PharmacyView = () => {
             {pharmacyItems?.length || 0}
           </span>
         </button>
+        )}
       </div>
 
       {/* TAB 1: PHARMACISTS STAFF ROSTER */}
@@ -207,7 +220,7 @@ export const PharmacyView = () => {
                 <span>
                   <strong>Live API Notice:</strong> {pharmacistsError.message || 'Could not synchronize pharmacists with backend.'}{' '}
                   <span className="font-mono text-[11px] bg-amber-100 px-1 py-0.5 rounded border border-amber-200">
-                    GET /api/v1/superadmin/pharmacists
+                    {pharmacistApiPath}
                   </span>
                 </span>
               </div>
@@ -224,7 +237,7 @@ export const PharmacyView = () => {
           {loadingPharmacists && pharmacists.length === 0 && (
             <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-slate-500 space-y-2">
               <RefreshCw className="w-7 h-7 text-teal-600 animate-spin mx-auto" />
-              <p className="text-xs font-medium">Fetching registered pharmacists from CareSphere HIMS (GET /superadmin/pharmacists)...</p>
+              <p className="text-xs font-medium">Fetching registered pharmacists ({pharmacistApiPath})...</p>
             </div>
           )}
 
@@ -255,6 +268,8 @@ export const PharmacyView = () => {
                           <p className="text-[11px] text-slate-400 mt-1">
                             {pharmacistSearch
                               ? 'Try adjusting your search criteria.'
+                              : pharmacistReadOnly
+                              ? 'Pharmacists registered by the Super Admin will appear here.'
                               : 'Click "Register Pharmacist" to add a new pharmacist account and profile.'}
                           </p>
                         </td>
@@ -269,11 +284,11 @@ export const PharmacyView = () => {
                         const username = phm.Username || phm.username || 'unassigned';
                         const email = phm.Email || phm.email || 'N/A';
                         const phone = phm.Phone || phm.phone || 'N/A';
-                        const shift =
-                          phm.ShiftStartTime && phm.ShiftEndTime
-                            ? `${phm.ShiftStartTime} – ${phm.ShiftEndTime}`
-                            : phm.shiftTimings || '09:00 – 17:00';
-                        const isActive = phm.IsActive !== false;
+                        // real shift from the API (either key casing); no made-up default
+                        const shiftStart = hhmm(phm.ShiftStartTime ?? phm.shiftStartTime);
+                        const shiftEnd = hhmm(phm.ShiftEndTime ?? phm.shiftEndTime);
+                        const shift = shiftStart && shiftEnd ? `${shiftStart} – ${shiftEnd}` : phm.shiftTimings || 'Not set';
+                        const isActive = (phm.IsActive ?? phm.isActive) !== false && (phm.IsActive ?? phm.isActive) !== 0;
 
                         return (
                           <tr key={rawPhmId || idx} className="hover:bg-slate-50/80 transition-colors">
@@ -344,7 +359,7 @@ export const PharmacyView = () => {
                                 className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors cursor-pointer"
                               >
                                 <Eye className="w-3.5 h-3.5 text-teal-600" />
-                                <span>Details / Edit</span>
+                                <span>{pharmacistReadOnly ? 'View Details' : 'Details / Edit'}</span>
                               </button>
                             </td>
                           </tr>

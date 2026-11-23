@@ -1,5 +1,7 @@
 import axiosInstance from '../../../axios/axios';
 import { normalizeAppointment } from '../../../services/superAdminAppointmentService.js';
+import { fetchDepartments } from '../../../services/specialityDoctorService.js';
+import { savePatientEmergencyContact } from '../../../utils/patientEmergencyCache.js';
 
 // The appointments API takes dates as DD/MM/YYYY; <input type="date"> gives YYYY-MM-DD
 const toDDMMYYYY = (ymd) => {
@@ -14,18 +16,6 @@ const toDDMMYYYY = (ymd) => {
  * /admin-profile/patients returns page 1 (10 rows) when no page is sent; /doctor-profiles without paging returns every doctor.
  */
 
-const getWithFallback = async (primaryPath, fallbackPath) => {
-  try {
-    const res = await axiosInstance.get(primaryPath);
-    return res.data;
-  } catch (error) {
-    if (error.response?.status === 404 && fallbackPath) {
-      const fallbackRes = await axiosInstance.get(fallbackPath);
-      return fallbackRes.data;
-    }
-    throw error;
-  }
-};
 
 // Whole list in one call (no page/pageSize). Only for endpoints that return every row without paging (/doctor-profiles).
 const getAll = async (path, normalize) => {
@@ -144,7 +134,7 @@ export const normalizeDoctorRecord = (d) => {
   const opdEnd = hhmm(d.opdEndTime || d.endTime);
   const opdTimings = d.shiftTime || (opdStart && opdEnd ? `${opdStart} - ${opdEnd}` : '');
   // The DB renamed the doctor's Specialization column to Department (Nov 2026); read either until the API settles
-  const specialty = d.specialization || d.department || 'General Medicine';
+  const specialty = d.departmentName || d.specialization || d.department || 'General Medicine';
   const experience = Number(d.yearsOfExperience) || 0;
 
   return {
@@ -235,6 +225,19 @@ export const adminService = {
    */
   registerPatient: async (payload) => {
     const res = await axiosInstance.post('/patient-auth/register', payload);
+    const respData = res.data?.data || res.data || {};
+    savePatientEmergencyContact({
+      userId: respData.UserId || respData.userId,
+      patientId: respData.PatientId || respData.patientId,
+      patientMRN: respData.PatientMRN || respData.patientMRN || respData.mrn,
+      username: payload.username,
+      email: payload.email,
+      phone: payload.phone,
+      fullName: payload.fullName || payload.FullName,
+      relativeName: payload.relativeName,
+      relativeRelationship: payload.relativeRelationship,
+      relativePhone: payload.relativePhone,
+    });
     return res.data;
   },
 
@@ -255,25 +258,22 @@ export const adminService = {
 
   /**
    * One page of doctors, searched and filtered on the server
-   * GET /api/v1/doctor-profiles?page=&pageSize=&search=&filter[Specialization]=
+   * GET /api/v1/doctor-profiles?page=&pageSize=&search=&filter[departmentName]=
    */
   getDoctorsPage: (opts) => getPage('/doctor-profiles', opts, normalizeDoctorRecord),
 
   /**
-   * Unique doctor specializations, A to Z
-   * GET /api/v1/doctors/specializations
+   * Department names for the doctor filter (same names filter[departmentName] matches)
+   * GET /api/v1/doctors/departments
    */
-  getSpecializations: async () => {
-    const res = await axiosInstance.get('/doctors/specializations');
-    return res.data?.data || [];
-  },
+  getSpecializations: async () => (await fetchDepartments()).map((d) => d.name),
 
   /**
    * Active doctors of one speciality (no paging, so the full list comes back)
-   * GET /api/v1/doctor-profiles?filter[Specialization]=
+   * GET /api/v1/doctor-profiles?filter[departmentName]=
    */
   getDoctorsBySpecialization: async (specialization) => {
-    const res = await axiosInstance.get('/doctor-profiles', { params: { 'filter[Specialization]': specialization } });
+    const res = await axiosInstance.get('/doctor-profiles', { params: { 'filter[departmentName]': specialization } });
     return (res.data?.data || []).map(camelKeys).map(normalizeDoctorRecord);
   },
 
@@ -325,7 +325,8 @@ export const adminService = {
 
   /**
    * Set an appointment's status (Admin token)
-   * PATCH /api/v1/admin/appointments/:id/status  body: status (e.g. Completed, Cancelled)
+   * PATCH /api/v1/admin/appointments/:id/status  body: { status } (Cancelled, Completed; also Scheduled, Rescheduled, NoShow)
+   * 200 { AppointmentId, Status, Message }; 409 if already Completed / Cancelled / NoShow; 404 if it doesn't exist.
    */
   updateAppointmentStatus: async (appointmentId, status) => {
     const res = await axiosInstance.patch(`/admin/appointments/${encodeURIComponent(appointmentId)}/status`, { status });
@@ -337,9 +338,10 @@ export const adminService = {
    * POST /api/v1/admin/appointments  body: doctorId, patientId, appointmentDateTime (YYYY-MM-DDTHH:mm), appointmentType, reason
    * 409 = the time is no longer an Available slot. Response data: AppointmentId, Message (HTTP 201)
    */
-  bookAppointment: async ({ doctorId, patientId, appointmentDateTime, appointmentType, reason }) => {
+  bookAppointment: async ({ doctorId, departmentId, patientId, appointmentDateTime, appointmentType, reason }) => {
     const res = await axiosInstance.post('/admin/appointments', {
       doctorId: Number(doctorId),
+      departmentId: Number(departmentId) || departmentId,
       patientId: Number(patientId),
       appointmentDateTime,
       appointmentType: appointmentType || 'OPD',
@@ -352,8 +354,26 @@ export const adminService = {
    * Fetch all registered pharmacists
    * GET /api/v1/admin-profile/pharmacists
    */
-  getPharmacists: async () => {
-    return getWithFallback('/api/v1/admin-profile/pharmacists', '/admin-profile/pharmacists');
+  // GET /admin/pharmacists?page=&pageSize=&search= : newest first, rows in the Super Admin list's format (view only)
+  getPharmacistsPage: async ({ page = 1, pageSize = 10, search = '' } = {}) => {
+    const params = { page, pageSize };
+    if (search && String(search).trim()) params.search = String(search).trim();
+    const res = await axiosInstance.get('/admin/pharmacists', { params });
+    const body = res.data || {};
+    const rows = Array.isArray(body.data) ? body.data : Array.isArray(body) ? body : [];
+    const meta = body.meta || {};
+    return {
+      items: rows,
+      total: meta.total ?? rows.length, // rows matching the search
+      totalPages: meta.totalPages ?? Math.max(1, Math.ceil((meta.total ?? rows.length) / pageSize)),
+      overallTotal: meta.overallTotal ?? meta.total ?? rows.length, // before search, for count badges
+    };
+  },
+
+  // GET /admin/pharmacists/:id : one pharmacist ({ pharmacist } like pharmacistService.getPharmacistById)
+  getPharmacistById: async (pharmacistId) => {
+    const res = await axiosInstance.get(`/admin/pharmacists/${encodeURIComponent(pharmacistId)}`);
+    return { pharmacist: res.data?.data ?? res.data };
   },
 };
 

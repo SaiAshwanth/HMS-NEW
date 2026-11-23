@@ -154,3 +154,7 @@ export function getUserInitials(name) {
   }
   return name.slice(0, 2).toUpperCase();
 }
+
+// Name fields accept letters (any script, incl. Indian vowel signs) and spaces only;
+// digits and special characters are dropped as the user types or pastes. Used by Register and Edit Patient.
+export const lettersOnly = (value) => String(value).replace(/[^\p{L}\p{M}\s]/gu, '').replace(/\s{2,}/g, ' ');

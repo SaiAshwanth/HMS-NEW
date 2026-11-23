@@ -32,10 +32,11 @@ export const AdminSidebar = ({ mobileOpen, setMobileOpen }) => {
     patients,
     patientsTotal,
     doctors,
-    pharmacists,
-    appointments,
+    pharmacistsTotal,
+    appointmentCounts,
     billingRecords,
   } = useAdmin();
+  const activeAppointments = appointmentCounts.active;
 
   const handleLogout = () => {
     logout();
@@ -52,13 +53,12 @@ export const AdminSidebar = ({ mobileOpen, setMobileOpen }) => {
   const initials = getUserInitials(displayName);
 
   const pendingInvoices = billingRecords.filter((b) => b.status === 'Pending').length;
-  const activeAppointments = appointments.filter((a) => a.status === 'Scheduled' || a.status === 'In-Consultation').length;
 
   const coreModules = [
     { id: 'dashboard', label: 'Main Dashboard', icon: LayoutDashboard },
     { id: 'patients', label: 'Patient Management', icon: Users, badge: patientsTotal },
     { id: 'doctors', label: 'Doctor Management', icon: Stethoscope, badge: doctors.length },
-    { id: 'pharmacists', label: 'Pharmacists', icon: UserCheck, badge: pharmacists.length },
+    { id: 'pharmacists', label: 'Pharmacists', icon: UserCheck, badge: pharmacistsTotal },
     { id: 'appointments', label: 'Appointments & OPD', icon: CalendarCheck, badge: activeAppointments },
   ];
 

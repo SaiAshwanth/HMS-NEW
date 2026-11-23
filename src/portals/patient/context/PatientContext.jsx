@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { patientService, formatAppointmentDateTime, normalizeDoctor } from '../services/patientService';
 import { formatPersonName, formatDoctorDisplayName } from '../../../utils/format.jsx';
+import { findPatientEmergencyContact, savePatientEmergencyContact } from '../../../utils/patientEmergencyCache.js';
 import axiosInstance from '../../../axios/axios.js';
 // import axiosInstance, { clearInFlightRequests } from '../../../axios/axios';
 
@@ -127,9 +128,90 @@ export const normalizeProfile = (raw) => {
     ? allergiesRaw
     : (allergiesRaw && allergiesRaw !== 'None' ? allergiesRaw.split(',').map(s => s.trim()).filter(Boolean) : []);
 
-  const relativeName = raw.RelativeName || raw.relativeName ? formatPersonName(raw.RelativeName || raw.relativeName) : '';
-  const relativeRelationship = raw.RelativeRelationship || raw.relativeRelationship || '';
-  const relativePhone = raw.RelativePhone || raw.relativePhone || '';
+  const rawRelativeName =
+    raw.RelativeName ??
+    raw.relativeName ??
+    raw.relative_name ??
+    raw.relative?.name ??
+    raw.relative?.fullName ??
+    raw.Relative?.Name ??
+    raw.Relative?.FullName ??
+    raw.EmergencyContactName ??
+    raw.emergencyContactName ??
+    raw.emergency_contact_name ??
+    raw.emergencyContact?.name ??
+    raw.EmergencyContact?.Name ??
+    raw.emergencyName ??
+    '';
+
+  const rawRelativeRelationship =
+    raw.RelativeRelationship ??
+    raw.relativeRelationship ??
+    raw.relative_relationship ??
+    raw.RelativeRelation ??
+    raw.relativeRelation ??
+    raw.relative_relation ??
+    raw.Relationship ??
+    raw.relationship ??
+    raw.relative?.relationship ??
+    raw.relative?.relation ??
+    raw.Relative?.Relationship ??
+    raw.Relative?.Relation ??
+    raw.EmergencyContactRelationship ??
+    raw.emergencyContactRelationship ??
+    raw.emergency_contact_relationship ??
+    raw.EmergencyContactRelation ??
+    raw.emergencyContactRelation ??
+    raw.emergencyContact?.relationship ??
+    raw.emergencyContact?.relation ??
+    raw.EmergencyContact?.Relationship ??
+    raw.EmergencyContact?.Relation ??
+    raw.emergencyRelation ??
+    '';
+
+  const rawRelativePhone =
+    raw.RelativePhone ??
+    raw.relativePhone ??
+    raw.relative_phone ??
+    raw.relative?.phone ??
+    raw.Relative?.Phone ??
+    raw.EmergencyContactPhone ??
+    raw.emergencyContactPhone ??
+    raw.emergency_contact_phone ??
+    raw.emergencyContact?.phone ??
+    raw.EmergencyContact?.Phone ??
+    raw.emergencyPhone ??
+    '';
+
+  let relativeName = rawRelativeName ? formatPersonName(String(rawRelativeName).trim()) : '';
+  let relativeRelationship = rawRelativeRelationship ? String(rawRelativeRelationship).trim() : '';
+  let relativePhone = rawRelativePhone ? String(rawRelativePhone).trim() : '';
+
+  // If the profile API omitted any emergency contact field, hydrate from registration cache
+  if (!relativeName || !relativeRelationship || !relativePhone) {
+    const cachedEmergency = findPatientEmergencyContact({
+      userId: raw.UserId || raw.userId || '',
+      patientId: raw.PatientId || raw.patientId || '',
+      patientMRN: raw.PatientMRN || raw.patientMRN || raw.mrn || '',
+      username: raw.Username || raw.username || '',
+      email: raw.Email || raw.email || '',
+      phone: raw.Phone || raw.phone || '',
+      fullName: fullName || rawFullName || '',
+      firstName,
+      lastName,
+    });
+    if (cachedEmergency) {
+      if (!relativeName && cachedEmergency.relativeName) {
+        relativeName = formatPersonName(cachedEmergency.relativeName);
+      }
+      if (!relativeRelationship && cachedEmergency.relativeRelationship) {
+        relativeRelationship = cachedEmergency.relativeRelationship;
+      }
+      if (!relativePhone && cachedEmergency.relativePhone) {
+        relativePhone = cachedEmergency.relativePhone;
+      }
+    }
+  }
 
   return {
     ...raw,
@@ -137,6 +219,7 @@ export const normalizeProfile = (raw) => {
     patientId: raw.PatientId || raw.patientId || '',
     patientMRN: raw.PatientMRN || raw.patientMRN || '',
     userId: raw.UserId || raw.userId || '',
+    username: raw.Username || raw.username || '',
     firstName: firstName || (fullName ? fullName.split(' ')[0] : 'Patient'),
     lastName: lastName || (fullName ? fullName.split(' ').slice(1).join(' ') : ''),
     fullName: fullName || 'Patient',
@@ -154,9 +237,15 @@ export const normalizeProfile = (raw) => {
     relativeName,
     relativeRelationship,
     relativePhone,
+    relative: {
+      name: relativeName,
+      relationship: relativeRelationship,
+      phone: relativePhone
+    },
     emergencyContact: {
       name: relativeName,
       relation: relativeRelationship,
+      relationship: relativeRelationship,
       phone: relativePhone
     },
     chronicConditions: raw.chronicConditions || [],
@@ -220,6 +309,48 @@ export const normalizeDocument = (raw) => {
   };
 };
 
+const getLocalDateStr = (offsetDays = 0) => {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+};
+
+const addDaysToDateStr = (dateStr, offsetDays = 1) => {
+  const match = String(dateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return getLocalDateStr(offsetDays);
+  const d = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + offsetDays);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+};
+
+const extractAppointmentDateStr = (apt) => {
+  const rawDate = apt?.date || apt?.appointmentDateTime || apt?.AppointmentDateTime || '';
+  const match = String(rawDate).trim().match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : '';
+};
+
+const INACTIVE_APPOINTMENT_STATUSES = new Set([
+  'cancelled',
+  'canceled',
+  'completed',
+  'noshow',
+  'no-show',
+  'no show',
+  'missed',
+  'rejected',
+]);
+
+const isReminderEligibleAppointment = (apt) => {
+  if (!apt) return false;
+  const status = String(apt.status || apt.Status || 'scheduled').trim().toLowerCase();
+  return !INACTIVE_APPOINTMENT_STATUSES.has(status);
+};
+
 export const PatientProvider = ({ children }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(() => {
     return typeof window !== 'undefined' && Boolean(sessionStorage.getItem('authToken'));
@@ -229,19 +360,47 @@ export const PatientProvider = ({ children }) => {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [patient, setPatient] = useState(() => {
     try {
+      const rawAuthUser = sessionStorage.getItem('authUser');
+      const authUser = rawAuthUser ? JSON.parse(rawAuthUser) : null;
       const stored = sessionStorage.getItem('patient_profile');
-      if (stored) return JSON.parse(stored);
-      const authUser = sessionStorage.getItem('authUser');
+
+      if (stored) {
+        const parsedStored = JSON.parse(stored);
+        if (authUser) {
+          const authUid = String(authUser.UserId || authUser.userId || authUser.id || '').trim();
+          const storedUid = String(parsedStored.userId || parsedStored.UserId || '').trim();
+          const authEmail = String(authUser.Email || authUser.email || '').trim().toLowerCase();
+          const storedEmail = String(parsedStored.email || parsedStored.Email || '').trim().toLowerCase();
+          const uidMismatch = authUid && storedUid && authUid !== storedUid;
+          const emailMismatch = authEmail && storedEmail && authEmail !== storedEmail;
+          if (!uidMismatch && !emailMismatch) {
+            return normalizeProfile(parsedStored);
+          }
+          sessionStorage.removeItem('patient_profile');
+        } else {
+          return normalizeProfile(parsedStored);
+        }
+      }
+
       if (authUser) {
-        const parsed = JSON.parse(authUser);
-        const name = parsed.FullName || parsed.fullName || parsed.name || parsed.Username || parsed.username || '';
-        if (name) {
+        const name = authUser.FullName || authUser.fullName || authUser.name || authUser.Username || authUser.username || '';
+        const cachedEmergency = findPatientEmergencyContact(authUser);
+        if (name || cachedEmergency) {
+          const relName = cachedEmergency?.relativeName || '';
+          const relRelation = cachedEmergency?.relativeRelationship || '';
+          const relPhone = cachedEmergency?.relativePhone || '';
           return {
             ...fallbackPatientProfile,
             fullName: name,
-            firstName: name.split(' ')[0],
-            email: parsed.Email || parsed.email || '',
-            userId: parsed.UserId || parsed.id || '',
+            firstName: name ? name.split(' ')[0] : '',
+            email: authUser.Email || authUser.email || '',
+            userId: authUser.UserId || authUser.userId || authUser.id || '',
+            username: authUser.Username || authUser.username || '',
+            relativeName: relName,
+            relativeRelationship: relRelation,
+            relativePhone: relPhone,
+            relative: { name: relName, relationship: relRelation, phone: relPhone },
+            emergencyContact: { name: relName, relation: relRelation, relationship: relRelation, phone: relPhone },
           };
         }
       }
@@ -267,6 +426,25 @@ export const PatientProvider = ({ children }) => {
     }
   });
 
+  const [todayDateKey, setTodayDateKey] = useState(() => getLocalDateStr(0));
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const nextKey = getLocalDateStr(0);
+      setTodayDateKey((prev) => (prev === nextKey ? prev : nextKey));
+    }, 60 * 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const [readReminderIds, setReadReminderIds] = useState(() => {
+    try {
+      const stored = localStorage.getItem('care_patient_read_reminders');
+      return stored ? JSON.parse(stored) : {};
+    } catch {
+      return {};
+    }
+  });
+
   const [notifications, setNotifications] = useState(() => {
     try {
       const stored = localStorage.getItem('care_patient_notifications');
@@ -284,6 +462,60 @@ export const PatientProvider = ({ children }) => {
       return [];
     }
   });
+
+  // Dynamically generate appointment reminders for today's and tomorrow's active appointments
+  const appointmentReminders = useMemo(() => {
+    const todayStr = todayDateKey;
+    const tomorrowStr = addDaysToDateStr(todayStr, 1);
+
+    const matching = (appointments || [])
+      .filter((apt) => {
+        if (!isReminderEligibleAppointment(apt)) return false;
+        const aptDate = extractAppointmentDateStr(apt);
+        return aptDate === todayStr || aptDate === tomorrowStr;
+      })
+      .sort((a, b) => {
+        const dateA = extractAppointmentDateStr(a);
+        const dateB = extractAppointmentDateStr(b);
+        if (dateA !== dateB) return dateA.localeCompare(dateB);
+        const timeA = String(a.time24 || a.time || '');
+        const timeB = String(b.time24 || b.time || '');
+        return timeA.localeCompare(timeB);
+      });
+
+    return matching.map((apt) => {
+      const aptDate = extractAppointmentDateStr(apt);
+      const isToday = aptDate === todayStr;
+      const dayTag = isToday ? 'today' : 'tomorrow';
+      const aptKey = apt.rawId || apt.appointmentId || apt.id || `${aptDate}-${apt.time24 || apt.time}`;
+      const timeKey = apt.time24 || apt.time || 'slot';
+      const reminderId = `reminder-${aptKey}-${aptDate}-${timeKey}-${dayTag}`;
+      const timeLabel = apt.time || apt.time24 || 'Scheduled time';
+      const doctorLabel = apt.doctorName || 'your doctor';
+      const deptLabel = apt.doctorSpecialty || apt.departmentName || '';
+
+      return {
+        id: reminderId,
+        isReminder: true,
+        reminderDay: dayTag,
+        type: 'reminder',
+        appointmentId: apt.id,
+        doctorName: doctorLabel,
+        department: deptLabel,
+        appointmentDate: aptDate,
+        appointmentTime: timeLabel,
+        status: apt.status || 'Scheduled',
+        title: isToday ? "Today's Appointment Reminder" : "Tomorrow's Appointment Reminder",
+        message: `Reminder: Appointment with ${doctorLabel}${deptLabel ? ` (${deptLabel})` : ''} ${isToday ? 'today' : 'tomorrow'} at ${timeLabel}.`,
+        time: isToday ? `Today · ${timeLabel}` : `Tomorrow · ${timeLabel}`,
+        read: Boolean(readReminderIds[reminderId]),
+      };
+    });
+  }, [appointments, todayDateKey, readReminderIds]);
+
+  const allNotifications = useMemo(() => {
+    return [...appointmentReminders, ...(notifications || [])];
+  }, [appointmentReminders, notifications]);
 
   const addNotification = useCallback((notif) => {
     setNotifications((prev) => {
@@ -382,9 +614,17 @@ export const PatientProvider = ({ children }) => {
     const promise = (async () => {
       try {
         const res = await patientService.getProfile({ force });
-        const profileData = res?.data || (res?.PatientId || res?.patientId || res?.FullName || res?.fullName ? res : null);
+        const rawData = res?.data;
+        const profileData =
+          (rawData?.profile && typeof rawData.profile === 'object' ? rawData.profile : null) ||
+          (rawData?.patient && typeof rawData.patient === 'object' ? rawData.patient : null) ||
+          (rawData && typeof rawData === 'object' ? rawData : null) ||
+          (res?.PatientId || res?.patientId || res?.FullName || res?.fullName ? res : null);
         if (profileData) {
           const normalized = normalizeProfile(profileData);
+          if (normalized.relativeName || normalized.relativeRelationship || normalized.relativePhone) {
+            savePatientEmergencyContact(normalized);
+          }
           setPatient(normalized);
           patientRef.current = normalized;
           setHasProfile(true);
@@ -568,46 +808,10 @@ export const PatientProvider = ({ children }) => {
     }
   }, []);
 
-  // Sync doctor availability schedules and fees dynamically from backend
-  const syncDoctorSchedules = useCallback(async () => {
-    const token = sessionStorage.getItem('authToken');
-    if (!token) return;
-
-    try {
-      // 1. Fetch departments (API 1) and doctors (API 2)
-      await fetchDepartments();
-      const docsRes = await fetchDoctors({ page: 1, pageSize: 50 });
-      let doctorList = (docsRes.doctors && docsRes.doctors.length > 0) ? docsRes.doctors : initialDoctors;
-
-      // 2. Fetch weekly working schedules for the doctors
-      const updated = await Promise.all(
-        doctorList.map(async (doc) => {
-          try {
-            const sched = await patientService.getDoctorAvailability(doc.id);
-            if (Array.isArray(sched) && sched.length > 0) {
-              const daysMap = {
-                Monday: 'Mon', Tuesday: 'Tue', Wednesday: 'Wed',
-                Thursday: 'Thu', Friday: 'Fri', Saturday: 'Sat', Sunday: 'Sun'
-              };
-              const rawDays = [...new Set(sched.map((s) => s.DayOfWeek))];
-              const shortDays = rawDays.map((d) => daysMap[d] || d);
-              const fee = sched[0]?.ConsultationFee;
-              return {
-                ...doc,
-                availableDays: shortDays.length > 0 ? shortDays : doc.availableDays,
-                fee: fee ? `₹${fee}` : doc.fee,
-                dbSchedule: sched
-              };
-            }
-          } catch { }
-          return doc;
-        })
-      );
-      setDoctors(updated);
-    } catch { }
-  }, [fetchDepartments, fetchDoctors]);
-
   // Sync initial state on mount or auth change
+  // NOTE: Do NOT prefetch departments, doctors, or doctor-availability schedules here.
+  // Those APIs are loaded lazily only when the user opens the Book Appointment screen
+  // and selects a specific doctor and date.
   useEffect(() => {
     const syncAuth = () => {
       const token = sessionStorage.getItem('authToken');
@@ -618,10 +822,9 @@ export const PatientProvider = ({ children }) => {
         // Prevent duplicate execution for the same active session token
         if (lastSyncedTokenRef.current !== token) {
           lastSyncedTokenRef.current = token;
-          fetchProfile();
+          fetchProfile({ force: true });
           fetchAppointments();
           fetchDocuments();
-          syncDoctorSchedules();
         }
       } else {
         lastSyncedTokenRef.current = null;
@@ -644,7 +847,7 @@ export const PatientProvider = ({ children }) => {
       window.removeEventListener('storage', syncAuth);
       window.removeEventListener('auth-change', syncAuth);
     };
-  }, [fetchProfile, fetchAppointments, fetchDocuments, syncDoctorSchedules]);
+  }, [fetchProfile, fetchAppointments, fetchDocuments]);
 
   // Login
   const loginUser = async (usernameOrEmail, password) => {
@@ -679,7 +882,6 @@ export const PatientProvider = ({ children }) => {
           fetchProfile({ force: true }),
           fetchAppointments({ force: true }),
           fetchDocuments({ force: true }),
-          syncDoctorSchedules(),
         ]);
 
         if (typeof window !== 'undefined') {
@@ -751,9 +953,40 @@ export const PatientProvider = ({ children }) => {
   const updateProfile = async (profileData) => {
     try {
       const res = await patientService.updateProfile(profileData);
-      const updatedData = res?.data || (res?.PatientId || res?.patientId ? res : null);
+      const rawData = res?.data;
+      const updatedData =
+        (rawData?.profile && typeof rawData.profile === 'object' ? rawData.profile : null) ||
+        (rawData?.patient && typeof rawData.patient === 'object' ? rawData.patient : null) ||
+        (rawData && typeof rawData === 'object' ? rawData : null) ||
+        (res?.PatientId || res?.patientId ? res : null);
+
+      const submittedRelName = (profileData.relativeName || profileData.emergencyName || '').trim();
+      const submittedRelRelation = (profileData.relativeRelationship || profileData.emergencyRelation || '').trim();
+      const submittedRelPhone = String(profileData.relativePhone || profileData.emergencyPhone || '').replace(/\D/g, '').slice(-10);
+
       if (updatedData) {
-        const normalized = normalizeProfile(updatedData);
+        const mergedData = {
+          ...updatedData,
+          relativeName:
+            updatedData.RelativeName ??
+            updatedData.relativeName ??
+            (submittedRelName || undefined),
+          relativeRelationship:
+            updatedData.RelativeRelationship ??
+            updatedData.relativeRelationship ??
+            (submittedRelRelation || undefined),
+          relativePhone:
+            updatedData.RelativePhone ??
+            updatedData.relativePhone ??
+            (submittedRelPhone || undefined),
+        };
+        const normalized = normalizeProfile(mergedData);
+        savePatientEmergencyContact({
+          ...normalized,
+          relativeName: normalized.relativeName || submittedRelName,
+          relativeRelationship: normalized.relativeRelationship || submittedRelRelation,
+          relativePhone: normalized.relativePhone || submittedRelPhone,
+        });
         setPatient(normalized);
         patientRef.current = normalized;
         setHasProfile(true);
@@ -762,6 +995,15 @@ export const PatientProvider = ({ children }) => {
           sessionStorage.setItem('patient_profile', JSON.stringify(normalized));
         } catch { }
       } else {
+        savePatientEmergencyContact({
+          ...(patientRef.current || {}),
+          email: profileData.email || patientRef.current?.email,
+          phone: profileData.phone || patientRef.current?.phone,
+          fullName: profileData.fullName || patientRef.current?.fullName,
+          relativeName: submittedRelName,
+          relativeRelationship: submittedRelRelation,
+          relativePhone: submittedRelPhone,
+        });
         await fetchProfile({ force: true });
       }
       return res;
@@ -872,6 +1114,38 @@ export const PatientProvider = ({ children }) => {
     }
   };
 
+  // Delete Document
+  const deleteDocument = async (documentId) => {
+    try {
+      const rawId = typeof documentId === 'string' && documentId.startsWith('DOC-')
+        ? documentId.replace(/^DOC-/i, '')
+        : documentId;
+
+      const res = await patientService.deleteDocument(rawId);
+
+      setDocuments((prev) => {
+        const updated = (prev || []).filter((doc) => {
+          const docRawId = String(doc.documentId ?? doc.id ?? '').replace(/^DOC-/i, '');
+          return docRawId !== String(rawId);
+        });
+        documentsRef.current = updated;
+        return updated;
+      });
+
+      await fetchDocuments({ force: true });
+
+      addNotification({
+        title: 'Document Deleted',
+        message: res?.message || 'Your medical document has been removed from your records.',
+        type: 'report'
+      });
+
+      return res;
+    } catch (err) {
+      throw err;
+    }
+  };
+
   // Pay invoice handler
   const payInvoice = (invoiceId, method) => {
     const today = new Date().toISOString().split('T')[0];
@@ -893,7 +1167,43 @@ export const PatientProvider = ({ children }) => {
     });
   };
 
-  const markAllNotificationsRead = () => {
+  const markNotificationRead = useCallback((notificationId) => {
+    if (!notificationId) return;
+    if (String(notificationId).startsWith('reminder-')) {
+      setReadReminderIds((prev) => {
+        if (prev[notificationId]) return prev;
+        const updated = { ...prev, [notificationId]: true };
+        try {
+          localStorage.setItem('care_patient_read_reminders', JSON.stringify(updated));
+        } catch (e) { }
+        return updated;
+      });
+      return;
+    }
+
+    setNotifications((prev) => {
+      const updated = prev.map((n) => (n.id === notificationId ? { ...n, read: true } : n));
+      try {
+        localStorage.setItem('care_patient_notifications', JSON.stringify(updated));
+      } catch (e) { }
+      return updated;
+    });
+  }, []);
+
+  const markAllNotificationsRead = useCallback(() => {
+    if (appointmentReminders.length > 0) {
+      setReadReminderIds((prev) => {
+        const updated = { ...prev };
+        appointmentReminders.forEach((r) => {
+          updated[r.id] = true;
+        });
+        try {
+          localStorage.setItem('care_patient_read_reminders', JSON.stringify(updated));
+        } catch (e) { }
+        return updated;
+      });
+    }
+
     setNotifications((prev) => {
       const updated = prev.map((n) => ({ ...n, read: true }));
       try {
@@ -901,7 +1211,7 @@ export const PatientProvider = ({ children }) => {
       } catch (e) { }
       return updated;
     });
-  };
+  }, [appointmentReminders]);
 
   const startBookingWithDoctor = (doc) => {
     setSelectedDoctorForBooking(doc);
@@ -938,9 +1248,11 @@ export const PatientProvider = ({ children }) => {
       setReports: setDocuments,
       invoices: invoices || [],
       payInvoice,
-      notifications: notifications || [],
+      notifications: allNotifications || [],
+      appointmentReminders: appointmentReminders || [],
       setNotifications,
       addNotification,
+      markNotificationRead,
       selectedDoctorForBooking,
       setSelectedDoctorForBooking,
       isLoadingProfile,
@@ -960,6 +1272,7 @@ export const PatientProvider = ({ children }) => {
       cancelAppointment,
       rescheduleAppointment,
       uploadDocument,
+      deleteDocument,
       downloadDocument: patientService.downloadDocument,
       getDoctorSlots: patientService.getDoctorSlots,
       getDoctorAvailability: patientService.getDoctorAvailability,

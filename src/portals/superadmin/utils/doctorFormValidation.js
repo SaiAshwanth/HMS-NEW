@@ -419,6 +419,7 @@ export const buildDoctorUpdatePayload = (editedForm = {}, existingDoctor = {}) =
     phone: cleanPhone,
     email,
     specialization,
+    departmentId: editedForm.departmentId ?? existingDoctor.departmentId ?? null,
     yearsOfExperience,
     qualificationDegree,
     consultationFee,
@@ -429,6 +430,9 @@ export const buildDoctorUpdatePayload = (editedForm = {}, existingDoctor = {}) =
     dutyStatus,
     registrationNumber,
     doctorCode,
+    dateOfJoining, // required by PUT /doctor-profiles/:key
+    currentlyWorking,
+    lastWorkingDate,
   };
 };
 
@@ -483,7 +487,7 @@ export const normalizeDoctorValues = (data = {}) => {
     ? ''
     : formatDateInput(data.lastWorkingDate || data.relievingDate || data.dateOfRelieving || '');
 
-  const specialty = String(data.specialty || data.specialization || '').trim();
+  const specialty = String(data.departmentName || data.specialty || data.specialization || '').trim();
   const rawExp = data.experience ?? data.yearsOfExperience ?? 0;
   const experience = Number(rawExp) || 0;
   const qualification = String(data.qualification || data.qualificationDegree || '').trim();

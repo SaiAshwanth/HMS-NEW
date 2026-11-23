@@ -8,7 +8,7 @@ import { usePatient } from '../context/PatientContext';
 import { formatPersonName } from '../../../utils/format.jsx';
 import { Link } from 'react-router-dom';
 import {
-  Bell, LogOut, CheckCheck, FileText, Calendar,
+  Bell, LogOut, CheckCheck, FileText, Calendar, Clock,
   CreditCard, Shield, ChevronDown, User, Home, Menu,
 } from 'lucide-react';
 
@@ -36,6 +36,8 @@ const PatientHeader = () => {
   const {
     patient = {},
     notifications = [],
+    appointmentReminders = [],
+    markNotificationRead,
     markAllNotificationsRead,
     logoutUser,
     activeTab,
@@ -49,6 +51,8 @@ const PatientHeader = () => {
   const profileRef = useRef(null);
 
   const unread = (notifications || []).filter((n) => !n.read).length;
+  const unreadReminders = (appointmentReminders || []).filter((r) => !r.read).length;
+  const regularNotifications = (notifications || []).filter((n) => !n.isReminder);
 
   // Close dropdowns on outside click
   useEffect(() => {
@@ -60,10 +64,31 @@ const PatientHeader = () => {
     return () => document.removeEventListener('mousedown', handler);
   }, []);
 
-  const notifIconStyle = (type) => {
+  const notifIconStyle = (type, reminderDay) => {
+    if (type === 'reminder') {
+      return reminderDay === 'today'
+        ? { color: '#D97706', bg: '#FEF3C7' }
+        : { color: CYAN, bg: '#E0F2FE' };
+    }
     if (type === 'appointment') return { color: CYAN, bg: '#E0F2FE' };
     if (type === 'report') return { color: TEAL, bg: '#CCFBF1' };
     return { color: '#0284C7', bg: '#F0F9FF' };
+  };
+
+  const handleNotificationClick = (item) => {
+    if (markNotificationRead && item?.id) {
+      markNotificationRead(item.id);
+    }
+    if (item?.isReminder || item?.type === 'appointment') {
+      setActiveTab('appointments');
+      setNotifOpen(false);
+    } else if (item?.type === 'report') {
+      setActiveTab('reports');
+      setNotifOpen(false);
+    } else if (item?.type === 'invoice') {
+      setActiveTab('payments');
+      setNotifOpen(false);
+    }
   };
 
   return (
@@ -217,9 +242,10 @@ const PatientHeader = () => {
             aria-expanded={notifOpen}
             style={{
               position: 'relative', width: 36, height: 36, borderRadius: 10,
-              background: '#F8FAFC', border: '1px solid #E2E8F0',
+              background: unreadReminders > 0 ? '#F0FDFA' : '#F8FAFC',
+              border: unreadReminders > 0 ? '1px solid #99F6E4' : '1px solid #E2E8F0',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-              cursor: 'pointer', color: '#475569',
+              cursor: 'pointer', color: unreadReminders > 0 ? TEAL : '#475569',
             }}
           >
             <Bell size={16} />
@@ -229,14 +255,14 @@ const PatientHeader = () => {
                   initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }}
                   style={{
                     position: 'absolute', top: -4, right: -4,
-                    width: 17, height: 17, borderRadius: '50%',
-                    background: '#0D9488', color: '#fff',
+                    minWidth: 17, height: 17, padding: '0 4px', borderRadius: 999,
+                    background: unreadReminders > 0 ? '#D97706' : '#0D9488', color: '#fff',
                     fontSize: 9, fontWeight: 800, fontFamily: 'monospace',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                     border: '2px solid #FFFFFF',
                   }}
                 >
-                  {unread}
+                  {unread > 99 ? '99+' : unread}
                 </motion.span>
               )}
             </AnimatePresence>
@@ -247,7 +273,7 @@ const PatientHeader = () => {
               <motion.div
                 variants={dropdownVariants} initial="hidden" animate="visible" exit="exit"
                 style={{
-                  position: 'absolute', right: 0, top: 46, width: 320, maxWidth: 'calc(100vw - 24px)',
+                  position: 'absolute', right: 0, top: 46, width: 356, maxWidth: 'calc(100vw - 24px)',
                   background: '#FFFFFF',
                   border: '1px solid #E2E8F0',
                   borderRadius: 16, boxShadow: '0 12px 36px rgba(15,23,42,0.12)',
@@ -273,39 +299,144 @@ const PatientHeader = () => {
                     </button>
                   )}
                 </div>
-                <div style={{ maxHeight: 280, overflowY: 'auto' }}>
-                  {notifications.length === 0 ? (
-                    <p style={{ padding: 18, textAlign: 'center', fontSize: 12, color: '#94A3B8', fontFamily: 'monospace' }}>No new notifications</p>
-                  ) : (
-                    notifications.map((n, i) => {
-                      const { color, bg } = notifIconStyle(n.type);
-                      return (
-                        <motion.div
-                          key={n.id}
-                          initial={{ opacity: 0, x: -8 }}
-                          animate={{ opacity: 1, x: 0 }}
-                          transition={{ delay: i * 0.05 }}
-                          style={{
-                            padding: '12px 16px',
-                            borderBottom: '1px solid #F8FAFC',
-                            background: n.read ? '#FFFFFF' : '#F0FDFA',
-                            display: 'flex', gap: 10, alignItems: 'flex-start',
-                          }}
+                <div style={{ maxHeight: 360, overflowY: 'auto' }}>
+                  {/* Today & Tomorrow Appointment Reminders Section */}
+                  <div style={{ borderBottom: '1px solid #F1F5F9' }}>
+                    <div style={{
+                      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                      padding: '9px 16px', background: '#F8FAFC',
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <Clock size={12} color={TEAL} />
+                        <span style={{ fontSize: 10, fontFamily: 'monospace', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.1em', color: '#334155' }}>
+                          Appointment Reminders (Today & Tomorrow)
+                        </span>
+                      </div>
+                      {appointmentReminders.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => { setActiveTab('appointments'); setNotifOpen(false); }}
+                          style={{ fontSize: 10, fontFamily: 'monospace', fontWeight: 700, color: TEAL, background: 'none', border: 'none', cursor: 'pointer' }}
                         >
-                          <div style={{ width: 28, height: 28, borderRadius: 7, background: bg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                            {n.type === 'appointment' ? <Calendar size={13} color={color} /> : n.type === 'report' ? <FileText size={13} color={color} /> : <CreditCard size={13} color={color} />}
-                          </div>
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6, marginBottom: 2 }}>
-                              <span style={{ fontSize: 12, fontWeight: 700, color: '#0F172A' }}>{n.title}</span>
-                              <span style={{ fontSize: 10, color: '#94A3B8', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{n.time}</span>
+                          View all
+                        </button>
+                      )}
+                    </div>
+
+                    {appointmentReminders.length === 0 ? (
+                      <p style={{ padding: '12px 16px', margin: 0, fontSize: 11, color: '#94A3B8', textAlign: 'center' }}>
+                        No appointments scheduled for today or tomorrow.
+                      </p>
+                    ) : (
+                      appointmentReminders.map((r, i) => {
+                        const isToday = r.reminderDay === 'today';
+                        const { color, bg } = notifIconStyle('reminder', r.reminderDay);
+                        return (
+                          <motion.div
+                            key={r.id}
+                            initial={{ opacity: 0, x: -8 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            transition={{ delay: i * 0.04 }}
+                            onClick={() => handleNotificationClick(r)}
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') handleNotificationClick(r); }}
+                            style={{
+                              padding: '12px 16px',
+                              borderTop: i > 0 ? '1px solid #F1F5F9' : 'none',
+                              background: r.read ? '#FFFFFF' : (isToday ? '#FFFBEB' : '#F0F9FF'),
+                              display: 'flex', gap: 10, alignItems: 'flex-start',
+                              cursor: 'pointer',
+                              transition: 'background 0.15s ease',
+                            }}
+                          >
+                            <div style={{ width: 30, height: 30, borderRadius: 8, background: bg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                              <Calendar size={14} color={color} />
                             </div>
-                            <p style={{ fontSize: 11, color: '#64748B', lineHeight: 1.4, margin: 0 }}>{n.message}</p>
-                          </div>
-                          {!n.read && <div style={{ width: 6, height: 6, borderRadius: '50%', background: TEAL, flexShrink: 0, marginTop: 4 }} />}
-                        </motion.div>
-                      );
-                    })
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 3 }}>
+                                <span style={{
+                                  display: 'inline-flex', alignItems: 'center',
+                                  padding: '2px 7px', borderRadius: 999,
+                                  fontSize: 9.5, fontFamily: 'monospace', fontWeight: 800, letterSpacing: '0.08em',
+                                  textTransform: 'uppercase',
+                                  background: isToday ? '#FEF3C7' : '#E0F2FE',
+                                  color: isToday ? '#B45309' : '#0369A1',
+                                }}>
+                                  {isToday ? 'Today' : 'Tomorrow'}
+                                </span>
+                                <span style={{ fontSize: 10.5, fontWeight: 700, color: '#0F172A', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
+                                  {r.appointmentTime}
+                                </span>
+                              </div>
+                              <div style={{ fontSize: 12, fontWeight: 700, color: '#0F172A', marginBottom: 2 }}>
+                                {r.doctorName}
+                                {r.department ? <span style={{ fontWeight: 500, color: '#64748B' }}> · {r.department}</span> : null}
+                              </div>
+                              <p style={{ fontSize: 11, color: '#64748B', lineHeight: 1.4, margin: 0 }}>{r.message}</p>
+                            </div>
+                            {!r.read && (
+                              <div style={{
+                                width: 7, height: 7, borderRadius: '50%',
+                                background: isToday ? '#D97706' : CYAN,
+                                flexShrink: 0, marginTop: 4,
+                              }} />
+                            )}
+                          </motion.div>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  {/* General Notifications Section */}
+                  {regularNotifications.length > 0 && (
+                    <div>
+                      <div style={{
+                        padding: '8px 16px', background: '#F8FAFC', borderBottom: '1px solid #F1F5F9',
+                      }}>
+                        <span style={{ fontSize: 10, fontFamily: 'monospace', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.1em', color: '#64748B' }}>
+                          Recent Activity
+                        </span>
+                      </div>
+                      {regularNotifications.map((n, i) => {
+                        const { color, bg } = notifIconStyle(n.type);
+                        return (
+                          <motion.div
+                            key={n.id}
+                            initial={{ opacity: 0, x: -8 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            transition={{ delay: i * 0.04 }}
+                            onClick={() => handleNotificationClick(n)}
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') handleNotificationClick(n); }}
+                            style={{
+                              padding: '12px 16px',
+                              borderBottom: '1px solid #F8FAFC',
+                              background: n.read ? '#FFFFFF' : '#F0FDFA',
+                              display: 'flex', gap: 10, alignItems: 'flex-start',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <div style={{ width: 28, height: 28, borderRadius: 7, background: bg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                              {n.type === 'appointment' ? <Calendar size={13} color={color} /> : n.type === 'report' ? <FileText size={13} color={color} /> : <CreditCard size={13} color={color} />}
+                            </div>
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6, marginBottom: 2 }}>
+                                <span style={{ fontSize: 12, fontWeight: 700, color: '#0F172A' }}>{n.title}</span>
+                                <span style={{ fontSize: 10, color: '#94A3B8', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{n.time}</span>
+                              </div>
+                              <p style={{ fontSize: 11, color: '#64748B', lineHeight: 1.4, margin: 0 }}>{n.message}</p>
+                            </div>
+                            {!n.read && <div style={{ width: 6, height: 6, borderRadius: '50%', background: TEAL, flexShrink: 0, marginTop: 4 }} />}
+                          </motion.div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {appointmentReminders.length === 0 && regularNotifications.length === 0 && (
+                    <p style={{ padding: 18, textAlign: 'center', fontSize: 12, color: '#94A3B8', fontFamily: 'monospace' }}>No new notifications</p>
                   )}
                 </div>
               </motion.div>

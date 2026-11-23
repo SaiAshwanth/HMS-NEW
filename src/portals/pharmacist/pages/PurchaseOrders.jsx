@@ -12,7 +12,7 @@ import { cn } from '../../../utils/cn';
 import { formatCurrency } from '../utils/pharmacyHelpers';
 
 const poApi = pharmacyService.purchaseOrders;
-// One approval: Approve moves the PO to In Progress (saved as Approved then Ordered, the backend's own steps),
+// One approval: Approve moves the PO to In Progress (saved as Ordered in one call — the backend allows Pending Approval -> Ordered),
 // and Goods Received then makes it Partially Received / Received.
 const STATUSES = ['Pending Approval', 'In Progress', 'Partially Received', 'Received', 'Cancelled'];
 const STATUS_LABEL = { Approved: 'In Progress', Ordered: 'In Progress' };
@@ -152,7 +152,6 @@ const CreatePOModal = ({ open, onClose, prefillMedicineId, onCreated }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const today = new Date().toLocaleDateString('en-CA'); // local date (YYYY-MM-DD), not UTC
   const medicineOf = (id) => medicines.find((m) => String(m.id) === String(id));
 
   // Field-specific update scoped to item ID
@@ -201,9 +200,6 @@ const CreatePOModal = ({ open, onClose, prefillMedicineId, onCreated }) => {
     try {
       const res = await poApi.create({
         supplierId: Number(supplierId),
-        // Not asked on screen. The API still requires it (today or later), so the order date is sent.
-        // ponytail: drop once the backend makes expectedDelivery optional.
-        expectedDelivery: today,
         priority,
         ...(notes.trim() ? { notes: notes.trim() } : {}),
         items: items.map((i) => ({
@@ -366,8 +362,8 @@ const CreatePOModal = ({ open, onClose, prefillMedicineId, onCreated }) => {
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-slate-500 mb-1.5">Notes</label>
-        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} rows={2} className="w-full px-3 py-2.5 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-teal-500/40" />
+        <label htmlFor="po-notes" className="block text-xs font-semibold text-slate-500 mb-1.5">Notes</label>
+        <textarea id="po-notes" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} rows={2} className="w-full px-3 py-2.5 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-teal-500/40" />
       </div>
 
       {attempted && !valid && <p className="text-xs font-medium text-rose-700 mt-3" role="alert">Fix the fields marked in red to create the order.</p>}
@@ -451,10 +447,10 @@ export const PurchaseOrders = () => {
     return () => { live = false; };
   }, [activeId, version]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // One click: Pending Approval -> Approved -> Ordered (shown as In Progress), ready for Goods Received.
+  // One click, one call: Pending Approval (or Approved) -> Ordered (shown as In Progress), ready for Goods Received.
+  // A single call keeps it atomic — the PO can't be left half-way at Approved.
   const approve = async (po) => {
     try {
-      if (po.dbStatus === 'Pending Approval') await poApi.setStatus(po.id, 'Approved');
       await poApi.setStatus(po.id, 'Ordered');
       toast(`${po.poNumber} approved — now in progress. Receive it from Goods Received.`, 'success');
     } catch (e) {
@@ -527,11 +523,11 @@ export const PurchaseOrders = () => {
                     <StatusBadge status={po.status} />
                   </div>
                 </Td>
-                <Td className="md:table-cell">{po.supplierName}</Td>
-                <Td className="lg:table-cell whitespace-nowrap">{formatDate(po.orderDate)}</Td>
-                <Td className="lg:table-cell">{po.itemCount}</Td>
-                <Td className="md:table-cell font-medium whitespace-nowrap tabular-nums">{formatCurrency(po.totalAmount)}</Td>
-                <Td className="md:table-cell"><StatusBadge status={po.status} /></Td>
+                <Td className="hidden md:table-cell">{po.supplierName}</Td>
+                <Td className="hidden lg:table-cell whitespace-nowrap">{formatDate(po.orderDate)}</Td>
+                <Td className="hidden lg:table-cell">{po.itemCount}</Td>
+                <Td className="hidden md:table-cell font-medium whitespace-nowrap tabular-nums">{formatCurrency(po.totalAmount)}</Td>
+                <Td className="hidden md:table-cell"><StatusBadge status={po.status} /></Td>
                 <Td>
                   <div className="flex items-center justify-end gap-1">
                     <IconButton icon={Eye} label="View order" onClick={() => setActiveId(po.id)} />

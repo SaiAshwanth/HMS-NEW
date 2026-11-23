@@ -15,12 +15,21 @@ import {
 import { useHMS } from '../context/HMSContext.jsx';
 import { HOSPITAL_DEPARTMENTS } from '../data/mockData.js';
 import { PhoneInput } from './PhoneInput.jsx';
+import { lettersOnly } from '../../../utils/format.jsx';
 
 const BLOOD_GROUPS = [
   'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'
 ];
 
 export const PatientEditModal = ({ patient, onClose }) => {
+  // Names take letters and spaces only; a blocked character shows a hint under that field
+  const [nameHint, setNameHint] = useState('');
+  const onlyLetters = (field, value) => {
+    const clean = lettersOnly(value);
+    setNameHint((h) => (clean !== value ? field : h === field ? '' : h));
+    return clean;
+  };
+
   const {
     updatePatient,
     doctors,
@@ -259,8 +268,6 @@ export const PatientEditModal = ({ patient, onClose }) => {
     if (!relativeName.trim()) errs.relativeName = 'Accompanying relative name is required';
     if (!relativePhone) errs.relativePhone = 'Relative phone number is required';
     else if (cleanPhone(relativePhone).length !== 10) errs.relativePhone = 'Enter a valid 10-digit mobile number';
-    if (!department.trim()) errs.department = 'Department is required';
-    if (!chiefComplaint.trim()) errs.chiefComplaint = 'Reason for visit is required';
     if (Object.keys(errs).length) errs.general = 'Please fill in the highlighted required fields before saving.';
 
     setErrors(errs);
@@ -429,13 +436,14 @@ export const PatientEditModal = ({ patient, onClose }) => {
                   placeholder="e.g. Ramesh"
                   value={firstName}
                   onChange={(e) => {
-                    setFirstName(e.target.value);
+                    setFirstName(onlyLetters('firstName', e.target.value));
                     if (errors.firstName) setErrors((prev) => ({ ...prev, firstName: '' }));
                   }}
                   className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
                     errors.firstName ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
                   }`}
                 />
+                {nameHint === 'firstName' && <p className="text-[11px] text-amber-600 mt-1">Only letters and spaces are allowed in names.</p>}
                 {errors.firstName && <p className="text-[11px] text-rose-500 mt-1">{errors.firstName}</p>}
               </div>
 
@@ -448,11 +456,12 @@ export const PatientEditModal = ({ patient, onClose }) => {
                   placeholder="e.g. Sharma"
                   value={lastName}
                   onChange={(e) => {
-                    setLastName(e.target.value);
+                    setLastName(onlyLetters('lastName', e.target.value));
                     if (errors.lastName) setErrors((prev) => ({ ...prev, lastName: '' }));
                   }}
                   className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
                 />
+                {nameHint === 'lastName' && <p className="text-[11px] text-amber-600 mt-1">Only letters and spaces are allowed in names.</p>}
               </div>
 
               <div>
@@ -575,13 +584,14 @@ export const PatientEditModal = ({ patient, onClose }) => {
                   placeholder="e.g. Sunita Sharma"
                   value={relativeName}
                   onChange={(e) => {
-                    setRelativeName(e.target.value);
+                    setRelativeName(onlyLetters('relativeName', e.target.value));
                     if (errors.relativeName) setErrors((prev) => ({ ...prev, relativeName: '' }));
                   }}
                   className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
                     errors.relativeName ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
                   }`}
                 />
+                {nameHint === 'relativeName' && <p className="text-[11px] text-amber-600 mt-1">Only letters and spaces are allowed in names.</p>}
                 {errors.relativeName && <p className="text-[11px] text-rose-500 mt-1">{errors.relativeName}</p>}
               </div>
 
@@ -657,94 +667,10 @@ export const PatientEditModal = ({ patient, onClose }) => {
                 </select>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Department / Speciality <span className="text-rose-500">*</span>
-                </label>
-                <select
-                  value={department}
-                  onChange={(e) => setDepartment(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 font-medium"
-                >
-                  {HOSPITAL_DEPARTMENTS.map((dept) => (
-                    <option key={dept} value={dept}>
-                      {dept}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Attending Doctor
-                </label>
-                <select
-                  value={assignedDoctorId}
-                  onChange={(e) => setAssignedDoctorId(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
-                >
-                  <option value="">-- Assign Doctor (or leave for triage) --</option>
-                  {doctors.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name} ({d.specialty}) — ₹{d.consultationFee}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Admission Type <span className="text-rose-500">*</span>
-                </label>
-                <select
-                  value={admissionType}
-                  onChange={(e) => setAdmissionType(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
-                >
-                  <option value="OPD">Outpatient (OPD)</option>
-                  <option value="Inpatient">Inpatient Admission (IPD)</option>
-                  <option value="Emergency">Trauma / Emergency Admission</option>
-                </select>
-              </div>
-
-              {admissionType === 'Inpatient' && (
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Allocate Ward Bed (Available: {availableBeds.length} beds)
-                  </label>
-                  <select
-                    value={selectedBed}
-                    onChange={(e) => setSelectedBed(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 font-mono"
-                  >
-                    <option value="">-- Select Available Ward Bed --</option>
-                    {availableBeds.map((b) => (
-                      <option key={b.id} value={`${b.ward} - ${b.bedNumber}`}>
-                        {b.ward} — Bed #{b.bedNumber} (Sanitized)
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              <div className="sm:col-span-3">
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Reason for Visit <span className="text-rose-500">*</span>
-                </label>
-                <textarea
-                  rows={2}
-                  required
-                  placeholder="Primary clinical symptoms, duration, acute triage severity..."
-                  value={chiefComplaint}
-                  onChange={(e) => {
-                    setChiefComplaint(e.target.value);
-                    if (errors.chiefComplaint) setErrors((prev) => ({ ...prev, chiefComplaint: '' }));
-                  }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${
-                    errors.chiefComplaint ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
-                  }`}
-                />
-                {errors.chiefComplaint && <p className="text-[11px] text-rose-500 mt-1">{errors.chiefComplaint}</p>}
+              {/* The patient profile API stores no department / doctor / admission / reason: those belong to appointments */}
+              <div className="sm:col-span-2 p-2.5 rounded-lg bg-sky-50 border border-sky-200 text-[11px] text-sky-900 leading-relaxed">
+                Department, attending doctor and reason for visit come from the patient's appointments. To change them, use{' '}
+                <strong>Book Appointment</strong> or <strong>Reschedule</strong> on the Appointments page.
               </div>
 
               <div className="sm:col-span-3">

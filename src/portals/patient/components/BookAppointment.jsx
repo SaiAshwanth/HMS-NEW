@@ -1,7 +1,14 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { usePatient } from '../context/PatientContext';
 import { patientService, normalizeDoctor } from '../services/patientService';
+import {
+  DoctorSlotGrid,
+  formatSlotTo12h,
+  formatSlotTo24h,
+  getLocalDateStr,
+  processDoctorSlots,
+} from './DoctorSlotGrid';
 import { Clock, CheckCircle2, ArrowRight, ArrowLeft, Video, MapPin, Star, ShieldCheck, FileText, Home, Search, X, Calendar, AlertCircle, RefreshCw } from 'lucide-react';
 
 const ff = "'Plus Jakarta Sans', system-ui, sans-serif";
@@ -10,49 +17,7 @@ const PRIMARY_DARK = '#0F766E';
 
 // Configurable flag to enable or disable the Video Call feature
 export const VIDEO_CALL_ENABLED = false;
-
-const formatSlotTo24h = (dateStr, slotStr) => {
-  if (!slotStr) return `${dateStr}T10:00`;
-  const clean = String(slotStr).trim();
-  if (/^\d{1,2}:\d{2}$/.test(clean)) {
-    const [h, m] = clean.split(':');
-    return `${dateStr}T${h.padStart(2, '0')}:${m}`;
-  }
-  const match = clean.match(/(\d+):(\d+)\s*(AM|PM)/i);
-  if (!match) return `${dateStr}T${clean}`;
-  let h = parseInt(match[1], 10);
-  const m = match[2];
-  const period = match[3].toUpperCase();
-  if (period === 'PM' && h < 12) h += 12;
-  if (period === 'AM' && h === 12) h = 0;
-  const h24 = String(h).padStart(2, '0');
-  return `${dateStr}T${h24}:${m}`;
-};
-
-export const formatSlotTo12h = (slotStr) => {
-  if (!slotStr) return '';
-  const clean = String(slotStr).trim();
-  const match12 = clean.match(/(\d+):(\d+)\s*(AM|PM)/i);
-  if (match12) return clean;
-  const [hStr, mStr] = clean.split(':');
-  const hNum = parseInt(hStr, 10);
-  if (isNaN(hNum)) return clean;
-  let period = 'AM';
-  let h12 = hNum;
-  if (hNum >= 12) {
-    period = 'PM';
-    if (hNum > 12) h12 = hNum - 12;
-  } else if (hNum === 0) {
-    h12 = 12;
-  }
-  return `${String(h12).padStart(2, '0')}:${mStr || '00'} ${period}`;
-};
-
-const getTomorrowDate = () => {
-  const d = new Date();
-  d.setDate(d.getDate() + 1);
-  return d.toISOString().split('T')[0];
-};
+export { formatSlotTo12h };
 
 const BookAppointment = () => {
   const {
@@ -60,14 +25,15 @@ const BookAppointment = () => {
     departments = [],
     addAppointment,
     selectedDoctorForBooking,
+    setSelectedDoctorForBooking,
     setActiveTab,
     hasProfile
   } = usePatient();
 
   const [step, setStep] = useState(() => selectedDoctorForBooking ? 2 : 1);
-  const [selectedDoctor, setSelectedDoctor] = useState(() => selectedDoctorForBooking || doctors?.[0] || null);
-  const [selectedDate, setSelectedDate] = useState(getTomorrowDate());
-  const [selectedSlot, setSelectedSlot] = useState(() => (selectedDoctorForBooking?.timeSlots?.[0]) || (doctors?.[0]?.timeSlots?.[0]) || '10:00 AM');
+  const [selectedDoctor, setSelectedDoctor] = useState(() => selectedDoctorForBooking || null);
+  const [selectedDate, setSelectedDate] = useState('');
+  const [selectedSlot, setSelectedSlot] = useState('');
   const [liveSlots, setLiveSlots] = useState([]);
   const [isLoadingSlots, setIsLoadingSlots] = useState(false);
   const [noSlotsMessage, setNoSlotsMessage] = useState('');
@@ -78,10 +44,10 @@ const BookAppointment = () => {
   const [departmentsList, setDepartmentsList] = useState(() => departments || []);
   const [isLoadingDepartments, setIsLoadingDepartments] = useState(false);
   const [selectedDepartmentId, setSelectedDepartmentId] = useState(null); // null means All departments
-  const [doctorsList, setDoctorsList] = useState(() => doctors || []);
+  const [doctorsList, setDoctorsList] = useState([]);
   const [isLoadingDoctors, setIsLoadingDoctors] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
-  const [meta, setMeta] = useState({ total: doctors?.length || 0, page: 1, pageSize: 10, totalPages: 1 });
+  const [meta, setMeta] = useState({ total: 0, page: 1, pageSize: 10, totalPages: 1 });
   const [searchQuery, setSearchQuery] = useState('');
   const [doctorApiError, setDoctorApiError] = useState('');
 
@@ -89,9 +55,37 @@ const BookAppointment = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState('');
 
+  const activeDoctorId = selectedDoctor?.DoctorId || selectedDoctor?.id || null;
+  const selectedDoctorRef = useRef(selectedDoctor);
+  selectedDoctorRef.current = selectedDoctor;
+  const doctorsFallbackRef = useRef(doctors);
+  doctorsFallbackRef.current = doctors;
+  const hasLoadedDepartmentsRef = useRef(Array.isArray(departments) && departments.length > 0);
+  const fetchedAvailabilityIdRef = useRef(null);
+
+  const todayDateStr = getLocalDateStr(0);
+  const quickDates = useMemo(() => [
+    { label: 'Today', date: getLocalDateStr(0) },
+    { label: 'Tomorrow', date: getLocalDateStr(1) },
+    { label: 'In 2 Days', date: getLocalDateStr(2) },
+  ], []);
+
+  // Clear preset doctor selection when leaving the Book Appointment screen
+  useEffect(() => {
+    return () => {
+      if (setSelectedDoctorForBooking) {
+        setSelectedDoctorForBooking(null);
+      }
+    };
+  }, [setSelectedDoctorForBooking]);
+
   useEffect(() => {
     if (selectedDoctorForBooking) {
       setSelectedDoctor(selectedDoctorForBooking);
+      setSelectedDate('');
+      setSelectedSlot('');
+      setLiveSlots([]);
+      setNoSlotsMessage('');
       if (selectedDoctorForBooking.initialReason) {
         setReason(selectedDoctorForBooking.initialReason);
       }
@@ -99,75 +93,88 @@ const BookAppointment = () => {
     }
   }, [selectedDoctorForBooking]);
 
-  // Fetch live 15-minute slots for selected doctor and date
+  // Fetch weekly schedule (GET /doctor-availability/:doctorId) ONLY on Step 2 for the single selected doctor
   useEffect(() => {
-    if (!selectedDoctor?.id || !selectedDate) return;
+    if (step !== 2 || !activeDoctorId) return;
+    if (fetchedAvailabilityIdRef.current === activeDoctorId) return;
+
+    let isMounted = true;
+    const fetchDoctorWeeklySchedule = async () => {
+      try {
+        const sched = await patientService.getDoctorAvailability(activeDoctorId);
+        if (!isMounted) return;
+        fetchedAvailabilityIdRef.current = activeDoctorId;
+        if (Array.isArray(sched) && sched.length > 0) {
+          const daysMap = {
+            Monday: 'Mon', Tuesday: 'Tue', Wednesday: 'Wed',
+            Thursday: 'Thu', Friday: 'Fri', Saturday: 'Sat', Sunday: 'Sun'
+          };
+          const rawDays = [...new Set(sched.map((s) => s.DayOfWeek || s.dayOfWeek).filter(Boolean))];
+          const shortDays = rawDays.map((d) => daysMap[d] || d);
+          const fee = sched[0]?.ConsultationFee ?? sched[0]?.consultationFee;
+          setSelectedDoctor((prev) => {
+            if (!prev || (prev.DoctorId || prev.id) !== activeDoctorId) return prev;
+            return {
+              ...prev,
+              availableDays: shortDays.length > 0 ? shortDays : prev.availableDays,
+              fee: fee ? `₹${fee}` : prev.fee,
+              dbSchedule: sched,
+            };
+          });
+        }
+      } catch {
+        // Keep existing doctor schedule fields if availability lookup fails
+      }
+    };
+
+    fetchDoctorWeeklySchedule();
+    return () => {
+      isMounted = false;
+    };
+  }, [step, activeDoctorId]);
+
+  // Fetch live 15-minute slots ONLY on Step 2 after BOTH a doctor and a date are selected
+  useEffect(() => {
+    if (step !== 2 || !activeDoctorId || !selectedDate) {
+      setLiveSlots([]);
+      setNoSlotsMessage('');
+      setSelectedSlot('');
+      setIsLoadingSlots(false);
+      return;
+    }
 
     let isMounted = true;
     const fetchSlots = async () => {
       setIsLoadingSlots(true);
       setNoSlotsMessage('');
+      setSelectedSlot('');
       try {
-        const slots = await patientService.getDoctorSlots(selectedDoctor.id, selectedDate);
+        const slots = await patientService.getDoctorSlots(activeDoctorId, selectedDate);
         if (!isMounted) return;
 
-        // Check if selectedDate is today
-        const todayStr = new Date().toISOString().split('T')[0];
-        const isToday = selectedDate === todayStr;
-        const now = new Date();
-        const currentHour = now.getHours();
-        const currentMinute = now.getMinutes();
-
-        // Process and filter slots
-        const processedSlots = (slots || []).map((s) => {
-          const rawTime = s.SlotTime || s.slotTime || '';
-          const display12h = formatSlotTo12h(rawTime);
-          const isBooked = (s.SlotStatus || s.slotStatus) === 'Booked';
-
-          // Check if past slot of today
-          let isPast = false;
-          if (isToday && rawTime) {
-            const [h, m] = rawTime.split(':').map(Number);
-            if (h < currentHour || (h === currentHour && m <= currentMinute)) {
-              isPast = true;
-            }
-          }
-
-          return {
-            rawTime,
-            display12h,
-            isBooked,
-            isPast,
-            status: s.SlotStatus || s.slotStatus || 'Available'
-          };
-        }).filter(s => !s.isPast);
+        const processedSlots = processDoctorSlots(slots, selectedDate);
 
         setLiveSlots(processedSlots);
 
         if (processedSlots.length === 0) {
+          const doc = selectedDoctorRef.current;
           const dateObj = new Date(selectedDate + 'T00:00:00');
           const dayName = dateObj.toLocaleDateString('en-US', { weekday: 'long' });
-          const daysAvailable = selectedDoctor.availableDays?.join(', ') || 'scheduled weekdays';
+          const daysAvailable = doc?.availableDays?.join(', ') || 'scheduled weekdays';
+          const docLabel = (doc?.name || 'Doctor').replace(/^Dr\.\s*/i, '');
           setNoSlotsMessage(
-            `Dr. ${selectedDoctor.name.replace(/^Dr\.\s*/i, '')} has no available clinic slots on ${dayName} (${selectedDate}). Available clinic days: ${daysAvailable}.`
+            `Dr. ${docLabel} has no available clinic slots on ${dayName} (${selectedDate}). Available clinic days: ${daysAvailable}.`
           );
           setSelectedSlot('');
         } else {
-          // Auto-select first available slot if currently selected slot isn't in available list
-          const isCurrentValid = processedSlots.some(s => !s.isBooked && (s.rawTime === selectedSlot || s.display12h === selectedSlot));
-          if (!isCurrentValid) {
-            const firstAvailable = processedSlots.find(s => !s.isBooked);
-            if (firstAvailable) {
-              setSelectedSlot(firstAvailable.rawTime);
-            } else {
-              setSelectedSlot('');
-            }
-          }
+          const firstAvailable = processedSlots.find(s => !s.isBooked);
+          setSelectedSlot(firstAvailable ? firstAvailable.rawTime : '');
         }
       } catch (err) {
         if (!isMounted) return;
+        const doc = selectedDoctorRef.current;
         // Fallback to doctor's fallback timeSlots if API call encounters an issue
-        const fallback = (selectedDoctor.timeSlots || []).map(t => ({
+        const fallback = (doc?.timeSlots || []).map(t => ({
           rawTime: t,
           display12h: formatSlotTo12h(t),
           isBooked: false,
@@ -188,10 +195,12 @@ const BookAppointment = () => {
     return () => {
       isMounted = false;
     };
-  }, [selectedDoctor?.id, selectedDate]);
+  }, [step, activeDoctorId, selectedDate]);
 
-  // Screen flow 1: On load call API 1 for the department buttons / dropdown (show DepartmentName, keep DepartmentId)
+  // Screen flow 1: Only when Step 1 is active, load departments (API 1) once
   useEffect(() => {
+    if (step !== 1 || hasLoadedDepartmentsRef.current) return;
+
     let isMounted = true;
     const loadDepartments = async () => {
       setIsLoadingDepartments(true);
@@ -199,6 +208,7 @@ const BookAppointment = () => {
         const res = await patientService.getDoctorDepartments();
         if (!isMounted) return;
         const list = Array.isArray(res?.data) ? res.data : [];
+        hasLoadedDepartmentsRef.current = true;
         if (list.length > 0) {
           setDepartmentsList(list);
         }
@@ -212,7 +222,7 @@ const BookAppointment = () => {
 
     loadDepartments();
     return () => { isMounted = false; };
-  }, []);
+  }, [step]);
 
   // Screen flow 2: Call API 2 for all doctors (page=1), or with departmentId when a department is picked
   // Screen flow 3: Page buttons use meta.totalPages
@@ -239,21 +249,23 @@ const BookAppointment = () => {
       console.error('Failed to load doctors from API 2:', err);
       setDoctorApiError(err.message || 'Unable to fetch doctors.');
       // Graceful fallback to context doctors if network fails
-      if (doctors && doctors.length > 0) {
+      const fallbackDocs = doctorsFallbackRef.current;
+      if (fallbackDocs && fallbackDocs.length > 0) {
         const filtered = deptId !== null && deptId !== undefined
-          ? doctors.filter(d => (d.DepartmentId === deptId || d.departmentId === deptId))
-          : doctors;
+          ? fallbackDocs.filter(d => (d.DepartmentId === deptId || d.departmentId === deptId))
+          : fallbackDocs;
         setDoctorsList(filtered);
         setMeta({ total: filtered.length, page: 1, pageSize: 10, totalPages: 1 });
       }
     } finally {
       setIsLoadingDoctors(false);
     }
-  }, [doctors]);
+  }, []);
 
   useEffect(() => {
+    if (step !== 1) return;
     loadDoctors(selectedDepartmentId, currentPage);
-  }, [selectedDepartmentId, currentPage, loadDoctors]);
+  }, [step, selectedDepartmentId, currentPage, loadDoctors]);
 
   const handleSelectDepartment = (deptId) => {
     setSelectedDepartmentId(deptId);
@@ -289,7 +301,22 @@ const BookAppointment = () => {
 
   const handleNextToSlots = (doc) => {
     setSelectedDoctor(doc);
+    setSelectedDate('');
+    setSelectedSlot('');
+    setLiveSlots([]);
+    setNoSlotsMessage('');
     setStep(2);
+  };
+
+  const handleBackToDoctors = () => {
+    if (setSelectedDoctorForBooking) {
+      setSelectedDoctorForBooking(null);
+    }
+    setSelectedDate('');
+    setSelectedSlot('');
+    setLiveSlots([]);
+    setNoSlotsMessage('');
+    setStep(1);
   };
 
   const handleConfirmBooking = async (e) => {
@@ -696,7 +723,8 @@ const BookAppointment = () => {
         <div className="bg-white p-4 sm:p-8 rounded-2xl border border-slate-200/80 shadow-xs space-y-6">
           <div className="flex items-center justify-between">
             <button
-              onClick={() => setStep(1)}
+              type="button"
+              onClick={handleBackToDoctors}
               className="text-[10.5px] font-mono font-bold uppercase tracking-wide flex items-center gap-1 cursor-pointer"
               style={{ color: PRIMARY }}
             >
@@ -720,7 +748,7 @@ const BookAppointment = () => {
               SELECT DATE & TIME
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              Live consultation slots synced with {selectedDoctor.name}&apos;s hospital schedule.
+              Pick a consultation date to fetch live 15-minute slots from {selectedDoctor.name}&apos;s schedule.
             </p>
           </div>
 
@@ -729,10 +757,33 @@ const BookAppointment = () => {
               <label className="block text-[10.5px] font-mono font-bold text-slate-700 uppercase tracking-[0.15em]">
                 Consultation Date
               </label>
+
+              {/* Quick date selector buttons */}
+              <div className="grid grid-cols-3 gap-2">
+                {quickDates.map((item) => {
+                  const isPicked = selectedDate === item.date;
+                  return (
+                    <button
+                      key={item.label}
+                      type="button"
+                      onClick={() => setSelectedDate(item.date)}
+                      className="py-2 px-2 rounded-xl text-[10.5px] font-mono font-bold uppercase tracking-wide border transition-all cursor-pointer text-center"
+                      style={
+                        isPicked
+                          ? { background: PRIMARY, color: 'white', borderColor: PRIMARY }
+                          : { background: 'white', color: '#475569', borderColor: '#e2e8f0' }
+                      }
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+
               <input
                 type="date"
                 value={selectedDate}
-                min={new Date().toISOString().split('T')[0]}
+                min={todayDateStr}
                 onChange={(e) => setSelectedDate(e.target.value)}
                 className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 text-sm font-bold focus:outline-none focus:ring-2 transition-all cursor-pointer"
                 style={{ '--tw-ring-color': PRIMARY }}
@@ -760,14 +811,22 @@ const BookAppointment = () => {
                     <RefreshCw className="w-3 h-3 animate-spin" /> Fetching slots...
                   </span>
                 )}
-                {!isLoadingSlots && liveSlots.length > 0 && (
+                {!isLoadingSlots && selectedDate && liveSlots.length > 0 && (
                   <span className="text-[10px] font-mono font-bold text-teal-700">
                     {liveSlots.filter(s => !s.isBooked).length} Available
                   </span>
                 )}
               </div>
 
-              {isLoadingSlots ? (
+              {!selectedDate ? (
+                <div className="p-5 rounded-xl border border-dashed border-slate-300 bg-slate-50/80 text-center space-y-1.5">
+                  <Calendar className="w-5 h-5 text-teal-600 mx-auto" />
+                  <p className="text-xs font-bold text-slate-700">Select a Consultation Date First</p>
+                  <p className="text-[11px] text-slate-500">
+                    Choose a date on the left to check available 15-minute slots for {selectedDoctor.name}.
+                  </p>
+                </div>
+              ) : isLoadingSlots ? (
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 py-2">
                   {[...Array(6)].map((_, i) => (
                     <div key={i} className="h-10 rounded-xl bg-slate-100 animate-pulse border border-slate-200/50" />
@@ -787,9 +846,12 @@ const BookAppointment = () => {
                     <button
                       type="button"
                       onClick={() => {
-                        const d = new Date(selectedDate);
+                        const d = new Date(`${selectedDate}T00:00:00`);
                         d.setDate(d.getDate() + 1);
-                        setSelectedDate(d.toISOString().split('T')[0]);
+                        const yyyy = d.getFullYear();
+                        const mm = String(d.getMonth() + 1).padStart(2, '0');
+                        const dd = String(d.getDate()).padStart(2, '0');
+                        setSelectedDate(`${yyyy}-${mm}-${dd}`);
                       }}
                       className="px-3 py-1 rounded-lg bg-amber-200/90 hover:bg-amber-300 text-amber-950 font-mono font-bold text-[10px] uppercase tracking-wide transition-colors cursor-pointer"
                     >
@@ -802,39 +864,13 @@ const BookAppointment = () => {
                   No slots currently available for this day. Please pick another date.
                 </div>
               ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-60 overflow-y-auto pr-1 scrollbar-thin">
-                  {liveSlots.map((slot) => {
-                    const isSelected = selectedSlot === slot.rawTime || selectedSlot === slot.display12h;
-                    if (slot.isBooked) {
-                      return (
-                        <div
-                          key={slot.rawTime}
-                          className="py-2 px-2.5 rounded-xl text-[10.5px] font-mono border border-slate-200 bg-slate-100 text-slate-400 select-none cursor-not-allowed flex items-center justify-between opacity-60"
-                          title="This slot is already booked"
-                        >
-                          <span className="truncate line-through">{slot.display12h}</span>
-                          <span className="text-[8.5px] font-bold uppercase text-rose-500 ml-1">Booked</span>
-                        </div>
-                      );
-                    }
-                    return (
-                      <button
-                        key={slot.rawTime}
-                        type="button"
-                        onClick={() => setSelectedSlot(slot.rawTime)}
-                        className="py-2 px-2.5 rounded-xl text-[10.5px] font-mono font-bold border transition-all cursor-pointer flex items-center justify-center gap-1.5 active:scale-[0.98]"
-                        style={
-                          isSelected
-                            ? { background: PRIMARY, color: 'white', borderColor: PRIMARY }
-                            : { background: 'white', color: '#334155', borderColor: '#e2e8f0' }
-                        }
-                      >
-                        <Clock className="w-3 h-3 shrink-0" />
-                        <span className="truncate">{slot.display12h}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+                <DoctorSlotGrid
+                  slots={liveSlots}
+                  selectedSlot={selectedSlot}
+                  onSelectSlot={setSelectedSlot}
+                  maxHeightClass="max-h-60"
+                  primaryColor={PRIMARY}
+                />
               )}
             </div>
           </div>
@@ -842,18 +878,18 @@ const BookAppointment = () => {
           <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-end gap-3">
             <button
               type="button"
-              onClick={() => setStep(1)}
+              onClick={handleBackToDoctors}
               className="w-full sm:w-auto px-6 py-3 rounded-full border border-slate-200 text-slate-600 hover:text-slate-900 hover:border-slate-300 hover:bg-slate-50 font-mono font-bold text-[10.5px] uppercase tracking-[0.12em] flex items-center justify-center gap-2 transition-all cursor-pointer bg-white active:scale-[0.98]"
             >
               <ArrowLeft className="w-4 h-4" /> BACK
             </button>
             <button
               type="button"
-              onClick={() => { if (selectedSlot) setStep(3); }}
-              disabled={!selectedSlot || isLoadingSlots}
+              onClick={() => { if (selectedDate && selectedSlot) setStep(3); }}
+              disabled={!selectedDate || !selectedSlot || isLoadingSlots}
               className="w-full sm:w-auto text-white font-mono font-bold py-3 px-6 rounded-full text-[10.5px] uppercase tracking-[0.12em] flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer group active:scale-[0.98]"
               style={{ background: PRIMARY }}
-              onMouseEnter={e => { if (selectedSlot && !isLoadingSlots) e.currentTarget.style.background = PRIMARY_DARK; }}
+              onMouseEnter={e => { if (selectedDate && selectedSlot && !isLoadingSlots) e.currentTarget.style.background = PRIMARY_DARK; }}
               onMouseLeave={e => e.currentTarget.style.background = PRIMARY}
             >
               CONTINUE TO DETAILS <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
