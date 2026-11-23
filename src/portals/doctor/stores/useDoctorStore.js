@@ -20,6 +20,10 @@ import doctorService, {
   formatDateToDDMMYYYY,
   formatDDMMYYYYToISO,
 } from '../services/doctorService';
+import prescriptionService, {
+  DEFAULT_PRESCRIPTION_OPTIONS,
+  extractPrescriptionError,
+} from '../../../services/prescriptionService';
 
 export const EMPTY_DOCTOR = {
   id: '',
@@ -531,6 +535,11 @@ export const useDoctorStore = create((set, get) => ({
   selectedAppointmentDate: formatDateToDDMMYYYY(new Date()),
   admittedPatients: INITIAL_ADMITTED_PATIENTS,
   prescriptions: INITIAL_PRESCRIPTIONS,
+  prescriptionsLoading: false,
+  prescriptionsError: null,
+  prescriptionsMeta: null,
+  prescriptionOptions: DEFAULT_PRESCRIPTION_OPTIONS,
+  prescriptionPresets: {},
   emrRecords: INITIAL_EMR_RECORDS,
   notifications: INITIAL_NOTIFICATIONS,
   availability: INITIAL_AVAILABILITY,
@@ -737,28 +746,41 @@ export const useDoctorStore = create((set, get) => ({
 
     // 2. Generate Prescription if medicines were added
     if (consultationData.provisionalMedicines?.length > 0) {
-      const newRx = {
-        id: `rx-${Date.now()}`,
-        rxNumber: `RX-LH-${Math.floor(1000 + Math.random() * 9000)}`,
+      const rxPayload = {
         patientId: selectedPatientId,
         patientName: apt?.patientName || 'Consultation Patient',
+        appointmentId: apt?.id,
         uhid: apt?.uhid || 'LH-2026-UNKNOWN',
-        date: new Date().toISOString().split('T')[0],
-        diagnosis: consultationData.diagnoses?.map((d) => d.name).join(', ') || 'Cardiological Review',
+        age: apt?.age || 45,
+        gender: apt?.gender || 'Male',
+        phone: apt?.phone || '',
+        category: get().activeDoctor.department || 'Cardiology',
+        diagnosis: consultationData.diagnoses?.map((d) => d.name || d.diagnosisName).join(', ') || 'Cardiological Review',
+        chiefComplaints: consultationData.chiefComplaints || '',
+        clinicalObservations: consultationData.clinicalObservations || '',
+        vitalsBp: apt?.vitals?.bp,
+        vitalsPulse: apt?.vitals?.pulse,
+        vitalsSpo2: apt?.vitals?.spo2,
+        vitalsTemp: apt?.vitals?.temp,
+        vitalsWeight: apt?.vitals?.weight,
+        vitalsHeight: apt?.vitals?.height,
+        vitalsBmi: apt?.vitals?.bmi,
+        vitalsRbs: apt?.vitals?.rbs,
         doctorName: get().activeDoctor.name,
         speciality: get().activeDoctor.department,
         medicines: consultationData.provisionalMedicines,
+        labs: (consultationData.orderedLabs || []).map((l) => ({
+          labName: typeof l === 'string' ? l : l.testName || l.labName || l.name,
+          priority: l.priority || 'Routine',
+        })),
+        diagnoses: (consultationData.diagnoses || []).map((d) => ({
+          diagnosisName: d.name || d.diagnosisName || d.code,
+        })),
         generalAdvice: consultationData.nursingInstructions || 'Adequate rest and compliance with medication.',
-        followUpDate: `${consultationData.followUpInDays} Days`,
+        followUpDays: Number(consultationData.followUpInDays) || 14,
+        followUpDate: `${consultationData.followUpInDays || 14} Days`,
       };
-      set((state) => ({ prescriptions: [newRx, ...state.prescriptions] }));
-      try {
-        const current = JSON.parse(localStorage.getItem('care_doctor_prescriptions') || '[]');
-        localStorage.setItem('care_doctor_prescriptions', JSON.stringify([newRx, ...current]));
-        if (typeof window !== 'undefined') {
-          window.dispatchEvent(new Event('storage'));
-        }
-      } catch (e) {}
+      get().createPrescription(rxPayload).catch((e) => console.warn('Could not post prescription on consultation complete:', e));
     }
 
     // 3. Add to EMR Timeline
@@ -805,40 +827,215 @@ export const useDoctorStore = create((set, get) => ({
   },
 
   // Prescriptions Management
-  createPrescription: (rxData) => {
-    const newRx = {
-      id: `rx-${Date.now()}`,
-      rxNumber: `RX-LH-${Math.floor(1000 + Math.random() * 9000)}`,
-      date: new Date().toISOString().split('T')[0],
-      doctorName: get().activeDoctor.name,
-      speciality: get().activeDoctor.department,
-      ...rxData,
-    };
-    set((state) => ({ prescriptions: [newRx, ...state.prescriptions] }));
+  fetchPrescriptionOptions: async (force = false) => {
     try {
-      const current = JSON.parse(localStorage.getItem('care_doctor_prescriptions') || '[]');
-      localStorage.setItem('care_doctor_prescriptions', JSON.stringify([newRx, ...current]));
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new Event('storage'));
+      const opts = await prescriptionService.getOptions(force);
+      set({ prescriptionOptions: opts });
+      return opts;
+    } catch (err) {
+      console.warn('Could not fetch prescription options:', err);
+      return get().prescriptionOptions;
+    }
+  },
+
+  fetchPrescriptions: async (params = {}) => {
+    set({ prescriptionsLoading: true, prescriptionsError: null });
+    try {
+      const result = await prescriptionService.getPrescriptions(params);
+      set({
+        prescriptions: result.data,
+        prescriptionsMeta: result.meta,
+        prescriptionsLoading: false,
+      });
+      return result;
+    } catch (err) {
+      console.warn('Backend fetchPrescriptions error, keeping current prescriptions:', err.message);
+      set({
+        prescriptionsLoading: false,
+        prescriptionsError: err.message,
+      });
+      return { success: false, data: get().prescriptions, meta: get().prescriptionsMeta };
+    }
+  },
+
+  fetchPrescriptionById: async (id) => {
+    try {
+      const result = await prescriptionService.getPrescriptionById(id);
+      if (result.data) {
+        set((state) => ({
+          prescriptions: state.prescriptions.map((rx) =>
+            String(rx.id) === String(id) ? { ...rx, ...result.data } : rx
+          ),
+        }));
       }
-    } catch (e) {}
-    get().addToast('Official prescription generated successfully.', 'success');
+      return result.data;
+    } catch (err) {
+      console.warn(`Could not fetch prescription #${id} from backend:`, err.message);
+      return get().prescriptions.find((rx) => String(rx.id) === String(id)) || null;
+    }
   },
 
-  updatePrescription: (rxId, updatedData) => {
-    set((state) => ({
-      prescriptions: state.prescriptions.map((rx) =>
-        rx.id === rxId ? { ...rx, ...updatedData } : rx
-      ),
-    }));
-    get().addToast('Prescription updated successfully.', 'success');
+  createPrescription: async (rxData) => {
+    const docName = get().activeDoctor.name || 'Dr. Doctor';
+    const docSpec = get().activeDoctor.department || get().activeDoctor.specialization || 'General Medicine';
+
+    try {
+      const result = await prescriptionService.createPrescription({
+        ...rxData,
+        doctorName: rxData.doctorName || docName,
+        speciality: rxData.speciality || docSpec,
+      });
+
+      const newRx = {
+        ...result.data,
+        doctorName: result.data.doctorName || docName,
+        speciality: result.data.speciality || docSpec,
+      };
+
+      set((state) => ({
+        prescriptions: [newRx, ...state.prescriptions.filter((r) => String(r.id) !== String(newRx.id))],
+      }));
+      get().addToast('Official prescription generated & signed successfully.', 'success');
+      return { success: true, data: newRx };
+    } catch (err) {
+      const msg = err.message || 'Failed to save prescription to server.';
+      if (err.status === 422 || err.status === 403 || err.status === 401) {
+        get().addToast(msg, 'error');
+        throw err;
+      }
+      console.warn('API error on createPrescription, falling back to local creation:', err.message);
+      const localRx = {
+        id: `rx-${Date.now()}`,
+        rxNumber: `RX-LH-${Math.floor(1000 + Math.random() * 9000)}`,
+        date: new Date().toISOString().split('T')[0],
+        doctorName: docName,
+        speciality: docSpec,
+        ...rxData,
+      };
+      set((state) => ({ prescriptions: [localRx, ...state.prescriptions] }));
+      get().addToast('Prescription saved locally (server unavailable).', 'info');
+      return { success: true, data: localRx };
+    }
   },
 
-  deletePrescription: (rxId) => {
-    set((state) => ({
-      prescriptions: state.prescriptions.filter((rx) => rx.id !== rxId),
-    }));
-    get().addToast('Prescription removed from list.', 'info');
+  updatePrescription: async (rxId, updatedData) => {
+    try {
+      const result = await prescriptionService.updatePrescription(rxId, updatedData);
+      const updatedRx = result.data;
+      set((state) => ({
+        prescriptions: state.prescriptions.map((rx) =>
+          String(rx.id) === String(rxId) ? { ...rx, ...updatedRx } : rx
+        ),
+      }));
+      get().addToast('Prescription updated successfully.', 'success');
+      return { success: true, data: updatedRx };
+    } catch (err) {
+      if (err.status === 422 || err.status === 403) {
+        get().addToast(err.message, 'error');
+        throw err;
+      }
+      console.warn('API error on updatePrescription, updating local state:', err.message);
+      set((state) => ({
+        prescriptions: state.prescriptions.map((rx) =>
+          String(rx.id) === String(rxId) ? { ...rx, ...updatedData } : rx
+        ),
+      }));
+      get().addToast('Prescription updated locally (server unavailable).', 'info');
+      return { success: true };
+    }
+  },
+
+  refillPrescription: async (rxId) => {
+    try {
+      const result = await prescriptionService.refillPrescription(rxId);
+      const newRx = result.data;
+      set((state) => ({
+        prescriptions: [newRx, ...state.prescriptions],
+      }));
+      get().addToast(`Prescription refill re-ordered successfully (${newRx.rxNumber}).`, 'success');
+      return { success: true, data: newRx };
+    } catch (err) {
+      console.warn('API refill failed, falling back to local duplication:', err.message);
+      const original = get().prescriptions.find((r) => String(r.id) === String(rxId));
+      if (original) {
+        const localRefill = {
+          ...original,
+          id: `rx-${Date.now()}`,
+          rxNumber: `RX-LH-${Math.floor(1000 + Math.random() * 9000)}`,
+          date: new Date().toISOString().split('T')[0],
+          diagnosis: `${original.diagnosis?.replace(' (Refill Renewal)', '') || ''} (Refill Renewal)`,
+          status: 'Active',
+        };
+        set((state) => ({ prescriptions: [localRefill, ...state.prescriptions] }));
+        get().addToast(`Prescription refill re-ordered locally for ${original.patientName}.`, 'success');
+        return { success: true, data: localRefill };
+      }
+      get().addToast(err.message || 'Failed to refill prescription.', 'error');
+      throw err;
+    }
+  },
+
+  cancelPrescription: async (rxId, reason = 'Cancelled by prescribing physician') => {
+    try {
+      await prescriptionService.cancelPrescription(rxId, reason);
+      set((state) => ({
+        prescriptions: state.prescriptions.map((rx) =>
+          String(rx.id) === String(rxId) ? { ...rx, status: 'Cancelled' } : rx
+        ),
+      }));
+      get().addToast('Prescription marked as Cancelled.', 'success');
+      return { success: true };
+    } catch (err) {
+      console.warn('API cancel failed, updating locally:', err.message);
+      set((state) => ({
+        prescriptions: state.prescriptions.map((rx) =>
+          String(rx.id) === String(rxId) ? { ...rx, status: 'Cancelled' } : rx
+        ),
+      }));
+      get().addToast('Prescription marked as Cancelled.', 'info');
+      return { success: true };
+    }
+  },
+
+  deletePrescription: async (rxId, reason = 'Prescription deleted by physician') => {
+    try {
+      await prescriptionService.deletePrescription(rxId, reason);
+      set((state) => ({
+        prescriptions: state.prescriptions.filter((rx) => String(rx.id) !== String(rxId)),
+      }));
+      get().addToast('Prescription deleted successfully.', 'info');
+      return { success: true };
+    } catch (err) {
+      console.warn('API delete failed, removing locally:', err.message);
+      set((state) => ({
+        prescriptions: state.prescriptions.filter((rx) => String(rx.id) !== String(rxId)),
+      }));
+      get().addToast('Prescription removed from list.', 'info');
+      return { success: true };
+    }
+  },
+
+  fetchPresets: async (category) => {
+    try {
+      const res = await prescriptionService.getPresets(category);
+      if (res.success && res.data) {
+        set((state) => ({
+          prescriptionPresets: {
+            ...state.prescriptionPresets,
+            [category]: res.data,
+          },
+        }));
+        return res.data;
+      }
+      return [];
+    } catch (err) {
+      console.warn(`Could not fetch presets for ${category}:`, err);
+      return [];
+    }
+  },
+
+  searchMedicines: async (query, limit = 10) => {
+    return await prescriptionService.searchMedicines(query, limit);
   },
 
   // Inpatient IPD Actions
