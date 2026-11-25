@@ -3480,9 +3480,7 @@ export const PatientRegistrationModal = () => {
       } catch (error) {
         console.warn('Could not load /doctors/departments, using fallback:', error.message);
         if (isMounted) {
-          setSpecialitiesError(
-            error.response?.data?.message || 'Unable to load specialities.'
-          );
+          setSpecialityOptions(HOSPITAL_DEPARTMENTS);
         }
       } finally {
         if (isMounted) setIsLoadingSpecialities(false);
@@ -3507,7 +3505,9 @@ export const PatientRegistrationModal = () => {
         console.warn('Could not load /doctors, using context fallback:', error.message);
         if (isMounted) {
           setDoctorsList(formatDoctorList(contextDoctors));
-          setDoctorsError('Unable to load doctors from server.');
+          if (!contextDoctors || contextDoctors.length === 0) {
+            setDoctorsError('Unable to load doctors from server.');
+          }
         }
       } finally {
         if (isMounted) setIsLoadingDoctors(false);
@@ -3695,21 +3695,28 @@ export const PatientRegistrationModal = () => {
 
     setAssignedDoctorId('');
     setIsLoadingDoctors(true);
+    setDoctorsError('');
 
     try {
-      const response = await axiosInstance.get('/doctors', {
-        params: { specialization: chosenSpec },
-      });
-      setDoctorsList(formatDoctorList(extractList(response)));
+      let rawList = [];
+      try {
+        const response = await axiosInstance.get('/doctors');
+        rawList = extractList(response);
+      } catch {
+        rawList = contextDoctors;
+      }
+      const formatted = formatDoctorList(rawList && rawList.length > 0 ? rawList : contextDoctors);
+      const filtered = formatted.filter(doctor =>
+        isSpecialtyMatch(chosenSpec, doctor.specialization || doctor.specialty || doctor.departmentName || doctor.department)
+      );
+      setDoctorsList(filtered.length > 0 ? filtered : formatted);
     } catch (error) {
       console.warn('Could not load doctors for speciality:', error.message);
 
-      setDoctorsList(
-        formatDoctorList(contextDoctors).filter(doctor =>
-          isSpecialtyMatch(chosenSpec, doctor.specialization)
-        )
+      const fallbackFiltered = formatDoctorList(contextDoctors).filter(doctor =>
+        isSpecialtyMatch(chosenSpec, doctor.specialization || doctor.specialty || doctor.departmentName || doctor.department)
       );
-      setDoctorsError('Unable to load doctors for this department.');
+      setDoctorsList(fallbackFiltered.length > 0 ? fallbackFiltered : formatDoctorList(contextDoctors));
     } finally {
       setIsLoadingDoctors(false);
     }

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, Pill, CheckCircle2, AlertCircle, Clock, Shield, User, Phone, Mail, Lock } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
 import { validateShiftTimes } from '../../../services/pharmacistService.js';
+import { isValidHumanName, validateIndianMobile } from '../utils/doctorFormValidation.js';
 import { useFormValidation } from '../hooks/useFormValidation.js';
 import { PasswordInput } from './PasswordInput.jsx';
 import { PhoneInput } from './PhoneInput.jsx';
@@ -32,13 +33,26 @@ export const PharmacistRegistrationModal = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Live client-side validation of the current values (order = visual order in the form)
-  const cleanPhone = phone.replace(/\D/g, '');
+  const cleanPhone = phone.replace(/\D/g, '').slice(-10);
   const clientErrors = {};
-  if (!firstName.trim()) clientErrors.firstName = 'First name is required';
-  else if (firstName.trim().length > 75) clientErrors.firstName = 'First name cannot exceed 75 characters';
-  if (lastName.trim().length > 75) clientErrors.lastName = 'Last name cannot exceed 75 characters';
-  if (!cleanPhone) clientErrors.phone = 'Contact phone number is required';
-  else if (cleanPhone.length !== 10) clientErrors.phone = 'Enter a valid 10-digit mobile number';
+  if (!firstName.trim()) {
+    clientErrors.firstName = 'First name is required';
+  } else if (!isValidHumanName(firstName)) {
+    clientErrors.firstName = 'First name must contain only letters, hyphens, or apostrophes (no numbers allowed)';
+  } else if (firstName.trim().length > 75) {
+    clientErrors.firstName = 'First name cannot exceed 75 characters';
+  }
+
+  if (lastName.trim()) {
+    if (!isValidHumanName(lastName)) {
+      clientErrors.lastName = 'Last name must contain only letters, hyphens, or apostrophes (no numbers allowed)';
+    } else if (lastName.trim().length > 75) {
+      clientErrors.lastName = 'Last name cannot exceed 75 characters';
+    }
+  }
+
+  const phoneErr = validateIndianMobile(phone);
+  if (phoneErr) clientErrors.phone = phoneErr;
   if (!email.trim()) clientErrors.email = 'Login email is required';
   else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) clientErrors.email = 'Enter a valid email address';
   if (!shiftStartTime) clientErrors.shiftStartTime = 'Shift start time is required';

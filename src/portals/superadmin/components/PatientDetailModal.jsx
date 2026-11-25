@@ -15,11 +15,13 @@ import {
   Edit2,
   CheckCircle2,
   AlertCircle,
-  RefreshCw
+  RefreshCw,
+  CalendarCheck
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
 import { superAdminAppointmentService } from '../../../services/superAdminAppointmentService.js';
 import { formatPersonName, formatDoctorDisplayName } from '../../../utils/format.jsx';
+import { SuperAdminBookAppointmentModal } from './SuperAdminBookAppointmentModal.jsx';
 
 export const PatientDetailModal = ({ onOpenEdit }) => {
   const {
@@ -27,12 +29,14 @@ export const PatientDetailModal = ({ onOpenEdit }) => {
     setSelectedPatientForDetail,
     dischargePatient,
     setPatientToEdit,
+    fetchAppointments,
     getLatestAppointment, // optional (Admin portal passes its own); defaults to GET /superadmin/appointments
   } = useHMS();
 
   // Hooks must run before the early return, or React errors when a patient is opened.
   const [showDischargeConfirm, setShowDischargeConfirm] = useState(false);
   const [isDischarging, setIsDischarging] = useState(false);
+  const [isBookModalOpen, setIsBookModalOpen] = useState(false);
 
   // Department, doctor and reason live on appointments, not the patient profile: read the patient's latest one
   const detailPatientId = selectedPatientForDetail?.PatientId ?? selectedPatientForDetail?.patientId ?? selectedPatientForDetail?.id;
@@ -57,8 +61,10 @@ export const PatientDetailModal = ({ onOpenEdit }) => {
   const p = selectedPatientForDetail;
 
   // Split name if first/last not explicitly present
-  const firstName = p.firstName || (p.name ? p.name.split(' ')[0] : '—');
-  const lastName = p.lastName || (p.name ? p.name.split(' ').slice(1).join(' ') : '—');
+  const firstName = p.firstName || p.FirstName || (p.name ? p.name.split(' ')[0] : '—');
+  const lastName = p.lastName !== undefined && p.lastName !== null
+    ? p.lastName
+    : (p.LastName !== undefined && p.LastName !== null ? p.LastName : (p.name ? p.name.split(' ').slice(1).join(' ') : '—'));
 
   // Handle edit transition
   const handleEdit = () => {
@@ -87,10 +93,10 @@ export const PatientDetailModal = ({ onOpenEdit }) => {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-sm sm:text-base font-bold text-white leading-tight truncate">
-                  {formatPersonName(p.name || p.FullName)} · Patient Record
+                  {formatPersonName(p.name || p.FullName || `${p.FirstName || ''} ${p.LastName || ''}`.trim())} · Patient Record
                 </h2>
                 <span className="font-mono text-[11px] text-teal-300 bg-teal-900/60 px-2 py-0.5 rounded border border-teal-700/60 shrink-0">
-                  {p.mrn}
+                  {p.mrn || p.PatientMRN || (p.id ? `LH-MRN-${p.id}` : '—')}
                 </span>
               </div>
               <p className="text-[11px] sm:text-xs text-slate-300 truncate mt-0.5">
@@ -141,7 +147,7 @@ export const PatientDetailModal = ({ onOpenEdit }) => {
                   Gender
                 </label>
                 <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800">
-                  {p.gender || '—'}
+                  {p.gender || p.Gender || '—'}
                 </div>
               </div>
 
@@ -150,7 +156,7 @@ export const PatientDetailModal = ({ onOpenEdit }) => {
                   Date of Birth
                 </label>
                 <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono text-slate-800">
-                  {p.dob || p.dateOfBirth || '—'}
+                  {p.dob || p.dateOfBirth || p.DateOfBirth || '—'}
                 </div>
                 <div className="text-[10px] text-slate-500 mt-1">
                   Calculated Age: <span className="font-semibold text-slate-700">{p.age || '—'} years</span>
@@ -162,7 +168,7 @@ export const PatientDetailModal = ({ onOpenEdit }) => {
                   Contact Phone Number (+91)
                 </label>
                 <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono text-slate-800">
-                  {p.phone || '—'}
+                  {p.phone || p.Phone || '—'}
                 </div>
               </div>
 
@@ -171,7 +177,7 @@ export const PatientDetailModal = ({ onOpenEdit }) => {
                   Email Address
                 </label>
                 <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 truncate">
-                  {p.email || '—'}
+                  {p.email || p.Email || '—'}
                 </div>
               </div>
 
@@ -180,7 +186,7 @@ export const PatientDetailModal = ({ onOpenEdit }) => {
                   Residential Address (India)
                 </label>
                 <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800">
-                  {p.address || '—'}
+                  {p.address || p.Address || '—'}
                 </div>
               </div>
             </div>
@@ -204,7 +210,7 @@ export const PatientDetailModal = ({ onOpenEdit }) => {
                   Relative Person Name
                 </label>
                 <div className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg font-medium text-slate-800">
-                  {p.relative?.name || p.relativeName || '—'}
+                  {p.relative?.name || p.relativeName || p.RelativeName || '—'}
                 </div>
               </div>
 
@@ -213,7 +219,7 @@ export const PatientDetailModal = ({ onOpenEdit }) => {
                   Relationship to Patient
                 </label>
                 <div className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg font-medium text-slate-800">
-                  {p.relative?.relationship || p.relativeRelation || '—'}
+                  {p.relative?.relationship || p.relativeRelation || p.relativeRelationship || p.RelativeRelationship || '—'}
                 </div>
               </div>
 
@@ -222,7 +228,7 @@ export const PatientDetailModal = ({ onOpenEdit }) => {
                   Relative Phone (+91)
                 </label>
                 <div className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg font-mono text-slate-800">
-                  {p.relative?.phone || p.relativePhone || '—'}
+                  {p.relative?.phone || p.relativePhone || p.RelativePhone || '—'}
                 </div>
               </div>
             </div>
@@ -243,7 +249,7 @@ export const PatientDetailModal = ({ onOpenEdit }) => {
                   Blood Group
                 </label>
                 <div className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg font-medium text-slate-800">
-                  {p.bloodGroup || '—'}
+                  {p.bloodGroup || p.BloodGroup || '—'}
                 </div>
               </div>
 
@@ -392,6 +398,14 @@ export const PatientDetailModal = ({ onOpenEdit }) => {
             </button>
             <button
               type="button"
+              onClick={() => setIsBookModalOpen(true)}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors shadow-sm cursor-pointer"
+            >
+              <CalendarCheck className="w-4 h-4" />
+              <span>Book OPD Token</span>
+            </button>
+            <button
+              type="button"
               onClick={handleEdit}
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm cursor-pointer"
             >
@@ -401,6 +415,21 @@ export const PatientDetailModal = ({ onOpenEdit }) => {
           </div>
         </div>
       </div>
+
+      {/* Shared Book Appointment Popup (Step 1 pre-filled with this patient) */}
+      {isBookModalOpen && (
+        <SuperAdminBookAppointmentModal
+          isOpen={isBookModalOpen}
+          initialPatient={p}
+          onClose={() => setIsBookModalOpen(false)}
+          onBooked={() => {
+            setIsBookModalOpen(false);
+            if (typeof fetchAppointments === 'function') {
+              fetchAppointments();
+            }
+          }}
+        />
+      )}
 
       {/* Confirmation Alert Before Discharging (Matches Doctor Deactivation style) */}
       {showDischargeConfirm && (

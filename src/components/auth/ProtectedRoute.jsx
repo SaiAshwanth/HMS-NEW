@@ -31,7 +31,7 @@ export const ProtectedRoute = ({ children, allowedRole, allowedRoles }) => {
     const verifyAuth = () => {
       const activeToken = sessionStorage.getItem('authToken');
       if (!activeToken) {
-        navigate('/login', { replace: true });
+        window.location.replace('/login');
         return;
       }
 
@@ -59,7 +59,7 @@ export const ProtectedRoute = ({ children, allowedRole, allowedRoles }) => {
             navigate(targetPortal, { replace: true });
           }
         } catch {
-          navigate('/login', { replace: true });
+          window.location.replace('/login');
         }
       }
     };
@@ -74,14 +74,19 @@ export const ProtectedRoute = ({ children, allowedRole, allowedRoles }) => {
         } catch {}
         verifyAuth();
       } else {
-        navigate('/login', { replace: true });
+        window.location.replace('/login');
       }
     };
 
     // Protect against browser back button / bfcache (Back-Forward Cache) restoration
     const handlePageShow = (event) => {
-      if (event.persisted || !sessionStorage.getItem('authToken')) {
-        verifyAuth();
+      const activeToken = sessionStorage.getItem('authToken');
+      if (event.persisted || !activeToken) {
+        if (!activeToken) {
+          window.location.replace('/login');
+        } else {
+          verifyAuth();
+        }
       } else {
         try {
           window.history.pushState(null, '', portalUrl);
