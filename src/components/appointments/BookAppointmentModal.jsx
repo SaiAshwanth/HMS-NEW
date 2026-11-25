@@ -1212,7 +1212,7 @@ export const BookAppointmentModal = ({
                                             <span>{title}</span>
                                           </span>
                                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                                          {list.map(({ time, available, passed }) => {
+                                          {list?.map(({ time, available, passed }) => {
                                             const isCurrent = date === currentDate && time === currentTime;
                                             const isSelected = slot === time;
                                             const pickable = available && !passed && !isCurrent;

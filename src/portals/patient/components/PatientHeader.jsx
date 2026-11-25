@@ -8,7 +8,7 @@ import { usePatient } from '../context/PatientContext';
 import { formatPersonName } from '../../../utils/format.jsx';
 import { Link } from 'react-router-dom';
 import {
-  Bell, LogOut, CheckCheck, FileText, Calendar, Clock,
+  Bell, LogOut, CheckCheck, Check, FileText, Calendar, Clock,
   CreditCard, Shield, ChevronDown, User, Home, Menu,
 } from 'lucide-react';
 
@@ -47,6 +47,7 @@ const PatientHeader = () => {
   } = usePatient();
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [newlyViewedIds, setNewlyViewedIds] = useState(() => new Set());
   const notifRef = useRef(null);
   const profileRef = useRef(null);
 
@@ -57,12 +58,39 @@ const PatientHeader = () => {
   // Close dropdowns on outside click
   useEffect(() => {
     const handler = (e) => {
-      if (notifRef.current && !notifRef.current.contains(e.target)) setNotifOpen(false);
+      if (notifRef.current && !notifRef.current.contains(e.target)) {
+        setNotifOpen(false);
+        setNewlyViewedIds(new Set());
+      }
       if (profileRef.current && !profileRef.current.contains(e.target)) setProfileOpen(false);
     };
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
   }, []);
+
+  const handleToggleNotifications = () => {
+    setNotifOpen((prev) => {
+      const willOpen = !prev;
+      if (willOpen) {
+        // Collect currently unread notification and reminder IDs so user sees what was just new
+        const currentUnreadIds = new Set(
+          [...(appointmentReminders || []), ...(notifications || [])]
+            .filter((item) => !item.read)
+            .map((item) => String(item.id))
+        );
+        setNewlyViewedIds(currentUnreadIds);
+
+        // Clears the notification badge count immediately upon viewing
+        if (markAllNotificationsRead) {
+          markAllNotificationsRead();
+        }
+      } else {
+        setNewlyViewedIds(new Set());
+      }
+      return willOpen;
+    });
+    setProfileOpen(false);
+  };
 
   const notifIconStyle = (type, reminderDay) => {
     if (type === 'reminder') {
@@ -79,6 +107,12 @@ const PatientHeader = () => {
     if (markNotificationRead && item?.id) {
       markNotificationRead(item.id);
     }
+    setNewlyViewedIds((prev) => {
+      if (!prev.has(String(item?.id))) return prev;
+      const next = new Set(prev);
+      next.delete(String(item?.id));
+      return next;
+    });
     if (item?.isReminder || item?.type === 'appointment') {
       setActiveTab('appointments');
       setNotifOpen(false);
@@ -87,6 +121,8 @@ const PatientHeader = () => {
       setNotifOpen(false);
     } else if (item?.type === 'invoice') {
       setActiveTab('payments');
+      setNotifOpen(false);
+    } else {
       setNotifOpen(false);
     }
   };
@@ -237,7 +273,7 @@ const PatientHeader = () => {
           <motion.button
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
-            onClick={() => { setNotifOpen((p) => !p); setProfileOpen(false); }}
+            onClick={handleToggleNotifications}
             aria-label={`Notifications${unread > 0 ? `, ${unread} unread` : ''}`}
             aria-expanded={notifOpen}
             style={{
@@ -290,9 +326,12 @@ const PatientHeader = () => {
                       Notifications
                     </span>
                   </div>
-                  {unread > 0 && (
+                  {(unread > 0 || newlyViewedIds.size > 0) && (
                     <button
-                      onClick={markAllNotificationsRead}
+                      onClick={() => {
+                        if (markAllNotificationsRead) markAllNotificationsRead();
+                        setNewlyViewedIds(new Set());
+                      }}
                       style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 10, fontFamily: 'monospace', fontWeight: 700, color: TEAL, background: 'none', border: 'none', cursor: 'pointer', textTransform: 'uppercase', letterSpacing: '0.08em' }}
                     >
                       <CheckCheck size={12} /> Mark all read
@@ -315,7 +354,14 @@ const PatientHeader = () => {
                       {appointmentReminders.length > 0 && (
                         <button
                           type="button"
-                          onClick={() => { setActiveTab('appointments'); setNotifOpen(false); }}
+                          onClick={() => {
+                            if (appointmentReminders.length > 0 && markNotificationRead) {
+                              appointmentReminders.forEach((r) => markNotificationRead(r.id));
+                            }
+                            setActiveTab('appointments');
+                            setNotifOpen(false);
+                            setNewlyViewedIds(new Set());
+                          }}
                           style={{ fontSize: 10, fontFamily: 'monospace', fontWeight: 700, color: TEAL, background: 'none', border: 'none', cursor: 'pointer' }}
                         >
                           View all
@@ -330,6 +376,7 @@ const PatientHeader = () => {
                     ) : (
                       appointmentReminders.map((r, i) => {
                         const isToday = r.reminderDay === 'today';
+                        const isUnread = !r.read || newlyViewedIds.has(String(r.id));
                         const { color, bg } = notifIconStyle('reminder', r.reminderDay);
                         return (
                           <motion.div
@@ -344,7 +391,7 @@ const PatientHeader = () => {
                             style={{
                               padding: '12px 16px',
                               borderTop: i > 0 ? '1px solid #F1F5F9' : 'none',
-                              background: r.read ? '#FFFFFF' : (isToday ? '#FFFBEB' : '#F0F9FF'),
+                              background: isUnread ? (isToday ? '#FFFBEB' : '#F0F9FF') : '#FFFFFF',
                               display: 'flex', gap: 10, alignItems: 'flex-start',
                               cursor: 'pointer',
                               transition: 'background 0.15s ease',
@@ -375,12 +422,31 @@ const PatientHeader = () => {
                               </div>
                               <p style={{ fontSize: 11, color: '#64748B', lineHeight: 1.4, margin: 0 }}>{r.message}</p>
                             </div>
-                            {!r.read && (
-                              <div style={{
-                                width: 7, height: 7, borderRadius: '50%',
-                                background: isToday ? '#D97706' : CYAN,
-                                flexShrink: 0, marginTop: 4,
-                              }} />
+                            {isUnread && (
+                              <button
+                                type="button"
+                                title="Mark as read"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (markNotificationRead && r?.id) markNotificationRead(r.id);
+                                  setNewlyViewedIds((prev) => {
+                                    const next = new Set(prev);
+                                    next.delete(String(r.id));
+                                    return next;
+                                  });
+                                }}
+                                style={{
+                                  background: 'none', border: 'none', cursor: 'pointer', padding: 2,
+                                  color: isToday ? '#D97706' : CYAN, display: 'flex', alignItems: 'center',
+                                  flexShrink: 0, marginTop: 4,
+                                }}
+                              >
+                                <span style={{
+                                  width: 7, height: 7, borderRadius: '50%',
+                                  background: isToday ? '#D97706' : CYAN,
+                                  display: 'inline-block'
+                                }} />
+                              </button>
                             )}
                           </motion.div>
                         );
@@ -399,6 +465,7 @@ const PatientHeader = () => {
                         </span>
                       </div>
                       {regularNotifications.map((n, i) => {
+                        const isUnread = !n.read || newlyViewedIds.has(String(n.id));
                         const { color, bg } = notifIconStyle(n.type);
                         return (
                           <motion.div
@@ -413,7 +480,7 @@ const PatientHeader = () => {
                             style={{
                               padding: '12px 16px',
                               borderBottom: '1px solid #F8FAFC',
-                              background: n.read ? '#FFFFFF' : '#F0FDFA',
+                              background: isUnread ? '#F0FDFA' : '#FFFFFF',
                               display: 'flex', gap: 10, alignItems: 'flex-start',
                               cursor: 'pointer',
                             }}
@@ -428,7 +495,28 @@ const PatientHeader = () => {
                               </div>
                               <p style={{ fontSize: 11, color: '#64748B', lineHeight: 1.4, margin: 0 }}>{n.message}</p>
                             </div>
-                            {!n.read && <div style={{ width: 6, height: 6, borderRadius: '50%', background: TEAL, flexShrink: 0, marginTop: 4 }} />}
+                            {isUnread && (
+                              <button
+                                type="button"
+                                title="Mark as read"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (markNotificationRead && n?.id) markNotificationRead(n.id);
+                                  setNewlyViewedIds((prev) => {
+                                    const next = new Set(prev);
+                                    next.delete(String(n.id));
+                                    return next;
+                                  });
+                                }}
+                                style={{
+                                  background: 'none', border: 'none', cursor: 'pointer', padding: 2,
+                                  color: TEAL, display: 'flex', alignItems: 'center',
+                                  flexShrink: 0, marginTop: 4,
+                                }}
+                              >
+                                <span style={{ width: 6, height: 6, borderRadius: '50%', background: TEAL, display: 'inline-block' }} />
+                              </button>
+                            )}
                           </motion.div>
                         );
                       })}

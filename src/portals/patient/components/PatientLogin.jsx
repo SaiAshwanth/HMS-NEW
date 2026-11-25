@@ -265,9 +265,14 @@ const PatientLogin = () => {
 
             {/* Forgot */}
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <button type="button" onClick={() => setIsForgotOpen(true)}
-                style={{ fontSize: 11, fontFamily: ffMono, color: TEAL, background: 'none', border: 'none', cursor: 'pointer', fontWeight: 700, letterSpacing: '0.05em' }}>
-                Forgot password?
+              <button
+                type="button"
+                id="forgot-password-link"
+                data-testid="forgot-password-link"
+                onClick={() => setIsForgotOpen(true)}
+                style={{ fontSize: 11, fontFamily: ffMono, color: TEAL, background: 'none', border: 'none', cursor: 'pointer', fontWeight: 700, letterSpacing: '0.05em' }}
+              >
+                Forgot Password?
               </button>
             </div>
 

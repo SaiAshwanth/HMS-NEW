@@ -102,8 +102,18 @@ const REGION_SYMPTOMS = {
     emoji: '🦵',
     symptoms: ['Leg pain', 'Cramps', 'Swelling / edema', 'Numbness', 'Weakness', 'Heaviness'],
   },
+  left_foot: {
+    label: 'Left Foot / Ankle',
+    emoji: '🦶',
+    symptoms: ['Left foot pain', 'Left ankle swelling', 'Joint stiffness', 'Numbness', 'Burning', 'Sprain / twisting', 'Balance issues'],
+  },
+  right_foot: {
+    label: 'Right Foot / Ankle',
+    emoji: '🦶',
+    symptoms: ['Right foot pain', 'Right ankle swelling', 'Joint stiffness', 'Numbness', 'Burning', 'Sprain / twisting', 'Balance issues'],
+  },
   feet: {
-    label: 'Feet / Ankles',
+    label: 'Feet / Ankles (Both)',
     emoji: '🦶',
     symptoms: ['Foot pain', 'Ankle swelling', 'Joint stiffness', 'Numbness', 'Burning', 'Balance issues'],
   },
@@ -391,25 +401,40 @@ const FrontBodySVG = ({ selectedRegions, onRegionClick }) => (
       />
     </g>
 
-    {/* Feet */}
+    {/* Left Foot / Ankle */}
     <g
-      data-region="feet"
+      data-region="left_foot"
       tabIndex={0}
       role="button"
-      aria-label="Feet and ankles region"
-      aria-pressed={selectedRegions.includes('feet')}
-      onClick={() => onRegionClick('feet')}
-      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onRegionClick('feet')}
+      aria-label="Left foot and ankle region"
+      aria-pressed={selectedRegions.includes('left_foot') || selectedRegions.includes('feet')}
+      onClick={() => onRegionClick('left_foot')}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onRegionClick('left_foot')}
       style={{ cursor: 'pointer', outline: 'none' }}
     >
       <ellipse cx="74" cy="400" rx="16" ry="22"
-        className={`body-region ${selectedRegions.includes('feet') ? 'region-selected' : ''}`}
-        data-region="feet"
+        className={`body-region ${selectedRegions.includes('left_foot') || selectedRegions.includes('feet') ? 'region-selected' : ''}`}
+        data-region="left_foot"
       />
+      <text x="74" y="403" textAnchor="middle" fontSize="5.5" fill="rgba(255,255,255,0.7)" fontFamily="monospace" pointerEvents="none">L</text>
+    </g>
+
+    {/* Right Foot / Ankle */}
+    <g
+      data-region="right_foot"
+      tabIndex={0}
+      role="button"
+      aria-label="Right foot and ankle region"
+      aria-pressed={selectedRegions.includes('right_foot') || selectedRegions.includes('feet')}
+      onClick={() => onRegionClick('right_foot')}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onRegionClick('right_foot')}
+      style={{ cursor: 'pointer', outline: 'none' }}
+    >
       <ellipse cx="126" cy="400" rx="16" ry="22"
-        className={`body-region ${selectedRegions.includes('feet') ? 'region-selected' : ''}`}
-        data-region="feet"
+        className={`body-region ${selectedRegions.includes('right_foot') || selectedRegions.includes('feet') ? 'region-selected' : ''}`}
+        data-region="right_foot"
       />
+      <text x="126" y="403" textAnchor="middle" fontSize="5.5" fill="rgba(255,255,255,0.7)" fontFamily="monospace" pointerEvents="none">R</text>
     </g>
 
     {/* Shoulder silhouette lines — decorative */}
@@ -626,24 +651,39 @@ const BackBodySVG = ({ selectedRegions, onRegionClick }) => (
       />
     </g>
 
-    {/* Feet (back) */}
+    {/* Left Foot / Ankle (back) */}
     <g
-      data-region="feet"
+      data-region="left_foot"
       tabIndex={0}
       role="button"
-      aria-label="Feet region (back)"
-      aria-pressed={selectedRegions.includes('feet')}
-      onClick={() => onRegionClick('feet')}
-      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onRegionClick('feet')}
+      aria-label="Left foot and ankle region (back)"
+      aria-pressed={selectedRegions.includes('left_foot') || selectedRegions.includes('feet')}
+      onClick={() => onRegionClick('left_foot')}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onRegionClick('left_foot')}
       style={{ cursor: 'pointer', outline: 'none' }}
     >
       <ellipse cx="74" cy="402" rx="16" ry="22"
-        className={`body-region ${selectedRegions.includes('feet') ? 'region-selected' : ''}`}
-      />
-      <ellipse cx="126" cy="402" rx="16" ry="22"
-        className={`body-region ${selectedRegions.includes('feet') ? 'region-selected' : ''}`}
+        className={`body-region ${selectedRegions.includes('left_foot') || selectedRegions.includes('feet') ? 'region-selected' : ''}`}
+        data-region="left_foot"
       />
       <text x="74" y="403" textAnchor="middle" fontSize="5.5" fill="rgba(255,255,255,0.6)" fontFamily="monospace" pointerEvents="none">L</text>
+    </g>
+
+    {/* Right Foot / Ankle (back) */}
+    <g
+      data-region="right_foot"
+      tabIndex={0}
+      role="button"
+      aria-label="Right foot and ankle region (back)"
+      aria-pressed={selectedRegions.includes('right_foot') || selectedRegions.includes('feet')}
+      onClick={() => onRegionClick('right_foot')}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onRegionClick('right_foot')}
+      style={{ cursor: 'pointer', outline: 'none' }}
+    >
+      <ellipse cx="126" cy="402" rx="16" ry="22"
+        className={`body-region ${selectedRegions.includes('right_foot') || selectedRegions.includes('feet') ? 'region-selected' : ''}`}
+        data-region="right_foot"
+      />
       <text x="126" y="403" textAnchor="middle" fontSize="5.5" fill="rgba(255,255,255,0.6)" fontFamily="monospace" pointerEvents="none">R</text>
     </g>
 

@@ -5,8 +5,20 @@ import PatientContext from '../context/PatientContext';
 import { patientService } from '../services/patientService';
 import {
   User, UserPlus, X, Users, HeartPulse, ShieldCheck,
-  CheckCircle2, AlertCircle, CheckCircle, ArrowLeft, Home
+  CheckCircle2, AlertCircle, CheckCircle, ArrowLeft, Home,
+  Plus, Trash2
 } from 'lucide-react';
+import {
+  validatePersonName,
+  validateEmailAddress,
+  validatePhoneNumber,
+  validateDateOfBirth,
+  validateResidentialAddress,
+  validatePasswordStrength,
+  validateUsernameFormat,
+  validateBloodGroupValue,
+  generateSuggestedUsername,
+} from '../../../utils/patientValidation';
 
 const TEAL = '#0D9488';
 const TEAL_DARK = '#0F766E';
@@ -48,6 +60,10 @@ const PatientRegister = ({ onClose, isStandalone = false }) => {
     confirmPassword: '',
   });
 
+  const [isUsernameManuallyEdited, setIsUsernameManuallyEdited] = useState(false);
+  const [allergyList, setAllergyList] = useState([]);
+  const [newAllergyItem, setNewAllergyItem] = useState('');
+
   const [touched, setTouched] = useState({});
   const [fieldErrors, setFieldErrors] = useState({});
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -60,7 +76,6 @@ const PatientRegister = ({ onClose, isStandalone = false }) => {
   const [patientMsg, setPatientMsg] = useState('');
   const [patientExists, setPatientExists] = useState(false);
   const [isCheckingPatient, setIsCheckingPatient] = useState(false);
-
 
   useEffect(() => {
     const trimmed = (formData.username || '').trim();
@@ -85,10 +100,14 @@ const PatientRegister = ({ onClose, isStandalone = false }) => {
         if (err.response?.status === 422) {
           setUsernameMsg('');
           setUsernameTaken(false);
-        } else {
+        } else if (err.response?.status === 409) {
           const msg = err.response?.data?.message || 'Username already exists.';
           setUsernameMsg(msg);
           setUsernameTaken(true);
+        } else {
+          // BUG_036: Do not falsely report network or generic errors as "Username already exists"
+          setUsernameMsg('');
+          setUsernameTaken(false);
         }
       } finally {
         setIsCheckingUsername(false);
@@ -204,126 +223,66 @@ const PatientRegister = ({ onClose, isStandalone = false }) => {
     return age >= 0 ? age : null;
   }, [formData.dob]);
 
-  // Comprehensive single-field validator
+  // Comprehensive single-field validator using shared rules (BUG_034, BUG_035)
   const validateSingleField = (name, rawValue, currentData = formData) => {
     const val = typeof rawValue === 'string' ? rawValue.trim() : rawValue;
-    const todayStr = new Date().toISOString().split('T')[0];
 
     switch (name) {
-      case 'firstName': {
-        if (!val) return 'First name is required.';
-        if (/\d/.test(rawValue)) return 'Name cannot contain numbers.';
-        if (!/^[a-zA-Z\s'-]+$/.test(rawValue)) {
-          return 'Name must contain only alphabetic characters, spaces, hyphens, or apostrophes.';
-        }
-        if (val.length < 2) return 'First name must be at least 2 characters.';
-        if (val.length > 80) return 'First name must not exceed 80 characters.';
-        return '';
-      }
+      case 'firstName':
+        return validatePersonName(val, 'First name', 2, 80, true);
 
-      case 'lastName': {
-        if (val && /\d/.test(rawValue)) return 'Name cannot contain numbers.';
-        if (val && !/^[a-zA-Z\s'-]+$/.test(rawValue)) {
-          return 'Name must contain only alphabetic characters, spaces, hyphens, or apostrophes.';
-        }
-        return '';
-      }
+      case 'lastName':
+        return validatePersonName(val, 'Last name', 1, 80, false);
 
-      case 'fullName': {
-        if (!val) return 'Full name is required.';
-        if (/\d/.test(rawValue)) return 'Name cannot contain numbers.';
-        if (!/^[a-zA-Z\s'-]+$/.test(rawValue)) {
-          return 'Name must contain only alphabetic characters, spaces, hyphens, or apostrophes.';
-        }
-        if (val.length < 2) return 'Full name must be at least 2 characters.';
-        if (val.length > 150) return 'Full name must not exceed 150 characters.';
-        return '';
-      }
+      case 'fullName':
+        return validatePersonName(val, 'Full name', 2, 150, true);
 
-      case 'gender': {
-        if (!val) return 'Please select a gender.';
-        return '';
-      }
+      case 'gender':
+        return !val ? 'Please select a gender.' : '';
 
       case 'dob':
-      case 'dateOfBirth': {
-        if (!val) return 'Date of birth is required.';
-        const birthDate = new Date(val);
-        if (isNaN(birthDate.getTime())) return 'Please enter a valid date of birth.';
-        if (val > todayStr) return 'Date of birth cannot be in the future.';
-        if (birthDate.getFullYear() < 1900) return 'Please enter a realistic date of birth.';
-        return '';
-      }
+      case 'dateOfBirth':
+        return validateDateOfBirth(val, true);
 
-      case 'phone': {
-        if (!val) return 'Phone number is required.';
-        if (!/^\d{10}$/.test(val)) return 'Phone number must be exactly 10 digits.';
-        return '';
-      }
+      case 'phone':
+        return validatePhoneNumber(val, 'Phone number', true);
 
-      case 'email': {
-        if (!val) return 'Email address is required.';
-        const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-        if (!emailRegex.test(val)) return 'Please enter a valid email address.';
-        return '';
-      }
+      case 'email':
+        return validateEmailAddress(val, true);
 
-      case 'address': {
-        if (!val) return 'Residential address is required.';
-        if (val.length < 5) return 'Please enter a complete address (minimum 5 characters).';
-        if (val.length > 250) return 'Address must not exceed 250 characters.';
-        return '';
-      }
+      case 'address':
+        return validateResidentialAddress(val, true);
 
       case 'relativeName': {
-        if (!val) return 'Accompanying relative / attendant name is required.';
-        if (/\d/.test(rawValue)) return 'Name cannot contain numbers.';
-        if (!/^[a-zA-Z\s'-]+$/.test(rawValue)) {
-          return 'Name must contain only alphabetic characters, spaces, hyphens, or apostrophes.';
+        const nameErr = validatePersonName(val, 'Accompanying relative / attendant name', 2, 80, true);
+        if (nameErr) return nameErr;
+        const currentFullName = currentData.fullName || [currentData.firstName, currentData.lastName].filter(Boolean).join(' ');
+        if (currentFullName && val.toLowerCase() === currentFullName.trim().toLowerCase()) {
+          return 'Accompanying relative name cannot be the same as patient name.';
         }
-        if (val.length < 2) return 'Relative name must be at least 2 characters.';
-        if (val.length > 150) return 'Relative name must not exceed 150 characters.';
         return '';
       }
 
       case 'relationship':
-      case 'relativeRelationship': {
-        if (!val) return 'Relationship to patient is required.';
-        return '';
-      }
+      case 'relativeRelationship':
+        return !val ? 'Relationship to patient is required.' : '';
 
-      case 'relativePhone': {
-        if (!val) return 'Relative phone number is required.';
-        if (!/^\d{10}$/.test(val)) return 'Phone number must be exactly 10 digits.';
-        return '';
-      }
+      case 'relativePhone':
+        return validatePhoneNumber(val, 'Relative phone number', true);
 
-      case 'bloodGroup': {
-        if (!val) return 'Blood group is required.';
-        return '';
-      }
+      case 'bloodGroup':
+        return validateBloodGroupValue(val, true);
 
-      case 'username': {
-        if (!val) return 'Username is required.';
-        if (val.length < 3 || val.length > 50) return 'Username must be between 3 and 50 characters.';
-        if (!/^[a-zA-Z0-9._-]+$/.test(val)) {
-          return 'Username can only contain letters, numbers, dots, hyphens, and underscores.';
-        }
-        return '';
-      }
+      case 'username':
+        return validateUsernameFormat(val, true);
 
-      case 'password': {
-        if (!rawValue) return 'Password is required.';
-        if (rawValue.length < 8) return 'Password must be at least 8 characters.';
-        if (rawValue.length > 128) return 'Password cannot exceed 128 characters.';
-        return '';
-      }
+      case 'password':
+        return validatePasswordStrength(rawValue, true);
 
-      case 'confirmPassword': {
+      case 'confirmPassword':
         if (!rawValue) return 'Please confirm your password.';
         if (rawValue !== currentData.password) return 'Passwords do not match.';
         return '';
-      }
 
       default:
         return '';
@@ -339,22 +298,27 @@ const PatientRegister = ({ onClose, isStandalone = false }) => {
       processedValue = value.replace(/\D/g, '').slice(0, 10);
     }
 
+    if (name === 'username') {
+      setIsUsernameManuallyEdited(true);
+    }
+
     const updated = { ...formData, [name]: processedValue };
 
-    // Update fullName and auto-generate suggested username if firstName or lastName changes
+    // Update fullName and auto-generate suggested username if firstName or lastName changes (BUG_045)
     if (name === 'firstName' || name === 'lastName') {
       const fName = name === 'firstName' ? processedValue : (formData.firstName || '');
       const lName = name === 'lastName' ? processedValue : (formData.lastName || '');
       const combined = [fName, lName].filter(Boolean).join(' ');
       updated.fullName = combined;
-      if (!formData.username || formData.username === (formData.fullName || '').toLowerCase().replace(/[^a-z0-9]/g, '.')) {
-        updated.username = combined.toLowerCase().trim().replace(/[^a-z0-9]/g, '.');
+      if (!isUsernameManuallyEdited) {
+        updated.username = generateSuggestedUsername(fName, lName);
       }
     }
 
-    // Auto-generate suggested username if name changes and username is empty/matching previous
-    if (name === 'fullName' && (!formData.username || formData.username === formData.fullName.toLowerCase().replace(/[^a-z0-9]/g, '.'))) {
-      updated.username = processedValue.toLowerCase().trim().replace(/[^a-z0-9]/g, '.');
+    // Auto-generate suggested username if name changes and user has not manually overridden
+    if (name === 'fullName' && !isUsernameManuallyEdited) {
+      const parts = processedValue.trim().split(/\s+/);
+      updated.username = generateSuggestedUsername(parts[0] || '', parts.slice(1).join(' ') || '');
     }
 
     setFormData(updated);
@@ -495,10 +459,23 @@ const PatientRegister = ({ onClose, isStandalone = false }) => {
     setIsLoading(true);
 
     try {
+      // Clear any previous session / token to avoid cross-patient session leakage (BUG_044)
+      sessionStorage.removeItem('authToken');
+      sessionStorage.removeItem('authUser');
+      sessionStorage.removeItem('patient_profile');
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      delete axiosInstance.defaults.headers.common['Authorization'];
+
       const parts = (formData.fullName || '').trim().split(/\s+/);
       const fName = (formData.firstName || parts[0] || '').trim();
       const lName = (formData.lastName || parts.slice(1).join(' ') || '').trim();
       const combined = [fName, lName].filter(Boolean).join(' ') || formData.fullName.trim();
+
+      const combinedAllergies = Array.from(new Set([
+        ...allergyList,
+        ...(formData.allergies ? formData.allergies.split(',').map(s => s.trim()).filter(Boolean) : [])
+      ])).join(', ');
 
       const payload = {
         username: formData.username.trim(),
@@ -513,7 +490,7 @@ const PatientRegister = ({ onClose, isStandalone = false }) => {
         phone: formData.phone.trim(),
         address: formData.address.trim(),
         bloodGroup: formData.bloodGroup,
-        allergies: formData.allergies?.trim() || null,
+        allergies: combinedAllergies || null,
         relativeName: formData.relativeName.trim(),
         relativeRelationship: formData.relationship.trim(),
         relativePhone: formData.relativePhone.trim(),
@@ -1026,19 +1003,63 @@ const PatientRegister = ({ onClose, isStandalone = false }) => {
                 />
               </div>
 
-              {/* Row 4: Known Drug Allergies / Sensitivities */}
+              {/* Row 4: Known Drug Allergies / Sensitivities (BUG_022: Dynamic row addition) */}
               <div>
                 <label className={labelCls}>
                   Known Drug Allergies / Sensitivities
                 </label>
-                <input
-                  type="text"
-                  name="allergies"
-                  value={formData.allergies}
-                  onChange={handleChange}
-                  placeholder="List any known drug/food allergies (or 'None')"
-                  className={inputCls}
-                />
+                {allergyList.length > 0 && (
+                  <div className="flex flex-wrap gap-2 mb-2">
+                    {allergyList.map((alg) => (
+                      <span
+                        key={alg}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200"
+                      >
+                        {alg}
+                        <button
+                          type="button"
+                          onClick={() => setAllergyList((prev) => prev.filter((x) => x !== alg))}
+                          className="hover:text-rose-900 cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    value={newAllergyItem}
+                    onChange={(e) => setNewAllergyItem(e.target.value)}
+                    placeholder="Enter allergy (e.g. Penicillin, Latex)..."
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        const trimmed = newAllergyItem.trim();
+                        if (trimmed && !allergyList.includes(trimmed)) {
+                          setAllergyList((prev) => [...prev, trimmed]);
+                          setNewAllergyItem('');
+                        }
+                      }
+                    }}
+                    className={inputCls}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const trimmed = newAllergyItem.trim();
+                      if (trimmed && !allergyList.includes(trimmed)) {
+                        setAllergyList((prev) => [...prev, trimmed]);
+                        setNewAllergyItem('');
+                      }
+                    }}
+                    className="px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shadow-sm"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Add Known Allergy</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>

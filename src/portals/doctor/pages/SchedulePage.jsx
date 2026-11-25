@@ -24,8 +24,6 @@ import {
   Filter,
   ArrowRight,
   MoreHorizontal,
-  Coffee,
-  Utensils,
   MessageSquare,
   Download,
   Check,
@@ -421,7 +419,7 @@ export const SchedulePage = ({
     );
   };
 
-  // Timeline items interleaved with tea break, lunch break, and add appointment slot
+  // Timeline items interleaved with add appointment slot
   const timelineItems = useMemo(() => {
     const items = selectedDateEvents.map((ev) => ({
       type: 'event',
@@ -436,26 +434,10 @@ export const SchedulePage = ({
 
     if (isTargetDate) {
       items.push({
-        type: 'break',
-        breakType: 'tea',
-        time: '10:15',
-        timeLabel: '10:15 AM',
-        title: 'Tea Break (15 min)',
-      });
-
-      items.push({
         type: 'add_slot',
         time: '11:00',
         timeLabel: '11:00 AM',
         title: 'Add Appointment (30 min)',
-      });
-
-      items.push({
-        type: 'break',
-        breakType: 'lunch',
-        time: '12:15',
-        timeLabel: '12:15 PM',
-        title: 'Lunch Break (45 min)',
       });
     }
 
@@ -753,34 +735,6 @@ export const SchedulePage = ({
                   </div>
                 ) : (
                   timelineItems.map((item, idx) => {
-                    // Item Type: Clinical Break (Tea / Lunch)
-                    if (item.type === 'break') {
-                      return (
-                        <div
-                          key={`break-${idx}`}
-                          className="flex items-center gap-3 sm:gap-4 relative group"
-                        >
-                          {/* Time label */}
-                          <div className="w-[60px] sm:w-[72px] text-right text-xs font-bold text-slate-400 shrink-0 font-mono">
-                            {item.timeLabel}
-                          </div>
-
-                          {/* Gray dot */}
-                          <div className="w-2.5 h-2.5 rounded-full bg-slate-300 ring-4 ring-slate-100 shrink-0 z-10" />
-
-                          {/* Break Card */}
-                          <div className="flex-1 py-2.5 px-4 rounded-2xl bg-white/70 border border-dashed border-slate-200/90 text-center flex items-center justify-center gap-2 text-xs font-medium text-slate-500 shadow-2xs">
-                            {item.breakType === 'tea' ? (
-                              <Coffee className="w-3.5 h-3.5 text-amber-600" />
-                            ) : (
-                              <Utensils className="w-3.5 h-3.5 text-rose-500" />
-                            )}
-                            <span>{item.title}</span>
-                          </div>
-                        </div>
-                      );
-                    }
-
                     // Item Type: Add Appointment Slot
                     if (item.type === 'add_slot') {
                       return (

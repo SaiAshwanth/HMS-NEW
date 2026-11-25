@@ -493,7 +493,7 @@ export const ConsultationPage = () => {
   // Build the complete preview prescription object
   const previewPrescription = {
     id: `rx-preview-${patient?.patientId || patient?.id || 'temp'}`,
-    rxNumber: activeConsultation.rxNumber || `RX-LH-${Math.floor(2000 + Math.random() * 8000)}`,
+    rxNumber: activeConsultation.rxNumber || null,
     patientId: patient?.patientId || patient?.id,
     patientName: patient?.patientName || 'Patient',
     uhid: patient?.uhid || 'LH-2026-UNKNOWN',
@@ -514,6 +514,12 @@ export const ConsultationPage = () => {
     followUpDate: `${activeConsultation.followUpInDays || 14} Days`,
     followUpDays: activeConsultation.followUpInDays || 14,
     vitals: patient?.vitals || null,
+    vitalsBp: patient?.vitals?.bp,
+    vitalsPulse: patient?.vitals?.pulse,
+    vitalsSpo2: patient?.vitals?.spo2,
+    vitalsTemp: patient?.vitals?.temp,
+    vitalsWeight: patient?.vitals?.weight,
+    vitalsBmi: patient?.vitals?.bmi,
     status: 'Active',
   };
 

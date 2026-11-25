@@ -119,7 +119,7 @@ export const ProfilePage = () => {
   // Load live doctor profile from GET /doctor-profile on mount
   useEffect(() => {
     if (fetchProfile) {
-      fetchProfile().catch(() => {});
+      fetchProfile().catch(() => { });
     }
   }, [fetchProfile]);
 
@@ -400,9 +400,8 @@ export const ProfilePage = () => {
                     setProfileData({ ...profileData, firstName: e.target.value });
                     if (fieldErrors.firstName) setFieldErrors({ ...fieldErrors, firstName: null });
                   }}
-                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
-                    fieldErrors.firstName ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${fieldErrors.firstName ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
+                    }`}
                 />
                 {fieldErrors.firstName && (
                   <p className="text-[11px] text-rose-500 mt-1 font-medium">{fieldErrors.firstName}</p>
@@ -436,9 +435,8 @@ export const ProfilePage = () => {
                     setProfileData({ ...profileData, gender: e.target.value });
                     if (fieldErrors.gender) setFieldErrors({ ...fieldErrors, gender: null });
                   }}
-                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
-                    fieldErrors.gender ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${fieldErrors.gender ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
+                    }`}
                 >
                   <option value="Male">Male</option>
                   <option value="Female">Female</option>
@@ -464,11 +462,10 @@ export const ProfilePage = () => {
                     setProfileData({ ...profileData, specialization: e.target.value });
                     if (fieldErrors.specialization) setFieldErrors({ ...fieldErrors, specialization: null });
                   }}
-                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
-                    fieldErrors.specialization ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${fieldErrors.specialization ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
+                    }`}
                 />
-                {fieldErrors.specialization && (
+                {fieldErrors.departmentID && (
                   <p className="text-[11px] text-rose-500 mt-1 font-medium">{fieldErrors.specialization}</p>
                 )}
               </div>
@@ -483,14 +480,13 @@ export const ProfilePage = () => {
                   required
                   min={0}
                   max={70}
-                  value={profileData.yearsOfExperience}
+                  value={profileData?.yearsOfExperience}
                   onChange={(e) => {
                     setProfileData({ ...profileData, yearsOfExperience: e.target.value });
                     if (fieldErrors.yearsOfExperience) setFieldErrors({ ...fieldErrors, yearsOfExperience: null });
                   }}
-                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-mono font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
-                    fieldErrors.yearsOfExperience ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-mono font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${fieldErrors.yearsOfExperience ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
+                    }`}
                 />
                 {fieldErrors.yearsOfExperience && (
                   <p className="text-[11px] text-rose-500 mt-1 font-medium">{fieldErrors.yearsOfExperience}</p>
@@ -512,9 +508,8 @@ export const ProfilePage = () => {
                     setProfileData({ ...profileData, qualificationDegree: e.target.value });
                     if (fieldErrors.qualificationDegree) setFieldErrors({ ...fieldErrors, qualificationDegree: null });
                   }}
-                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
-                    fieldErrors.qualificationDegree ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${fieldErrors.qualificationDegree ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
+                    }`}
                 />
                 {fieldErrors.qualificationDegree && (
                   <p className="text-[11px] text-rose-500 mt-1 font-medium">{fieldErrors.qualificationDegree}</p>
@@ -536,9 +531,8 @@ export const ProfilePage = () => {
                     setProfileData({ ...profileData, phone: e.target.value });
                     if (fieldErrors.phone) setFieldErrors({ ...fieldErrors, phone: null });
                   }}
-                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-mono font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
-                    fieldErrors.phone ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-mono font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${fieldErrors.phone ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
+                    }`}
                 />
                 {fieldErrors.phone && (
                   <p className="text-[11px] text-rose-500 mt-1 font-medium">{fieldErrors.phone}</p>
@@ -560,9 +554,8 @@ export const ProfilePage = () => {
                     setProfileData({ ...profileData, email: e.target.value });
                     if (fieldErrors.email) setFieldErrors({ ...fieldErrors, email: null });
                   }}
-                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
-                    fieldErrors.email ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${fieldErrors.email ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
+                    }`}
                 />
                 {fieldErrors.email && (
                   <p className="text-[11px] text-rose-500 mt-1 font-medium">{fieldErrors.email}</p>
@@ -587,9 +580,8 @@ export const ProfilePage = () => {
                       setProfileData({ ...profileData, consultationFee: e.target.value });
                       if (fieldErrors.consultationFee) setFieldErrors({ ...fieldErrors, consultationFee: null });
                     }}
-                    className={`w-full pl-8 pr-3.5 py-2 border rounded-xl text-xs bg-white font-mono font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
-                      fieldErrors.consultationFee ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
-                    }`}
+                    className={`w-full pl-8 pr-3.5 py-2 border rounded-xl text-xs bg-white font-mono font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${fieldErrors.consultationFee ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
+                      }`}
                   />
                 </div>
                 {fieldErrors.consultationFee && (
@@ -638,9 +630,8 @@ export const ProfilePage = () => {
                       setProfileData({ ...profileData, opdEndTime: e.target.value });
                       if (fieldErrors.opdEndTime) setFieldErrors({ ...fieldErrors, opdEndTime: null });
                     }}
-                    className={`w-full px-3 py-2 border rounded-xl text-xs bg-white font-mono focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
-                      fieldErrors.opdEndTime ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
-                    }`}
+                    className={`w-full px-3 py-2 border rounded-xl text-xs bg-white font-mono focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${fieldErrors.opdEndTime ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
+                      }`}
                   />
                   {fieldErrors.opdEndTime && (
                     <p className="text-[10px] text-rose-500 mt-1 font-medium">{fieldErrors.opdEndTime}</p>
@@ -691,11 +682,10 @@ export const ProfilePage = () => {
                         type="button"
                         key={day}
                         onClick={() => toggleDay(day)}
-                        className={`px-3 py-1.5 text-xs font-bold rounded-xl border transition-all cursor-pointer ${
-                          isSelected
-                            ? 'bg-teal-600 text-white border-teal-600 shadow-2xs'
-                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                        }`}
+                        className={`px-3 py-1.5 text-xs font-bold rounded-xl border transition-all cursor-pointer ${isSelected
+                          ? 'bg-teal-600 text-white border-teal-600 shadow-2xs'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                          }`}
                       >
                         {day}
                       </button>
@@ -723,22 +713,20 @@ export const ProfilePage = () => {
                 />
                 <div className="absolute top-2.5 left-2.5">
                   <span
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold shadow-xs ${
-                      profileData.dutyStatus === 'On Duty'
-                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-300'
-                        : profileData.dutyStatus === 'On Leave'
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold shadow-xs ${profileData.dutyStatus === 'On Duty'
+                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-300'
+                      : profileData.dutyStatus === 'On Leave'
                         ? 'bg-rose-50 text-rose-800 border border-rose-300'
                         : 'bg-amber-50 text-amber-800 border border-amber-300'
-                    }`}
+                      }`}
                   >
                     <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        profileData.dutyStatus === 'On Duty'
-                          ? 'bg-emerald-600 animate-pulse'
-                          : profileData.dutyStatus === 'On Leave'
+                      className={`w-1.5 h-1.5 rounded-full ${profileData.dutyStatus === 'On Duty'
+                        ? 'bg-emerald-600 animate-pulse'
+                        : profileData.dutyStatus === 'On Leave'
                           ? 'bg-rose-600'
                           : 'bg-amber-600'
-                      }`}
+                        }`}
                     />
                     <span>{profileData.dutyStatus || 'On Duty'}</span>
                   </span>
@@ -774,7 +762,7 @@ export const ProfilePage = () => {
 
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-900 border border-emerald-200 text-[10px] font-bold uppercase tracking-wider shadow-2xs shrink-0">
                     <Award className="w-3 h-3 text-emerald-700" />
-                    <span>{profileData.specialization || 'Consultant Specialist'}</span>
+                    <span>{profileData.departmentID || 'Consultant Specialist'}</span>
                   </span>
 
                   {profileData.registrationNumber && (

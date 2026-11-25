@@ -70,11 +70,13 @@ export const PrescriptionPreviewModal = ({ prescription, onClose, onSubmit }) =>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-black text-teal-400 tracking-wide font-mono truncate">
-                    OFFICIAL PRESCRIPTION
+                    {prescription.rxNumber ? 'OFFICIAL PRESCRIPTION' : 'PRESCRIPTION PREVIEW'}
                   </span>
-                  <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-slate-800 text-slate-300 border border-slate-700">
-                    {prescription.rxNumber}
-                  </span>
+                  {prescription.rxNumber && (
+                    <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-slate-800 text-slate-300 border border-slate-700">
+                      {prescription.rxNumber}
+                    </span>
+                  )}
                 </div>
                 <span className="text-[11px] text-slate-400 truncate block">
                   Patient: <strong className="text-white">{prescription.patientName}</strong> ({prescription.uhid})
@@ -176,7 +178,7 @@ export const PrescriptionPreviewModal = ({ prescription, onClose, onSubmit }) =>
               </div>
 
               {/* Patient Identification Strip */}
-              <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div className={`p-3.5 bg-slate-50 rounded-2xl border border-slate-200 grid grid-cols-2 ${prescription.rxNumber ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-3 text-xs`}>
                 <div>
                   <span className="text-[9px] uppercase font-bold text-slate-400 block font-mono">
                     Patient Name
@@ -217,17 +219,19 @@ export const PrescriptionPreviewModal = ({ prescription, onClose, onSubmit }) =>
                   </span>
                 </div>
 
-                <div>
-                  <span className="text-[9px] uppercase font-bold text-slate-400 block font-mono">
-                    Prescription Ref #
-                  </span>
-                  <span className="font-mono font-black text-teal-800 text-xs sm:text-sm block">
-                    {prescription.rxNumber}
-                  </span>
-                  <span className="text-[9px] text-emerald-700 font-bold">
-                    ✓ Validated
-                  </span>
-                </div>
+                {prescription.rxNumber ? (
+                  <div>
+                    <span className="text-[9px] uppercase font-bold text-slate-400 block font-mono">
+                      Prescription Ref #
+                    </span>
+                    <span className="font-mono font-black text-teal-800 text-xs sm:text-sm block">
+                      {prescription.rxNumber}
+                    </span>
+                    <span className="text-[9px] text-emerald-700 font-bold">
+                      ✓ Validated
+                    </span>
+                  </div>
+                ) : null}
               </div>
 
               {/* Clinical Diagnosis Bar */}
@@ -246,6 +250,29 @@ export const PrescriptionPreviewModal = ({ prescription, onClose, onSubmit }) =>
                   </span>
                 )}
               </div>
+
+              {/* Recorded Patient Vitals (if available) */}
+              {(prescription.vitalsBp || prescription.vitalsPulse || prescription.vitalsSpo2 || prescription.vitalsTemp || prescription.vitalsWeight) && (
+                <div className="p-2.5 bg-slate-50 rounded-2xl border border-slate-200 flex items-center gap-3 text-xs flex-wrap font-mono">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase font-sans flex items-center gap-1">
+                    <Activity className="w-3 h-3 text-teal-700" /> Vitals:
+                  </span>
+                  {prescription.vitalsBp && <span>BP: <strong className="text-slate-900">{String(prescription.vitalsBp).replace(/\s*mmHg/gi, '')}</strong> mmHg</span>}
+                  {prescription.vitalsPulse && <span>Pulse: <strong className="text-slate-900">{String(prescription.vitalsPulse).replace(/\s*bpm/gi, '')}</strong> bpm</span>}
+                  {prescription.vitalsSpo2 && <span>SpO2: <strong className="text-slate-900">{String(prescription.vitalsSpo2).replace(/\s*%/gi, '')}</strong>%</span>}
+                  {prescription.vitalsTemp && <span>Temp: <strong className="text-slate-900">{String(prescription.vitalsTemp).replace(/\s*°?F/gi, '')}</strong> °F</span>}
+                  {prescription.vitalsWeight && <span>Weight: <strong className="text-slate-900">{String(prescription.vitalsWeight).replace(/\s*kg/gi, '')}</strong> kg</span>}
+                  {prescription.vitalsBmi && <span>BMI: <strong className="text-slate-900">{prescription.vitalsBmi}</strong></span>}
+                </div>
+              )}
+
+              {/* Amendment Note (if edited) */}
+              {prescription.amendmentNote && (
+                <div className="p-2.5 bg-amber-50/70 border border-amber-200 rounded-xl text-xs text-amber-900 flex items-center gap-2">
+                  <span className="font-bold uppercase text-[10px]">Amendment:</span>
+                  <span>{prescription.amendmentNote}</span>
+                </div>
+              )}
 
               {/* Rx Symbol & Medication Chart */}
               <div className="pt-0.5">
@@ -271,6 +298,7 @@ export const PrescriptionPreviewModal = ({ prescription, onClose, onSubmit }) =>
                         <th className="py-2 px-3 font-bold">Medication Name & Strength</th>
                         <th className="py-2 px-3 font-bold">Dosage & Frequency</th>
                         <th className="py-2 px-3 font-bold">Duration</th>
+                        <th className="py-2 px-3 font-bold">Qty</th>
                         <th className="py-2 px-3 font-bold">Instructions</th>
                       </tr>
                     </thead>
@@ -298,6 +326,9 @@ export const PrescriptionPreviewModal = ({ prescription, onClose, onSubmit }) =>
                           </td>
                           <td className="py-2.5 px-3 text-slate-800 font-semibold font-mono text-[11px]">
                             {med.duration}
+                          </td>
+                          <td className="py-2.5 px-3 text-teal-800 font-mono font-bold text-[11px]">
+                            {med.quantity || 1}
                           </td>
                           <td className="py-2.5 px-3 text-slate-600 text-[11px] italic">
                             {med.instructions || 'Take as advised'}
@@ -334,14 +365,31 @@ export const PrescriptionPreviewModal = ({ prescription, onClose, onSubmit }) =>
                     </p>
                   </div>
 
-                  {(prescription.investigations || (Array.isArray(prescription.orderedLabs) && prescription.orderedLabs.length > 0)) && (
+                  {((Array.isArray(prescription.labs) && prescription.labs.length > 0) || prescription.investigations || (Array.isArray(prescription.orderedLabs) && prescription.orderedLabs.length > 0)) && (
                     <div className="pt-1.5 border-t border-teal-200/60">
                       <span className="font-bold text-teal-950 text-[10px] block mb-0.5">
                         Diagnostic Investigations Ordered:
                       </span>
-                      <p className="text-slate-700 text-[11px]">
-                        {prescription.investigations || prescription.orderedLabs.join(', ')}
-                      </p>
+                      {Array.isArray(prescription.labs) && prescription.labs.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5 mt-1">
+                          {prescription.labs.map((l, lIdx) => (
+                            <span key={lIdx} className="text-[10px] bg-white border border-teal-200 text-teal-950 px-2 py-0.5 rounded-md font-medium flex items-center gap-1 shadow-2xs">
+                              <span>{l.labName || l.name || l}</span>
+                              {l.priority && (
+                                <span className={`text-[8px] font-bold px-1 py-0.2 rounded font-mono ${
+                                  l.priority === 'STAT' ? 'bg-rose-100 text-rose-800' : l.priority === 'Urgent' ? 'bg-amber-100 text-amber-800' : 'bg-teal-50 text-teal-800'
+                                }`}>
+                                  {l.priority}
+                                </span>
+                              )}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-slate-700 text-[11px]">
+                          {prescription.investigations || prescription.orderedLabs.join(', ')}
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>

@@ -521,6 +521,8 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
         if (result?.freshDoctor) {
           applyDoctorToForm(result.freshDoctor);
         }
+
+         handleClose();
       } else {
         await registerDoctor({
           name: `Dr. ${firstName.trim()}${lastName.trim() ? ` ${lastName.trim()}` : ''}`,
