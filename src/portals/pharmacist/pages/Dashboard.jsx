@@ -47,7 +47,7 @@ function buildAttention(medicines, prescriptions) {
     }
   });
   prescriptions.filter((p) => PENDING.includes(p.status)).forEach((p) => {
-    const urgent = ['Emergency', 'Urgent'].includes(p.priority);
+    const urgent = p.priority === 'Emergency';
     const age = -daysUntil(p.date);
     items.push({
       id: `rx-${p.id}`, rank: urgent ? 2 : 5, sort: -age, tone: urgent ? 'warning' : 'info',
@@ -165,6 +165,8 @@ export const Dashboard = () => {
   const attention = useMemo(() => buildAttention(medicines, prescriptions), [medicines, prescriptions]);
   const critical = attention.filter((a) => a.tone === 'critical').length;
   const toReview = attention.length - critical;
+  const scrollToAttention = () => document.getElementById('needs-attention')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const indicatorCls = 'inline-flex items-center gap-1.5 rounded px-1 -mx-1 hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/50';
   const recent = useMemo(() => [...activity].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp)).slice(0, 5), [activity]);
 
   if (isLoading) {
@@ -192,14 +194,18 @@ export const Dashboard = () => {
           {attention.length === 0 ? (
             <span className="inline-flex items-center gap-1.5 text-emerald-700"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />All clear</span>
           ) : (
-            <button
-              type="button"
-              onClick={() => document.getElementById('needs-attention')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-              className="inline-flex items-center gap-1.5 rounded hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/50"
-            >
-              {critical > 0 && <><span className="w-1.5 h-1.5 rounded-full bg-rose-600" aria-hidden="true" /><span className="text-rose-700 font-medium">{critical} critical</span><span className="text-slate-300" aria-hidden="true">·</span></>}
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" aria-hidden="true" />{toReview} to review
-            </button>
+            // Two separate buttons, so hovering one highlights only that one.
+            <span className="inline-flex items-center gap-1.5">
+              {critical > 0 && <>
+                <button type="button" onClick={scrollToAttention} className={indicatorCls}>
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-600" aria-hidden="true" /><span className="text-rose-700 font-medium">{critical} critical</span>
+                </button>
+                <span className="text-slate-300" aria-hidden="true">·</span>
+              </>}
+              <button type="button" onClick={scrollToAttention} className={indicatorCls}>
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500" aria-hidden="true" />{toReview} to review
+              </button>
+            </span>
           )}
         </div>
       </div>

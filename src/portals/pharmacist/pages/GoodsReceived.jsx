@@ -6,7 +6,7 @@ import { Drawer } from '../components/Overlay';
 import { PageHeader, Card, Button, StatusBadge, Table, THead, Th, Tr, Td, EmptyState } from '../components/PharmacyUI';
 import { pharmacyService, apiErrorMessage } from '../services/pharmacyService';
 import { formatDate } from '../utils/date';
-import { formatCurrency } from '../utils/pharmacyHelpers';
+import { formatCurrency, BATCH_RE, BATCH_MESSAGE } from '../utils/pharmacyHelpers';
 import { unitPlural } from './Inventory';
 import { toPO, toPODetail } from './PurchaseOrders';
 import { cn } from '../../../utils/cn';
@@ -56,7 +56,7 @@ const ReceiveDrawer = ({ open, po, onClose, onReceived }) => {
       const b = normBatch(l.batchNumber);
       const dupInForm = pendingItems.some((o) => o !== item && normBatch(lines[o.id]?.batchNumber) === b && Number(lines[o.id]?.quantity) > 0);
       if (!b) p.batchNumber = 'Enter the batch number from the box.';
-      else if (b.length > 50) p.batchNumber = 'Batch number can be at most 50 characters.';
+      else if (!BATCH_RE.test(b)) p.batchNumber = BATCH_MESSAGE;
       else if (dupInForm) p.batchNumber = 'This batch number is used twice on this receipt.';
       if (!l.expiryDate) p.expiryDate = 'Enter the expiry date from the box.';
       else if (l.expiryDate <= today) p.expiryDate = 'Expired or expiring today — do not accept.';

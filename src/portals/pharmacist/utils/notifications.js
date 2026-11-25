@@ -29,8 +29,8 @@ const fromAlert = (a) => {
 
 // Prescriptions still come from the store (the Prescriptions page is not connected yet).
 const fromPrescriptions = (prescriptions) => prescriptions
-  .filter((p) => PENDING.includes(p.status) && ['Emergency', 'Urgent'].includes(p.priority))
-  .map((p) => ({ key: `rx-${p.id}`, type: p.priority === 'Emergency' ? 'critical' : 'warning', message: `${p.priority} prescription ${p.id} for ${p.patientName} is waiting.`, to: `${BASE}/dispensing/${p.id}`, timestamp: p.date }));
+  .filter((p) => PENDING.includes(p.status) && p.priority === 'Emergency')
+  .map((p) => ({ key: `rx-${p.id}`, type: 'critical', message: `${p.priority} prescription ${p.id} for ${p.patientName} is waiting.`, to: `${BASE}/dispensing/${p.id}`, timestamp: p.date }));
 
 // Live notifications with their read state — shared by the header bell and the Notifications page.
 // Reloaded on every page change, so stock you just received or adjusted is reflected straight away.

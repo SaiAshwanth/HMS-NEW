@@ -9,10 +9,15 @@ import { Modal, Drawer } from '../components/Overlay';
 import { PageHeader, Button, StatusBadge, SearchInput, Select, SearchSelect, Pagination, Table, THead, Th, Tr, Td, EmptyState, FilterChip, PackOnlyBadge, isPackOnly, cleanText } from '../components/PharmacyUI';
 import { AddSupplierModal } from '../components/AddSupplierModal';
 import { AddLookupModal } from '../components/AddLookupModal';
-import { getBatchStatus } from '../utils/pharmacyHelpers';
+import { getBatchStatus, BATCH_RE, BATCH_MESSAGE } from '../utils/pharmacyHelpers';
 import { formatDate, daysUntil } from '../utils/date';
 import { cn } from '../../../utils/cn';
 import { downloadCsv } from '../utils/csv';
+
+// Same look as the old filter <select>s.
+const filterCls = 'w-full pl-3 py-2.5 text-sm bg-white border border-slate-200 rounded-lg text-slate-700 placeholder:text-slate-500 cursor-pointer focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-400';
+// Medicine name: must have a letter; numbers and common symbols allowed (Dolo 650, Vitamin B12, 5-Fluorouracil).
+const MEDICINE_NAME_RE = /^(?=.*[A-Za-z])[A-Za-z0-9][A-Za-z0-9 .,()/+%&'-]*$/;
 
 const STATUSES = ['In Stock', 'Low Stock', 'Out of Stock', 'Expiring Soon', 'Expired'];
 // Client-side sort for the merged Low Stock list (same keys as the server's sortBy).
@@ -488,6 +493,7 @@ const AddMedicineModal = ({ open, onClose, onAdded, lookups, reloadLookup, initi
 
   const errors = {};
   if (!f.name.trim()) errors.name = 'Enter the medicine name.';
+  else if (!MEDICINE_NAME_RE.test(f.name.trim())) errors.name = "Use letters (numbers allowed), e.g. Paracetamol or Dolo 650. Symbols allowed: - . , ( ) / + % & '";
   if (!strength) errors.strength = 'Enter the strength, e.g. 500mg.';
   if (!f.form) errors.form = 'Select the form.';
   if (!f.category.trim()) errors.category = 'Select a category.';
@@ -505,6 +511,7 @@ const AddMedicineModal = ({ open, onClose, onAdded, lookups, reloadLookup, initi
   else if (isPack && !errors.packSize && stock % packSize !== 0) errors.openingStock = `Pack-only stock must be whole packs — a multiple of ${packSize}.`;
   if (!noStock) {
     if (!f.batchNumber.trim()) errors.batchNumber = 'Enter the batch number.';
+    else if (!BATCH_RE.test(f.batchNumber.trim())) errors.batchNumber = BATCH_MESSAGE;
     if (!f.expiryDate) errors.expiryDate = 'Select the expiry date.';
     else if (!expiryValid) errors.expiryDate = 'Enter a valid date.';
     else if (daysUntil(f.expiryDate) <= 0) errors.expiryDate = 'Expiry must be a future date — expired stock cannot be added.';
@@ -1348,10 +1355,11 @@ export const Inventory = () => {
           </div>
         </div>
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
-          <Select value={category} onChange={setCategory} className="sm:w-44" label="Category" options={[{ value: 'All', label: 'All Categories' }, ...lookups.categories.map((c) => ({ value: String(c.CategoryId), label: c.CategoryName }))]} />
-          <Select value={status} onChange={setStatus} className="sm:w-40" label="Status" options={[{ value: 'All', label: 'All Statuses' }, ...STATUSES.map((s) => ({ value: s, label: s }))]} />
-          <Select value={supplier} onChange={setSupplier} className="sm:w-48" label="Supplier" options={[{ value: 'All', label: 'All Suppliers' }, ...lookups.suppliers.map((x) => ({ value: String(x.SupplierId), label: x.SupplierName }))]} />
-          <Select value={loc} onChange={setLoc} className="sm:w-40" label="Location" options={[{ value: 'All', label: 'All Locations' }, ...lookups.locations.map((l) => ({ value: l.StorageLocation, label: l.StorageLocation }))]} />
+          {/* App dropdowns (not the browser's <select>) so each list opens right under its own filter. */}
+          <div className="sm:w-44"><SearchSelect id="filter-category" aria-label="Category" value={category} onChange={setCategory} className={filterCls} placeholder="Search category" noun="category" options={[{ value: 'All', label: 'All Categories' }, ...lookups.categories.map((c) => ({ value: String(c.CategoryId), label: c.CategoryName }))]} /></div>
+          <div className="sm:w-40"><SearchSelect id="filter-status" aria-label="Status" value={status} onChange={setStatus} className={filterCls} placeholder="Search status" noun="status" options={[{ value: 'All', label: 'All Statuses' }, ...STATUSES.map((s) => ({ value: s, label: s }))]} /></div>
+          <div className="sm:w-48"><SearchSelect id="filter-supplier" aria-label="Supplier" value={supplier} onChange={setSupplier} className={filterCls} placeholder="Search supplier" noun="supplier" options={[{ value: 'All', label: 'All Suppliers' }, ...lookups.suppliers.map((x) => ({ value: String(x.SupplierId), label: x.SupplierName }))]} /></div>
+          <div className="sm:w-40"><SearchSelect id="filter-location" aria-label="Location" value={loc} onChange={setLoc} className={filterCls} placeholder="Search location" noun="location" options={[{ value: 'All', label: 'All Locations' }, ...lookups.locations.map((l) => ({ value: l.StorageLocation, label: l.StorageLocation }))]} /></div>
         </div>
       </div>
 

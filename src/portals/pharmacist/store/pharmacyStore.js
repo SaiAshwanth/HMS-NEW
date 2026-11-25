@@ -99,6 +99,13 @@ export const usePharmacyStore = create(persist((set, get) => ({
     }));
     get().logActivity('prescription_status', `Prescription ${id} marked as ${status}`);
   },
+  // Pharmacist can raise / lower priority from the list; logged like a status change.
+  setPrescriptionPriority: (id, priority) => {
+    set((state) => ({
+      prescriptions: state.prescriptions.map((rx) => (rx.id === id ? { ...rx, priority } : rx)),
+    }));
+    get().logActivity('prescription_status', `Prescription ${id} priority set to ${priority}`);
+  },
 
   dispensePrescription: (prescriptionId, lines) => {
     const state = get();
@@ -390,10 +397,12 @@ export const usePharmacyStore = create(persist((set, get) => ({
 }), {
   name: 'lunar-pharmacy-v1',
   // v1: demo medicines saved with a "Strip (N)" unit are counted singly (Tablet / Capsule).
-  version: 1,
+  // v2: prescription priority "Urgent" was removed; saved ones become "Emergency".
+  version: 2,
   migrate: (saved) => ({
     ...saved,
     medicines: (saved?.medicines || []).map((m) => (/^strip/i.test(m.unit || '') ? { ...m, unit: m.form === 'Capsule' ? 'Capsule' : 'Tablet' } : m)),
+    ...(saved?.prescriptions && { prescriptions: saved.prescriptions.map((p) => (p.priority === 'Urgent' ? { ...p, priority: 'Emergency' } : p)) }),
   }),
   storage: createJSONStorage(() => safeLocalStorage),
   partialize: (state) => Object.fromEntries(PERSISTED_KEYS.map((k) => [k, state[k]])),

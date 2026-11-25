@@ -267,7 +267,7 @@ export const Th = ({ children, className }) => <th className={cn('text-left font
 export const Td = ({ children, className }) => <td className={cn('px-4 py-3.5 align-middle text-slate-700', className)}>{children}</td>;
 
 export const Tr = ({ children, className, ...props }) => (
-  <tr className={cn('border-b border-slate-100 last:border-0 hover:bg-slate-50/80 transition-colors', className)} {...props}>
+  <tr className={cn('border-b border-slate-100 last:border-0 hover:bg-slate-100 transition-colors', className)} {...props}>
     {children}
   </tr>
 );

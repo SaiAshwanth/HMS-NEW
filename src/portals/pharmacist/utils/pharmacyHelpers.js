@@ -112,3 +112,8 @@ export const lastNDays = (n) => {
   from.setDate(from.getDate() - (n - 1));
   return [from, new Date()];
 };
+
+// Batch number from the box/invoice: 3-50 characters, letters, numbers, '-' or '/' (e.g. BATCH-2501).
+// Shared by Add Medicine and Receive Goods so both accept the same batches.
+export const BATCH_RE = /^[A-Za-z0-9][A-Za-z0-9/-]{2,49}$/;
+export const BATCH_MESSAGE = "Use 3-50 letters, numbers, '-' or '/', e.g. BATCH-2501.";

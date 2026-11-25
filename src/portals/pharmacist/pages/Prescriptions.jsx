@@ -16,7 +16,9 @@ import { cn } from '../../../utils/cn';
 import { printPrescription } from '../utils/print';
 
 const STATUSES = ['New', 'Pending Review', 'Partially Dispensed', 'Dispensed', 'Cancelled', 'On Hold'];
-const PRIORITIES = ['Emergency', 'Urgent', 'Normal', 'Low'];
+const PRIORITIES = ['Emergency', 'Normal', 'Low'];
+// A prescription without a priority (e.g. from the doctor) counts as Normal until the pharmacist changes it.
+const priorityOf = (rx) => rx.priority || 'Normal';
 const DATE_RANGES = ['All', 'Today', '7 Days', '30 Days'];
 const NOT_DISPENSABLE = ['Dispensed', 'Cancelled', 'On Hold'];
 
@@ -24,12 +26,32 @@ const NOT_DISPENSABLE = ['Dispensed', 'Cancelled', 'On Hold'];
 // Small presentational pieces
 // ---------------------------------------------------------------------------
 
-// Normal / Low priority read as plain text so Emergency / Urgent stand out.
+// Normal / Low priority read as plain text so Emergency stands out.
 const Priority = ({ priority }) =>
-  ['Emergency', 'Urgent'].includes(priority) ? (
+  priority === 'Emergency' ? (
     <StatusBadge status={priority} />
   ) : (
     <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 whitespace-nowrap">{priority} priority</span>
+  );
+
+// Priority dropdown while the prescription is still waiting (Emergency in red);
+// finished ones (Dispensed / Cancelled) just show it, since priority no longer matters.
+const PriorityPicker = ({ rx, onChange }) =>
+  ['Dispensed', 'Cancelled'].includes(rx.status) ? (
+    <Priority priority={priorityOf(rx)} />
+  ) : (
+    <select
+      value={priorityOf(rx)}
+      onChange={(e) => onChange(rx.id, e.target.value)}
+      onClick={(e) => e.stopPropagation()}
+      aria-label={`Priority of ${rx.id}`}
+      className={cn(
+        'text-[11px] font-semibold uppercase tracking-wide rounded-md border px-1.5 py-1 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/50',
+        priorityOf(rx) === 'Emergency' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-slate-200 bg-white text-slate-600'
+      )}
+    >
+      {PRIORITIES.map((p) => <option key={p} value={p}>{p} priority</option>)}
+    </select>
   );
 
 const SectionLabel = ({ icon: Icon, children, right }) => (
@@ -303,6 +325,7 @@ export const Prescriptions = () => {
   const prescriptions = usePharmacyStore((s) => s.prescriptions);
   const patients = usePharmacyStore((s) => s.patients);
   const setPrescriptionStatus = usePharmacyStore((s) => s.setPrescriptionStatus);
+  const setPrescriptionPriority = usePharmacyStore((s) => s.setPrescriptionPriority);
 
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState(location.state?.status || 'All');
@@ -322,7 +345,7 @@ export const Prescriptions = () => {
     return prescriptions.filter((p) => {
       if (q && !`${p.id} ${p.patientName} ${p.patientId}`.toLowerCase().includes(q)) return false;
       if (status !== 'All' && p.status !== status) return false;
-      if (priority !== 'All' && p.priority !== priority) return false;
+      if (priority !== 'All' && priorityOf(p) !== priority) return false;
       if (doctor !== 'All' && p.doctorName !== doctor) return false;
       if (department !== 'All' && p.department !== department) return false;
       if (dateRange !== 'All') {
@@ -355,6 +378,13 @@ export const Prescriptions = () => {
     const previous = prescriptions.find((p) => p.id === id)?.status;
     setPrescriptionStatus(id, status);
     toast(message, type, previous && { label: 'Undo', onClick: () => setPrescriptionStatus(id, previous) });
+  };
+  const changePriority = (id, priority) => {
+    const rx = prescriptions.find((p) => p.id === id);
+    const previous = rx && priorityOf(rx);
+    if (previous === priority) return;
+    setPrescriptionPriority(id, priority);
+    toast(`Prescription ${id} priority set to ${priority}.`, 'info', previous && { label: 'Undo', onClick: () => setPrescriptionPriority(id, previous) });
   };
   const handleReview = (id) => changeStatus(id, 'Pending Review', `Prescription ${id} marked for review.`);
   const handleHold = (id) => changeStatus(id, 'On Hold', `Prescription ${id} placed on hold.`);
@@ -454,7 +484,7 @@ export const Prescriptions = () => {
                     <Td className="px-3 align-top">
                       <div className="flex flex-col items-start gap-1.5">
                         <StatusBadge status={rx.status} />
-                        <Priority priority={rx.priority} />
+                        <PriorityPicker rx={rx} onChange={changePriority} />
                       </div>
                     </Td>
                     <Td className="px-3 align-top"><RowActions rx={rx} onView={() => openDetails(rx.id)} onDispense={() => dispense(rx.id)} menu={menuFor(rx)} /></Td>
@@ -479,7 +509,7 @@ export const Prescriptions = () => {
                   </div>
                   <dl className="grid grid-cols-2 gap-x-4 gap-y-3 mt-3">
                     <KV label="Doctor"><div className="truncate">{formatDoctorDisplayName(rx.doctorName)}</div><div className="text-xs text-slate-500">{rx.department}</div></KV>
-                    <KV label="Priority"><Priority priority={rx.priority} /></KV>
+                    <KV label="Priority"><PriorityPicker rx={rx} onChange={changePriority} /></KV>
                     <div className="col-span-2"><KV label="Medicines"><span className="truncate">{first}</span>{more > 0 && <span className="text-xs text-slate-500"> +{more} more</span>}</KV></div>
                   </dl>
                   <div className="mt-3 pt-3 border-t border-slate-100">
@@ -521,7 +551,7 @@ export const Prescriptions = () => {
           <div>
             <div className="flex flex-wrap items-center gap-2 mb-4">
               <StatusBadge status={active.status} />
-              <Priority priority={active.priority} />
+              <PriorityPicker rx={active} onChange={changePriority} />
             </div>
 
             {hasAllergy && (

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { Plus, Eye, Trash2, ClipboardList, CheckCircle2, PackageCheck, ChevronDown } from 'lucide-react';
+import { Plus, Eye, Trash2, ClipboardList, CheckCircle2, PackageCheck } from 'lucide-react';
 import { useToast } from '../components/Toast';
 import { MoreMenu, unitPlural } from './Inventory';
 import { Modal, Drawer, ConfirmDialog } from '../components/Overlay';
@@ -319,22 +319,17 @@ export const CreatePOModal = ({ open, onClose, prefillMedicineId, onCreated }) =
           const priceBad = attempted && !isMoney(item.unitCost);
           return (
           <div key={item.id} className="grid grid-cols-[1fr_80px] sm:grid-cols-[1fr_80px_100px_90px_32px] gap-2 items-center">
-            {/* Medicine dropdown */}
-            <div className="relative">
-              <select
-                aria-label="Medicine"
-                value={item.medicineId}
-                onChange={(e) => handleMedicineChange(item.id, e.target.value)}
-                className="appearance-none w-full pl-3 pr-8 py-2.5 text-sm bg-white border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-400 cursor-pointer"
-              >
-                {medicineOptions(item.medicineId).map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
+            {/* Medicine dropdown: searchable app list (like Supplier), so it opens inside the form, not over it. */}
+            <SearchSelect
+              id={`po-medicine-${item.id}`}
+              aria-label="Medicine"
+              value={item.medicineId}
+              onChange={(v) => handleMedicineChange(item.id, v)}
+              options={medicineOptions(item.medicineId)}
+              noun="medicine"
+              placeholder="Search medicine"
+              className="w-full pl-3 py-2.5 text-sm bg-white border border-slate-200 rounded-lg text-slate-700 placeholder:text-slate-500 cursor-pointer focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-400"
+            />
 
             {/* Quantity */}
             <input
