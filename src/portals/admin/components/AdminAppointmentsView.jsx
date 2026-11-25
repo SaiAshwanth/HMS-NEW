@@ -18,6 +18,8 @@ import {
   Filter,
   RotateCcw,
 } from 'lucide-react';
+import { Autocomplete } from '../../superadmin/components/Autocomplete.jsx';
+import { DoctorOption } from '../../../components/doctors/DoctorOption.jsx';
 import { useAdmin } from '../context/AdminContext';
 import adminService from '../services/adminService';
 import { AdminBookAppointmentModal } from './AdminBookAppointmentModal';
@@ -412,14 +414,17 @@ export const AdminAppointmentsView = () => {
           </div>
           <div>
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">Attending Doctor</label>
-            <select value={doctorId} onChange={(e) => setDoctorId(e.target.value)} className={filterFieldCls}>
-              <option value="">All Doctors</option>
-              {doctors.map((d) => (
-                <option key={d.doctorId} value={d.doctorId}>
-                  {formatDoctorDisplayName(d.name)} · {d.specialty}
-                </option>
-              ))}
-            </select>
+            <Autocomplete
+              value={doctorId}
+              onChange={(v) => setDoctorId(v ? String(v) : '')}
+              options={doctors}
+              getOptionLabel={(d) => formatDoctorDisplayName(d.name)}
+              getOptionValue={(d) => String(d.doctorId)}
+              getOptionSubtitle={(d) => d.specialty}
+              renderOption={(d, { isSelected }) => <DoctorOption doc={d} isSelected={isSelected} />}
+              emptyOptionLabel="All Doctors"
+              placeholder="All Doctors"
+            />
           </div>
           <div>
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">Status</label>
