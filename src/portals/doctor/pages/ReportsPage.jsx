@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 
 export const ReportsPage = () => {
-  const { clinicalStats, activeDoctor } = useDoctorStore();
+  const { clinicalStats, activeDoctor, toggleNotificationDrawer } = useDoctorStore();
 
   const [activeRange, setActiveRange] = useState('Monthly');
   const [showRangeDropdown, setShowRangeDropdown] = useState(false);
@@ -196,6 +196,7 @@ export const ReportsPage = () => {
           {/* Notification Button */}
           <button
             type="button"
+            onClick={toggleNotificationDrawer}
             className="w-7.5 h-7.5 rounded-full bg-white border border-slate-200/80 flex items-center justify-center text-slate-600 hover:text-emerald-600 hover:bg-slate-50 shadow-2xs transition-colors relative cursor-pointer"
             aria-label="Notifications"
           >
