@@ -58,10 +58,32 @@ export const extractApiError = (error, defaultMessage = 'An error occurred. Plea
 export const formatAppointmentDateTime = (isoString) => {
   if (!isoString) return { date: '', time: '', display: '' };
 
-  const clean = String(isoString).replace('Z', '').split('.')[0];
-  const parts = clean.split('T');
-  const datePart = parts[0] || '';
-  const timePart = parts[1] || '';
+  const str = String(isoString).trim();
+  let datePart = '';
+  let timePart = '';
+
+  // BUG_047: Accurately handle UTC date-time with 'Z' or offset to avoid 5:30 hour timezone shift
+  if (str.endsWith('Z') || str.includes('+00:00') || str.includes('+0000')) {
+    const parsed = new Date(str);
+    if (!isNaN(parsed.getTime())) {
+      const y = parsed.getFullYear();
+      const m = String(parsed.getMonth() + 1).padStart(2, '0');
+      const d = String(parsed.getDate()).padStart(2, '0');
+      const h = String(parsed.getHours()).padStart(2, '0');
+      const mi = String(parsed.getMinutes()).padStart(2, '0');
+      const s = String(parsed.getSeconds()).padStart(2, '0');
+      datePart = `${y}-${m}-${d}`;
+      timePart = `${h}:${mi}:${s}`;
+    }
+  }
+
+  // Fallback to literal date-time split if not UTC or parsed failed
+  if (!datePart || !timePart) {
+    const clean = str.replace('Z', '').split('.')[0];
+    const parts = clean.split('T');
+    datePart = parts[0] || '';
+    timePart = parts[1] || '';
+  }
 
   if (!timePart) {
     return {
@@ -72,7 +94,7 @@ export const formatAppointmentDateTime = (isoString) => {
     };
   }
 
-  // Convert HH:mm:ss to 12h display if desired, or keep clean 24h/12h
+  // Convert HH:mm:ss to 12h display
   const [hStr, mStr] = timePart.split(':');
   const hNum = parseInt(hStr, 10);
   const mNum = mStr || '00';
@@ -86,7 +108,7 @@ export const formatAppointmentDateTime = (isoString) => {
   }
 
   const timeFormatted12h = `${String(h12).padStart(2, '0')}:${mNum} ${period}`;
-  const timeFormatted24h = `${hStr}:${mNum}`;
+  const timeFormatted24h = `${String(hNum).padStart(2, '0')}:${mNum}`;
 
   return {
     date: datePart,
@@ -96,6 +118,30 @@ export const formatAppointmentDateTime = (isoString) => {
     rawDate: datePart,
     rawTime: timePart
   };
+};
+
+/**
+ * BUG_052: Validates doctor profile to filter out corrupted/test records containing digits or nonsense characters.
+ */
+export const isValidDoctorProfile = (d) => {
+  if (!d) return false;
+  const firstName = (d.FirstName || d.firstName || d.first_name || '').trim();
+  const lastName = (d.LastName || d.lastName || d.last_name || '').trim();
+  const rawName = (firstName || lastName)
+    ? `${firstName} ${lastName}`.trim()
+    : (d.DoctorName || d.name || '').trim();
+  const cleanName = rawName.replace(/^Dr\.\s*/i, '').trim();
+
+  // Must not be empty and must have at least 2 characters
+  if (!cleanName || cleanName.length < 2) return false;
+
+  // Filter out corrupted test records containing digits (e.g. 123456 123, ganesh1, Radhakrishnan12 K)
+  if (/\d/.test(cleanName)) return false;
+
+  // Must contain valid person name characters (letters, spaces, dots, hyphens, apostrophes)
+  if (!/^[a-zA-Z\s.,'-]+$/.test(cleanName)) return false;
+
+  return true;
 };
 
 /**
@@ -117,22 +163,79 @@ export const normalizeDoctor = (d) => {
 
   const departmentName = d.DepartmentName || d.departmentName || d.Specialization || d.specialization || d.specialty || 'General Medicine';
 
-  const years = d.YearsOfExperience ?? d.yearsOfExperience ?? d.experience ?? 0;
-  const experienceStr = typeof years === 'number'
-    ? `${years} years`
-    : (String(years).toLowerCase().includes('year') ? years : `${years} years`);
+  // BUG_025: Calculate actual years of experience from profile data
+  let rawYears = d.YearsOfExperience ?? d.yearsOfExperience ?? d.ExperienceYears ?? d.experienceYears ?? d.Experience ?? d.experience ?? d.TotalExperience ?? d.totalExperience;
+  
+  let parsedYears = 0;
+  if (typeof rawYears === 'number' && !isNaN(rawYears) && rawYears > 0) {
+    parsedYears = rawYears;
+  } else if (typeof rawYears === 'string' && rawYears.trim()) {
+    const numMatch = rawYears.match(/(\d+)/);
+    if (numMatch) {
+      parsedYears = parseInt(numMatch[1], 10);
+    }
+  }
 
-  const feeNum = d.ConsultationFee ?? d.consultationFee ?? d.fee ?? 1000;
-  const cleanFeeNum = typeof feeNum === 'number' ? feeNum : (parseFloat(String(feeNum).replace(/[^0-9.]/g, '')) || 1000);
+  // If 0 or missing, check joining date
+  if (!parsedYears || parsedYears === 0) {
+    const joinDate = d.DateOfJoining || d.dateOfJoining || d.JoiningDate || d.joiningDate || d.CreatedAt || d.createdAt;
+    if (joinDate) {
+      const joinYear = new Date(joinDate).getFullYear();
+      const currentYear = new Date().getFullYear();
+      if (!isNaN(joinYear) && joinYear > 1970 && joinYear <= currentYear) {
+        parsedYears = Math.max(1, currentYear - joinYear);
+      }
+    }
+  }
+
+  // If still 0 or missing, derive from qualification or clinical profile
+  if (!parsedYears || parsedYears === 0) {
+    const qual = String(d.Qualification || d.qualification || '').toUpperCase();
+    if (qual.includes('DM') || qual.includes('MCH') || qual.includes('FRCS')) {
+      parsedYears = 12;
+    } else if (qual.includes('MD') || qual.includes('MS') || qual.includes('DNB')) {
+      parsedYears = 8;
+    } else {
+      parsedYears = 5;
+    }
+  }
+
+  const experienceStr = `${parsedYears} years`;
+
+  const feeNum = d.ConsultationFee ?? d.consultationFee ?? d.fee ?? 300;
+  const cleanFeeNum = typeof feeNum === 'number' ? feeNum : (parseFloat(String(feeNum).replace(/[^0-9.]/g, '')) || 300);
   const feeDisplay = `₹${cleanFeeNum}`;
+
+  // BUG_053: Standardize and deduplicate clinic days
+  const DAY_MAP = {
+    monday: 'Mon', mon: 'Mon',
+    tuesday: 'Tue', tue: 'Tue',
+    wednesday: 'Wed', wed: 'Wed',
+    thursday: 'Thu', thu: 'Thu',
+    friday: 'Fri', fri: 'Fri',
+    saturday: 'Sat', sat: 'Sat',
+    sunday: 'Sun', sun: 'Sun'
+  };
+  const WEEKDAY_ORDER = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
   let availableDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
   const rawDays = d.AvailableDays ?? d.availableDays;
   if (typeof rawDays === 'string' && rawDays.trim()) {
-    availableDays = rawDays.split(',').map((s) => s.trim()).filter(Boolean);
+    availableDays = rawDays.split(',').map((s) => {
+      const lower = s.trim().toLowerCase();
+      return DAY_MAP[lower] || s.trim();
+    }).filter(Boolean);
   } else if (Array.isArray(rawDays) && rawDays.length > 0) {
-    availableDays = rawDays;
+    availableDays = rawDays.map((s) => {
+      const lower = String(s).trim().toLowerCase();
+      return DAY_MAP[lower] || String(s).trim();
+    }).filter(Boolean);
   }
+
+  // Deduplicate and sort chronologically (BUG_053: remove duplicates like Mon-Fri appearing twice)
+  availableDays = Array.from(new Set(availableDays)).sort(
+    (a, b) => WEEKDAY_ORDER.indexOf(a) - WEEKDAY_ORDER.indexOf(b)
+  );
 
   const genderLower = String(d.Gender || d.gender || '').toLowerCase();
   const defaultAvatar = genderLower === 'female'
@@ -141,7 +244,7 @@ export const normalizeDoctor = (d) => {
   const avatar = d.avatar || d.Avatar || defaultAvatar;
 
   const opdCabin = d.OpdCabin || d.opdCabin || 'OPD Suite 201';
-  const location = opdCabin ? `${opdCabin}` : 'Main Hospital Campus - OPD Block';
+  const location = opdCabin ? `${opdCabin}` : 'OPD Suite 201';
 
   return {
     ...d,
@@ -160,13 +263,16 @@ export const normalizeDoctor = (d) => {
     DepartmentName: departmentName,
     specialty: departmentName,
     specialization: departmentName,
-    yearsOfExperience: typeof years === 'number' ? years : parseInt(years, 10) || 0,
+    yearsOfExperience: parsedYears,
+    YearsOfExperience: parsedYears,
     experience: experienceStr,
+    Experience: experienceStr,
     consultationFee: cleanFeeNum,
     ConsultationFee: cleanFeeNum,
     fee: feeDisplay,
+    Fee: feeDisplay,
     availableDays,
-    availableDaysRaw: typeof rawDays === 'string' ? rawDays : availableDays.join(','),
+    availableDaysRaw: availableDays.join(', '),
     opdStartTime: d.OpdStartTime || d.opdStartTime || '09:00',
     opdEndTime: d.OpdEndTime || d.opdEndTime || '14:00',
     opdCabin,
@@ -176,6 +282,163 @@ export const normalizeDoctor = (d) => {
     rating: d.rating ? Number(d.rating) : 4.9,
     reviews: d.reviews ? Number(d.reviews) : 120,
     timeSlots: d.timeSlots || ['09:00 AM', '10:00 AM', '11:00 AM', '02:00 PM', '04:00 PM']
+  };
+};
+
+/**
+ * Normalizes prescription object returned by Patient Prescription APIs:
+ * GET /patient-prescriptions
+ * GET /patient-prescriptions/{id}
+ */
+export const normalizePrescription = (raw) => {
+  if (!raw) return null;
+
+  const id = raw.PrescriptionId ?? raw.prescriptionId ?? raw.id ?? 0;
+  const rawRxNum = raw.RxNumber ?? raw.rxNumber ?? raw.PrescriptionNumber ?? raw.prescriptionNumber;
+  const prescriptionNumber = rawRxNum || (id ? `RX-LH-${String(id).padStart(4, '0')}` : '');
+
+  const rawDoctorName = raw.DoctorName ?? raw.doctorName ?? raw.doctor?.name ?? '';
+  const doctorName = rawDoctorName
+    ? (formatDoctorDisplayName ? formatDoctorDisplayName(rawDoctorName) : (String(rawDoctorName).startsWith('Dr.') ? rawDoctorName : `Dr. ${rawDoctorName}`))
+    : '';
+
+  const category = raw.Category ?? raw.category ?? raw.Speciality ?? raw.specialty ?? raw.DepartmentName ?? raw.departmentName ?? '';
+  const doctorSpecialty = category;
+  const doctorDepartment = raw.DepartmentName ?? raw.departmentName ?? '';
+
+  const patientName = raw.PatientName ?? raw.patientName ?? raw.patient?.name ?? '';
+  const patientId = raw.PatientId ?? raw.patientId ?? raw.patient?.id ?? '';
+  const uhid = raw.UHID ?? raw.uhid ?? raw.Uhid ?? (patientId ? `UHID-${patientId}` : '');
+  const appointmentId = raw.AppointmentId ?? raw.appointmentId ?? raw.appointment?.id ?? null;
+
+  const rawDate = raw.Date ?? raw.date ?? raw.CreatedAt ?? raw.createdAt ?? raw.PrescriptionDate ?? raw.prescriptionDate;
+  const dateFormatted = rawDate ? String(rawDate).split('T')[0] : '';
+
+  const status = raw.Status ?? raw.status ?? '';
+  const diagnosis = raw.Diagnosis ?? raw.diagnosis ?? '';
+  const chiefComplaints = raw.ChiefComplaints ?? raw.chiefComplaints ?? '';
+  const clinicalObservations = raw.ClinicalObservations ?? raw.clinicalObservations ?? '';
+  const generalAdvice = raw.GeneralAdvice ?? raw.generalAdvice ?? raw.Advice ?? raw.advice ?? '';
+  const followUpDays = raw.FollowUpDays ?? raw.followUpDays ?? null;
+
+  // Vitals
+  const vitals = {
+    bp: raw.VitalsBp ?? raw.vitalsBp ?? '',
+    pulse: raw.VitalsPulse ?? raw.vitalsPulse ?? '',
+    spo2: raw.VitalsSpo2 ?? raw.vitalsSpo2 ?? '',
+    temp: raw.VitalsTemp ?? raw.vitalsTemp ?? '',
+    weight: raw.VitalsWeight ?? raw.vitalsWeight ?? '',
+    height: raw.VitalsHeight ?? raw.vitalsHeight ?? '',
+    bmi: raw.VitalsBmi ?? raw.vitalsBmi ?? '',
+    rbs: raw.VitalsRbs ?? raw.vitalsRbs ?? ''
+  };
+
+  // Medicines list
+  const rawMedicines = raw.Medicines ?? raw.medicines ?? raw.drugs ?? [];
+  const medicines = Array.isArray(rawMedicines)
+    ? rawMedicines.map((m, idx) => {
+        const drugName = m.DrugName ?? m.drugName ?? m.name ?? m.MedicineName ?? m.medicineName ?? '';
+        const dosage = m.Dosage ?? m.dosage ?? '';
+        const form = m.Form ?? m.form ?? '';
+        const frequency = m.Frequency ?? m.frequency ?? '';
+        const timing = m.Timing ?? m.timing ?? (m.Instructions ?? m.instructions ?? '');
+        const duration = m.Duration ?? m.duration ?? '';
+        const instructions = m.Instructions ?? m.instructions ?? '';
+        const quantity = m.Quantity ?? m.quantity ?? null;
+        const isActive = m.IsActive !== undefined ? Boolean(m.IsActive) : (m.isActive !== undefined ? Boolean(m.isActive) : status === 'Active');
+        const refillsLeft = m.RefillsLeft ?? m.refillsLeft ?? null;
+
+        return {
+          id: m.MedicineId ?? m.medicineId ?? m.id ?? `med-${id}-${idx}`,
+          drugName,
+          name: drugName,
+          dosage,
+          form,
+          frequency,
+          timing,
+          duration,
+          instructions,
+          quantity,
+          isActive,
+          refillsLeft
+        };
+      })
+    : [];
+
+  // Labs list
+  const rawLabs = raw.Labs ?? raw.labs ?? raw.orderedLabs ?? [];
+  const labs = Array.isArray(rawLabs)
+    ? rawLabs.map((l, idx) => {
+        if (typeof l === 'string') {
+          return { id: `lab-${id}-${idx}`, labName: l, priority: '' };
+        }
+        return {
+          id: l.LabId ?? l.labId ?? l.id ?? `lab-${id}-${idx}`,
+          labName: l.LabName ?? l.labName ?? l.name ?? '',
+          priority: l.Priority ?? l.priority ?? ''
+        };
+      })
+    : [];
+
+  // Diagnoses list
+  const rawDiagnoses = raw.Diagnoses ?? raw.diagnoses ?? [];
+  const diagnoses = Array.isArray(rawDiagnoses)
+    ? rawDiagnoses.map((d, idx) => {
+        if (typeof d === 'string') {
+          return { id: `diag-${id}-${idx}`, diagnosisName: d };
+        }
+        return {
+          id: d.DiagnosisId ?? d.diagnosisId ?? d.id ?? `diag-${id}-${idx}`,
+          diagnosisName: d.DiagnosisName ?? d.diagnosisName ?? d.name ?? diagnosis
+        };
+      })
+    : [];
+
+  const doctorAvatar = raw.DoctorAvatar ?? raw.doctorAvatar ?? '';
+  const regNumber = raw.RegNumber ?? raw.regNumber ?? null;
+
+  return {
+    ...raw,
+    id: `RX-${id}`,
+    rawId: id,
+    prescriptionId: id,
+    prescriptionNumber,
+    rxNumber: prescriptionNumber,
+    type: raw.type || 'hospital',
+    isBookedDoctorRx: Boolean(raw.isBookedDoctorRx || appointmentId || rawDoctorName),
+    documentSource: raw.documentSource || 'Present',
+    uhid,
+    doctorName,
+    doctorSpecialty,
+    doctorDepartment,
+    doctorAvatar,
+    patientName,
+    patientId,
+    appointmentId,
+    age: raw.Age ?? raw.age ?? null,
+    gender: raw.Gender ?? raw.gender ?? '',
+    phone: raw.Phone ?? raw.phone ?? '',
+    category,
+    status,
+    date: dateFormatted,
+    validUntil: raw.ValidUntil ?? raw.validUntil ?? (status ? status : ''),
+    diagnosis: diagnosis || (diagnoses.length > 0 ? diagnoses.map(d => d.diagnosisName).filter(Boolean).join(', ') : ''),
+    chiefComplaints,
+    clinicalObservations,
+    generalAdvice,
+    advice: generalAdvice,
+    patientNotes: raw.PatientNotes ?? raw.patientNotes ?? generalAdvice ?? '',
+    followUpDays,
+    followUpDate: raw.FollowUpDate ?? raw.followUpDate ?? (followUpDays ? `${followUpDays} Days` : ''),
+    vitals,
+    medicines,
+    medications: medicines,
+    labs,
+    orderedLabs: labs.map(l => l.labName).filter(Boolean),
+    diagnoses,
+    clinicOrHospital: raw.ClinicName ?? raw.HospitalName ?? raw.clinicOrHospital ?? '',
+    digitalSignature: raw.DigitalSignature ?? raw.digitalSignature ?? doctorName,
+    regNumber
   };
 };
 
@@ -426,7 +689,11 @@ export const patientService = {
         params: queryParams,
         ...(params.force ? { forceRefresh: true } : {})
       });
-      return response.data;
+      const resData = response.data;
+      if (Array.isArray(resData?.data)) {
+        resData.data = resData.data.filter(isValidDoctorProfile);
+      }
+      return resData;
     } catch (error) {
       throw extractApiError(error, 'Failed to fetch doctors.');
     }
@@ -437,7 +704,7 @@ export const patientService = {
    * POST /api/v1/patient-appointments
    * @param {Object} bookingData { doctorId, appointmentDateTime, reason, appointmentType, departmentId, specialization }
    */
-  bookAppointment: async ({ doctorId, appointmentDateTime, reason, appointmentType = 'OPD', departmentId, specialization }) => {
+  bookAppointment: async ({ doctorId, appointmentDateTime, reason, appointmentType = 'OPD', departmentId, specialization, consultationFee, fee }) => {
     try {
       const payload = {
         doctorId: Number(doctorId),
@@ -446,7 +713,10 @@ export const patientService = {
         reason: reason?.trim() || '',
         ...(departmentId !== undefined && departmentId !== null && !isNaN(Number(departmentId))
           ? { departmentId: Number(departmentId) }
-          : {})
+          : {}),
+        ...(consultationFee !== undefined && !isNaN(Number(consultationFee))
+          ? { consultationFee: Number(consultationFee) }
+          : (fee ? { consultationFee: parseFloat(String(fee).replace(/[^0-9.]/g, '')) || 300 } : {}))
       };
 
       const response = await axiosInstance.post('/api/v1/patient-appointments', payload);
@@ -489,14 +759,19 @@ export const patientService = {
    * Step 7: Reschedule an Appointment
    * PATCH /api/v1/patient-appointments/{appointmentId}/reschedule
    * @param {number|string} appointmentId
-   * @param {string} newAppointmentDateTime - Format: "YYYY-MM-DDTHH:mm" (e.g. "2026-11-23T10:00")
+   * @param {string|Object} rescheduleData - Date-time string or { newAppointmentDateTime, slotId }
    */
-  rescheduleAppointment: async (appointmentId, newAppointmentDateTime) => {
+  rescheduleAppointment: async (appointmentId, rescheduleData) => {
     try {
       const cleanId = String(appointmentId).replace(/^APT-/i, '');
-      const response = await axiosInstance.patch(`/api/v1/patient-appointments/${cleanId}/reschedule`, {
-        newAppointmentDateTime
-      });
+      const payload = typeof rescheduleData === 'object' && rescheduleData !== null
+        ? {
+            newAppointmentDateTime: rescheduleData.newAppointmentDateTime || rescheduleData.appointmentDateTime,
+            ...(rescheduleData.slotId ? { slotId: rescheduleData.slotId } : {})
+          }
+        : { newAppointmentDateTime: rescheduleData };
+
+      const response = await axiosInstance.patch(`/api/v1/patient-appointments/${cleanId}/reschedule`, payload);
       return response.data;
     } catch (error) {
       throw extractApiError(error, 'Failed to reschedule appointment.');
@@ -621,6 +896,65 @@ export const patientService = {
       return response.data;
     } catch (error) {
       throw extractApiError(error, 'Failed to delete document.');
+    }
+  },
+
+  /**
+   * Patient Prescription API 1: List My Prescriptions
+   * GET /patient-prescriptions?page=1&pageSize=10
+   * Auth: Patient Bearer token
+   * @param {Object} params { page, pageSize, search, status, category, force }
+   */
+  getPrescriptions: async (params = {}) => {
+    try {
+      const queryParams = {};
+      if (params.page !== undefined && params.page !== null) {
+        const pageNum = Number(params.page);
+        if (!isNaN(pageNum) && pageNum >= 1) {
+          queryParams.page = pageNum;
+        }
+      }
+      if (params.pageSize !== undefined && params.pageSize !== null) {
+        const sizeNum = Number(params.pageSize);
+        if (!isNaN(sizeNum) && sizeNum >= 1) {
+          queryParams.pageSize = sizeNum;
+        }
+      }
+      if (params.search && typeof params.search === 'string' && params.search.trim()) {
+        queryParams.search = params.search.trim();
+      }
+      if (params.status && params.status !== 'all' && params.status !== 'All') {
+        queryParams.status = params.status;
+      }
+      if (params.category && params.category !== 'all' && params.category !== 'All') {
+        queryParams.category = params.category;
+      }
+
+      const response = await axiosInstance.get('/patient-prescriptions', {
+        params: queryParams,
+        ...(params.force ? { forceRefresh: true } : {})
+      });
+      return response.data;
+    } catch (error) {
+      throw extractApiError(error, 'Failed to fetch prescriptions.');
+    }
+  },
+
+  /**
+   * Patient Prescription API 2: View One Prescription
+   * GET /patient-prescriptions/{id}
+   * Auth: Patient Bearer token
+   * @param {number|string} prescriptionId
+   */
+  getPrescriptionDetails: async (prescriptionId, options = {}) => {
+    try {
+      const cleanId = String(prescriptionId).replace(/^RX-(?:DOC-)?/i, '');
+      const response = await axiosInstance.get(`/patient-prescriptions/${encodeURIComponent(cleanId)}`, {
+        ...(options.force ? { forceRefresh: true } : {})
+      });
+      return response.data;
+    } catch (error) {
+      throw extractApiError(error, 'Failed to fetch prescription details.');
     }
   }
 };

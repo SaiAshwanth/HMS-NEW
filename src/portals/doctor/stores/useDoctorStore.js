@@ -1034,7 +1034,6 @@ export const useDoctorStore = create((set, get) => ({
           : 'SOS Only',
         overrideAllergyWarning: Boolean(consultationData.overrideAllergyWarning),
       };
-
       const idemKey = consultationData.overrideAllergyWarning
         ? generateIdempotencyKey()
         : (consultationData.idempotencyKey || activeConsultation?.idempotencyKey || generateIdempotencyKey());

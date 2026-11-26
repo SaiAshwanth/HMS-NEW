@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Mail, ArrowRight, CheckCircle2, X, AlertCircle } from 'lucide-react';
 import { patientService } from '../services/patientService';
+import ModalPortal from '../../../components/common/ModalPortal';
 
 const PRIMARY = '#0D9488';
 const PRIMARY_DARK = '#0F766E';
@@ -44,11 +45,12 @@ const ForgotPasswordModal = ({ isOpen = true, onClose }) => {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 overflow-y-auto">
-      <div
-        className="bg-white rounded-2xl max-w-sm w-full p-4 sm:p-6 shadow-2xl border border-slate-200/80 space-y-4 sm:space-y-5 max-h-[90vh] overflow-y-auto"
-        style={{ fontFamily: ff }}
-      >
+    <ModalPortal>
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 overflow-y-auto">
+        <div
+          className="bg-white rounded-2xl max-w-sm w-full p-4 sm:p-6 shadow-2xl border border-slate-200/80 space-y-4 sm:space-y-5 max-h-[90vh] overflow-y-auto"
+          style={{ fontFamily: ff }}
+        >
         {/* Header */}
         <div className="flex justify-between items-center pb-3 border-b border-slate-100">
           <div>
@@ -148,6 +150,7 @@ const ForgotPasswordModal = ({ isOpen = true, onClose }) => {
         )}
       </div>
     </div>
+  </ModalPortal>
   );
 };
 

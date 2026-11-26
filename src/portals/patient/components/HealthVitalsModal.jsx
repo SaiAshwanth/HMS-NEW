@@ -184,7 +184,7 @@ const HealthVitalsModal = ({
     [patient, appointments]
   );
 
-  const scoreColor = healthScore >= 85 ? GREEN : healthScore >= 75 ? TEAL : AMBER;
+  const scoreColor = healthScore >= 85 ? GREEN : healthScore >= 70 ? TEAL : AMBER;
 
   const scoreFactors = [
     {
@@ -205,12 +205,17 @@ const HealthVitalsModal = ({
     {
       label: 'Height & Weight',
       done: Boolean(patientWeight > 0 && patientHeight > 0),
-      pts: '+5',
+      pts: '+10',
     },
     {
-      label: 'Clinical Records',
+      label: 'Clinical Records & Labs',
       done: (reports || []).length > 0,
-      pts: '+5',
+      pts: '+35',
+    },
+    {
+      label: 'Doctor Consultations',
+      done: (appointments || []).some(a => String(a.status || '').toLowerCase() !== 'cancelled'),
+      pts: '+25',
     },
   ];
 

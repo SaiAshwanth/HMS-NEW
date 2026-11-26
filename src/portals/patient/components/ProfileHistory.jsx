@@ -2,6 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { usePatient } from '../context/PatientContext';
 import { User, Heart, Shield, Save, CheckCircle2, Plus, Trash2, Home, LogOut, ChevronDown } from 'lucide-react';
+import {
+  validatePersonName,
+  validateEmailAddress,
+  validatePhoneNumber,
+  validateResidentialAddress,
+  validateBloodGroupValue,
+} from '../../../utils/patientValidation';
 
 const PRIMARY = '#0D9488';
 const PRIMARY_DARK = '#0F766E';
@@ -79,21 +86,12 @@ const extractEmergencyContact = (p) => {
   };
 };
 
-const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-
 const validateEmail = (rawVal) => {
-  const trimmed = String(rawVal || '').trim();
-  if (!trimmed) return 'Email address is required.';
-  if (!EMAIL_REGEX.test(trimmed)) return 'Please enter a valid email address.';
-  return '';
+  return validateEmailAddress(rawVal, true);
 };
 
 const validateEmergencyName = (rawVal) => {
-  const trimmed = String(rawVal || '').trim();
-  if (!trimmed) return 'Emergency contact name is required.';
-  if (/\d/.test(trimmed)) return 'Contact name cannot contain numbers.';
-  if (trimmed.length < 2) return 'Contact name must be at least 2 characters.';
-  return '';
+  return validatePersonName(rawVal, 'Emergency contact name', 2, 80, true);
 };
 
 const renderLabel = (label, required) => {
@@ -375,8 +373,14 @@ const ProfileHistory = () => {
       setErrorMessage('Date of birth cannot be in the future.');
       return;
     }
-    if (!formData.address.trim()) {
-      setErrorMessage('Residential address is required.');
+    const addressErr = validateResidentialAddress(formData.address, true);
+    if (addressErr) {
+      setErrorMessage(addressErr);
+      const el = document.getElementById('patient-address');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.focus();
+      }
       return;
     }
 
@@ -882,22 +886,24 @@ const ProfileHistory = () => {
                 </span>
               ))}
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-col sm:flex-row gap-2">
               <input
+                id="patient-new-allergy"
                 type="text"
                 value={newAllergy}
                 onChange={(e) => setNewAllergy(e.target.value)}
-                placeholder="Add new allergy..."
+                placeholder="Type allergy (e.g. Penicillin, Peanuts, Latex)..."
                 onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), handleAddAllergy())}
-                className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 text-sm focus:outline-none"
+                className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/20"
               />
               <button
                 type="button"
                 onClick={handleAddAllergy}
-                className="p-2.5 rounded-xl text-white font-bold cursor-pointer"
+                className="px-4 py-2.5 rounded-xl text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all shadow-sm"
                 style={{ background: PRIMARY }}
               >
                 <Plus className="w-4 h-4" />
+                <span>Add Known Allergy</span>
               </button>
             </div>
           </div>
@@ -1011,8 +1017,17 @@ const ProfileHistory = () => {
           </div>
         </SectionCard>
 
-        {/* Save Button */}
-        <div className="flex justify-stretch sm:justify-end pt-2">
+        {/* Save Button & Status Feedback */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">
+          {savedSuccess ? (
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>Profile updated successfully! All medical details and identifiers are saved.</span>
+            </div>
+          ) : (
+            <div />
+          )}
+
           <button
             type="submit"
             disabled={isSaving}
@@ -1035,6 +1050,21 @@ const ProfileHistory = () => {
           </button>
         </div>
       </form>
+
+      {/* Floating Success Toast (BUG_029) */}
+      {savedSuccess && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 right-6 z-50 flex items-center gap-3 px-5 py-3.5 bg-emerald-600 text-white rounded-2xl shadow-2xl transition-all"
+        >
+          <CheckCircle2 className="w-5 h-5 text-white shrink-0" />
+          <div>
+            <div className="text-xs font-bold font-mono uppercase tracking-wider">Profile Updated</div>
+            <div className="text-sm font-medium">Your profile changes have been saved successfully!</div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

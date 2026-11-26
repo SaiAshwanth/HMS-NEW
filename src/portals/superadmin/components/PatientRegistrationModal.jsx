@@ -3152,6 +3152,8 @@ import { Autocomplete } from './Autocomplete.jsx';
 import axiosInstance from '../../../axios/axios.js';
 
 import { lettersOnly } from '../../../utils/format.jsx';
+import { DoctorOption } from '../../../components/doctors/DoctorOption.jsx';
+import { useDoctorSearch } from '../../../components/doctors/useDoctorSearch.js';
 
 const DEFAULT_DUPLICATE_MSG =
   'A patient with this name and phone number already exists.';
@@ -3404,11 +3406,18 @@ export const PatientRegistrationModal = () => {
   // -------------------------------------------------------
 
   const [specialityOptions, setSpecialityOptions] = useState(HOSPITAL_DEPARTMENTS);
-  const [doctorsList, setDoctorsList] = useState([]);
   const [isLoadingSpecialities, setIsLoadingSpecialities] = useState(false);
-  const [isLoadingDoctors, setIsLoadingDoctors] = useState(false);
   const [specialitiesError, setSpecialitiesError] = useState(null);
-  const [doctorsError, setDoctorsError] = useState(null);
+
+  // Attending Doctor: searched on the server as the user types (GET /doctor-profiles?search=), within the chosen department.
+  // The chosen doctor stays in the list while later searches change it.
+  const [pickedDoctor, setPickedDoctor] = useState(null);
+  const doctorSearch = useDoctorSearch({ enabled: isPatientModalOpen, department });
+  const foundDoctors = formatDoctorList(doctorSearch.doctors);
+  const doctorsList =
+    pickedDoctor && !foundDoctors.some(d => d.id === pickedDoctor.id) ? [pickedDoctor, ...foundDoctors] : foundDoctors;
+  const isLoadingDoctors = doctorSearch.loading;
+  const doctorsError = doctorSearch.error;
 
   // -------------------------------------------------------
   // 5. Patient Portal Credentials
@@ -3488,30 +3497,6 @@ export const PatientRegistrationModal = () => {
         if (isMounted) setIsLoadingSpecialities(false);
       }
 
-      // GET /doctors
-      setIsLoadingDoctors(true);
-      setDoctorsError(null);
-
-      try {
-        const response = await axiosInstance.get('/doctors');
-        const formattedDoctors = formatDoctorList(extractList(response));
-
-        if (isMounted) {
-          setDoctorsList(
-            formattedDoctors.length > 0
-              ? formattedDoctors
-              : formatDoctorList(contextDoctors)
-          );
-        }
-      } catch (error) {
-        console.warn('Could not load /doctors, using context fallback:', error.message);
-        if (isMounted) {
-          setDoctorsList(formatDoctorList(contextDoctors));
-          setDoctorsError('Unable to load doctors from server.');
-        }
-      } finally {
-        if (isMounted) setIsLoadingDoctors(false);
-      }
     };
 
     loadInitialData();
@@ -3672,66 +3657,37 @@ export const PatientRegistrationModal = () => {
   // Clear  → GET /doctors (reload all)
   // -------------------------------------------------------
 
-  const handleDepartmentChange = async spec => {
+  const handleDepartmentChange = spec => {
     const chosenSpec = spec || '';
-
     setDepartment(chosenSpec);
-    setDoctorsError(null);
     clearServerError('department');
-
-    if (!chosenSpec) {
-      setIsLoadingDoctors(true);
-      try {
-        const response = await axiosInstance.get('/doctors');
-        setDoctorsList(formatDoctorList(extractList(response)));
-      } catch (error) {
-        console.warn('Failed to reload doctors:', error.message);
-        setDoctorsList(formatDoctorList(contextDoctors));
-      } finally {
-        setIsLoadingDoctors(false);
-      }
-      return;
-    }
-
-    setAssignedDoctorId('');
-    setIsLoadingDoctors(true);
-
-    try {
-      const response = await axiosInstance.get('/doctors', {
-        params: { specialization: chosenSpec },
-      });
-      setDoctorsList(formatDoctorList(extractList(response)));
-    } catch (error) {
-      console.warn('Could not load doctors for speciality:', error.message);
-
-      setDoctorsList(
-        formatDoctorList(contextDoctors).filter(doctor =>
-          isSpecialtyMatch(chosenSpec, doctor.specialization)
-        )
-      );
-      setDoctorsError('Unable to load doctors for this department.');
-    } finally {
-      setIsLoadingDoctors(false);
+    // Department cleared, or a doctor from another department chosen: the doctor goes too
+    const picked = doctorsList.find(d => String(d.id) === String(assignedDoctorId));
+    if (!chosenSpec || (picked && !isSpecialtyMatch(chosenSpec, picked.specialization))) {
+      setAssignedDoctorId('');
+      setPickedDoctor(null);
     }
   };
 
   // -------------------------------------------------------
-  // 12. Doctor Selection (Autocomplete)
-  // Sets speciality to the doctor's specialization; does NOT reload doctor list.
+  // 12. Doctor Selection (Autocomplete, server search)
+  // Picking a doctor fills in their department; clearing the doctor clears the department as well.
   // -------------------------------------------------------
 
   const handleDoctorChange = (value, selectedDoc) => {
     const doctorId = String(value || '');
     setAssignedDoctorId(doctorId);
 
-    if (!doctorId) return;
+    if (!doctorId) {
+      setPickedDoctor(null);
+      setDepartment('');
+      return;
+    }
 
-    const doctor =
-      selectedDoc ||
-      doctorsList.find(d => String(d.id) === doctorId);
-
+    const doctor = selectedDoc || doctorsList.find(d => String(d.id) === doctorId);
+    setPickedDoctor(doctor || null);
     if (doctor?.specialization) {
-      setDepartment(doctor.specialization);
+      setDepartment(specialityOptions.find(o => o.toLowerCase() === doctor.specialization.toLowerCase()) || doctor.specialization);
       clearServerError('department');
     }
   };
@@ -3908,10 +3864,9 @@ export const PatientRegistrationModal = () => {
     setPatientExists(false);
     setIsCheckingPatient(false);
 
-    setDoctorsList([]);
-    setDoctorsError(null);
+    setPickedDoctor(null);
+    doctorSearch.setQuery('');
     setSpecialitiesError(null);
-    setIsLoadingDoctors(false);
     setIsLoadingSpecialities(false);
 
     setServerErrors({});
@@ -4521,6 +4476,8 @@ export const PatientRegistrationModal = () => {
                   value={assignedDoctorId}
                   onChange={handleDoctorChange}
                   options={doctorsList}
+                  onSearch={doctorSearch.setQuery}
+                  loading={isLoadingDoctors}
                   getOptionLabel={d => d.name}
                   getOptionValue={d => String(d.id)}
                   getOptionSubtitle={d =>
@@ -4528,13 +4485,9 @@ export const PatientRegistrationModal = () => {
                       ? `${d.specialization}${d.consultationFee ? ` — ₹${d.consultationFee}` : ''}`
                       : ''
                   }
-                  placeholder={
-                    isLoadingDoctors
-                      ? 'Loading doctors...'
-                      : '-- Assign Doctor (or leave for triage) --'
-                  }
+                  renderOption={(d, { isSelected }) => <DoctorOption doc={d} isSelected={isSelected} />}
+                  placeholder={department ? `Search ${department} doctors by name` : 'Search a doctor by name'}
                   emptyOptionLabel="-- Assign Doctor (or leave for triage) --"
-                  disabled={isLoadingDoctors}
                 />
 
                 {doctorsError && (

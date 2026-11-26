@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { usePatient } from '../context/PatientContext';
-import { patientService } from '../services/patientService';
+import { patientService, formatAppointmentDateTime } from '../services/patientService';
+import ModalPortal from '../../../components/common/ModalPortal';
 import {
   Search, Download, Eye, FileSpreadsheet, X, Home,
   Upload, Plus, AlertCircle, CheckCircle2, RefreshCw, FileText, Trash2
@@ -17,6 +18,7 @@ const ViewReports = () => {
     deleteDocument,
     fetchDocuments,
     isLoadingDocuments,
+    documentsError,
     hasProfile,
     setActiveTab
   } = usePatient();
@@ -24,6 +26,7 @@ const ViewReports = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedType, setSelectedType] = useState('All');
   const [selectedReport, setSelectedReport] = useState(null);
+  const [isLoadingDetail, setIsLoadingDetail] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const [uploadSuccess, setUploadSuccess] = useState('');
@@ -44,7 +47,7 @@ const ViewReports = () => {
 
   const reportTypes = ['All', 'Report', 'Clinical', 'Surgical', 'Prescription'];
 
-  // Format real backend documents
+  // Format real backend documents without mock/dummy placeholders
   const allReports = (documents || []).map((doc) => ({
     id: typeof doc.documentId === 'number' ? `DOC-${doc.documentId}` : (doc.id || `DOC-${doc.documentId || 'FILE'}`),
     documentId: doc.documentId || doc.id,
@@ -52,12 +55,15 @@ const ViewReports = () => {
     type: doc.documentType || 'Report',
     documentType: doc.documentType || 'Report',
     documentSource: doc.documentSource || 'Present',
-    date: doc.uploadedAt || 'Recent',
-    doctor: 'CareSphere Healthcare System',
-    department: doc.documentType || 'General Health',
-    status: 'Ready',
-    fileName: doc.fileName || 'document.pdf',
-    summary: `Verified patient document uploaded as ${doc.documentType || 'Medical Record'} (${doc.documentSource || 'Present'}). Available for clinical review and download.`,
+    date: doc.uploadedAt || '',
+    doctor: doc.doctorName || doc.DoctorName || doc.doctor?.name || '',
+    department: doc.department || doc.DepartmentName || '',
+    status: doc.status || doc.Status || '',
+    fileName: doc.fileName || doc.FileName || '',
+    fileType: doc.fileType || doc.FileType || '',
+    fileSize: doc.fileSize || doc.FileSize || '',
+    summary: doc.notes || doc.Notes || doc.clinicalNotes || doc.ClinicalNotes || doc.description || doc.Description || doc.summary || '',
+    results: Array.isArray(doc.results || doc.Results) ? (doc.results || doc.Results) : null,
     isBackend: true
   }));
 
@@ -70,6 +76,36 @@ const ViewReports = () => {
       (rep.id && rep.id.toLowerCase().includes(searchTerm.toLowerCase()));
     return matchesType && matchesSearch;
   });
+
+  const handleViewReportDetail = async (report) => {
+    setSelectedReport(report);
+    const docId = report.documentId || report.id;
+    if (!docId) return;
+
+    const cleanId = String(docId).replace(/^DOC-/i, '');
+    setIsLoadingDetail(true);
+    try {
+      const res = await patientService.getDocumentDetails(cleanId);
+      const data = res?.data || res;
+      if (data) {
+        setSelectedReport((prev) => ({
+          ...prev,
+          ...data,
+          title: data.DocumentName || data.documentName || prev.title,
+          doctor: data.DoctorName || data.doctorName || prev.doctor,
+          department: data.DepartmentName || data.departmentName || prev.department,
+          date: data.UploadedAt ? (formatAppointmentDateTime ? formatAppointmentDateTime(data.UploadedAt).display : String(data.UploadedAt).split('T')[0]) : prev.date,
+          status: data.Status || data.status || prev.status,
+          summary: data.Notes || data.notes || data.ClinicalNotes || data.clinicalNotes || data.Description || data.description || prev.summary,
+          results: Array.isArray(data.Results || data.results) ? (data.Results || data.results) : prev.results
+        }));
+      }
+    } catch (err) {
+      console.warn('Document details fetch notice:', err);
+    } finally {
+      setIsLoadingDetail(false);
+    }
+  };
 
   const handleDownloadReport = async (report) => {
     const docId = report.documentId || report.id;
@@ -286,8 +322,35 @@ const ViewReports = () => {
         </div>
       )}
 
-      {/* Reports Grid or Empty State */}
-      {filteredReports.length === 0 ? (
+      {/* Error Alert */}
+      {documentsError && (
+        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
+            <div>
+              <strong className="block text-sm font-bold text-rose-950 mb-0.5">Medical Records API Notice</strong>
+              <span>{documentsError}</span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => fetchDocuments({ force: true })}
+            className="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs uppercase tracking-wider shrink-0 cursor-pointer transition-colors shadow-xs"
+          >
+            Retry Fetch
+          </button>
+        </div>
+      )}
+
+      {/* Reports Grid, Loading or Empty State */}
+      {isLoadingDocuments && allReports.length === 0 ? (
+        <div className="bg-white p-12 rounded-2xl border border-slate-200/80 text-center space-y-3">
+          <div className="w-9 h-9 border-3 border-teal-600 border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-xs font-mono font-bold text-teal-800 uppercase tracking-wider">
+            Loading medical records from EHR...
+          </p>
+        </div>
+      ) : filteredReports.length === 0 ? (
         <div className="bg-white p-12 rounded-2xl border border-slate-200/80 text-center space-y-4">
           <div
             className="w-16 h-16 rounded-full flex items-center justify-center mx-auto"
@@ -332,9 +395,11 @@ const ViewReports = () => {
                 >
                   {report.id}
                 </span>
-                <span className="text-[9.5px] font-mono font-extrabold uppercase px-2 py-0.5 rounded-full" style={{ color: '#059669', background: '#05966912' }}>
-                  {report.status}
-                </span>
+                {report.status && (
+                  <span className="text-[9.5px] font-mono font-extrabold uppercase px-2 py-0.5 rounded-full" style={{ color: '#059669', background: '#05966912' }}>
+                    {report.status}
+                  </span>
+                )}
               </div>
 
               <div className="flex items-start gap-3 mb-3">
@@ -346,22 +411,28 @@ const ViewReports = () => {
                 </div>
                 <div className="min-w-0">
                   <h3 className="font-extrabold text-sm text-slate-900 leading-snug truncate">{report.title}</h3>
-                  <p className="text-xs font-semibold mt-0.5 truncate" style={{ color: PRIMARY }}>
-                    {report.department} • {report.doctor}
-                  </p>
+                  {(report.department || report.doctor) && (
+                    <p className="text-xs font-semibold mt-0.5 truncate" style={{ color: PRIMARY }}>
+                      {[report.department, report.doctor].filter(Boolean).join(' • ')}
+                    </p>
+                  )}
                 </div>
               </div>
 
-              <p className="text-[11px] text-slate-500 line-clamp-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100 break-words">
-                {report.summary}
-              </p>
+              {report.summary && (
+                <p className="text-[11px] text-slate-500 line-clamp-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100 break-words">
+                  {report.summary}
+                </p>
+              )}
             </div>
 
             <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-              <span className="text-[10px] text-slate-400 font-mono truncate">Date: {report.date}</span>
+              <span className="text-[10px] text-slate-400 font-mono truncate">
+                {report.date ? `Date: ${report.date}` : (report.fileName ? report.fileName : '')}
+              </span>
               <div className="flex items-center gap-2 shrink-0">
                 <button
-                  onClick={() => setSelectedReport(report)}
+                  onClick={() => handleViewReportDetail(report)}
                   className="p-2 rounded-xl transition-colors cursor-pointer"
                   style={{ background: `${PRIMARY}12`, color: PRIMARY }}
                   title="View Detail"
@@ -398,8 +469,9 @@ const ViewReports = () => {
 
       {/* Upload Document Modal */}
       {isUploadModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-4 sm:p-8 shadow-2xl border border-slate-200/80 space-y-4 sm:space-y-5 max-h-[90vh] overflow-y-auto">
+        <ModalPortal>
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 overflow-y-auto">
+            <div className="bg-white rounded-3xl max-w-lg w-full p-4 sm:p-8 shadow-2xl border border-slate-200/80 space-y-4 sm:space-y-5 max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center pb-3 border-b border-slate-100">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-teal-600 text-white flex items-center justify-center shrink-0">
@@ -534,12 +606,14 @@ const ViewReports = () => {
             </form>
           </div>
         </div>
-      )}
+      </ModalPortal>
+    )}
 
       {/* Detailed Modal */}
       {selectedReport && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-4 sm:p-8 shadow-2xl border border-slate-200/80 max-h-[90vh] overflow-y-auto space-y-4 sm:space-y-6">
+        <ModalPortal>
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 overflow-y-auto">
+            <div className="bg-white rounded-2xl max-w-2xl w-full p-4 sm:p-8 shadow-2xl border border-slate-200/80 max-h-[90vh] overflow-y-auto space-y-4 sm:space-y-6">
             <div className="flex justify-between items-start pb-4 border-b border-slate-100 gap-3">
               <div className="min-w-0">
                 <span className="text-[10px] font-mono font-bold block" style={{ color: PRIMARY }}>
@@ -549,8 +623,18 @@ const ViewReports = () => {
                   {selectedReport.title}
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5 truncate">
-                  Ordered by {selectedReport.doctor} ({selectedReport.department}) on {selectedReport.date}
+                  {[
+                    selectedReport.doctor ? `Ordered by ${selectedReport.doctor}` : '',
+                    selectedReport.department ? `(${selectedReport.department})` : '',
+                    selectedReport.date ? `on ${selectedReport.date}` : '',
+                  ].filter(Boolean).join(' ') || 'Verified medical record'}
                 </p>
+                {isLoadingDetail && (
+                  <div className="mt-2 bg-teal-50 px-3 py-1.5 rounded-xl border border-teal-200 text-teal-800 text-[11px] font-mono flex items-center gap-2">
+                    <span className="w-3.5 h-3.5 border-2 border-teal-600 border-t-transparent rounded-full animate-spin" />
+                    Synchronizing complete document record from EHR...
+                  </div>
+                )}
               </div>
               <button
                 onClick={() => setSelectedReport(null)}
@@ -561,7 +645,7 @@ const ViewReports = () => {
             </div>
 
             {/* Results Table if present */}
-            {selectedReport.results && (
+            {selectedReport.results && selectedReport.results.length > 0 && (
               <div>
                 <h4 className="text-[10.5px] font-mono font-extrabold uppercase tracking-[0.15em] text-slate-700 mb-3">
                   BIOMARKER & ANALYTE RESULTS
@@ -603,17 +687,28 @@ const ViewReports = () => {
             )}
 
             {/* Clinical Summary */}
-            <div>
-              <h4 className="text-[10.5px] font-mono font-extrabold uppercase tracking-[0.15em] text-slate-700 mb-2">
-                CLINICAL IMPRESSION & DOCTOR SUMMARY
-              </h4>
-              <p
-                className="text-xs sm:text-sm text-slate-700 p-3.5 sm:p-4 rounded-xl leading-relaxed border break-words"
-                style={{ background: `${PRIMARY}06`, borderColor: `${PRIMARY}20` }}
-              >
-                {selectedReport.summary}
-              </p>
-            </div>
+            {selectedReport.summary ? (
+              <div>
+                <h4 className="text-[10.5px] font-mono font-extrabold uppercase tracking-[0.15em] text-slate-700 mb-2">
+                  CLINICAL IMPRESSION & SUMMARY
+                </h4>
+                <p
+                  className="text-xs sm:text-sm text-slate-700 p-3.5 sm:p-4 rounded-xl leading-relaxed border break-words"
+                  style={{ background: `${PRIMARY}06`, borderColor: `${PRIMARY}20` }}
+                >
+                  {selectedReport.summary}
+                </p>
+              </div>
+            ) : (
+              <div>
+                <h4 className="text-[10.5px] font-mono font-extrabold uppercase tracking-[0.15em] text-slate-700 mb-2">
+                  DOCUMENT INFORMATION
+                </h4>
+                <p className="text-xs text-slate-500 p-3 rounded-xl border border-slate-100 bg-slate-50 italic">
+                  {selectedReport.fileName ? `Attached file: ${selectedReport.fileName}` : 'Medical record stored in EHR.'}
+                </p>
+              </div>
+            )}
 
             <div className="pt-4 border-t border-slate-100 flex flex-col-reverse sm:flex-row justify-between items-stretch sm:items-center gap-3">
               <span className="text-[11px] text-slate-400 font-mono text-center sm:text-left">Digitally signed & verified</span>
@@ -642,12 +737,14 @@ const ViewReports = () => {
             </div>
           </div>
         </div>
-      )}
+      </ModalPortal>
+    )}
 
       {/* Delete Confirmation Modal */}
       {reportToDelete && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-md w-full p-5 sm:p-7 shadow-2xl border border-slate-200/80 space-y-5">
+        <ModalPortal>
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/45 backdrop-blur-sm p-4 overflow-y-auto">
+            <div className="bg-white rounded-3xl max-w-md w-full p-5 sm:p-7 shadow-2xl border border-slate-200/80 space-y-5">
             <div className="flex justify-between items-start gap-3 pb-3 border-b border-slate-100">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200/80 text-rose-600 flex items-center justify-center shrink-0">
@@ -735,7 +832,8 @@ const ViewReports = () => {
             </div>
           </div>
         </div>
-      )}
+      </ModalPortal>
+    )}
     </div>
   );
 };

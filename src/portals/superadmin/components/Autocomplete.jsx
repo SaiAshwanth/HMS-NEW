@@ -15,6 +15,10 @@ export const Autocomplete = ({
   getOptionSubtitle,
   // Optional custom row: renderOption(option, { isSelected, isHighlighted }). Search still uses label + subtitle.
   renderOption,
+  // Server search: onSearch(text) is called as the user types (and with '' after a pick / clear); the parent
+  // loads matching options and passes them back in `options`, which are then shown as-is (no local filter).
+  onSearch,
+  loading = false,
   placeholder = 'Type to search...',
   emptyOptionLabel,
   allowCustomInput = false,
@@ -68,7 +72,7 @@ export const Autocomplete = ({
   const showEmptyOption = Boolean(emptyOptionLabel && !isTypingNewQuery);
 
   const filteredOptions = options.filter((opt) => {
-    if (!isTypingNewQuery) return true;
+    if (onSearch || !isTypingNewQuery) return true;
     const q = searchQuery.toLowerCase().trim();
 
     if (typeof opt === 'string') {
@@ -101,6 +105,7 @@ export const Autocomplete = ({
           }
         } else {
           // Revert typed text back to selected label if no option was selected
+          if (searchQuery !== selectedLabel) onSearch?.('');
           setInputValue(selectedLabel);
           setSearchQuery(selectedLabel);
         }
@@ -109,7 +114,7 @@ export const Autocomplete = ({
 
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [allowCustomInput, inputValue, value, selectedLabel, onChange]);
+  }, [allowCustomInput, inputValue, value, selectedLabel, onChange, onSearch, searchQuery]);
 
   // Scroll highlighted item into view
   useEffect(() => {
@@ -129,6 +134,7 @@ export const Autocomplete = ({
     setSearchQuery(optLabel);
     setIsOpen(false);
     setHighlightedIndex(-1);
+    onSearch?.('');
   };
 
   const handleClear = (e) => {
@@ -138,6 +144,7 @@ export const Autocomplete = ({
     setSearchQuery('');
     setHighlightedIndex(-1);
     setIsOpen(true);
+    onSearch?.('');
     inputRef.current?.focus();
   };
 
@@ -147,6 +154,7 @@ export const Autocomplete = ({
     setSearchQuery(val);
     setIsOpen(true);
     setHighlightedIndex(0);
+    onSearch?.(val);
 
     if (allowCustomInput) {
       onChange(val, null);
@@ -275,7 +283,8 @@ export const Autocomplete = ({
           ref={listboxRef}
           role="listbox"
           onMouseDown={(e) => e.preventDefault()}
-          className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl shadow-slate-900/10 z-50 max-h-64 overflow-y-auto p-1 space-y-0.5"
+          // custom rows (e.g. doctor cards) get at least 20rem, opening leftwards, so a narrow field doesn't squash them
+          className={`absolute ${renderOption ? 'right-0 min-w-full w-80 max-w-[90vw]' : 'left-0 right-0'} top-full mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl shadow-slate-900/10 z-50 max-h-64 overflow-y-auto p-1 space-y-0.5`}
         >
           {showEmptyOption && (
             <div
@@ -300,7 +309,7 @@ export const Autocomplete = ({
 
           {filteredOptions.length === 0 && !showEmptyOption ? (
             <div className="px-3 py-2.5 text-xs text-slate-400 italic text-center">
-              No matching options
+              {loading ? 'Searching...' : 'No matching options'}
             </div>
           ) : (
             filteredOptions.map((opt, idx) => {
