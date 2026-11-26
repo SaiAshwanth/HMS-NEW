@@ -144,8 +144,8 @@ export const superAdminPatientService = {
    * @param {Object} [options.filters] - e.g. { BloodGroup: 'B+', Gender: 'Female' }
    * @returns {Promise<{ patients: Array, meta: Object, message: string, raw: any }>}
    */
-  getPatients: async (options = {}) => {
-    const { search = '', page = 1, pageSize = 10, filters = {}, ...otherFilters } = options;
+  getPatients: async (options = {}, axiosConfig = {}) => {
+    const { search = '', page = 1, pageSize = 10, filters = {}, forceRefresh, ...otherFilters } = options;
     const combinedFilters = { ...filters, ...otherFilters };
 
     const queryParams = new URLSearchParams();
@@ -169,7 +169,8 @@ export const superAdminPatientService = {
       }
     }
 
-    const response = await axiosInstance.get(`/superadmin/patients?${queryParams.toString()}`);
+    const requestConfig = forceRefresh ? { forceRefresh: true, ...axiosConfig } : axiosConfig;
+    const response = await axiosInstance.get(`/superadmin/patients?${queryParams.toString()}`, requestConfig);
     const data = response.data;
     const rawList = Array.isArray(data?.data) ? data.data : (Array.isArray(data) ? data : []);
     let patients = rawList.map((p, idx) => normalizePatientRecord(p, idx));

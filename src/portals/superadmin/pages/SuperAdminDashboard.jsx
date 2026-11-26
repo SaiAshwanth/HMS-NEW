@@ -41,7 +41,10 @@ const SuperAdminDashboardContent = () => {
     const raw = sessionStorage.getItem('authUser');
     let userRole = null;
     try {
-      userRole = raw ? JSON.parse(raw)?.role : null;
+      const parsed = raw ? JSON.parse(raw) : null;
+      userRole = String(parsed?.role || parsed?.roleName || '')
+        .toLowerCase()
+        .replace(/[\s-]+/g, '_');
     } catch { }
 
     if (!token) {

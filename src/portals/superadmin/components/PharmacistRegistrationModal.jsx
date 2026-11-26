@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { X, Pill, CheckCircle2, AlertCircle, Clock, Shield, User, Phone, Mail, Lock } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
 import { validateShiftTimes } from '../../../services/pharmacistService.js';
-import { isValidHumanName, validateIndianMobile } from '../utils/doctorFormValidation.js';
+import { validateHumanName, createNameFieldHandlers, validateIndianMobile } from '../utils/doctorFormValidation.js';
 import { useFormValidation } from '../hooks/useFormValidation.js';
 import { PasswordInput } from './PasswordInput.jsx';
 import { PhoneInput } from './PhoneInput.jsx';
@@ -29,27 +29,18 @@ export const PharmacistRegistrationModal = () => {
 
   // Backend (server-side) field errors; client-side errors are derived live below
   const [serverErrors, setErrors] = useState({});
+  const [nameInputErrors, setNameInputErrors] = useState({});
   const [generalError, setGeneralError] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Live client-side validation of the current values (order = visual order in the form)
   const cleanPhone = phone.replace(/\D/g, '').slice(-10);
   const clientErrors = {};
-  if (!firstName.trim()) {
-    clientErrors.firstName = 'First name is required';
-  } else if (!isValidHumanName(firstName)) {
-    clientErrors.firstName = 'First name must contain only letters, hyphens, or apostrophes (no numbers allowed)';
-  } else if (firstName.trim().length > 75) {
-    clientErrors.firstName = 'First name cannot exceed 75 characters';
-  }
+  const firstNameErr = validateHumanName(firstName, 'First name', { required: true, maxLength: 75 });
+  if (firstNameErr) clientErrors.firstName = firstNameErr;
 
-  if (lastName.trim()) {
-    if (!isValidHumanName(lastName)) {
-      clientErrors.lastName = 'Last name must contain only letters, hyphens, or apostrophes (no numbers allowed)';
-    } else if (lastName.trim().length > 75) {
-      clientErrors.lastName = 'Last name cannot exceed 75 characters';
-    }
-  }
+  const lastNameErr = validateHumanName(lastName, 'Last name', { required: false, maxLength: 75 });
+  if (lastNameErr) clientErrors.lastName = lastNameErr;
 
   const phoneErr = validateIndianMobile(phone);
   if (phoneErr) clientErrors.phone = phoneErr;
@@ -95,6 +86,39 @@ export const PharmacistRegistrationModal = () => {
     attemptSubmit,
   } = useFormValidation({ isOpen: isPharmacistModalOpen, clientErrors, serverErrors });
 
+  const firstNameError =
+    nameInputErrors.firstName ||
+    errors.firstName ||
+    (firstName.trim() ? clientErrors.firstName : '');
+  const lastNameError =
+    nameInputErrors.lastName ||
+    errors.lastName ||
+    (lastName.trim() ? clientErrors.lastName : '');
+
+  const firstNameHandlers = createNameFieldHandlers({
+    field: 'firstName',
+    label: 'First name',
+    value: firstName,
+    setValue: setFirstName,
+    setBlockedError: setNameInputErrors,
+    onClearServerError: () => {
+      if (serverErrors.firstName) setErrors((prev) => ({ ...prev, firstName: '' }));
+    },
+    onDirty: markDirty,
+  });
+
+  const lastNameHandlers = createNameFieldHandlers({
+    field: 'lastName',
+    label: 'Last name',
+    value: lastName,
+    setValue: setLastName,
+    setBlockedError: setNameInputErrors,
+    onClearServerError: () => {
+      if (serverErrors.lastName) setErrors((prev) => ({ ...prev, lastName: '' }));
+    },
+    onDirty: markDirty,
+  });
+
   if (!isPharmacistModalOpen) return null;
 
   const resetForm = () => {
@@ -108,6 +132,7 @@ export const PharmacistRegistrationModal = () => {
     setPassword('');
     setConfirmPassword('');
     setErrors({});
+    setNameInputErrors({});
     setGeneralError(null);
   };
 
@@ -122,7 +147,7 @@ export const PharmacistRegistrationModal = () => {
     setGeneralError(null);
 
     // Prevent submission if form is invalid
-    if (!isFormValid || !attemptSubmit()) return;
+    if (!attemptSubmit() || !isFormValid) return;
 
     setIsSubmitting(true);
     try {
@@ -213,14 +238,13 @@ export const PharmacistRegistrationModal = () => {
                   maxLength={75}
                   placeholder="e.g. Asha"
                   value={firstName}
-                  onChange={(e) => {
-                    setFirstName(e.target.value);
-                    if (errors.firstName) setErrors((prev) => ({ ...prev, firstName: '' }));
-                  }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.firstName ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  onKeyDown={firstNameHandlers.onKeyDown}
+                  onPaste={firstNameHandlers.onPaste}
+                  onChange={firstNameHandlers.onChange}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${firstNameError ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
                     }`}
                 />
-                {errors.firstName && <p className="text-[11px] text-rose-500 mt-1">{errors.firstName}</p>}
+                {firstNameError && <p className="text-[11px] text-rose-500 mt-1">{firstNameError}</p>}
               </div>
 
               <div>
@@ -233,13 +257,13 @@ export const PharmacistRegistrationModal = () => {
                   maxLength={75}
                   placeholder="e.g. Reddy"
                   value={lastName}
-                  onChange={(e) => {
-                    setLastName(e.target.value);
-                    if (errors.lastName) setErrors((prev) => ({ ...prev, lastName: '' }));
-                  }}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                  onKeyDown={lastNameHandlers.onKeyDown}
+                  onPaste={lastNameHandlers.onPaste}
+                  onChange={lastNameHandlers.onChange}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${lastNameError ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
-                {errors.lastName && <p className="text-[11px] text-rose-500 mt-1">{errors.lastName}</p>}
+                {lastNameError && <p className="text-[11px] text-rose-500 mt-1">{lastNameError}</p>}
               </div>
 
               <div>

@@ -138,17 +138,121 @@ export const validateOpdTimings = (rangeStr) => {
 };
 
 /**
+ * Checks whether a string contains any numeric/digit characters (ASCII or Unicode).
+ */
+export const hasNumericChars = (value) => /[\d\p{N}]/u.test(String(value ?? ''));
+
+/**
+ * Removes all numeric/digit characters from a string.
+ */
+export const stripDigits = (value) => String(value ?? '').replace(/[\d\p{N}]/gu, '');
+
+/**
  * Validates a human name string:
  * - Rejects numbers/digits
- * - Accepts only letters, spaces, hyphens, dots, and apostrophes
+ * - Accepts only letters, spaces, hyphens, and apostrophes
  * - Must contain at least one letter
  */
 export const isValidHumanName = (name) => {
   if (!name || typeof name !== 'string') return false;
   const trimmed = name.trim();
   if (!trimmed) return false;
-  if (/\d/.test(trimmed)) return false;
-  return /^[a-zA-Z\s.'-]+$/.test(trimmed);
+  if (hasNumericChars(trimmed)) return false;
+  if (!/\p{L}/u.test(trimmed)) return false;
+  return /^[\p{L}\p{M} '-]+$/u.test(trimmed);
+};
+
+/**
+ * Returns a clear validation message for First Name / Last Name fields, or null when valid.
+ * @param {string} value
+ * @param {string} label - Field label (e.g. "First name" or "Last name")
+ * @param {{ required?: boolean, maxLength?: number }} [options]
+ * @returns {string | null}
+ */
+export const validateHumanName = (value, label, { required = false, maxLength } = {}) => {
+  const raw = typeof value === 'string' ? value : '';
+  const trimmed = raw.trim();
+
+  if (!trimmed) {
+    return required ? `${label} is required` : null;
+  }
+
+  if (hasNumericChars(trimmed)) {
+    return `${label} cannot contain numbers. Use only letters, spaces, hyphens, and apostrophes.`;
+  }
+
+  if (!isValidHumanName(trimmed)) {
+    return `${label} must contain only letters, spaces, hyphens, and apostrophes.`;
+  }
+
+  if (maxLength && trimmed.length > maxLength) {
+    return `${label} cannot exceed ${maxLength} characters`;
+  }
+
+  return null;
+};
+
+/**
+ * Creates onKeyDown, onPaste, and onChange handlers for First Name / Last Name inputs.
+ * Prevents numeric characters from being typed or pasted and reports a clear validation message.
+ */
+export const createNameFieldHandlers = ({
+  field,
+  label,
+  value,
+  setValue,
+  setBlockedError,
+  onClearServerError,
+  onDirty,
+}) => {
+  const numericMsg = `${label} cannot contain numbers. Use only letters, spaces, hyphens, and apostrophes.`;
+
+  const setFieldBlockedError = (msg) => {
+    setBlockedError((prev) => (prev[field] === msg ? prev : { ...prev, [field]: msg }));
+  };
+
+  const onKeyDown = (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key && e.key.length === 1 && hasNumericChars(e.key)) {
+      e.preventDefault();
+      setFieldBlockedError(numericMsg);
+    }
+  };
+
+  const onPaste = (e) => {
+    const pasted = e.clipboardData?.getData('text') ?? '';
+    if (!pasted || !hasNumericChars(pasted)) return;
+
+    e.preventDefault();
+    const input = e.target;
+    const current = String(value ?? '');
+    const start = typeof input?.selectionStart === 'number' ? input.selectionStart : current.length;
+    const end = typeof input?.selectionEnd === 'number' ? input.selectionEnd : current.length;
+    const sanitizedPaste = stripDigits(pasted);
+    const maxLen = input?.maxLength > 0 ? input.maxLength : Infinity;
+    const nextValue = (current.slice(0, start) + sanitizedPaste + current.slice(end)).slice(0, maxLen);
+
+    if (nextValue !== current) {
+      setValue(nextValue);
+      onDirty?.();
+    }
+    setFieldBlockedError(numericMsg);
+    onClearServerError?.();
+  };
+
+  const onChange = (e) => {
+    const raw = e.target.value;
+    if (hasNumericChars(raw)) {
+      setValue(stripDigits(raw));
+      setFieldBlockedError(numericMsg);
+    } else {
+      setValue(raw);
+      setFieldBlockedError('');
+    }
+    onClearServerError?.();
+  };
+
+  return { onKeyDown, onPaste, onChange };
 };
 
 /**

@@ -28,7 +28,8 @@ import {
   formatOpdTimings12H,
   validateOpdTimings,
   validateIndianMobile,
-  isValidHumanName,
+  validateHumanName,
+  createNameFieldHandlers,
   formatDateInput,
   validateEmploymentDates,
   parseTime,
@@ -105,6 +106,7 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
 
   // Backend (server-side) field errors; client-side errors are derived live below
   const [serverErrors, setErrors] = useState({});
+  const [nameInputErrors, setNameInputErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [initialEditSnapshot, setInitialEditSnapshot] = useState(null); // edit mode: values the form opened with
 
@@ -250,6 +252,7 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
     setPassword('');
     setConfirmPassword('');
     setErrors({});
+    setNameInputErrors({});
 
     const initialData = {
       firstName: parsedFirst,
@@ -281,6 +284,7 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
       initializedDoctorKeyRef.current = null;
       setInitialSnapshot(null);
       setInitialEditSnapshot(null);
+      setNameInputErrors({});
       return;
     }
 
@@ -320,6 +324,7 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
       setPassword('');
       setConfirmPassword('');
       setErrors({});
+      setNameInputErrors({});
     }
   }, [editingDoctor, isDoctorModalOpen, applyDoctorToForm, specialities]);
 
@@ -382,15 +387,11 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
 
   // Live client-side validation of the current values (order = visual order in the form)
   const clientErrors = {};
-  if (!firstName.trim()) {
-    clientErrors.firstName = 'First name is required';
-  } else if (!isValidHumanName(firstName)) {
-    clientErrors.firstName = 'First name must contain only letters, hyphens, or apostrophes (no numbers allowed)';
-  }
+  const firstNameErr = validateHumanName(firstName, 'First name', { required: true });
+  if (firstNameErr) clientErrors.firstName = firstNameErr;
 
-  if (lastName && lastName.trim() && !isValidHumanName(lastName)) {
-    clientErrors.lastName = 'Last name must contain only letters, hyphens, or apostrophes (no numbers allowed)';
-  }
+  const lastNameErr = validateHumanName(lastName, 'Last name', { required: false });
+  if (lastNameErr) clientErrors.lastName = lastNameErr;
   if (!gender) clientErrors.gender = 'Gender is required (Male, Female, or Other)';
   if (!specialty || !specialty.trim()) clientErrors.specialty = 'Medical department / speciality is required';
   if (experience === '' || experience === null || experience === undefined) clientErrors.experience = 'Experience is required';
@@ -455,6 +456,39 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
     markDirty,
     attemptSubmit,
   } = useFormValidation({ isOpen: isDoctorModalOpen, clientErrors, serverErrors });
+
+  const firstNameError =
+    nameInputErrors.firstName ||
+    errors.firstName ||
+    (firstName.trim() ? clientErrors.firstName : '');
+  const lastNameError =
+    nameInputErrors.lastName ||
+    errors.lastName ||
+    (lastName.trim() ? clientErrors.lastName : '');
+
+  const firstNameHandlers = createNameFieldHandlers({
+    field: 'firstName',
+    label: 'First name',
+    value: firstName,
+    setValue: setFirstName,
+    setBlockedError: setNameInputErrors,
+    onClearServerError: () => {
+      if (serverErrors.firstName) setErrors((prev) => ({ ...prev, firstName: '' }));
+    },
+    onDirty: markDirty,
+  });
+
+  const lastNameHandlers = createNameFieldHandlers({
+    field: 'lastName',
+    label: 'Last name',
+    value: lastName,
+    setValue: setLastName,
+    setBlockedError: setNameInputErrors,
+    onClearServerError: () => {
+      if (serverErrors.lastName) setErrors((prev) => ({ ...prev, lastName: '' }));
+    },
+    onDirty: markDirty,
+  });
 
   if (!isDoctorModalOpen) return null;
 
@@ -649,14 +683,13 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                   maxLength={50}
                   placeholder="e.g. Radhakrishnan"
                   value={firstName}
-                  onChange={(e) => {
-                    setFirstName(e.target.value);
-                    if (serverErrors.firstName) setErrors((prev) => ({ ...prev, firstName: '' }));
-                  }}
-                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${errors.firstName ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                  onKeyDown={firstNameHandlers.onKeyDown}
+                  onPaste={firstNameHandlers.onPaste}
+                  onChange={firstNameHandlers.onChange}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${firstNameError ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
                     }`}
                 />
-                {errors.firstName && <p className="text-[11px] text-rose-500 mt-1">{errors.firstName}</p>}
+                {firstNameError && <p className="text-[11px] text-rose-500 mt-1">{firstNameError}</p>}
               </div>
 
               <div>
@@ -665,12 +698,17 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
                 </label>
                 <input
                   type="text"
+                  name="lastName"
                   maxLength={50}
                   placeholder="e.g. K."
                   value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                  onKeyDown={lastNameHandlers.onKeyDown}
+                  onPaste={lastNameHandlers.onPaste}
+                  onChange={lastNameHandlers.onChange}
+                  className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 ${lastNameError ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-teal-600'
+                    }`}
                 />
+                {lastNameError && <p className="text-[11px] text-rose-500 mt-1">{lastNameError}</p>}
               </div>
 
               {/* Gender Dropdown */}
