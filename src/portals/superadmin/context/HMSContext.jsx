@@ -805,11 +805,8 @@ export const HMSProvider = ({ children }) => {
   }, []);
 
   const [wardBeds, setWardBeds] = useState([]);
-  const [loadingBeds, setLoadingBeds] = useState(false);
-  const [bedsError, setBedsError] = useState(null);
-  const bedsApiMissing = true;
-  const isFetchingBedsRef = useRef(false);
-  const bedActionInFlightRef = useRef(new Set());
+  const [loadingBeds] = useState(false);
+  const [bedsError] = useState(null);
 
   const [appointments, setAppointments] = useState(() => {
     try {
@@ -1909,266 +1906,11 @@ export const HMSProvider = ({ children }) => {
     }
   };
 
-  // Fetch all patients & refresh Bed & Ward Occupancy state from live backend APIs
-  const fetchBedOccupancyData = useCallback(async ({ silent = false } = {}) => {
-    if (isFetchingBedsRef.current) return null;
-    isFetchingBedsRef.current = true;
-    if (!silent) {
-      setLoadingBeds(true);
-    }
-    setBedsError(null);
-    try {
-      const firstPage = await superAdminPatientService.getPatients(
-        { page: 1, pageSize: 100 },
-        { forceRefresh: true }
-      );
-      let combined = Array.isArray(firstPage?.patients) ? [...firstPage.patients] : [];
-      const totalPages = Math.min(10, Number(firstPage?.meta?.totalPages || 1));
-
-      for (let p = 2; p <= totalPages; p++) {
-        const nextPage = await superAdminPatientService.getPatients(
-          { page: p, pageSize: 100 },
-          { forceRefresh: true }
-        );
-        if (Array.isArray(nextPage?.patients) && nextPage.patients.length > 0) {
-          combined.push(...nextPage.patients);
-        }
-      }
-
-      const sorted = sortPatientsLatestFirst(combined);
-      allPatientsCacheRef.current = sorted;
-      setAllPatients(sorted);
-      return sorted;
-    } catch (err) {
-      const status = err?.response?.status;
-      let message = err?.response?.data?.message || err?.message || 'Failed to load patient registry for bed occupancy.';
-      if (status === 401) {
-        message = 'Authentication required. Please log in with Super Admin credentials.';
-      } else if (status === 403) {
-        message = 'Access forbidden: Super Admin permissions required.';
-      }
-      if (!silent) {
-        setBedsError(message);
-      }
-      throw new Error(message);
-    } finally {
-      isFetchingBedsRef.current = false;
-      if (!silent) {
-        setLoadingBeds(false);
-      }
-    }
-  }, []);
-
-  // Ward & Bed Actions (validated, duplicate-safe, and synced with live patient state)
-  const allocateBed = useCallback(async (bedId, patientId) => {
-    if (!bedId) {
-      throw new Error('Please select a valid bed before assigning a patient.');
-    }
-    if (!patientId) {
-      throw new Error('Please select a patient to assign to this bed.');
-    }
-    const lockKey = String(bedId);
-    if (bedActionInFlightRef.current.has(lockKey)) {
-      throw new Error('An action is already in progress for this bed.');
-    }
-
-    const targetBed = wardBeds.find((b) => String(b.id) === lockKey);
-    if (!targetBed) {
-      throw new Error('Selected bed record could not be found.');
-    }
-    if (targetBed.status !== 'Available') {
-      throw new Error(`Bed ${targetBed.bedNumber} is currently ${targetBed.status} and cannot be assigned.`);
-    }
-
-    const list = (allPatients && allPatients.length > 0) ? allPatients : patients;
-    const patient = list.find(
-      (p) =>
-        String(p.id) === String(patientId) ||
-        String(p.PatientId) === String(patientId) ||
-        String(p.userId) === String(patientId)
-    );
-    if (!patient) {
-      throw new Error('Selected patient could not be found in the patient registry.');
-    }
-    if (patient.status === 'Discharged') {
-      throw new Error('Discharged patients cannot be assigned to a ward bed.');
-    }
-
-    const realPatientId = String(patient.id || patient.PatientId || patientId);
-    const alreadyAssignedBed = wardBeds.find(
-      (b) =>
-        b.status === 'Occupied' &&
-        b.patientId &&
-        (String(b.patientId) === realPatientId ||
-          String(b.patientId) === String(patient.PatientId) ||
-          String(b.patientId) === String(patient.userId))
-    );
-    if (alreadyAssignedBed || patient.wardBed) {
-      throw new Error(
-        `Patient is already assigned to ${alreadyAssignedBed ? `${alreadyAssignedBed.ward} - ${alreadyAssignedBed.bedNumber}` : patient.wardBed}.`
-      );
-    }
-
-    bedActionInFlightRef.current.add(lockKey);
-    try {
-      const patName = formatPersonName(patient.name || patient.fullName || patient.FullName || 'Patient');
-      const patMrn = patient.mrn || patient.PatientMRN || '';
-      const bedLabel = `${targetBed.ward} - ${targetBed.bedNumber}`;
-      const admittedTimestamp = new Date().toLocaleString('en-IN', {
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-
-      setWardBeds((prev) =>
-        prev.map((bed) =>
-          String(bed.id) === lockKey
-            ? {
-                ...bed,
-                status: 'Occupied',
-                patientId: realPatientId,
-                patientName: patName,
-                patientMrn: patMrn,
-                admittedAt: admittedTimestamp,
-              }
-            : bed
-        )
-      );
-
-      const matchPat = (p) =>
-        String(p.id) === realPatientId ||
-        String(p.PatientId) === realPatientId ||
-        String(p.userId) === realPatientId;
-
-      setPatients((prev) =>
-        prev.map((p) => (matchPat(p) ? { ...p, status: 'Admitted', wardBed: bedLabel } : p))
-      );
-      setAllPatients((prev) =>
-        prev.map((p) => (matchPat(p) ? { ...p, status: 'Admitted', wardBed: bedLabel } : p))
-      );
-
-      logAudit('Ward', 'Bed Allocated', `Allocated ${bedLabel} to patient ${patName} (${patMrn})`);
-      showToast('Bed Allocated', `${patName} assigned to ${bedLabel}.`, 'success');
-
-      await fetchBedOccupancyData({ silent: true }).catch(() => {});
-      return { success: true, bedLabel, patientName: patName };
-    } finally {
-      bedActionInFlightRef.current.delete(lockKey);
-    }
-  }, [wardBeds, allPatients, patients, logAudit, showToast, fetchBedOccupancyData]);
-
-  const releaseBed = useCallback(async (bedId) => {
-    if (!bedId) {
-      throw new Error('Invalid bed selected for release.');
-    }
-    const lockKey = String(bedId);
-    if (bedActionInFlightRef.current.has(lockKey)) {
-      throw new Error('An action is already in progress for this bed.');
-    }
-
-    const targetBed = wardBeds.find((b) => String(b.id) === lockKey);
-    if (!targetBed) {
-      throw new Error('Selected bed record could not be found.');
-    }
-    if (targetBed.status !== 'Occupied') {
-      throw new Error(`Bed ${targetBed.bedNumber} is not currently occupied.`);
-    }
-
-    bedActionInFlightRef.current.add(lockKey);
-    try {
-      const bedLabel = `${targetBed.ward} - ${targetBed.bedNumber}`;
-      const releasedPatientName = targetBed.patientName || 'Patient';
-
-      if (targetBed.patientId) {
-        const targetPatId = String(targetBed.patientId);
-        const matchTarget = (p) =>
-          String(p.id) === targetPatId ||
-          String(p.PatientId) === targetPatId ||
-          String(p.userId) === targetPatId;
-        setPatients((prev) =>
-          prev.map((p) => (matchTarget(p) ? { ...p, wardBed: undefined } : p))
-        );
-        setAllPatients((prev) =>
-          prev.map((p) => (matchTarget(p) ? { ...p, wardBed: undefined } : p))
-        );
-      }
-
-      setWardBeds((prev) =>
-        prev.map((bed) =>
-          String(bed.id) === lockKey
-            ? {
-                ...bed,
-                status: 'Cleaning',
-                patientId: undefined,
-                patientName: undefined,
-                patientMrn: undefined,
-                admittedAt: undefined,
-              }
-            : bed
-        )
-      );
-
-      logAudit('Ward', 'Bed Released', `Released ${bedLabel} (${releasedPatientName}) for sanitization`);
-      showToast('Bed Released', `${bedLabel} is now queued for cleaning.`, 'info');
-
-      await fetchBedOccupancyData({ silent: true }).catch(() => {});
-      return { success: true, bedLabel, patientName: releasedPatientName };
-    } finally {
-      bedActionInFlightRef.current.delete(lockKey);
-    }
-  }, [wardBeds, logAudit, showToast, fetchBedOccupancyData]);
-
-  const updateBedStatus = useCallback(async (bedId, status) => {
-    if (!bedId || !status) {
-      throw new Error('Invalid bed status update request.');
-    }
-    const allowedStatuses = ['Available', 'Occupied', 'Cleaning'];
-    if (!allowedStatuses.includes(status)) {
-      throw new Error(`Unsupported bed status: ${status}`);
-    }
-
-    const lockKey = String(bedId);
-    if (bedActionInFlightRef.current.has(lockKey)) {
-      throw new Error('An action is already in progress for this bed.');
-    }
-
-    const targetBed = wardBeds.find((b) => String(b.id) === lockKey);
-    if (!targetBed) {
-      throw new Error('Selected bed record could not be found.');
-    }
-    if (status === 'Available' && targetBed.status !== 'Cleaning') {
-      throw new Error(`Bed ${targetBed.bedNumber} must be in Cleaning state before marking Clean & Ready.`);
-    }
-
-    bedActionInFlightRef.current.add(lockKey);
-    try {
-      const bedLabel = `${targetBed.ward} - ${targetBed.bedNumber}`;
-      setWardBeds((prev) =>
-        prev.map((bed) =>
-          String(bed.id) === lockKey
-            ? {
-                ...bed,
-                status,
-                ...(status !== 'Occupied'
-                  ? { patientId: undefined, patientName: undefined, patientMrn: undefined, admittedAt: undefined }
-                  : {}),
-              }
-            : bed
-        )
-      );
-
-      logAudit('Ward', 'Bed Status Updated', `Marked ${bedLabel} as ${status}`);
-      if (status === 'Available') {
-        showToast('Bed Clean & Ready', `${bedLabel} is now sanitized and available.`, 'success');
-      }
-
-      await fetchBedOccupancyData({ silent: true }).catch(() => {});
-      return { success: true, bedLabel, status };
-    } finally {
-      bedActionInFlightRef.current.delete(lockKey);
-    }
-  }, [wardBeds, logAudit, showToast, fetchBedOccupancyData]);
+  // Ward & Bed UI placeholders (ready for future API integration; no API calls or mock data)
+  const fetchBedOccupancyData = useCallback(async () => [], []);
+  const allocateBed = useCallback(async () => null, []);
+  const releaseBed = useCallback(async () => null, []);
+  const updateBedStatus = useCallback(async () => null, []);
 
   // Appointment Actions
   const scheduleAppointment = (aptData) => {
@@ -2328,7 +2070,6 @@ export const HMSProvider = ({ children }) => {
       wardBeds,
       loadingBeds,
       bedsError,
-      bedsApiMissing,
       fetchBedOccupancyData,
       appointments,
       setAppointments: updateAppointments,
@@ -2435,7 +2176,6 @@ export const HMSProvider = ({ children }) => {
       wardBeds,
       loadingBeds,
       bedsError,
-      bedsApiMissing,
       fetchBedOccupancyData,
       appointments,
       updateAppointments,
