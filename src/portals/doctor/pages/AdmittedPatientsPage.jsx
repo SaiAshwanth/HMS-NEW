@@ -128,7 +128,7 @@ export const AdmittedPatientsPage = () => {
   const filteredPatients = useMemo(() => {
     return activeAdmitted.filter((p) => {
       if (!searchQuery.trim()) return true;
-      const q = searchQuery.toLowerCase();
+      const q = searchQuery.trim().toLowerCase();
       const matchName = (p.patientName || '').toLowerCase().includes(q);
       const matchUhid = (p.uhid || '').toLowerCase().includes(q);
       const matchWard = (p.room || '').toLowerCase().includes(q);
@@ -197,6 +197,23 @@ export const AdmittedPatientsPage = () => {
     e.preventDefault();
     if (!newAdmissionData.patientName.trim()) {
       addToast('Please enter patient name', 'error');
+      return;
+    }
+    const parsedAge = Number(newAdmissionData.age);
+    if (!newAdmissionData.age || !Number.isFinite(parsedAge) || parsedAge <= 0 || parsedAge > 130) {
+      addToast('Please enter a valid patient age (1–130)', 'error');
+      return;
+    }
+    if (!newAdmissionData.ward || !newAdmissionData.ward.trim()) {
+      addToast('Please select a ward or room', 'error');
+      return;
+    }
+    if (!newAdmissionData.bedNumber || !newAdmissionData.bedNumber.trim()) {
+      addToast('Please enter a bed number', 'error');
+      return;
+    }
+    if (!newAdmissionData.diagnosis || !newAdmissionData.diagnosis.trim()) {
+      addToast('Please enter clinical diagnosis', 'error');
       return;
     }
 

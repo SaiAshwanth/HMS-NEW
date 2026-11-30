@@ -1,35 +1,46 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useDoctorStore } from '../../stores/useDoctorStore';
-import { FORMULARY_MEDICATIONS } from '../../data/medicalDictionary';
 import {
   Pill,
   Plus,
   Trash2,
   Check,
-  Zap,
   Sparkles,
-  Clock,
-  Calendar,
   AlertCircle,
   Search,
-  Layers,
+  CheckCircle2,
+  PackageCheck,
 } from 'lucide-react';
 
-export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology' }) => {
+const QUICK_SEARCH_CHIPS = [
+  'Paracetamol',
+  'Atorvastatin',
+  'Telmisartan',
+  'Metformin',
+  'Pantoprazole',
+  'Amoxicillin',
+  'Aspirin',
+  'Clopidogrel',
+];
+
+export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology', onApplyPreset }) => {
   const { prescriptionOptions, searchMedicines, fetchPresets, prescriptionPresets } = useDoctorStore();
 
-  const [selectedMedId, setSelectedMedId] = useState('');
-  const [customDrugName, setCustomDrugName] = useState('');
+  const [selectedMedicine, setSelectedMedicine] = useState(null);
+  const [searchText, setSearchText] = useState('');
+  const [inStockOnly, setInStockOnly] = useState(false);
   const [dosage, setDosage] = useState('20mg');
   const [frequency, setFrequency] = useState('1-0-0 (Morning)');
   const [duration, setDuration] = useState('5 Days');
   const [instructions, setInstructions] = useState('Take after food');
   const [quantity, setQuantity] = useState(5);
 
-  // Autocomplete state
+  // Autocomplete & Browse state
   const [searchResults, setSearchResults] = useState([]);
+  const [browseResults, setBrowseResults] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [hasSearched, setHasSearched] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
   const dropdownRef = useRef(null);
   const medicineInputRef = useRef(null);
@@ -56,59 +67,15 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology' }
     'Continuous',
   ];
 
-  // Quick Clinical Protocol Bundles
-  const clinicalProtocols = [
-    {
-      id: 'dapt',
-      title: 'DAPT Protocol',
-      drugs: [
-        {
-          drugName: 'Aspirin (Cardio-protect)',
-          dosage: '75mg',
-          frequency: '1-0-0 (Morning)',
-          duration: '30 Days',
-          instructions: 'Take post breakfast with water',
-          quantity: 30,
-        },
-        {
-          drugName: 'Clopidogrel Bisulfate',
-          dosage: '75mg',
-          frequency: '0-1-0 (Afternoon)',
-          duration: '30 Days',
-          instructions: 'Take post lunch',
-          quantity: 30,
-        },
-      ],
-    },
-    {
-      id: 'statin',
-      title: 'High-Intensity Statin',
-      drugs: [
-        {
-          drugName: 'Atorvastatin',
-          dosage: '40mg',
-          frequency: '0-0-1 (Night)',
-          duration: '30 Days',
-          instructions: 'Take after dinner',
-          quantity: 30,
-        },
-      ],
-    },
-    {
-      id: 'htn',
-      title: 'Antihypertensive Duo',
-      drugs: [
-        {
-          drugName: 'Telmisartan + Amlodipine',
-          dosage: '40mg/5mg',
-          frequency: '1-0-0 (Morning)',
-          duration: '30 Days',
-          instructions: 'Check BP regularly at morning',
-          quantity: 30,
-        },
-      ],
-    },
-  ];
+  // Ensure default frequency/duration match allowed options when options load
+  useEffect(() => {
+    if (frequencyOptions.length > 0 && !frequencyOptions.includes(frequency)) {
+      setFrequency(frequencyOptions[0]);
+    }
+    if (durationOptions.length > 0 && !durationOptions.includes(duration)) {
+      setDuration(durationOptions[0]);
+    }
+  }, [frequencyOptions, durationOptions]);
 
   // Fetch presets for this category from backend
   useEffect(() => {
@@ -119,9 +86,78 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology' }
 
   const apiPresets = prescriptionPresets[category] || [];
 
-  // Debounced search on customDrugName
+  // Load initial formulary browse list from GET /doctor-prescriptions/medicines
+  const loadBrowseMedicines = async (forceInStock = inStockOnly) => {
+    setIsSearching(true);
+    try {
+      const prefixes = ['pa', 'at', 'am', 'me', 'te', 'as', 'cl', 'om', 'ce', 'az'];
+      const settled = await Promise.allSettled(
+        prefixes.map((term) =>
+          searchMedicines(term, 15, forceInStock ? { inStockOnly: true } : {})
+        )
+      );
+      const byId = new Map();
+      settled.forEach((res) => {
+        if (res.status === 'fulfilled' && Array.isArray(res.value)) {
+          res.value.forEach((item) => {
+            if (item?.medicineId && !byId.has(item.medicineId)) {
+              byId.set(item.medicineId, item);
+            }
+          });
+        }
+      });
+      const combined = Array.from(byId.values()).sort((a, b) =>
+        String(a.drugName || '').localeCompare(String(b.drugName || ''))
+      );
+      setBrowseResults(combined);
+      setHasSearched(true);
+      return combined;
+    } catch {
+      setHasSearched(true);
+      return [];
+    } finally {
+      setIsSearching(false);
+    }
+  };
+
+  // Triggered when clicking Search button or focusing the search bar
+  const handleTriggerSearch = async () => {
+    setShowDropdown(true);
+    setMedError('');
+    const q = searchText.trim();
+    if (q.length >= 2) {
+      setIsSearching(true);
+      try {
+        const results = await searchMedicines(q, 20, inStockOnly ? { inStockOnly: true } : {});
+        setSearchResults(Array.isArray(results) ? results : []);
+        setHasSearched(true);
+      } catch {
+        setSearchResults([]);
+        setHasSearched(true);
+      } finally {
+        setIsSearching(false);
+      }
+    } else if (browseResults.length === 0) {
+      await loadBrowseMedicines(inStockOnly);
+    }
+  };
+
+  // Refresh browse list if inStockOnly changes while dropdown is open without search text
   useEffect(() => {
-    const q = customDrugName.trim();
+    if (showDropdown && searchText.trim().length < 2) {
+      loadBrowseMedicines(inStockOnly);
+    } else if (browseResults.length > 0) {
+      setBrowseResults([]);
+    }
+  }, [inStockOnly]);
+
+  // Debounced live search against GET /doctor-prescriptions/medicines?q=...
+  useEffect(() => {
+    const q = searchText.trim();
+    if (selectedMedicine && (selectedMedicine.drugName || selectedMedicine.name) === q) {
+      return;
+    }
+
     if (!q || q.length < 2) {
       setSearchResults([]);
       setIsSearching(false);
@@ -131,18 +167,20 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology' }
     const timer = setTimeout(async () => {
       setIsSearching(true);
       try {
-        const results = await searchMedicines(q, 8);
-        setSearchResults(results || []);
-        setShowDropdown((results || []).length > 0);
+        const results = await searchMedicines(q, 20, inStockOnly ? { inStockOnly: true } : {});
+        setSearchResults(Array.isArray(results) ? results : []);
+        setHasSearched(true);
+        setShowDropdown(true);
       } catch {
         setSearchResults([]);
+        setHasSearched(true);
       } finally {
         setIsSearching(false);
       }
     }, 250);
 
     return () => clearTimeout(timer);
-  }, [customDrugName, searchMedicines]);
+  }, [searchText, selectedMedicine, searchMedicines, inStockOnly]);
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -155,59 +193,57 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology' }
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const handleApplyProtocol = (protocol) => {
-    const existingNames = new Set(medicines.map((m) => m.drugName.toLowerCase()));
-    const newItems = protocol.drugs.filter(
-      (d) => !existingNames.has(d.drugName.toLowerCase())
-    );
-    onChange([...medicines, ...newItems]);
-  };
-
   const handleApplyApiPreset = (preset) => {
     const drugsToAdd = Array.isArray(preset.medicines)
       ? preset.medicines
       : Array.isArray(preset.drugs)
-      ? preset.drugs
-      : [];
-    if (drugsToAdd.length === 0) return;
+        ? preset.drugs
+        : [];
 
-    const existingNames = new Set(medicines.map((m) => m.drugName.toLowerCase()));
-    const newItems = drugsToAdd
-      .filter((d) => !existingNames.has((d.drugName || d.name || '').toLowerCase()))
-      .map((d) => ({
-        drugName: d.drugName || d.name || '',
-        dosage: d.dosage || '20mg',
-        frequency: d.frequency || '1-0-0 (Morning)',
-        duration: d.duration || '5 Days',
-        instructions: d.instructions || 'After food',
-        quantity: d.quantity || 5,
-      }));
+    if (drugsToAdd.length > 0) {
+      const existingIds = new Set(medicines.map((m) => Number(m.medicineId)));
+      const validItems = drugsToAdd
+        .filter((d) => {
+          const id = Number(d.MedicineId ?? d.medicineId ?? d.id);
+          return Number.isInteger(id) && id > 0 && !existingIds.has(id);
+        })
+        .map((d) => {
+          const id = Number(d.MedicineId ?? d.medicineId ?? d.id);
+          const qty = Number(d.quantity ?? d.prescribedQuantity) || 5;
+          return {
+            medicineId: id,
+            MedicineId: id,
+            drugName: d.drugName || d.name || d.MedicineName || `Medicine #${id}`,
+            dosage: d.dosage || d.strength || '1 tablet',
+            frequency: d.frequency || frequencyOptions[0] || '1-0-0 (Morning)',
+            duration: d.duration || durationOptions[1] || '5 Days',
+            instructions: d.instructions || 'Take after food',
+            quantity: qty,
+            prescribedQuantity: qty,
+          };
+        });
 
-    onChange([...medicines, ...newItems]);
-  };
-
-  const handleSelectFormulary = (e) => {
-    const medId = e.target.value;
-    setSelectedMedId(medId);
-    if (medId) {
-      const med = FORMULARY_MEDICATIONS.find((m) => m.id === medId);
-      if (med) {
-        setCustomDrugName(med.name);
-        setDosage(med.commonDosage || '20mg');
-        setFrequency(med.defaultFrequency || '1-0-0 (Morning)');
-        setDuration(med.defaultDuration || '5 Days');
-        setInstructions(med.instructions || 'Take after food');
-        setQuantity(5);
-        setMedError('');
-        setShowDropdown(false);
+      if (validItems.length > 0) {
+        onChange([...medicines, ...validItems]);
       }
+    }
+
+    if (typeof onApplyPreset === 'function') {
+      onApplyPreset(preset);
     }
   };
 
   const handleSelectSearchResult = (result) => {
-    const name = result.drugName || result.name || '';
-    setCustomDrugName(name);
-    if (result.dosage) setDosage(result.dosage);
+    const medId = Number(result.MedicineId ?? result.medicineId ?? result.id);
+    if (!Number.isInteger(medId) || medId <= 0) {
+      setMedError('Selected item does not have a valid database MedicineId.');
+      return;
+    }
+
+    const name = result.drugName || result.name || result.MedicineName || '';
+    setSelectedMedicine({ ...result, medicineId: medId, MedicineId: medId, drugName: name });
+    setSearchText(name);
+    setDosage(result.dosage || result.strength || '1 tablet');
     if (result.frequency) setFrequency(result.frequency);
     if (result.duration) setDuration(result.duration);
     if (result.instructions) setInstructions(result.instructions);
@@ -216,37 +252,70 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology' }
     setShowDropdown(false);
   };
 
+  const handleQuickSearchChip = (term) => {
+    setSelectedMedicine(null);
+    setSearchText(term);
+    setMedError('');
+    setShowDropdown(true);
+    if (medicineInputRef.current) {
+      medicineInputRef.current.focus();
+    }
+  };
+
   const handleAddMedicine = (e) => {
     if (e && typeof e.preventDefault === 'function') {
       e.preventDefault();
       e.stopPropagation();
     }
-    const drug = customDrugName.trim();
-    if (!drug) {
-      setMedError('Please enter a medicine name or select from the hospital formulary.');
+
+    if (!selectedMedicine || !Number.isInteger(Number(selectedMedicine.medicineId)) || Number(selectedMedicine.medicineId) <= 0) {
+      setMedError(
+        'Please search and pick a medicine from the live inventory dropdown so its database MedicineId is attached.'
+      );
+      setShowDropdown(true);
       if (medicineInputRef.current) {
         medicineInputRef.current.focus();
       }
       return;
     }
 
+    if (!dosage.trim()) {
+      setMedError('Please enter dosage / strength (e.g. 500mg, 1 tablet).');
+      return;
+    }
+
+    const parsedQty = Number(quantity);
+    if (!Number.isFinite(parsedQty) || parsedQty < 1) {
+      setMedError('Quantity must be at least 1.');
+      return;
+    }
+
     setMedError('');
 
+    const medId = Number(selectedMedicine.medicineId);
     const newMed = {
-      drugName: drug,
-      dosage: (dosage || '20mg').trim(),
-      frequency: frequency || '1-0-0 (Morning)',
-      duration: duration || '5 Days',
+      id: `med-${medId}-${Date.now()}`,
+      medicineId: medId,
+      MedicineId: medId,
+      drugName: selectedMedicine.drugName || selectedMedicine.name || searchText.trim(),
+      genericName: selectedMedicine.genericName || '',
+      dosageForm: selectedMedicine.dosageForm || '',
+      dosage: dosage.trim(),
+      frequency: frequency || frequencyOptions[0] || '1-0-0 (Morning)',
+      duration: duration || durationOptions[1] || '5 Days',
       instructions: (instructions || 'Take after food').trim(),
-      quantity: Number(quantity) || 5,
+      quantity: Math.floor(parsedQty),
+      prescribedQuantity: Math.floor(parsedQty),
     };
 
     onChange([...medicines, newMed]);
-    setSelectedMedId('');
-    setCustomDrugName('');
+    setSelectedMedicine(null);
+    setSearchText('');
+    setSearchResults([]);
+    setHasSearched(false);
     setDosage('20mg');
-    setFrequency('1-0-0 (Morning)');
-    setDuration('5 Days');
+    setFrequency(frequencyOptions[0] || '1-0-0 (Morning)');
+    setDuration(durationOptions[1] || '5 Days');
     setInstructions('Take after food');
     setQuantity(5);
     setShowDropdown(false);
@@ -258,41 +327,47 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology' }
 
   return (
     <div className="space-y-4">
-      {/* 1. Clinical Protocol Fast-Packs (One-Click Addition) */}
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-          <span className="flex items-center gap-1">
-            <Zap className="w-3.5 h-3.5 text-teal-700" />
-            <span>Fast Protocol Packs & Category Presets</span>
+      {/* 1. Category Presets & Quick Medicine Search */}
+      <div className="space-y-2">
+        {apiPresets.length > 0 && (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+              <span className="flex items-center gap-1">
+                <Sparkles className="w-3.5 h-3.5 text-teal-700" />
+                <span>{category} Clinical Presets (Database Verified)</span>
+              </span>
+              <span className="text-[10px] text-slate-400 font-normal">1-Click Regimens</span>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {apiPresets.map((preset, pIdx) => (
+                <button
+                  type="button"
+                  key={preset.id || `preset-${pIdx}`}
+                  onClick={() => handleApplyApiPreset(preset)}
+                  className="px-2.5 py-1 bg-teal-100/70 hover:bg-teal-200/80 text-teal-950 border border-teal-300 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center gap-1.5"
+                  title={`Preset template: ${preset.title || preset.name || category}`}
+                >
+                  <Plus className="w-3 h-3 text-teal-800" />
+                  <span>{preset.title || preset.name || `${category} Pack #${pIdx + 1}`}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-1">
+            Quick Lookup:
           </span>
-          <span className="text-[10px] text-slate-400 font-normal">1-Click Regimens</span>
-        </div>
-
-        <div className="flex flex-wrap gap-1.5">
-          {/* Default protocols */}
-          {clinicalProtocols.map((pack) => (
+          {QUICK_SEARCH_CHIPS.map((term) => (
             <button
+              key={term}
               type="button"
-              key={pack.id}
-              onClick={() => handleApplyProtocol(pack)}
-              className="px-2.5 py-1 bg-gradient-to-r from-teal-50 to-emerald-50 hover:from-teal-100 hover:to-emerald-100 text-teal-900 border border-teal-200/80 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center gap-1.5"
+              onClick={() => handleQuickSearchChip(term)}
+              className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-teal-50 text-slate-700 hover:text-teal-900 border border-slate-200 hover:border-teal-300 transition-colors cursor-pointer"
             >
-              <Plus className="w-3 h-3 text-teal-700" />
-              <span>{pack.title}</span>
-            </button>
-          ))}
-
-          {/* Backend API Presets for Category */}
-          {apiPresets.map((preset, pIdx) => (
-            <button
-              type="button"
-              key={`preset-${pIdx}`}
-              onClick={() => handleApplyApiPreset(preset)}
-              className="px-2.5 py-1 bg-teal-100/70 hover:bg-teal-200/80 text-teal-950 border border-teal-300 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center gap-1.5"
-              title={`Preset template: ${preset.title || preset.name || category}`}
-            >
-              <Sparkles className="w-3 h-3 text-teal-800" />
-              <span>{preset.title || preset.name || `${category} Pack #${pIdx + 1}`}</span>
+              {term}
             </button>
           ))}
         </div>
@@ -315,45 +390,59 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology' }
             </thead>
             <tbody className="divide-y divide-slate-100 bg-white font-medium">
               <AnimatePresence>
-                {medicines.map((m, idx) => (
-                  <motion.tr
-                    key={idx}
-                    initial={{ opacity: 0, y: -4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, x: -10 }}
-                    className="hover:bg-teal-50/30 transition-colors"
-                  >
-                    <td className="py-2.5 px-3 font-mono text-slate-400 font-bold">{idx + 1}</td>
-                    <td className="py-2.5 px-3">
-                      <span className="font-extrabold text-slate-900 block">{m.drugName}</span>
-                      <span className="text-[10px] font-mono font-bold text-teal-800 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-100 inline-block mt-0.5">
-                        {m.dosage}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3 font-mono text-slate-700 text-[11px] font-bold">
-                      {m.frequency}
-                    </td>
-                    <td className="py-2.5 px-3 font-mono text-slate-700 text-[11px]">
-                      {m.duration}
-                    </td>
-                    <td className="py-2.5 px-3 font-mono text-teal-800 text-[11px] font-bold">
-                      {m.quantity || 1}
-                    </td>
-                    <td className="py-2.5 px-3 text-slate-500 text-[11px] italic max-w-[140px] truncate">
-                      {m.instructions}
-                    </td>
-                    <td className="py-2.5 px-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => handleRemove(idx)}
-                        className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer"
-                        title="Remove drug"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </td>
-                  </motion.tr>
-                ))}
+                {medicines.map((m, idx) => {
+                  const hasValidId = Number.isInteger(Number(m.medicineId)) && Number(m.medicineId) > 0;
+                  return (
+                    <motion.tr
+                      key={m.id || `${m.medicineId}-${idx}`}
+                      initial={{ opacity: 0, y: -4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, x: -10 }}
+                      className="hover:bg-teal-50/30 transition-colors"
+                    >
+                      <td className="py-2.5 px-3 font-mono text-slate-400 font-bold">{idx + 1}</td>
+                      <td className="py-2.5 px-3">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-extrabold text-slate-900">{m.drugName || m.name || `Medicine #${m.medicineId}`}</span>
+                          {hasValidId ? (
+                            <span className="text-[9px] font-mono font-bold text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                              ID #{m.medicineId}
+                            </span>
+                          ) : (
+                            <span className="text-[9px] font-mono font-bold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">
+                              Missing ID
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[10px] font-mono font-bold text-teal-800 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-100 inline-block mt-0.5">
+                          {m.dosage}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-slate-700 text-[11px] font-bold">
+                        {m.frequency}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-slate-700 text-[11px]">
+                        {m.duration}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-teal-800 text-[11px] font-bold">
+                        {m.quantity || m.prescribedQuantity || 1}
+                      </td>
+                      <td className="py-2.5 px-3 text-slate-500 text-[11px] italic max-w-[140px] truncate">
+                        {m.instructions}
+                      </td>
+                      <td className="py-2.5 px-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => handleRemove(idx)}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer"
+                          title="Remove drug"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </motion.tr>
+                  );
+                })}
               </AnimatePresence>
             </tbody>
           </table>
@@ -361,30 +450,31 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology' }
       ) : (
         <div className="p-4 bg-slate-50/60 border border-dashed border-slate-200 rounded-2xl text-center text-xs text-slate-400 space-y-1">
           <Pill className="w-5 h-5 text-slate-300 mx-auto" />
-          <p>No medications prescribed yet. Search drug autocomplete or select from formulary below.</p>
+          <p>No medications prescribed yet. Search and pick a medicine from the database inventory below.</p>
         </div>
       )}
 
-      {/* 3. Add Custom / Formulary Drug Form */}
+      {/* 3. Live Medicine Search & Add Form */}
       <div className="p-4 bg-slate-50/70 border border-slate-200/80 rounded-2xl space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between flex-wrap gap-2">
           <span className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
             <Pill className="w-3.5 h-3.5 text-teal-700" />
-            <span>Medication Details</span>
+            <span>Add Medication from Pharmacy Inventory</span>
           </span>
 
-          <select
-            value={selectedMedId}
-            onChange={handleSelectFormulary}
-            className="text-xs bg-white border border-slate-200 rounded-xl px-2.5 py-1 text-slate-700 font-bold focus:ring-1 focus:ring-teal-700"
-          >
-            <option value="">-- Choose from Hospital Formulary --</option>
-            {FORMULARY_MEDICATIONS.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name} ({m.commonDosage}) - {m.category}
-              </option>
-            ))}
-          </select>
+          {selectedMedicine ? (
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+              <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+              <span>Picked: ID #{selectedMedicine.medicineId}</span>
+              {selectedMedicine.availableStock !== undefined && (
+                <span className="font-mono text-emerald-700">· Stock: {selectedMedicine.availableStock}</span>
+              )}
+            </span>
+          ) : (
+            <span className="text-[10px] text-slate-500 font-medium">
+              Type 2+ chars & select from dropdown
+            </span>
+          )}
         </div>
 
         {medError && (
@@ -396,70 +486,167 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology' }
 
         <div className="space-y-2.5">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {/* Drug Name with Live Autocomplete */}
+            {/* Medicine Search with Live GET /doctor-prescriptions/medicines?q=... Autocomplete */}
             <div className="relative" ref={dropdownRef}>
-              <div className="flex items-center justify-between mb-1">
+              <div className="flex items-center justify-between mb-1 gap-2">
                 <label className="text-[10px] font-bold text-slate-500 uppercase block">
-                  Medicine Name *
+                  Search & Pick Medicine *
                 </label>
-                {isSearching && (
-                  <span className="text-[9px] text-teal-700 font-mono animate-pulse">
-                    Searching drug index...
-                  </span>
-                )}
+                <div className="flex items-center gap-2">
+                  {isSearching && (
+                    <span className="text-[9px] text-teal-700 font-mono animate-pulse">
+                      Searching...
+                    </span>
+                  )}
+                  <label className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-600 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={inStockOnly}
+                      onChange={(e) => setInStockOnly(e.target.checked)}
+                      className="rounded border-slate-300 text-teal-700 focus:ring-teal-600 w-3 h-3"
+                    />
+                    <span>In stock only</span>
+                  </label>
+                </div>
               </div>
-              <div className="relative">
-                <input
-                  ref={medicineInputRef}
-                  type="text"
-                  value={customDrugName}
-                  onChange={(e) => {
-                    setCustomDrugName(e.target.value);
-                    if (medError) setMedError('');
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleAddMedicine(e);
-                    }
-                  }}
-                  onFocus={() => {
-                    if (searchResults.length > 0) setShowDropdown(true);
-                  }}
-                  placeholder="e.g. Telmisartan, Atorvastatin, Metoprolol..."
-                  className="w-full pl-3 pr-8 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-teal-700"
-                />
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <div className="flex items-center gap-1.5">
+                <div className="relative flex-1">
+                  <input
+                    ref={medicineInputRef}
+                    type="text"
+                    value={searchText}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSearchText(val);
+                      if (selectedMedicine) {
+                        setSelectedMedicine(null);
+                      }
+                      if (medError) setMedError('');
+                      setShowDropdown(true);
+                    }}
+                    onClick={() => {
+                      if (!showDropdown) {
+                        handleTriggerSearch();
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        if (selectedMedicine) {
+                          handleAddMedicine(e);
+                        } else if (searchResults.length > 0) {
+                          handleSelectSearchResult(searchResults[0]);
+                        } else {
+                          handleTriggerSearch();
+                        }
+                      }
+                    }}
+                    onFocus={handleTriggerSearch}
+                    placeholder="Type medicine name (e.g. Para, Atorva, Telmi)..."
+                    className={`w-full pl-3 pr-8 py-1.5 bg-white border rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:ring-1 ${selectedMedicine
+                      ? 'border-emerald-400 focus:ring-emerald-600'
+                      : 'border-slate-200 focus:ring-teal-700'
+                      }`}
+                  />
+                  {selectedMedicine && (
+                    <Check className="w-3.5 h-3.5 text-emerald-600 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleTriggerSearch}
+                  className="px-3 py-1.5 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-xl transition-colors flex items-center gap-1 shrink-0 cursor-pointer shadow-2xs"
+                  title="Search hospital pharmacy medicines"
+                >
+                  <Search className="w-3.5 h-3.5" />
+                  <span>Search</span>
+                </button>
               </div>
 
-              {/* Autocomplete Dropdown */}
-              {showDropdown && searchResults.length > 0 && (
-                <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-30 max-h-48 overflow-y-auto divide-y divide-slate-100">
-                  {searchResults.map((item, sIdx) => {
-                    const itemName = item.drugName || item.name || '';
-                    return (
-                      <button
-                        key={sIdx}
-                        type="button"
-                        onClick={() => handleSelectSearchResult(item)}
-                        className="w-full text-left px-3 py-2 text-xs hover:bg-teal-50 flex items-center justify-between transition-colors cursor-pointer"
-                      >
-                        <div>
-                          <span className="font-bold text-slate-900 block">{itemName}</span>
-                          {item.dosage && (
-                            <span className="text-[10px] text-slate-400 font-mono">
-                              Strength: {item.dosage}
+              {/* Autocomplete & Browse Dropdown */}
+              {showDropdown && (() => {
+                const isQuerySearch = searchText.trim().length >= 2 && !(selectedMedicine && (selectedMedicine.drugName || selectedMedicine.name) === searchText.trim());
+                const displayedResults = isQuerySearch ? searchResults : browseResults;
+                return (
+                <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-30 max-h-60 overflow-y-auto divide-y divide-slate-100">
+                  <div className="px-3 py-1.5 bg-slate-50 text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center justify-between sticky top-0 z-10 border-b border-slate-100">
+                    <span>
+                      {isQuerySearch
+                        ? `Search Results (${displayedResults.length})`
+                        : `Hospital Pharmacy Medicines (${displayedResults.length})`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowDropdown(false)}
+                      className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
+                    >
+                      Close
+                    </button>
+                  </div>
+                  {isSearching ? (
+                    <div className="px-3 py-3 text-xs text-slate-500 text-center">
+                      Loading hospital medicines...
+                    </div>
+                  ) : displayedResults.length > 0 ? (
+                    displayedResults.map((item) => {
+                      const itemName = item.drugName || item.name || '';
+                      const isInactive = item.isActive === false;
+                      const outOfStock = Number(item.availableStock) <= 0;
+                      return (
+                        <button
+                          key={item.medicineId}
+                          type="button"
+                          disabled={isInactive}
+                          onClick={() => handleSelectSearchResult(item)}
+                          className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-2 transition-colors ${isInactive
+                            ? 'opacity-50 cursor-not-allowed bg-slate-50'
+                            : 'hover:bg-teal-50 cursor-pointer'
+                            }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-bold text-slate-900 truncate">{itemName}</span>
+                              {item.strength && (
+                                <span className="text-[10px] font-mono font-bold text-teal-800 bg-teal-50 px-1.5 rounded border border-teal-100">
+                                  {item.strength}
+                                </span>
+                              )}
+                              {item.dosageForm && (
+                                <span className="text-[10px] text-slate-500">({item.dosageForm})</span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2 text-[10px] text-slate-400 font-mono mt-0.5">
+                              <span>ID #{item.medicineId}</span>
+                              {item.genericName && <span>• {item.genericName}</span>}
+                              {item.categoryName && <span>• {item.categoryName}</span>}
+                            </div>
+                          </div>
+                          <div className="shrink-0 text-right">
+                            <span
+                              className={`text-[9px] font-bold px-1.5 py-0.5 rounded border inline-flex items-center gap-1 ${isInactive
+                                ? 'bg-slate-100 text-slate-500 border-slate-200'
+                                : outOfStock
+                                  ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                  : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                }`}
+                            >
+                              <PackageCheck className="w-2.5 h-2.5" />
+                              {isInactive ? 'Inactive' : `Stock: ${item.availableStock ?? 0}`}
                             </span>
-                          )}
-                        </div>
-                        <span className="text-[9px] font-bold text-teal-800 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-100">
-                          Select
-                        </span>
-                      </button>
-                    );
-                  })}
+                          </div>
+                        </button>
+                      );
+                    })
+                  ) : hasSearched ? (
+                    <div className="px-3 py-3 text-xs text-slate-500 text-center">
+                      {isQuerySearch
+                        ? `No medicines found in database for "${searchText.trim()}".`
+                        : 'No medicines returned from pharmacy inventory.'}
+                    </div>
+                  ) : null}
                 </div>
-              )}
+                );
+              })()}
             </div>
 
             <div>
@@ -476,7 +663,7 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology' }
                     handleAddMedicine(e);
                   }
                 }}
-                placeholder="e.g. 40mg, 500mg, 5ml"
+                placeholder="e.g. 40mg, 500mg, 1 tablet"
                 className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-teal-700"
               />
             </div>
@@ -519,7 +706,7 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology' }
 
             <div>
               <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">
-                Quantity
+                Quantity *
               </label>
               <input
                 type="number"
@@ -539,7 +726,7 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology' }
 
             <div>
               <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">
-                Food Instructions
+                Instructions
               </label>
               <input
                 type="text"

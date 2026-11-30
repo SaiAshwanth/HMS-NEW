@@ -29,6 +29,61 @@ import { mapDutyStatus } from '../portals/superadmin/utils/doctorFormValidation.
  * @param {string} timeStr
  * @returns {string} HH:mm
  */
+export const KNOWN_DEPARTMENTS = [
+  { id: 1, name: 'Cardiology' },
+  { id: 2, name: 'Neurology' },
+  { id: 3, name: 'Orthopedics' },
+  { id: 4, name: 'Dermatology' },
+  { id: 5, name: 'Pediatrics' },
+  { id: 6, name: 'Gynecology' },
+  { id: 7, name: 'General Medicine' },
+  { id: 8, name: 'ENT' },
+  { id: 9, name: 'Oncology' },
+  { id: 10, name: 'Emergency Medicine' },
+];
+
+export const DEPARTMENT_NAME_TO_ID = {
+  'cardiology': 1,
+  'neurology': 2,
+  'orthopedics': 3,
+  'dermatology': 4,
+  'pediatrics': 5,
+  'gynecology': 6,
+  'general medicine': 7,
+  'general internal medicine': 7,
+  'internal medicine': 7,
+  'medicine': 7,
+  'ent': 8,
+  'oncology': 9,
+  'medical oncology': 9,
+  'emergency medicine': 10,
+  'trauma & emergency medicine': 10,
+  'emergency': 10,
+};
+
+export const DEPARTMENT_ID_TO_NAME = {
+  1: 'Cardiology',
+  2: 'Neurology',
+  3: 'Orthopedics',
+  4: 'Dermatology',
+  5: 'Pediatrics',
+  6: 'Gynecology',
+  7: 'General Medicine',
+  8: 'ENT',
+  9: 'Oncology',
+  10: 'Emergency Medicine',
+};
+
+export const resolveDepartmentId = (departmentOrSpecialty, fallbackId = 7) => {
+  if (!departmentOrSpecialty) return fallbackId;
+  const num = Number(departmentOrSpecialty);
+  if (!isNaN(num) && num > 0) return num;
+  const clean = String(departmentOrSpecialty).trim().toLowerCase();
+  if (DEPARTMENT_NAME_TO_ID[clean]) return DEPARTMENT_NAME_TO_ID[clean];
+  const found = Object.entries(DEPARTMENT_NAME_TO_ID).find(([key]) => clean === key || clean.includes(key) || key.includes(clean));
+  return found ? found[1] : fallbackId;
+};
+
 export const convertTo24Hour = (timeStr) => {
   if (!timeStr) return '';
   const trimmed = String(timeStr).trim();
@@ -86,7 +141,7 @@ export const extractDoctorApiError = (error, defaultMsg = 'An unexpected error o
   if (!status) {
     if (error?.message === 'Network Error' || error?.code === 'ERR_NETWORK') {
       message =
-        'Network Error: Unable to reach backend server at https://4pcz775c-5000.inc1.devtunnels.ms. Verify the backend server is running and reachable.';
+        'Network Error: Unable to reach backend server';
     } else {
       message = error?.message || defaultMsg;
     }
@@ -257,7 +312,7 @@ export const doctorProfileService = {
    * Body: whole form without username/password
    */
   updateMyDoctorProfile: async (payload) => {
-    const cleanPhone = String(payload.phone || '').replace(/^\+91\s*/, '').trim();
+    const cleanPhone = String(payload.phone || '').replace(/^\+91\s*/, '').replace(/\D/g, '').slice(-10);
 
     let availableDays = payload.availableDays;
     if (typeof availableDays === 'string') {
@@ -271,15 +326,22 @@ export const doctorProfileService = {
     const isCurrentlyWorking = payload.currentlyWorking !== undefined ? Boolean(payload.currentlyWorking) : true;
     const lwd = isCurrentlyWorking ? null : (payload.lastWorkingDate || payload.relievingDate || null);
 
+    const rawDeptId = payload.departmentId ?? payload.DepartmentId ?? payload.departmentID ?? null;
+    const resolvedDeptId =
+      rawDeptId !== null && rawDeptId !== undefined && !isNaN(Number(rawDeptId))
+        ? Number(rawDeptId)
+        : resolveDepartmentId(payload.specialization || payload.specialty || payload.department);
+
     const requestBody = {
       firstName: String(payload.firstName || '').trim(),
-      lastName: payload.lastName ? String(payload.lastName).trim() : null,
+      lastName: payload.lastName && String(payload.lastName).trim() ? String(payload.lastName).trim() : null,
       gender: String(payload.gender || '').trim(),
-      specialization: String(payload.specialization || payload.specialty || '').trim(),
+      departmentId: Number(resolvedDeptId) || 7,
+      specialization: String(payload.specialization || payload.specialty || DEPARTMENT_ID_TO_NAME[resolvedDeptId] || 'General Medicine').trim(),
       yearsOfExperience: Number(payload.yearsOfExperience ?? payload.experience ?? 0),
       qualificationDegree: String(payload.qualificationDegree || payload.qualification || '').trim(),
       phone: cleanPhone,
-      email: String(payload.email || '').trim(),
+      email: String(payload.email || '').trim().toLowerCase(),
       consultationFee: Number(payload.consultationFee || 0),
       availableDays: (Array.isArray(availableDays) ? availableDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']).filter((d) => !['Sun', 'Sunday'].includes(d)),
       opdStartTime: opdStartTime || '09:00',

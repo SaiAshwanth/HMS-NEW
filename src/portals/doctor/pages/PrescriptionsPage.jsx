@@ -51,10 +51,15 @@ export const PrescriptionsPage = () => {
 
   const [search, setSearch] = useState('');
   const [selectedFilter, setSelectedFilter] = useState('All');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [sortOrder, setSortOrder] = useState('newest');
+  const [page, setPage] = useState(1);
   const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'table'
   const [selectedRxForPreview, setSelectedRxForPreview] = useState(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [editingRx, setEditingRx] = useState(null);
+  const [loadingEditId, setLoadingEditId] = useState(null);
 
   // Delete & Cancel Confirmation State with Reason
   const [deleteConfirmId, setDeleteConfirmId] = useState(null);
@@ -63,35 +68,59 @@ export const PrescriptionsPage = () => {
   const [cancelReason, setCancelReason] = useState('Prescription course cancelled by physician');
   const [isActionLoading, setIsActionLoading] = useState(false);
 
-  // Initial load
+  const statusFilterValues = useMemo(() => {
+    const fromApi = Array.isArray(prescriptionOptions?.statuses) && prescriptionOptions.statuses.length > 0
+      ? prescriptionOptions.statuses
+      : ['New', 'Active', 'Refill Due', 'Completed', 'Dispensed', 'Partially Dispensed', 'Cancelled'];
+    return fromApi;
+  }, [prescriptionOptions?.statuses]);
+
+  const buildListParams = (pageOverride = page) => {
+    const params = { page: pageOverride, pageSize: 12, sort: sortOrder };
+    if (search.trim()) params.search = search.trim();
+    if (fromDate) params.fromDate = fromDate;
+    if (toDate) params.toDate = toDate;
+    if (statusFilterValues.includes(selectedFilter)) {
+      params.status = selectedFilter;
+    } else if (selectedFilter !== 'All') {
+      params.category = selectedFilter;
+    }
+    return params;
+  };
+
+  // Initial options load
   useEffect(() => {
     fetchPrescriptionOptions();
-    fetchPrescriptions();
-  }, [fetchPrescriptionOptions, fetchPrescriptions]);
+  }, [fetchPrescriptionOptions]);
 
-  // Debounced server search
+  // Reset to page 1 when search or filter changes
+  useEffect(() => {
+    setPage(1);
+  }, [search, selectedFilter, fromDate, toDate, sortOrder]);
+
+  // Consolidated live fetch with debounce for search/filter/page
   const debounceTimerRef = useRef(null);
+  const isFirstFetchRef = useRef(true);
   useEffect(() => {
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
     }
 
-    debounceTimerRef.current = setTimeout(() => {
-      const params = {};
-      if (search.trim()) params.search = search.trim();
-      if (selectedFilter !== 'All' && selectedFilter !== 'Active' && selectedFilter !== 'Refill Due') {
-        params.category = selectedFilter;
-      }
-      if (selectedFilter === 'Active' || selectedFilter === 'Refill Due') {
-        params.status = selectedFilter;
-      }
-      fetchPrescriptions(params);
-    }, 350);
+    const runFetch = () => {
+      fetchPrescriptions(buildListParams(page));
+    };
 
+    if (isFirstFetchRef.current) {
+      isFirstFetchRef.current = false;
+      runFetch();
+      return undefined;
+    }
+
+    debounceTimerRef.current = setTimeout(runFetch, 300);
     return () => {
       if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
     };
-  }, [search, selectedFilter, fetchPrescriptions]);
+  }, [search, selectedFilter, fromDate, toDate, sortOrder, page, fetchPrescriptions, statusFilterValues]);
 
   // Dynamic filter categories based on API options
   const filterCategories = useMemo(() => {
@@ -105,9 +134,21 @@ export const PrescriptionsPage = () => {
     ];
 
     const baseFilters = [
-      { id: 'All', label: 'All Records', count: prescriptions.length },
-      { id: 'Active', label: 'Active Courses', count: prescriptions.filter((r) => r.status === 'Active' || !r.status).length },
-      { id: 'Refill Due', label: 'Refill Due', count: prescriptions.filter((r) => r.status === 'Refill Due').length },
+      {
+        id: 'All',
+        label: 'All Records',
+        count: prescriptionsMeta?.overallTotal ?? prescriptionsMeta?.summary?.Total ?? prescriptionsMeta?.total ?? prescriptions.length,
+      },
+      ...statusFilterValues.map((st) => ({
+        id: st,
+        label: st,
+        count:
+          st === 'Active' && prescriptionsMeta?.summary?.Active !== undefined && selectedFilter === 'All' && !search && !fromDate && !toDate
+            ? prescriptionsMeta.summary.Active
+            : st === 'Refill Due' && prescriptionsMeta?.summary?.RefillDue !== undefined && selectedFilter === 'All' && !search && !fromDate && !toDate
+            ? prescriptionsMeta.summary.RefillDue
+            : prescriptions.filter((r) => r.status === st).length,
+      })),
     ];
 
     const catFilters = categoriesFromApi.map((cat) => ({
@@ -117,7 +158,7 @@ export const PrescriptionsPage = () => {
     }));
 
     return [...baseFilters, ...catFilters];
-  }, [prescriptions, prescriptionOptions]);
+  }, [prescriptions, prescriptionOptions, prescriptionsMeta, statusFilterValues, selectedFilter, search, fromDate, toDate]);
 
   // KPI Metrics Calculation from Meta or List
   const stats = useMemo(() => {
@@ -142,37 +183,35 @@ export const PrescriptionsPage = () => {
     return { total, active, refillDue, todayCount, totalMeds };
   }, [prescriptions, prescriptionsMeta]);
 
-  // Filtered List (Client-side fast search/filter alongside server search)
+  // Filtered List (Client-side fast filter alongside server query)
   const filteredPrescriptions = useMemo(() => {
     return prescriptions.filter((rx) => {
-      // 1. Status / Category
-      if (selectedFilter === 'Active') {
-        if (rx.status !== 'Active' && rx.status !== undefined) return false;
-      } else if (selectedFilter === 'Refill Due') {
-        if (rx.status !== 'Refill Due') return false;
+      if (statusFilterValues.includes(selectedFilter)) {
+        if (rx.status !== selectedFilter) return false;
       } else if (selectedFilter !== 'All') {
         if (rx.category !== selectedFilter && !rx.speciality?.toLowerCase().includes(selectedFilter.toLowerCase())) {
           return false;
         }
       }
 
-      // 2. Search query
       if (!search.trim()) return true;
-      const q = search.toLowerCase();
+      const q = search.trim().toLowerCase();
       return (
         rx.patientName?.toLowerCase().includes(q) ||
         rx.uhid?.toLowerCase().includes(q) ||
         rx.rxNumber?.toLowerCase().includes(q) ||
         rx.diagnosis?.toLowerCase().includes(q) ||
+        rx.firstThreeDrugNames?.toLowerCase().includes(q) ||
         rx.medicines?.some((m) => m.drugName?.toLowerCase().includes(q))
       );
     });
-  }, [prescriptions, selectedFilter, search]);
+  }, [prescriptions, selectedFilter, search, statusFilterValues]);
 
   // 1-Click Refill Duplication via POST /doctor-prescriptions/{id}/refill
   const handleDuplicateRefill = async (rx) => {
     try {
       await refillPrescription(rx.id);
+      fetchPrescriptions(buildListParams(page)).catch(() => {});
     } catch (err) {
       console.error('Refill failed:', err);
     }
@@ -191,6 +230,19 @@ export const PrescriptionsPage = () => {
     }
   };
 
+  // Edit with full details fetched from GET /doctor-prescriptions/{id} (so MedicineId & full items are loaded)
+  const handleOpenEdit = async (rx) => {
+    setLoadingEditId(rx.id);
+    try {
+      const fullRx = await fetchPrescriptionById(rx.id);
+      setEditingRx(fullRx || rx);
+    } catch {
+      setEditingRx(rx);
+    } finally {
+      setLoadingEditId(null);
+    }
+  };
+
   // Delete Prescription via DELETE /doctor-prescriptions/{id}
   const handleDeleteConfirm = async () => {
     if (!deleteConfirmId) return;
@@ -199,6 +251,9 @@ export const PrescriptionsPage = () => {
       await deletePrescription(deleteConfirmId, deleteReason);
       setDeleteConfirmId(null);
       setDeleteReason('Prescription removed by physician');
+      fetchPrescriptions(buildListParams(page)).catch(() => {});
+    } catch {
+      // Error toast already shown by store
     } finally {
       setIsActionLoading(false);
     }
@@ -212,6 +267,9 @@ export const PrescriptionsPage = () => {
       await cancelPrescription(cancelConfirmId, cancelReason);
       setCancelConfirmId(null);
       setCancelReason('Prescription course cancelled by physician');
+      fetchPrescriptions(buildListParams(page)).catch(() => {});
+    } catch {
+      // Error toast already shown by store
     } finally {
       setIsActionLoading(false);
     }
@@ -247,7 +305,7 @@ export const PrescriptionsPage = () => {
 
         <div className="flex items-center gap-2.5">
           <button
-            onClick={() => fetchPrescriptions()}
+            onClick={() => fetchPrescriptions(buildListParams(page))}
             disabled={prescriptionsLoading}
             className="p-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl transition-colors cursor-pointer border border-slate-200/80"
             title="Refresh Prescriptions"
@@ -363,30 +421,72 @@ export const PrescriptionsPage = () => {
             )}
           </div>
 
-          {/* View Mode Switcher */}
-          <div className="flex items-center gap-1.5 self-end md:self-center bg-slate-100 p-1 rounded-2xl border border-slate-200/80">
-            <button
-              onClick={() => setViewMode('grid')}
-              className={`flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                viewMode === 'grid'
-                  ? 'bg-white text-teal-900 shadow-xs'
-                  : 'text-slate-500 hover:text-slate-900'
-              }`}
+          {/* Date Range, Sort & View Mode Switcher */}
+          <div className="flex flex-wrap items-center gap-2 self-end md:self-center">
+            <div className="flex items-center gap-1.5 text-xs">
+              <input
+                type="date"
+                value={fromDate}
+                onChange={(e) => setFromDate(e.target.value)}
+                title="From Date"
+                className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-[11px] font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-teal-700"
+              />
+              <span className="text-slate-400 text-[10px]">to</span>
+              <input
+                type="date"
+                value={toDate}
+                onChange={(e) => setToDate(e.target.value)}
+                title="To Date"
+                className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-[11px] font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-teal-700"
+              />
+              {(fromDate || toDate) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFromDate('');
+                    setToDate('');
+                  }}
+                  className="text-[10px] font-bold text-slate-500 hover:text-rose-600 px-1.5 cursor-pointer"
+                >
+                  Clear dates
+                </button>
+              )}
+            </div>
+
+            <select
+              value={sortOrder}
+              onChange={(e) => setSortOrder(e.target.value)}
+              title="Sort order"
+              className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-[11px] font-bold text-slate-700 focus:outline-none focus:ring-1 focus:ring-teal-700 cursor-pointer"
             >
-              <LayoutGrid className="w-3.5 h-3.5" />
-              <span>Grid View</span>
-            </button>
-            <button
-              onClick={() => setViewMode('table')}
-              className={`flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                viewMode === 'table'
-                  ? 'bg-white text-teal-900 shadow-xs'
-                  : 'text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              <List className="w-3.5 h-3.5" />
-              <span>Clinical Table</span>
-            </button>
+              <option value="newest">Newest First</option>
+              <option value="oldest">Oldest First</option>
+            </select>
+
+            <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-2xl border border-slate-200/80">
+              <button
+                onClick={() => setViewMode('grid')}
+                className={`flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  viewMode === 'grid'
+                    ? 'bg-white text-teal-900 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span>Grid View</span>
+              </button>
+              <button
+                onClick={() => setViewMode('table')}
+                className={`flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  viewMode === 'table'
+                    ? 'bg-white text-teal-900 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                <List className="w-3.5 h-3.5" />
+                <span>Clinical Table</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -420,6 +520,23 @@ export const PrescriptionsPage = () => {
         </div>
       </div>
 
+      {/* Error Banner */}
+      {prescriptionsError && (
+        <div className="p-4 rounded-2xl border border-rose-200 bg-rose-50 text-rose-900 text-xs flex items-center justify-between gap-3 shadow-2xs">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span className="font-semibold">{prescriptionsError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => fetchPrescriptions(buildListParams(page))}
+            className="px-3 py-1 bg-rose-100 hover:bg-rose-200 text-rose-900 font-bold rounded-lg border border-rose-300 cursor-pointer shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       {/* Main Content Area */}
       {filteredPrescriptions.length === 0 ? (
         <div className="bg-white rounded-3xl p-12 text-center border border-slate-100 shadow-xs space-y-3">
@@ -438,7 +555,10 @@ export const PrescriptionsPage = () => {
             onClick={() => {
               setSearch('');
               setSelectedFilter('All');
-              fetchPrescriptions();
+              setFromDate('');
+              setToDate('');
+              setSortOrder('newest');
+              setPage(1);
             }}
             className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors cursor-pointer"
           >
@@ -450,8 +570,9 @@ export const PrescriptionsPage = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredPrescriptions.map((rx) => {
             const isRefill = rx.status === 'Refill Due';
-            const isCompleted = rx.status === 'Completed';
+            const isCompleted = rx.status === 'Completed' || rx.status === 'Dispensed';
             const isCancelled = rx.status === 'Cancelled';
+            const isDispensed = rx.status === 'Dispensed' || rx.status === 'Partially Dispensed';
 
             return (
               <motion.div
@@ -531,39 +652,50 @@ export const PrescriptionsPage = () => {
                   {/* Prescribed Medicines Box */}
                   <div className="space-y-1.5 mb-3">
                     <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                      <span>Prescribed Drugs ({rx.medicines?.length || 0})</span>
-                      <span className="text-teal-700 font-mono font-semibold">Formulary Verified</span>
+                      <span>Prescribed Drugs ({rx.medicinesCount || rx.medicines?.length || 0})</span>
+                      <span className="text-teal-700 font-mono font-semibold">Database Verified</span>
                     </div>
 
                     <div className="space-y-1.5">
-                      {rx.medicines?.slice(0, 3).map((m, idx) => (
-                        <div
-                          key={idx}
-                          className="p-2.5 bg-slate-50/90 rounded-2xl border border-slate-100 flex items-center justify-between text-xs hover:bg-teal-50/40 transition-colors"
-                        >
-                          <div className="min-w-0 pr-2">
-                            <span className="font-extrabold text-slate-900 block truncate">
-                              {m.drugName}
-                            </span>
-                            <span className="text-[10px] text-slate-500 font-medium">
-                              {m.instructions || m.timing || 'After food'}
-                            </span>
-                          </div>
-                          <div className="text-right shrink-0">
-                            <span className="text-[10px] font-mono font-bold text-teal-800 bg-white px-2 py-0.5 rounded-md border border-slate-200 inline-block">
-                              {m.dosage}
-                            </span>
-                            <span className="text-[10px] text-slate-500 block font-mono mt-0.5">
-                              {m.frequency}
-                            </span>
-                          </div>
+                      {rx.medicines?.length > 0 ? (
+                        <>
+                          {rx.medicines.slice(0, 3).map((m, idx) => (
+                            <div
+                              key={idx}
+                              className="p-2.5 bg-slate-50/90 rounded-2xl border border-slate-100 flex items-center justify-between text-xs hover:bg-teal-50/40 transition-colors"
+                            >
+                              <div className="min-w-0 pr-2">
+                                <span className="font-extrabold text-slate-900 block truncate">
+                                  {m.drugName}
+                                </span>
+                                <span className="text-[10px] text-slate-500 font-medium">
+                                  {m.instructions || m.timing || 'After food'}
+                                </span>
+                              </div>
+                              <div className="text-right shrink-0">
+                                <span className="text-[10px] font-mono font-bold text-teal-800 bg-white px-2 py-0.5 rounded-md border border-slate-200 inline-block">
+                                  {m.dosage}
+                                </span>
+                                <span className="text-[10px] text-slate-500 block font-mono mt-0.5">
+                                  {m.frequency}
+                                </span>
+                              </div>
+                            </div>
+                          ))}
+                          {rx.medicines.length > 3 && (
+                            <p className="text-[11px] text-slate-400 text-center font-bold py-1 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                              +{rx.medicines.length - 3} more prescribed medications
+                            </p>
+                          )}
+                        </>
+                      ) : rx.firstThreeDrugNames ? (
+                        <div className="p-2.5 bg-slate-50/90 rounded-2xl border border-slate-100 text-xs text-slate-700 font-semibold">
+                          {rx.firstThreeDrugNames}
                         </div>
-                      ))}
-
-                      {rx.medicines?.length > 3 && (
-                        <p className="text-[11px] text-slate-400 text-center font-bold py-1 bg-slate-50 rounded-xl border border-dashed border-slate-200">
-                          +{rx.medicines.length - 3} more prescribed medications
-                        </p>
+                      ) : (
+                        <div className="p-2.5 bg-slate-50/60 rounded-2xl border border-dashed border-slate-200 text-[11px] text-slate-400 text-center">
+                          {rx.hasLabs ? 'Diagnostic lab requisition only' : 'Click View & Print for full items'}
+                        </div>
                       )}
                     </div>
                   </div>
@@ -599,9 +731,10 @@ export const PrescriptionsPage = () => {
 
                     {/* Edit */}
                     <button
-                      onClick={() => setEditingRx(rx)}
-                      className="p-1.5 hover:bg-slate-100 text-slate-400 hover:text-slate-800 rounded-xl transition-colors cursor-pointer"
-                      title="Edit Prescription"
+                      onClick={() => handleOpenEdit(rx)}
+                      disabled={loadingEditId === rx.id || isDispensed}
+                      className="p-1.5 hover:bg-slate-100 text-slate-400 hover:text-slate-800 rounded-xl transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      title={isDispensed ? 'Cannot edit after dispensing has started' : 'Edit Prescription'}
                     >
                       <Edit3 className="w-3.5 h-3.5" />
                     </button>
@@ -609,8 +742,9 @@ export const PrescriptionsPage = () => {
                     {/* Cancel */}
                     <button
                       onClick={() => setCancelConfirmId(rx.id)}
-                      className="p-1.5 hover:bg-amber-50 text-slate-400 hover:text-amber-600 rounded-xl transition-colors cursor-pointer"
-                      title="Cancel Prescription Course"
+                      disabled={isCancelled}
+                      className="p-1.5 hover:bg-amber-50 text-slate-400 hover:text-amber-600 rounded-xl transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      title={isCancelled ? 'Already cancelled' : 'Cancel Prescription Course'}
                     >
                       <Ban className="w-3.5 h-3.5" />
                     </button>
@@ -618,8 +752,9 @@ export const PrescriptionsPage = () => {
                     {/* Delete */}
                     <button
                       onClick={() => setDeleteConfirmId(rx.id)}
-                      className="p-1.5 hover:bg-rose-50 text-slate-400 hover:text-rose-600 rounded-xl transition-colors cursor-pointer"
-                      title="Delete Record"
+                      disabled={isDispensed}
+                      className="p-1.5 hover:bg-rose-50 text-slate-400 hover:text-rose-600 rounded-xl transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      title={isDispensed ? 'Cannot delete a Dispensed or Partially Dispensed prescription' : 'Delete Record'}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -657,8 +792,9 @@ export const PrescriptionsPage = () => {
               <tbody className="divide-y divide-slate-100 font-medium">
                 {filteredPrescriptions.map((rx) => {
                   const isRefill = rx.status === 'Refill Due';
-                  const isCompleted = rx.status === 'Completed';
+                  const isCompleted = rx.status === 'Completed' || rx.status === 'Dispensed';
                   const isCancelled = rx.status === 'Cancelled';
+                  const isDispensed = rx.status === 'Dispensed' || rx.status === 'Partially Dispensed';
 
                   return (
                     <tr
@@ -761,23 +897,26 @@ export const PrescriptionsPage = () => {
                             <RotateCcw className="w-3.5 h-3.5" />
                           </button>
                           <button
-                            onClick={() => setEditingRx(rx)}
-                            className="p-1.5 text-slate-400 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-                            title="Edit"
+                            onClick={() => handleOpenEdit(rx)}
+                            disabled={loadingEditId === rx.id || isDispensed}
+                            className="p-1.5 text-slate-400 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                            title={isDispensed ? 'Cannot edit after dispensing has started' : 'Edit'}
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
                           <button
                             onClick={() => setCancelConfirmId(rx.id)}
-                            className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors cursor-pointer"
-                            title="Cancel Prescription"
+                            disabled={isCancelled}
+                            className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                            title={isCancelled ? 'Already cancelled' : 'Cancel Prescription'}
                           >
                             <Ban className="w-3.5 h-3.5" />
                           </button>
                           <button
                             onClick={() => setDeleteConfirmId(rx.id)}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                            title="Delete"
+                            disabled={isDispensed}
+                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                            title={isDispensed ? 'Cannot delete a Dispensed or Partially Dispensed prescription' : 'Delete'}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -788,6 +927,36 @@ export const PrescriptionsPage = () => {
                 })}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* Server Pagination Controls */}
+      {(prescriptionsMeta?.totalPages || 1) > 1 && (
+        <div className="flex items-center justify-between bg-white px-5 py-3 rounded-2xl border border-slate-200/80 shadow-2xs text-xs">
+          <span className="text-slate-500 font-medium">
+            Page <strong className="text-slate-900">{prescriptionsMeta?.page || page}</strong> of{' '}
+            <strong className="text-slate-900">{prescriptionsMeta?.totalPages || 1}</strong> ({prescriptionsMeta?.total ?? prescriptions.length} total)
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={page <= 1 || prescriptionsLoading}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 disabled:opacity-40 font-bold text-slate-700 inline-flex items-center gap-1 cursor-pointer"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+              <span>Previous</span>
+            </button>
+            <button
+              type="button"
+              disabled={page >= (prescriptionsMeta?.totalPages || 1) || prescriptionsLoading}
+              onClick={() => setPage((p) => p + 1)}
+              className="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 disabled:opacity-40 font-bold text-slate-700 inline-flex items-center gap-1 cursor-pointer"
+            >
+              <span>Next</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
       )}
@@ -918,14 +1087,22 @@ export const PrescriptionsPage = () => {
 
       {/* Prescription Create Modal */}
       {isCreateModalOpen && (
-        <PrescriptionFormModal onClose={() => setIsCreateModalOpen(false)} />
+        <PrescriptionFormModal
+          onClose={() => {
+            setIsCreateModalOpen(false);
+            fetchPrescriptions(buildListParams(page)).catch(() => {});
+          }}
+        />
       )}
 
       {/* Prescription Edit Modal */}
       {editingRx && (
         <PrescriptionFormModal
           editPrescription={editingRx}
-          onClose={() => setEditingRx(null)}
+          onClose={() => {
+            setEditingRx(null);
+            fetchPrescriptions(buildListParams(page)).catch(() => {});
+          }}
         />
       )}
     </div>

@@ -38,9 +38,12 @@ export const DEFAULT_PRESCRIPTION_OPTIONS = {
     'Neurology',
   ],
   statuses: [
+    'New',
     'Active',
     'Refill Due',
     'Completed',
+    'Dispensed',
+    'Partially Dispensed',
     'Cancelled',
   ],
   genders: [
@@ -48,6 +51,31 @@ export const DEFAULT_PRESCRIPTION_OPTIONS = {
     'Female',
     'Other',
   ],
+};
+
+/**
+ * Resolves a doctor department / specialty name into one of the allowed prescription categories.
+ */
+export const resolvePrescriptionCategory = (
+  categoryInput,
+  allowedCategories = DEFAULT_PRESCRIPTION_OPTIONS.categories
+) => {
+  const list = Array.isArray(allowedCategories) && allowedCategories.length > 0
+    ? allowedCategories
+    : DEFAULT_PRESCRIPTION_OPTIONS.categories;
+  if (!categoryInput) return list[0] || 'General Medicine';
+  const clean = String(categoryInput).trim().toLowerCase();
+  const exact = list.find((c) => c.toLowerCase() === clean);
+  if (exact) return exact;
+  const partial = list.find(
+    (c) => clean.includes(c.toLowerCase()) || c.toLowerCase().includes(clean)
+  );
+  if (partial) return partial;
+  if (clean.includes('cardio')) return list.find((c) => c.toLowerCase().includes('cardio')) || 'Cardiology';
+  if (clean.includes('diabet') || clean.includes('endocrin')) {
+    return list.find((c) => c.toLowerCase().includes('endocrin') || c.toLowerCase().includes('diabet')) || list[0];
+  }
+  return list.find((c) => c.toLowerCase().includes('general')) || list[0] || 'General Medicine';
 };
 
 /**
@@ -68,31 +96,55 @@ export const generateIdempotencyKey = () => {
  * - 422: A value is not allowed or a required field is missing -> Show message; names the field
  */
 export const extractPrescriptionError = (error, defaultMsg = 'An unexpected error occurred.') => {
-  const status = error?.response?.status;
+  const status = error?.response?.status ?? error?.status;
   const data = error?.response?.data;
   let message = data?.message || data?.Message || error?.message || defaultMsg;
 
-  const fieldErrors = {};
+  const fieldErrors = error?.fieldErrors ? { ...error.fieldErrors } : {};
+  const errorList = [];
   if (Array.isArray(data?.errors)) {
     data.errors.forEach((err) => {
       if (err?.field) {
         fieldErrors[err.field] = err.message;
       }
+      if (err?.message) {
+        errorList.push(err.message);
+      } else if (typeof err === 'string') {
+        errorList.push(err);
+      }
     });
   } else if (data?.errors && typeof data.errors === 'object') {
     Object.entries(data.errors).forEach(([field, msg]) => {
-      fieldErrors[field] = Array.isArray(msg) ? msg.join(', ') : String(msg);
+      const msgStr = Array.isArray(msg) ? msg.join(', ') : String(msg);
+      fieldErrors[field] = msgStr;
+      errorList.push(msgStr);
     });
   }
 
-  if (status === 401) {
+  const allergyWarning = Boolean(
+    data?.data?.allergyWarning ||
+    data?.allergyWarning ||
+    (status === 409 && (message.toLowerCase().includes('allerg') || data?.data?.matchedMedicine))
+  );
+  const matchedMedicine = data?.data?.matchedMedicine || data?.matchedMedicine || '';
+
+  if (status === 400) {
+    message = data?.message || 'Invalid request parameters (e.g. invalid priority, empty order, or inactive medicine).';
+  } else if (status === 401) {
     message = data?.message || 'Your session has expired or token is invalid. Please log in again.';
   } else if (status === 403) {
     message = data?.message || 'Access denied: Prescription belongs to another doctor or insufficient role permission.';
   } else if (status === 404) {
-    message = data?.message || 'Prescription not found.';
+    message = data?.message || 'Prescription or patient record not found.';
+  } else if (status === 409) {
+    if (allergyWarning) {
+      message = data?.message || `Allergy warning: Patient may be allergic to ${matchedMedicine || 'a prescribed medicine'}.`;
+    } else {
+      message = data?.message || 'Action conflict: Prescription cannot be edited or deleted once dispensing has started.';
+    }
   } else if (status === 422) {
-    const errorDetails = Object.values(fieldErrors).join(', ');
+    const uniqueErrors = [...new Set(errorList.length > 0 ? errorList : Object.values(fieldErrors))].filter(Boolean);
+    const errorDetails = uniqueErrors.join(', ');
     message = errorDetails
       ? `Validation error (HTTP 422): ${errorDetails}`
       : (data?.message || 'Validation error: A required field is missing or contains an invalid value.');
@@ -102,6 +154,8 @@ export const extractPrescriptionError = (error, defaultMsg = 'An unexpected erro
     status,
     message,
     fieldErrors,
+    allergyWarning,
+    matchedMedicine,
     raw: data,
   };
 };
@@ -123,62 +177,104 @@ export const normalizePrescription = (raw) => {
   const phone = raw.phone ?? raw.Phone ?? '';
   const category = raw.category ?? raw.Category ?? 'General Medicine';
   const status = raw.status ?? raw.Status ?? 'Active';
+  const priority = raw.priority ?? raw.Priority ?? 'Normal';
 
   // Diagnoses
   let diagnosis = raw.diagnosis ?? raw.Diagnosis ?? '';
   const rawDiagnoses = raw.diagnoses ?? raw.Diagnoses ?? [];
   const diagnoses = Array.isArray(rawDiagnoses)
     ? rawDiagnoses.map((d) => {
-        if (typeof d === 'string') return { diagnosisName: d };
+        if (typeof d === 'string') return { diagnosisName: d, diagnosis: d, icdCode: '' };
         return {
-          diagnosisName: d.diagnosisName || d.name || d.code || '',
+          icdCode: d.IcdCode ?? d.icdCode ?? d.code ?? '',
+          diagnosis: d.DiagnosisName ?? d.diagnosisName ?? d.diagnosis ?? d.name ?? '',
+          diagnosisName: d.DiagnosisName ?? d.diagnosisName ?? d.diagnosis ?? d.name ?? '',
         };
       })
     : [];
 
   if (!diagnosis && diagnoses.length > 0) {
-    diagnosis = diagnoses.map((d) => d.diagnosisName).filter(Boolean).join(', ');
+    diagnosis = diagnoses.map((d) => d.diagnosisName || d.diagnosis).filter(Boolean).join(', ');
   }
 
-  // Medicines
+  // Medicines (handles database column names from GET /doctor-prescriptions/:id)
   const rawMedicines = raw.medicines ?? raw.Medicines ?? [];
   const medicines = Array.isArray(rawMedicines)
-    ? rawMedicines.map((m) => ({
-        drugName: m.drugName ?? m.DrugName ?? m.name ?? '',
-        dosage: m.dosage ?? m.Dosage ?? '',
-        frequency: m.frequency ?? m.Frequency ?? '1-0-0 (Morning)',
-        duration: m.duration ?? m.Duration ?? '5 Days',
-        instructions: m.instructions ?? m.Instructions ?? 'After food',
-        quantity: m.quantity !== undefined && m.quantity !== null ? Number(m.quantity) : 1,
-        route: m.route ?? m.Route ?? 'Oral',
-        timing: m.timing ?? m.Timing ?? '',
-      }))
+    ? rawMedicines.map((m) => {
+        const drugName = m.drugName ?? m.DrugName ?? m.medicine_name ?? m.MedicineName ?? m.name ?? '';
+        const qty = m.prescribed_quantity !== undefined && m.prescribed_quantity !== null
+          ? Number(m.prescribed_quantity)
+          : (m.prescribedQuantity !== undefined && m.prescribedQuantity !== null
+              ? Number(m.prescribedQuantity)
+              : (m.quantity !== undefined && m.quantity !== null ? Number(m.quantity) : 1));
+        const rawMedId = m.MedicineId ?? m.medicineId ?? m.medicine_id ?? m.id ?? null;
+        const parsedMedId = rawMedId !== null && rawMedId !== '' && !isNaN(Number(rawMedId)) ? Number(rawMedId) : null;
+        return {
+          medicineId: parsedMedId,
+          MedicineId: parsedMedId,
+          drugName,
+          name: drugName,
+          genericName: m.generic_name ?? m.GenericName ?? m.genericName ?? '',
+          strength: m.strength ?? m.Strength ?? '',
+          dosageForm: m.dosage_form ?? m.dosageForm ?? m.DosageForm ?? '',
+          dosage: m.dosage ?? m.Dosage ?? '',
+          frequency: m.frequency ?? m.Frequency ?? '1-0-1 (Twice daily)',
+          duration: m.duration ?? m.Duration ?? '5 Days',
+          instructions: m.instructions ?? m.Instructions ?? 'Take after food',
+          quantity: qty,
+          prescribedQuantity: qty,
+          route: m.route ?? m.Route ?? 'Oral',
+          timing: m.timing ?? m.Timing ?? '',
+        };
+      })
     : [];
 
-  // Labs
+  // Labs (handles database column names from GET /doctor-prescriptions/:id)
   const rawLabs = raw.labs ?? raw.Labs ?? [];
   const labs = Array.isArray(rawLabs)
-    ? rawLabs.map((l) => ({
-        labName: l.labName ?? l.LabName ?? l.name ?? (typeof l === 'string' ? l : ''),
-        priority: l.priority ?? l.Priority ?? 'Routine',
-      }))
+    ? rawLabs.map((l) => {
+        const labName = l.LabName ?? l.labName ?? l.diagnosisLab ?? l.DiagnosisLab ?? l.name ?? (typeof l === 'string' ? l : '');
+        return {
+          labTestId: l.LabTestId ?? l.labTestId ?? l.id ?? null,
+          labName,
+          diagnosisLab: labName,
+          priority: l.Priority ?? l.priority ?? 'Routine',
+          testCode: l.TestCode ?? l.testCode ?? '',
+          instructions: l.Instructions ?? l.instructions ?? '',
+        };
+      })
     : [];
 
   // Follow-up
   const followUpDays = raw.followUpDays ?? raw.FollowUpDays ?? null;
   let followUpDate = raw.followUpDate ?? raw.FollowUpDate ?? '';
+  if (followUpDate && typeof followUpDate === 'string' && followUpDate.includes('T')) {
+    followUpDate = followUpDate.split('T')[0];
+  }
+  let followUpText = raw.followUpText ?? raw.FollowUpText ?? '';
   if (!followUpDate && followUpDays) {
     followUpDate = `${followUpDays} Days`;
   }
+  if (!followUpText && followUpDate) {
+    followUpText = followUpDate;
+  }
 
   // Date
-  let date = raw.date ?? raw.Date ?? raw.createdAt ?? raw.CreatedAt ?? '';
+  let date = raw.date ?? raw.Date ?? raw.PrescriptionDate ?? raw.prescriptionDate ?? raw.createdAt ?? raw.CreatedAt ?? '';
   if (date && typeof date === 'string' && date.includes('T')) {
     date = date.split('T')[0];
   }
   if (!date) {
     date = new Date().toISOString().split('T')[0];
   }
+
+  // Summary counts and helpers
+  const medicinesCount = raw.MedicinesCount ?? raw.medicinesCount ?? medicines.length;
+  const firstThreeDrugNames = raw.FirstThreeDrugNames ?? raw.firstThreeDrugNames ?? medicines.slice(0, 3).map((m) => m.drugName).join(', ');
+  const hasLabs = raw.HasLabs !== undefined ? Boolean(raw.HasLabs) : (labs.length > 0 || Boolean(raw.investigations));
+
+  // Audit history if present
+  const audit = Array.isArray(raw.Audit) ? raw.Audit : (Array.isArray(raw.audit) ? raw.audit : []);
 
   return {
     id: String(id),
@@ -193,6 +289,7 @@ export const normalizePrescription = (raw) => {
     phone,
     category,
     status,
+    priority,
     diagnosis,
     diagnoses,
     chiefComplaints: raw.chiefComplaints ?? raw.ChiefComplaints ?? '',
@@ -206,15 +303,28 @@ export const normalizePrescription = (raw) => {
     vitalsBmi: raw.vitalsBmi ?? raw.VitalsBmi ?? '',
     vitalsRbs: raw.vitalsRbs ?? raw.VitalsRbs ?? '',
     generalAdvice: raw.generalAdvice ?? raw.GeneralAdvice ?? raw.advice ?? '',
+    adviceLanguage: raw.adviceLanguage ?? raw.AdviceLanguage ?? 'English',
     investigations: raw.investigations ?? raw.Investigations ?? labs.map((l) => l.labName).join(', '),
     followUpDays,
     followUpDate,
+    followUpText,
     medicines,
     labs,
     date,
-    doctorName: raw.doctorName ?? raw.DoctorName ?? '',
+    dateIssued: date,
+    doctorName: raw.doctorName ?? raw.DoctorName ?? raw.DoctorDisplayName ?? '',
     speciality: raw.speciality ?? raw.Speciality ?? raw.department ?? '',
     amendmentNote: raw.amendmentNote ?? raw.AmendmentNote ?? '',
+    patientBloodGroup: raw.PatientBloodGroup ?? raw.patientBloodGroup ?? '',
+    patientAllergies: raw.PatientAllergies ?? raw.patientAllergies ?? '',
+    doctorDisplayName: raw.DoctorDisplayName ?? raw.doctorDisplayName ?? raw.doctorName ?? '',
+    qualification: raw.qualification ?? raw.Qualification ?? '',
+    registrationNumber: raw.registrationNumber ?? raw.RegistrationNumber ?? '',
+    opdCabin: raw.opdCabin ?? raw.OpdCabin ?? '',
+    medicinesCount,
+    firstThreeDrugNames,
+    hasLabs,
+    audit,
     raw,
   };
 };
@@ -223,22 +333,52 @@ export const normalizePrescription = (raw) => {
  * Prepares the request payload according to the spec:
  * POST /doctor-prescriptions and PUT /doctor-prescriptions/{id}
  */
-export const buildPrescriptionPayload = (data) => {
-  const payload = {
-    patientName: String(data.patientName || '').trim(),
-    category: data.category || 'General Medicine',
-    diagnosis: String(data.diagnosis || '').trim(),
-    generalAdvice: data.generalAdvice || '',
-  };
+export const buildPrescriptionPayload = (data, { isUpdate = false } = {}) => {
+  const payload = {};
 
-  // Optional identifiers
-  if (data.patientId !== undefined && data.patientId !== null && data.patientId !== '') {
-    const num = Number(data.patientId);
-    payload.patientId = isNaN(num) ? data.patientId : num;
+  if (!isUpdate || data.category !== undefined) {
+    payload.category = data.category || 'General Medicine';
   }
-  if (data.appointmentId !== undefined && data.appointmentId !== null && data.appointmentId !== '') {
-    const num = Number(data.appointmentId);
-    payload.appointmentId = isNaN(num) ? data.appointmentId : num;
+  if (!isUpdate || data.priority !== undefined) {
+    payload.priority = data.priority || 'Normal';
+  }
+  if (!isUpdate || data.diagnosis !== undefined) {
+    payload.diagnosis = String(data.diagnosis || '').trim();
+  }
+  if (!isUpdate || data.generalAdvice !== undefined) {
+    payload.generalAdvice = data.generalAdvice || '';
+  }
+  if (!isUpdate || data.adviceLanguage !== undefined) {
+    payload.adviceLanguage = data.adviceLanguage || 'English';
+  }
+
+  if (!isUpdate) {
+    payload.overrideAllergyWarning = Boolean(data.overrideAllergyWarning);
+  } else if (data.overrideAllergyWarning !== undefined) {
+    payload.overrideAllergyWarning = Boolean(data.overrideAllergyWarning);
+  }
+
+  if (data.patientName && String(data.patientName).trim()) {
+    payload.patientName = String(data.patientName).trim();
+  }
+
+  // Optional identifiers (omitted on PUT per API spec: "without patientId, appointmentId, idempotency")
+  if (!isUpdate) {
+    if (data.patientId !== undefined && data.patientId !== null && data.patientId !== '') {
+      const num = Number(data.patientId);
+      if (Number.isInteger(num) && num > 0) {
+        payload.patientId = num;
+      }
+    }
+    if (data.appointmentId !== undefined && data.appointmentId !== null && data.appointmentId !== '') {
+      const num = Number(data.appointmentId);
+      if (Number.isInteger(num) && num > 0) {
+        payload.appointmentId = num;
+      }
+    }
+  }
+  if (data.uhid) {
+    payload.uhid = String(data.uhid).trim();
   }
 
   if (data.age !== undefined && data.age !== null && data.age !== '') {
@@ -251,87 +391,166 @@ export const buildPrescriptionPayload = (data) => {
   if (data.chiefComplaints) payload.chiefComplaints = String(data.chiefComplaints).trim();
   if (data.clinicalObservations) payload.clinicalObservations = String(data.clinicalObservations).trim();
 
-  // Vitals
-  if (data.vitalsBp) payload.vitalsBp = String(data.vitalsBp).trim();
+  // Vitals: clean numbers and formatted BP (e.g. "120/80")
+  if (data.vitalsBp) {
+    const bpMatch = String(data.vitalsBp).match(/(\d+\s*\/\s*\d+)/);
+    payload.vitalsBp = bpMatch ? bpMatch[1].replace(/\s+/g, '') : String(data.vitalsBp).trim();
+  }
   if (data.vitalsPulse !== undefined && data.vitalsPulse !== null && data.vitalsPulse !== '') {
-    payload.vitalsPulse = Number(data.vitalsPulse) || data.vitalsPulse;
+    const pMatch = String(data.vitalsPulse).match(/\d+/);
+    if (pMatch) payload.vitalsPulse = parseInt(pMatch[0], 10);
   }
   if (data.vitalsSpo2 !== undefined && data.vitalsSpo2 !== null && data.vitalsSpo2 !== '') {
-    payload.vitalsSpo2 = Number(data.vitalsSpo2) || data.vitalsSpo2;
+    const sMatch = String(data.vitalsSpo2).match(/\d+/);
+    if (sMatch) payload.vitalsSpo2 = parseInt(sMatch[0], 10);
   }
   if (data.vitalsTemp !== undefined && data.vitalsTemp !== null && data.vitalsTemp !== '') {
-    payload.vitalsTemp = Number(data.vitalsTemp) || data.vitalsTemp;
+    const tMatch = String(data.vitalsTemp).match(/[\d.]+/);
+    if (tMatch) payload.vitalsTemp = parseFloat(tMatch[0]);
   }
   if (data.vitalsWeight !== undefined && data.vitalsWeight !== null && data.vitalsWeight !== '') {
-    payload.vitalsWeight = Number(data.vitalsWeight) || data.vitalsWeight;
+    const wMatch = String(data.vitalsWeight).match(/[\d.]+/);
+    if (wMatch) payload.vitalsWeight = parseFloat(wMatch[0]);
   }
   if (data.vitalsHeight !== undefined && data.vitalsHeight !== null && data.vitalsHeight !== '') {
-    payload.vitalsHeight = Number(data.vitalsHeight) || data.vitalsHeight;
+    const hMatch = String(data.vitalsHeight).match(/[\d.]+/);
+    if (hMatch) payload.vitalsHeight = parseFloat(hMatch[0]);
   }
   if (data.vitalsBmi !== undefined && data.vitalsBmi !== null && data.vitalsBmi !== '') {
-    payload.vitalsBmi = Number(data.vitalsBmi) || data.vitalsBmi;
+    const bMatch = String(data.vitalsBmi).match(/[\d.]+/);
+    if (bMatch) payload.vitalsBmi = parseFloat(bMatch[0]);
   }
   if (data.vitalsRbs !== undefined && data.vitalsRbs !== null && data.vitalsRbs !== '') {
-    payload.vitalsRbs = Number(data.vitalsRbs) || data.vitalsRbs;
+    const rMatch = String(data.vitalsRbs).match(/\d+/);
+    if (rMatch) payload.vitalsRbs = parseInt(rMatch[0], 10);
   }
 
-  // Follow-up days (numeric)
+  // Follow-up
   if (data.followUpDays !== undefined && data.followUpDays !== null && data.followUpDays !== '') {
     payload.followUpDays = Number(data.followUpDays);
   } else if (data.followUpDate) {
-    const match = String(data.followUpDate).match(/\d+/);
-    if (match) payload.followUpDays = parseInt(match[0], 10);
+    const rawStr = String(data.followUpDate).trim();
+    const match = rawStr.match(/\d+/);
+    if (match && !/^\d{4}-\d{2}-\d{2}/.test(rawStr) && !/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(rawStr)) {
+      const count = parseInt(match[0], 10);
+      payload.followUpDays = /week/i.test(rawStr) ? count * 7 : /month/i.test(rawStr) ? count * 30 : count;
+    }
+  }
+  if (data.followUpText) payload.followUpText = String(data.followUpText).trim();
+  if (data.followUpDate) {
+    let dateStr = String(data.followUpDate).trim();
+    if (dateStr.includes('T') && /^\d{4}-\d{2}-\d{2}T/.test(dateStr)) {
+      dateStr = dateStr.split('T')[0];
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(dateStr)) {
+      payload.followUpDate = dateStr;
+    } else if (!payload.followUpText) {
+      payload.followUpText = dateStr;
+    }
   }
 
-  // Medicines (drugName required)
+  // Medicines (database requires valid MedicineId for every item; quantity is prescribedQuantity)
   if (Array.isArray(data.medicines)) {
+    const missingIdLabels = [];
     payload.medicines = data.medicines
-      .map((m) => {
-        const drugName = (m.drugName || m.name || '').trim();
-        if (!drugName) return null;
+      .map((m, idx) => {
+        const displayLabel =
+          (m.drugName || m.name || m.medicine_name || '').trim() || `Medicine #${idx + 1}`;
+        const rawMedId = m.MedicineId ?? m.medicineId ?? m.medicine_id ?? m.id;
+        const numMedId =
+          rawMedId !== undefined && rawMedId !== null && rawMedId !== ''
+            ? Number(rawMedId)
+            : NaN;
+
+        if (!Number.isInteger(numMedId) || numMedId <= 0 || numMedId > 2147483647) {
+          missingIdLabels.push(displayLabel);
+          return null;
+        }
+
+        const rawQty =
+          m.prescribedQuantity !== undefined && m.prescribedQuantity !== null && m.prescribedQuantity !== ''
+            ? Number(m.prescribedQuantity)
+            : (m.quantity !== undefined && m.quantity !== null && m.quantity !== ''
+                ? Number(m.quantity)
+                : 5);
+        const qty = Number.isFinite(rawQty) && rawQty > 0 ? Math.floor(rawQty) : 5;
+
         return {
-          drugName,
-          dosage: m.dosage || '',
-          frequency: m.frequency || '1-0-0 (Morning)',
-          duration: m.duration || '5 Days',
-          instructions: m.instructions || 'After food',
-          quantity: m.quantity !== undefined && m.quantity !== null && m.quantity !== '' ? Number(m.quantity) : 5,
+          medicineId: numMedId,
+          dosage: String(m.dosage || '1 tablet').trim(),
+          frequency: String(m.frequency || '1-0-1').trim(),
+          duration: String(m.duration || '5 Days').trim(),
+          instructions: String(m.instructions || 'Take after food').trim(),
+          prescribedQuantity: qty,
         };
       })
       .filter(Boolean);
+
+    if (missingIdLabels.length > 0) {
+      const err = new Error(
+        `MedicineId is required for every medicine (${missingIdLabels.join(', ')}). Please pick each medicine from the medicine search dropdown.`
+      );
+      err.status = 422;
+      err.fieldErrors = { medicines: err.message };
+      throw err;
+    }
   } else {
     payload.medicines = [];
   }
 
-  // Labs (labName required)
+  // Labs (diagnosisLab required by backend; priority is Routine | Urgent | STAT)
   if (Array.isArray(data.labs) && data.labs.length > 0) {
     payload.labs = data.labs
       .map((l) => {
-        const labName = (l.labName || l.name || (typeof l === 'string' ? l : '')).trim();
+        const labName = (l.diagnosisLab || l.labName || l.name || (typeof l === 'string' ? l : '')).trim();
         if (!labName) return null;
-        return {
-          labName,
-          priority: l.priority || 'Routine',
+        const rawPriority = String(l.priority || 'Routine').trim();
+        const normalizedPriority = /^stat/i.test(rawPriority)
+          ? 'STAT'
+          : /^urgent/i.test(rawPriority)
+            ? 'Urgent'
+            : 'Routine';
+        const item = {
+          priority: normalizedPriority,
+          diagnosisLab: labName,
+          testCode: l.testCode || l.code || '',
+          instructions: l.instructions || 'Collect blood sample',
         };
+        const rawLabId = l.labTestId ?? l.LabTestId ?? l.id;
+        if (rawLabId !== undefined && rawLabId !== null && rawLabId !== '') {
+          const numLabId = Number(rawLabId);
+          if (Number.isInteger(numLabId) && numLabId > 0 && numLabId <= 2147483647) {
+            item.labTestId = numLabId;
+          }
+        }
+        return item;
       })
       .filter(Boolean);
-  } else if (data.investigations) {
+  } else if (data.investigations && String(data.investigations).trim()) {
     payload.labs = String(data.investigations)
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean)
-      .map((name) => ({ labName: name, priority: 'Routine' }));
+      .map((name) => ({
+        priority: 'Routine',
+        diagnosisLab: name,
+        testCode: '',
+        instructions: 'Collect blood sample',
+      }));
   } else {
     payload.labs = [];
   }
 
-  // Diagnoses (diagnosisName required)
+  // Diagnoses (diagnosis required by backend)
   if (Array.isArray(data.diagnoses) && data.diagnoses.length > 0) {
     payload.diagnoses = data.diagnoses
       .map((d) => {
-        const diagnosisName = (d.diagnosisName || d.name || d.code || (typeof d === 'string' ? d : '')).trim();
-        if (!diagnosisName) return null;
-        return { diagnosisName };
+        const diagText = (d.diagnosis || d.diagnosisName || d.name || d.code || (typeof d === 'string' ? d : '')).trim();
+        if (!diagText) return null;
+        return {
+          icdCode: d.icdCode || d.code || '',
+          diagnosis: diagText,
+        };
       })
       .filter(Boolean);
   } else if (data.diagnosis) {
@@ -339,13 +558,16 @@ export const buildPrescriptionPayload = (data) => {
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean)
-      .map((name) => ({ diagnosisName: name }));
+      .map((name) => ({
+        icdCode: '',
+        diagnosis: name,
+      }));
   } else {
     payload.diagnoses = [];
   }
 
   // Edit fields
-  if (data.status) payload.status = data.status;
+  if (isUpdate && data.status) payload.status = data.status;
   if (data.amendmentNote) payload.amendmentNote = String(data.amendmentNote).trim();
 
   return payload;
@@ -439,6 +661,7 @@ export const prescriptionService = {
         data: list,
         meta: {
           total: meta.total ?? list.length,
+          overallTotal: meta.overallTotal ?? meta.OverallTotal ?? meta.total ?? list.length,
           page: meta.page ?? 1,
           pageSize: meta.pageSize ?? 10,
           totalPages: meta.totalPages ?? 1,
@@ -491,17 +714,24 @@ export const prescriptionService = {
 
       const res = response.data;
       const returnedData = res?.data || res;
+      const displayMedicines =
+        returnedData?.Medicines ||
+        returnedData?.medicines ||
+        (Array.isArray(prescriptionData.medicines) ? prescriptionData.medicines : payload.medicines);
       const normalized = normalizePrescription({
         ...payload,
+        medicines: displayMedicines,
         ...returnedData,
         id: returnedData?.PrescriptionId || returnedData?.id || payload.id,
         rxNumber: returnedData?.RxNumber || returnedData?.rxNumber,
         uhid: returnedData?.UHID || returnedData?.uhid || prescriptionData.uhid,
+        status: returnedData?.Status ?? returnedData?.status ?? 'New',
       });
 
       return {
         success: true,
         data: normalized,
+        alreadyCreated: Boolean(returnedData?.AlreadyCreated ?? returnedData?.alreadyCreated),
         message: res?.message || 'Prescription created successfully.',
         raw: res,
       };
@@ -513,19 +743,23 @@ export const prescriptionService = {
 
   /**
    * 5. PUT /doctor-prescriptions/{id}
-   * Same body as create plus status and amendmentNote.
+   * Same body as create (without patientId, appointmentId, idempotency) plus status and amendmentNote.
    */
   updatePrescription: async (id, prescriptionData) => {
     if (!id) throw new Error('Prescription ID is required to update.');
     try {
-      const payload = buildPrescriptionPayload(prescriptionData);
+      const payload = buildPrescriptionPayload(prescriptionData, { isUpdate: true });
       const response = await axiosInstance.put(`/doctor-prescriptions/${encodeURIComponent(id)}`, payload);
       const res = response.data;
       const returnedData = res?.data || res;
+      const displayMedicines =
+        returnedData?.Medicines ||
+        returnedData?.medicines ||
+        (Array.isArray(prescriptionData.medicines) ? prescriptionData.medicines : payload.medicines);
 
       return {
         success: true,
-        data: normalizePrescription({ ...payload, ...returnedData, id }),
+        data: normalizePrescription({ ...payload, medicines: displayMedicines, ...returnedData, id }),
         message: res?.message || 'Prescription updated successfully.',
         raw: res,
       };
@@ -615,10 +849,50 @@ export const prescriptionService = {
         params: { category },
       });
       const res = response.data;
-      const presets = res?.data || res || [];
+      const rawPresets = res?.data || res || [];
+      const presets = Array.isArray(rawPresets)
+        ? rawPresets.map((p, idx) => ({
+            id: p.id || p.PresetId || `preset-${idx}`,
+            title: p.title || p.Title || p.category || category,
+            category: p.category || p.Category || category,
+            chiefComplaints: p.ChiefComplaints || p.chiefComplaints || '',
+            generalAdvice: p.GeneralAdvice || p.generalAdvice || '',
+            diagnoses: Array.isArray(p.Diagnoses || p.diagnoses)
+              ? (p.Diagnoses || p.diagnoses).map((d) => ({
+                  icdCode: d.IcdCode || d.icdCode || d.code || '',
+                  diagnosis: d.Diagnosis || d.diagnosis || d.DiagnosisName || d.diagnosisName || d.name || '',
+                  diagnosisName: d.DiagnosisName || d.diagnosisName || d.Diagnosis || d.diagnosis || d.name || '',
+                }))
+              : [],
+            medicines: Array.isArray(p.Medicines || p.medicines || p.drugs)
+              ? (p.Medicines || p.medicines || p.drugs)
+                  .map((m) => {
+                    const rawId = m.MedicineId ?? m.medicineId ?? m.medicine_id ?? m.id;
+                    const numId = rawId !== undefined && rawId !== null && rawId !== '' ? Number(rawId) : null;
+                    if (!Number.isInteger(numId) || numId <= 0) return null;
+                    const medName = m.MedicineName ?? m.medicine_name ?? m.drugName ?? m.name ?? '';
+                    const qty = m.prescribed_quantity ?? m.prescribedQuantity ?? m.quantity ?? 10;
+                    return {
+                      MedicineId: numId,
+                      medicineId: numId,
+                      drugName: medName,
+                      name: medName,
+                      dosage: m.dosage ?? m.Dosage ?? m.strength ?? m.Strength ?? '1 tablet',
+                      frequency: m.frequency ?? m.Frequency ?? '1-0-1 (Twice daily)',
+                      duration: m.duration ?? m.Duration ?? '5 Days',
+                      instructions: m.instructions ?? m.Instructions ?? 'Take after food',
+                      prescribedQuantity: qty,
+                      quantity: qty,
+                    };
+                  })
+                  .filter(Boolean)
+              : [],
+          }))
+        : [];
+
       return {
         success: true,
-        data: Array.isArray(presets) ? presets : [],
+        data: presets,
         raw: res,
       };
     } catch (err) {
@@ -632,27 +906,52 @@ export const prescriptionService = {
   },
 
   /**
-   * 10. GET /doctor-prescriptions/medicines?q=tel&limit=10
-   * For the drug-name autocomplete.
+   * 10. GET /doctor-prescriptions/medicines?q=para&limit=20&category=&inStockOnly=true
+   * For the drug-name autocomplete. Returns database medicines with real MedicineId.
    */
-  searchMedicines: async (query = '', limit = 10) => {
+  searchMedicines: async (query = '', limit = 15, options = {}) => {
     const q = String(query || '').trim();
-    if (!q) return [];
+    if (!q || q.length < 2) return [];
     try {
-      const response = await axiosInstance.get('/doctor-prescriptions/medicines', {
-        params: { q, limit },
-      });
+      const params = {
+        q,
+        limit: Math.min(Math.max(Number(limit) || 15, 1), 50),
+      };
+      if (options?.category) params.category = options.category;
+      if (options?.inStockOnly !== undefined) params.inStockOnly = options.inStockOnly;
+
+      const response = await axiosInstance.get('/doctor-prescriptions/medicines', { params });
       const res = response.data;
       const items = res?.data || res || [];
       if (Array.isArray(items)) {
-        return items.map((item) => {
-          if (typeof item === 'string') return { name: item, drugName: item };
-          return {
-            ...item,
-            name: item.name || item.drugName || '',
-            drugName: item.drugName || item.name || '',
-          };
-        });
+        return items
+          .map((item) => {
+            if (!item || typeof item !== 'object') return null;
+            const rawId = item.MedicineId ?? item.medicineId ?? item.medicine_id ?? item.id;
+            const numId = rawId !== undefined && rawId !== null && rawId !== '' ? Number(rawId) : NaN;
+            if (!Number.isInteger(numId) || numId <= 0) return null;
+
+            const name = item.MedicineName ?? item.medicineName ?? item.medicine_name ?? item.drugName ?? item.name ?? '';
+            const strength = item.Strength ?? item.strength ?? '';
+            const dosageForm = item.DosageForm ?? item.dosageForm ?? item.dosage_form ?? '';
+            return {
+              ...item,
+              MedicineId: numId,
+              medicineId: numId,
+              id: numId,
+              drugName: name,
+              name,
+              genericName: item.GenericName ?? item.genericName ?? item.generic_name ?? '',
+              strength,
+              dosage: item.dosage ?? item.Dosage ?? strength ?? '',
+              dosageForm,
+              unit: item.Unit ?? item.unit ?? '',
+              categoryName: item.CategoryName ?? item.categoryName ?? '',
+              availableStock: Number(item.AvailableStock ?? item.availableStock ?? 0),
+              isActive: item.IsActive !== undefined ? Boolean(item.IsActive) : true,
+            };
+          })
+          .filter(Boolean);
       }
       return [];
     } catch (err) {

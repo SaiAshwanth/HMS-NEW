@@ -30,7 +30,7 @@ export const CancelBookingModal = ({
 
   if (!isOpen || !event) return null;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setIsSubmitting(true);
     const reasonText = selectedReason === 'Other reason' && customNotes.trim()
@@ -38,10 +38,10 @@ export const CancelBookingModal = ({
       : (customNotes.trim() ? `${selectedReason} - ${customNotes.trim()}` : selectedReason);
 
     try {
-      onConfirmCancel(event.id, reasonText);
+      await onConfirmCancel(event.id, reasonText);
+      onClose();
     } finally {
       setIsSubmitting(false);
-      onClose();
     }
   };
 

@@ -49,7 +49,9 @@ export const SchedulePage = ({
     activeDoctor,
     setActiveTab,
     appointments,
+    appointmentsByDate = {},
     fetchAppointments,
+    fetchAppointmentsForDates,
     loadingAppointments,
     cancelAppointment,
     updateAppointmentStatus,
@@ -166,12 +168,31 @@ export const SchedulePage = ({
   // Reminders Popover & Bell state
   const [isRemindersOpen, setIsRemindersOpen] = useState(false);
 
-  // Date-wise live appointments fetch: triggered whenever the selected date or active doctor changes
+  // Date-wise live appointments fetch: triggered whenever selected date, viewMode, or active doctor changes
   useEffect(() => {
     if (fetchAppointments && currentDate) {
       fetchAppointments(currentDate);
     }
-  }, [currentDate, fetchAppointments, activeDoctor]);
+    if (fetchAppointmentsForDates && currentDate && (viewMode === 'week' || viewMode === 'month')) {
+      const datesToFetch = [];
+      if (viewMode === 'week') {
+        const curr = new Date(currentDate);
+        const day = curr.getDay();
+        for (let i = 0; i < 7; i += 1) {
+          const d = new Date(curr);
+          d.setDate(curr.getDate() - day + i);
+          datesToFetch.push(formatIsoDate(d));
+        }
+      } else {
+        for (let offset = -7; offset <= 7; offset += 1) {
+          const d = new Date(currentDate);
+          d.setDate(currentDate.getDate() + offset);
+          datesToFetch.push(formatIsoDate(d));
+        }
+      }
+      fetchAppointmentsForDates(datesToFetch);
+    }
+  }, [currentDate, viewMode, fetchAppointments, fetchAppointmentsForDates, activeDoctor]);
 
   const currentDateIso = useMemo(() => formatIsoDate(currentDate), [currentDate]);
 
@@ -197,9 +218,25 @@ export const SchedulePage = ({
 
   // Transform dynamic appointments from GET /doctor-appointments into calendar events
   const dynamicAppointmentEvents = useMemo(() => {
+    if (viewMode === 'week' || viewMode === 'month') {
+      const byId = new Map();
+      Object.values(appointmentsByDate || {}).forEach((list) => {
+        if (Array.isArray(list)) {
+          list.forEach((apt) => {
+            if (apt?.id != null) byId.set(String(apt.id), apt);
+          });
+        }
+      });
+      if (Array.isArray(appointments)) {
+        appointments.forEach((apt) => {
+          if (apt?.id != null) byId.set(String(apt.id), apt);
+        });
+      }
+      return Array.from(byId.values()).map(appointmentToScheduleEvent).filter(Boolean);
+    }
     if (!Array.isArray(appointments) || appointments.length === 0) return [];
     return appointments.map(appointmentToScheduleEvent).filter(Boolean);
-  }, [appointments]);
+  }, [appointments, appointmentsByDate, viewMode]);
 
   // Combined events: Live appointments for the selected date take full precedence.
   // Custom non-mock events (e.g. user-created meetings) are retained, but NEVER mock appointments.
@@ -328,7 +365,37 @@ export const SchedulePage = ({
     addToast(`New booking added: ${newEvent.title}`, 'success');
   };
 
-  const handleUpdateEvent = (id, fields) => {
+  const findAppointmentForEvent = (evOrPatId) => {
+    const allApts = [
+      ...(Array.isArray(appointments) ? appointments : []),
+      ...Object.values(appointmentsByDate || {}).flat(),
+    ];
+    if (evOrPatId && typeof evOrPatId === 'object') {
+      return (
+        allApts.find((a) => String(a.id) === String(evOrPatId.appointmentId)) ||
+        allApts.find((a) => String(a.patientId || a.PatientId) === String(evOrPatId.patientId)) ||
+        null
+      );
+    }
+    return (
+      allApts.find((a) => String(a.patientId || a.PatientId || a.id) === String(evOrPatId)) ||
+      null
+    );
+  };
+
+  const handleUpdateEvent = async (id, fields) => {
+    const targetEvent = allDoctorEvents.find((e) => e.id === id);
+    if (fields.status && targetEvent?.isAppointment && targetEvent?.appointmentId && updateAppointmentStatus) {
+      try {
+        await updateAppointmentStatus(targetEvent.appointmentId, fields.status);
+        setEvents((prev) =>
+          prev.map((e) => (e.id === id ? { ...e, ...fields } : e))
+        );
+      } catch {
+        // Error toast already handled by store
+      }
+      return;
+    }
     setEvents((prev) =>
       prev.map((e) => (e.id === id ? { ...e, ...fields } : e))
     );
@@ -353,17 +420,33 @@ export const SchedulePage = ({
     setCancelBookingTarget(event);
   };
 
-  const handleConfirmCancelBooking = (eventId, reason) => {
+  const handleConfirmCancelBooking = async (eventId, reason) => {
+    const targetEvent =
+      allDoctorEvents.find((e) => e.id === eventId) || cancelBookingTarget;
+    const apiTargetId =
+      targetEvent?.isAppointment && targetEvent?.appointmentId
+        ? targetEvent.appointmentId
+        : eventId;
+
+    if (targetEvent?.isAppointment) {
+      try {
+        if (cancelAppointment) {
+          await cancelAppointment(apiTargetId, reason);
+        } else if (updateAppointmentStatus) {
+          await updateAppointmentStatus(apiTargetId, 'Cancelled');
+        }
+      } catch {
+        return;
+      }
+    }
+
     setEvents((prev) =>
       prev.map((e) => (e.id === eventId ? { ...e, status: 'Cancelled', cancellationReason: reason } : e))
     );
-    if (cancelAppointment) {
-      cancelAppointment(eventId, reason);
-    } else if (updateAppointmentStatus) {
-      updateAppointmentStatus(eventId, 'Cancelled');
+    if (!targetEvent?.isAppointment) {
+      const targetTitle = cancelBookingTarget?.patientName || cancelBookingTarget?.title || 'Appointment';
+      addToast(`Booking for "${targetTitle}" has been cancelled successfully`, 'info');
     }
-    const targetTitle = cancelBookingTarget?.patientName || cancelBookingTarget?.title || 'Appointment';
-    addToast(`Booking for "${targetTitle}" has been cancelled successfully`, 'info');
     setCancelBookingTarget(null);
   };
 
@@ -547,7 +630,19 @@ export const SchedulePage = ({
                 </div>
               </div>
               <div>
-                <div className="text-base font-black text-slate-900">4h</div>
+                <div className="text-base font-black text-slate-900">
+                  {(() => {
+                    const start = activeDoctor?.opdStartTime || '09:00';
+                    const end = activeDoctor?.opdEndTime || '14:00';
+                    const [sh, sm] = String(start).split(':').map(Number);
+                    const [eh, em] = String(end).split(':').map(Number);
+                    const mins = (eh * 60 + (em || 0)) - (sh * 60 + (sm || 0));
+                    if (!Number.isFinite(mins) || mins <= 0) return '—';
+                    const h = Math.floor(mins / 60);
+                    const m = mins % 60;
+                    return m > 0 ? `${h}h ${m}m` : `${h}h`;
+                  })()}
+                </div>
                 <div className="text-[11px] text-slate-400 font-medium mt-0.5">
                   Available
                 </div>
@@ -878,7 +973,7 @@ export const SchedulePage = ({
                                         onClick={(e) => {
                                           e.stopPropagation();
                                           setOpenCardMenuId(null);
-                                          startConsultationForPatient(ev.patientId);
+                                          startConsultationForPatient(ev.patientId, findAppointmentForEvent(ev));
                                         }}
                                         className="w-full px-3 py-1.5 text-left text-emerald-700 hover:bg-emerald-50 flex items-center gap-2 cursor-pointer"
                                       >
@@ -1094,8 +1189,9 @@ export const SchedulePage = ({
           handleCancelEvent(ev);
         }}
         onStartConsultation={(patId) => {
+          const ev = activeEventDrawer;
           setActiveEventDrawer(null);
-          startConsultationForPatient(patId);
+          startConsultationForPatient(patId, findAppointmentForEvent(ev || patId));
         }}
       />
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useDoctorStore } from '../stores/useDoctorStore';
 import { LabReportViewerModal } from '../components/emr/LabReportViewerModal';
@@ -22,14 +22,26 @@ import {
   Droplet,
   ShieldCheck,
   FileCheck,
+  Pill,
 } from 'lucide-react';
 
 export const MedicalRecordsPage = () => {
-  const { emrRecords, activeDoctor } = useDoctorStore();
+  const {
+    emrRecords,
+    activeDoctor,
+    prescriptions = [],
+    fetchPrescriptions,
+  } = useDoctorStore();
 
   const [selectedRecordId, setSelectedRecordId] = useState(emrRecords[0]?.id || 'emr-01');
   const [search, setSearch] = useState('');
-  const [activeSubTab, setActiveSubTab] = useState('timeline'); // 'timeline', 'labs', 'imaging'
+  const [activeSubTab, setActiveSubTab] = useState('timeline'); // 'timeline', 'labs', 'imaging', 'prescriptions'
+
+  useEffect(() => {
+    if (fetchPrescriptions) {
+      fetchPrescriptions({ page: 1, pageSize: 20 }).catch(() => {});
+    }
+  }, [fetchPrescriptions]);
 
   // Modals
   const [activeReportForModal, setActiveReportForModal] = useState(null);
@@ -39,12 +51,30 @@ export const MedicalRecordsPage = () => {
     emrRecords.find((r) => r.id === selectedRecordId) || emrRecords[0];
 
   const filteredRecords = emrRecords.filter((r) => {
-    const q = search.toLowerCase();
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
     return (
-      r.patientName.toLowerCase().includes(q) ||
-      r.uhid.toLowerCase().includes(q)
+      (r.patientName || '').toLowerCase().includes(q) ||
+      (r.uhid || '').toLowerCase().includes(q)
     );
   });
+
+  const patientPrescriptions = useMemo(() => {
+    if (!activeRecord || !Array.isArray(prescriptions)) return [];
+    const targetUhid = String(activeRecord.uhid || '').trim().toLowerCase();
+    const targetName = String(activeRecord.patientName || '').trim().toLowerCase();
+    const targetPid = String(activeRecord.patientId || '').trim().toLowerCase();
+    return prescriptions.filter((rx) => {
+      const rxUhid = String(rx.uhid || '').trim().toLowerCase();
+      const rxName = String(rx.patientName || '').trim().toLowerCase();
+      const rxPid = String(rx.patientId || '').trim().toLowerCase();
+      return (
+        (targetUhid && rxUhid && targetUhid === rxUhid) ||
+        (targetPid && rxPid && targetPid === rxPid) ||
+        (targetName && rxName && targetName === rxName)
+      );
+    });
+  }, [activeRecord, prescriptions]);
 
   const getInitials = (name) => {
     if (!name) return 'PT';
@@ -295,6 +325,12 @@ export const MedicalRecordsPage = () => {
                         label: 'Imaging & Scans',
                         icon: ImageIcon,
                         count: activeRecord.imagingReports?.length || 0,
+                      },
+                      {
+                        id: 'prescriptions',
+                        label: 'Prescriptions',
+                        icon: Pill,
+                        count: patientPrescriptions.length,
                       },
                     ].map((tab) => {
                       const isActive = activeSubTab === tab.id;
@@ -570,6 +606,69 @@ export const MedicalRecordsPage = () => {
                         >
                           Inspect Scan
                         </button>
+                      </div>
+                    ))
+                  )}
+                </motion.div>
+              )}
+
+              {/* Sub-tab 4: Live Patient Prescriptions */}
+              {activeSubTab === 'prescriptions' && (
+                <motion.div
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.25 }}
+                  className="space-y-3.5"
+                >
+                  {patientPrescriptions.length === 0 ? (
+                    <div className="bg-white rounded-3xl p-12 text-center border border-slate-200/80 shadow-2xs text-xs text-slate-400">
+                      No API prescriptions found matching {activeRecord.patientName} ({activeRecord.uhid}).
+                    </div>
+                  ) : (
+                    patientPrescriptions.map((rx) => (
+                      <div
+                        key={rx.id || rx.rxNumber}
+                        className="bg-white rounded-3xl p-5 border border-slate-200/90 hover:border-emerald-300 transition-all shadow-[0_2px_12px_rgba(0,0,0,0.03)] space-y-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-xs font-black text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-lg">
+                              {rx.rxNumber || `RX-${rx.id}`}
+                            </span>
+                            <span className="text-xs font-bold text-slate-800">
+                              {rx.diagnosis || 'General Consultation'}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 text-[11px] text-slate-500">
+                            <span>{rx.date || rx.dateIssued || '—'}</span>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              {rx.status || 'Active'}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {(rx.medicines || []).length > 0 ? (
+                            rx.medicines.map((med, mIdx) => (
+                              <div
+                                key={med.id || med.medicineId || mIdx}
+                                className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs"
+                              >
+                                <div className="font-bold text-slate-900">
+                                  {med.drugName || `Medicine #${med.medicineId}`}
+                                </div>
+                                <div className="text-[11px] text-slate-600 mt-0.5">
+                                  {[med.dosage, med.frequency, med.duration].filter(Boolean).join(' • ')}
+                                  {(med.prescribedQuantity || med.quantity) ? ` (Qty: ${med.prescribedQuantity || med.quantity})` : ''}
+                                </div>
+                              </div>
+                            ))
+                          ) : (
+                            <p className="text-xs text-slate-500 italic">
+                              {rx.firstThreeDrugNames || 'Medication details available on Rx view'}
+                            </p>
+                          )}
+                        </div>
                       </div>
                     ))
                   )}

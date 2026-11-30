@@ -1,6 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useDoctorStore } from '../../stores/useDoctorStore';
+import {
+  generateIdempotencyKey,
+  resolvePrescriptionCategory,
+} from '../../../../services/prescriptionService';
 import { RxQuickAdd } from '../consultation/RxQuickAdd';
 import {
   Pill,
@@ -17,6 +21,7 @@ import {
   Clock,
   ShieldCheck,
   AlertCircle,
+  AlertTriangle,
   Hash,
   ChevronDown,
   ChevronUp,
@@ -27,18 +32,25 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
   const {
     createPrescription,
     updatePrescription,
+    updateAppointmentStatus,
     appointments,
+    fetchAppointments,
     activeDoctor,
     prescriptionOptions,
     fetchPrescriptionOptions,
   } = useDoctorStore();
 
   const isEdit = Boolean(editPrescription);
+  const [idempotencyKey, setIdempotencyKey] = useState(() => generateIdempotencyKey());
+  const [allergyAlert, setAllergyAlert] = useState(null);
 
-  // Fetch prescription options if not loaded
+  // Fetch prescription options and queue appointments if not loaded
   useEffect(() => {
     fetchPrescriptionOptions();
-  }, [fetchPrescriptionOptions]);
+    if (!appointments || appointments.length === 0) {
+      fetchAppointments().catch(() => {});
+    }
+  }, [fetchPrescriptionOptions, fetchAppointments]);
 
   // Patient Fields
   const [patientId, setPatientId] = useState(
@@ -51,7 +63,7 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
     editPrescription?.patientName || defaultPatient?.patientName || ''
   );
   const [uhid, setUhid] = useState(
-    editPrescription?.uhid || defaultPatient?.uhid || `LH-2026-${Math.floor(1000 + Math.random() * 9000)}`
+    editPrescription?.uhid || defaultPatient?.uhid || ''
   );
   const [age, setAge] = useState(
     editPrescription?.age || defaultPatient?.age || 45
@@ -60,7 +72,7 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
     editPrescription?.gender || defaultPatient?.gender || 'Male'
   );
   const [phone, setPhone] = useState(
-    editPrescription?.phone || defaultPatient?.phone || '+91 98450 12345'
+    editPrescription?.phone || defaultPatient?.phone || ''
   );
 
   // Patient Queue Search & Manual Selection State
@@ -99,7 +111,7 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
     setUhid(apt.uhid || `LH-2026-${Math.floor(1000 + Math.random() * 9000)}`);
     setAge(apt.age || 45);
     setGender(apt.gender || 'Male');
-    setPhone(apt.phone || '+91 98450 12345');
+    setPhone(apt.phone || '');
     if (apt.chiefComplaints) {
       setDiagnosis(apt.chiefComplaints);
       setChiefComplaints(apt.chiefComplaints);
@@ -138,8 +150,18 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
   };
 
   // Clinical Fields
-  const [category, setCategory] = useState(
-    editPrescription?.category || 'Cardiology'
+  const [category, setCategory] = useState(() =>
+    editPrescription?.category ||
+    resolvePrescriptionCategory(
+      activeDoctor?.department || activeDoctor?.specialization,
+      prescriptionOptions?.categories
+    )
+  );
+  const [priority, setPriority] = useState(
+    editPrescription?.priority || 'Normal'
+  );
+  const [adviceLanguage, setAdviceLanguage] = useState(
+    editPrescription?.adviceLanguage || 'English'
   );
   const [status, setStatus] = useState(
     editPrescription?.status || 'Active'
@@ -198,8 +220,18 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
     'Neurology',
   ];
 
+  const priorityOptions = ['Low', 'Normal', 'Urgent', 'Emergency'];
+  const languageOptions = ['English', 'Hindi', 'Bengali', 'Telugu', 'Tamil', 'Kannada', 'Marathi', 'Gujarati'];
   const genderOptions = prescriptionOptions?.genders || ['Male', 'Female', 'Other'];
-  const statusOptions = prescriptionOptions?.statuses || ['Active', 'Refill Due', 'Completed', 'Cancelled'];
+  const statusOptions = prescriptionOptions?.statuses || [
+    'New',
+    'Active',
+    'Refill Due',
+    'Completed',
+    'Dispensed',
+    'Partially Dispensed',
+    'Cancelled',
+  ];
 
   // Quick Diagnosis suggestions
   const diagnosisSuggestions = [
@@ -291,26 +323,99 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
     }
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleSubmit = async (e, overrideAllergy = false) => {
+    if (e && typeof e.preventDefault === 'function') {
+      e.preventDefault();
+    }
     if (!patientName.trim()) {
       setErrorMessage('Patient Name is required.');
       return;
     }
 
+    if (!diagnosis.trim()) {
+      setErrorMessage('Clinical Diagnosis / Medical Indication is required.');
+      return;
+    }
+
+    const validMedicines = (medicines || []).filter(
+      (m) => Boolean((m.drugName && m.drugName.trim()) || m.medicineId || m.MedicineId)
+    );
+    const hasInvestigations = Boolean(investigations && investigations.trim());
+
+    if (validMedicines.length === 0 && !hasInvestigations) {
+      setErrorMessage('At least one medicine or lab order is required to issue a prescription.');
+      return;
+    }
+
+    const missingIdMeds = validMedicines.filter((m) => {
+      const medId = Number(m.MedicineId ?? m.medicineId ?? m.id);
+      return !Number.isInteger(medId) || medId <= 0;
+    });
+    if (missingIdMeds.length > 0) {
+      setErrorMessage(
+        `Every medicine must be selected from the live database inventory (MedicineId missing for: ${missingIdMeds
+          .map((m) => m.drugName || m.name || 'item')
+          .join(', ')}).`
+      );
+      return;
+    }
+
     setErrorMessage('');
+    setAllergyAlert(null);
     setIsSubmitting(true);
 
     try {
+      const numericAptId = Number(appointmentId);
+      const hasNumericAptId = Number.isInteger(numericAptId) && numericAptId > 0;
+      const numericPatId = Number(patientId);
+      const hasNumericPatId = Number.isInteger(numericPatId) && numericPatId > 0;
+
+      // Enforce DB rule: If appointmentId is sent, appointment must have status Completed
+      if (hasNumericAptId && !isEdit) {
+        const linkedApt = appointments.find(
+          (a) => Number(a.appointmentId || a.id) === numericAptId
+        );
+        if (!linkedApt || String(linkedApt.status || '').toLowerCase() !== 'completed') {
+          await updateAppointmentStatus(numericAptId, 'Completed');
+        }
+      }
+
+      // Build structured labs list, preserving metadata from editPrescription.labs when available
+      const existingLabsMap = new Map(
+        (editPrescription?.labs || []).map((l) => [
+          String(l.labName || l.diagnosisLab || '').trim().toLowerCase(),
+          l,
+        ])
+      );
+      const parsedLabs = (investigations || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .map((name) => {
+          const prev = existingLabsMap.get(name.toLowerCase());
+          return {
+            diagnosisLab: name,
+            priority: prev?.priority || 'Routine',
+            testCode: prev?.testCode || '',
+            instructions: prev?.instructions || 'Collect blood sample',
+          };
+        });
+
       const payload = {
-        patientId: patientId || undefined,
-        appointmentId: appointmentId || undefined,
+        ...(isEdit
+          ? {}
+          : {
+              patientId: hasNumericPatId ? numericPatId : undefined,
+              appointmentId: hasNumericAptId ? numericAptId : undefined,
+              overrideAllergyWarning: Boolean(overrideAllergy),
+            }),
         patientName: patientName.trim(),
-        uhid: uhid.trim() || `LH-2026-GEN`,
-        age: Number(age) || 40,
+        uhid: uhid.trim() || undefined,
+        age: age !== '' && age !== null && age !== undefined ? Number(age) : undefined,
         gender: gender || 'Male',
-        phone: phone || '+91 98450 00000',
+        phone: phone.trim() || undefined,
         category: category || 'General Medicine',
+        priority: priority || 'Normal',
         diagnosis: diagnosis.trim(),
         chiefComplaints: chiefComplaints.trim() || undefined,
         clinicalObservations: clinicalObservations.trim() || undefined,
@@ -322,32 +427,40 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
         vitalsHeight: vitalsHeight || undefined,
         vitalsBmi: vitalsBmi || undefined,
         vitalsRbs: vitalsRbs || undefined,
-        medicines: medicines.length > 0 ? medicines : [
-          {
-            drugName: 'Paracetamol',
-            dosage: '650mg',
-            frequency: '1-0-1 (Twice daily)',
-            duration: '5 Days',
-            instructions: 'Take after meals for discomfort',
-            quantity: 10,
-          },
-        ],
+        medicines: validMedicines,
+        labs: parsedLabs,
         generalAdvice: generalAdvice.trim(),
-        investigations: investigations.trim(),
+        adviceLanguage: adviceLanguage || 'English',
         followUpDate: followUpDate.trim() || '15 Days',
-        status: status || 'Active',
-        amendmentNote: isEdit ? (amendmentNote.trim() || 'Prescription modified by doctor') : undefined,
+        ...(isEdit
+          ? {
+              status: status || 'Active',
+              amendmentNote: amendmentNote.trim() || 'Prescription modified by doctor',
+            }
+          : {}),
       };
 
       if (isEdit) {
         await updatePrescription(editPrescription.id, payload);
       } else {
-        await createPrescription(payload);
+        let keyToSend = idempotencyKey;
+        if (overrideAllergy) {
+          keyToSend = generateIdempotencyKey();
+          setIdempotencyKey(keyToSend);
+        }
+        await createPrescription(payload, keyToSend);
       }
 
       onClose();
     } catch (err) {
-      setErrorMessage(err.message || 'Failed to save prescription. Please review form entries.');
+      if (err.allergyWarning || err.status === 409) {
+        setAllergyAlert({
+          message: err.message || 'Patient allergy detected for one of the prescribed medicines.',
+          matchedMedicine: err.matchedMedicine || '',
+        });
+      } else {
+        setErrorMessage(err.message || 'Failed to save prescription. Please review form entries.');
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -408,6 +521,36 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
             <div className="mx-6 mt-4 p-3.5 bg-rose-50 border border-rose-200 rounded-2xl flex items-center gap-2.5 text-xs text-rose-800 shrink-0">
               <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
               <span className="font-semibold">{errorMessage}</span>
+            </div>
+          )}
+
+          {/* Allergy Warning Confirmation Box (HTTP 409 spec) */}
+          {allergyAlert && (
+            <div className="mx-6 mt-4 p-4 bg-amber-50 border-2 border-amber-300 rounded-2xl flex flex-col gap-2.5 text-xs text-amber-950 shrink-0 shadow-sm">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
+                <span className="font-bold text-sm text-amber-900">Patient Drug Allergy Warning</span>
+              </div>
+              <p className="text-amber-900 font-medium leading-relaxed">
+                {allergyAlert.message}
+              </p>
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={() => handleSubmit(null, true)}
+                  className="px-3.5 py-1.5 bg-amber-700 hover:bg-amber-800 text-white font-bold text-xs rounded-xl transition-colors cursor-pointer shadow-xs"
+                >
+                  Confirm & Override Allergy Warning
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAllergyAlert(null)}
+                  className="px-3.5 py-1.5 text-xs text-amber-800 font-bold hover:bg-amber-100 rounded-xl transition-colors cursor-pointer"
+                >
+                  Change Medications
+                </button>
+              </div>
             </div>
           )}
 
@@ -570,22 +713,21 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-[10px] font-bold text-slate-600 uppercase">
-                      UHID Number *
+                      UHID Number
                     </label>
                     <button
                       type="button"
                       onClick={handleGenerateUhid}
                       className="text-[9px] font-bold text-teal-700 hover:underline"
                     >
-                      Regen
+                      Auto
                     </button>
                   </div>
                   <input
                     type="text"
-                    required
                     value={uhid}
                     onChange={(e) => setUhid(e.target.value)}
-                    placeholder="LH-2026-001234"
+                    placeholder="LH-2026-0045 (Optional)"
                     className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono font-bold text-teal-900 focus:ring-2 focus:ring-teal-700 focus:outline-none"
                   />
                 </div>
@@ -762,6 +904,19 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
                       </option>
                     ))}
                   </select>
+
+                  <span className="text-[10px] font-bold text-slate-500 uppercase ml-1">Priority:</span>
+                  <select
+                    value={priority}
+                    onChange={(e) => setPriority(e.target.value)}
+                    className="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-teal-800 focus:ring-1 focus:ring-teal-700 focus:outline-none"
+                  >
+                    {priorityOptions.map((pr) => (
+                      <option key={pr} value={pr}>
+                        {pr}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
@@ -788,6 +943,32 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
                   </button>
                 ))}
               </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
+                    Chief Complaints
+                  </label>
+                  <input
+                    type="text"
+                    value={chiefComplaints}
+                    onChange={(e) => setChiefComplaints(e.target.value)}
+                    placeholder="e.g. Chest pain, exertional dyspnea..."
+                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:ring-2 focus:ring-teal-700 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
+                    Clinical Observations
+                  </label>
+                  <input
+                    type="text"
+                    value={clinicalObservations}
+                    onChange={(e) => setClinicalObservations(e.target.value)}
+                    placeholder="e.g. BP high, chest clear..."
+                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:ring-2 focus:ring-teal-700 focus:outline-none"
+                  />
+                </div>
+              </div>
             </div>
 
             {/* 3. Medications & Dosage Builder (RxQuickAdd) */}
@@ -802,15 +983,51 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
                 </span>
               </div>
 
-              <RxQuickAdd medicines={medicines} onChange={setMedicines} category={category} />
+              <RxQuickAdd
+                medicines={medicines}
+                onChange={setMedicines}
+                category={category}
+                onApplyPreset={(preset) => {
+                  if (preset.chiefComplaints && !chiefComplaints) {
+                    setChiefComplaints(preset.chiefComplaints);
+                  }
+                  if (preset.generalAdvice) {
+                    setGeneralAdvice(preset.generalAdvice);
+                  }
+                  if (Array.isArray(preset.diagnoses) && preset.diagnoses.length > 0) {
+                    const names = preset.diagnoses
+                      .map((d) => d.diagnosisName || d.diagnosis)
+                      .filter(Boolean);
+                    if (names.length > 0) {
+                      setDiagnosis(names.join(', '));
+                    }
+                  }
+                }}
+              />
             </div>
 
             {/* 4. Lifestyle & Dietary Instructions */}
             <div className="space-y-2 pt-2">
-              <label className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                <Heart className="w-3.5 h-3.5 text-teal-700" />
-                <span>4. Dietary & Lifestyle Instructions</span>
-              </label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                  <Heart className="w-3.5 h-3.5 text-teal-700" />
+                  <span>4. Dietary & Lifestyle Instructions</span>
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-bold text-slate-500 uppercase">Language:</span>
+                  <select
+                    value={adviceLanguage}
+                    onChange={(e) => setAdviceLanguage(e.target.value)}
+                    className="px-2 py-0.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-teal-800 focus:ring-1 focus:ring-teal-700 focus:outline-none"
+                  >
+                    {languageOptions.map((lang) => (
+                      <option key={lang} value={lang}>
+                        {lang}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
 
               <textarea
                 rows={2}
