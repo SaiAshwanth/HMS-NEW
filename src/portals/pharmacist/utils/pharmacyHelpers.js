@@ -117,3 +117,13 @@ export const lastNDays = (n) => {
 // Shared by Add Medicine and Receive Goods so both accept the same batches.
 export const BATCH_RE = /^[A-Za-z0-9][A-Za-z0-9/-]{2,49}$/;
 export const BATCH_MESSAGE = "Use 3-50 letters, numbers, '-' or '/', e.g. BATCH-2501.";
+
+// One phone format everywhere (Pharma-018): Indian mobiles as +91 98765 43210, anything else as entered.
+export const formatPhone = (value) => {
+  const raw = String(value || '').trim();
+  const d = raw.replace(/\D/g, '');
+  const ten = d.length === 10 ? d : (d.length === 12 && d.startsWith('91')) || (d.length === 11 && d.startsWith('0')) ? d.slice(-10) : '';
+  return /^[6-9]/.test(ten) ? `+91 ${ten.slice(0, 5)} ${ten.slice(5)}` : raw;
+};
+// Same number however it was typed (+91 / 0 / spaces / dashes) — for duplicate checks.
+export const phoneKey = (value) => String(value || '').replace(/\D/g, '').slice(-10);

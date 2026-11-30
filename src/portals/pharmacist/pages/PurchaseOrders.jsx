@@ -407,7 +407,7 @@ export const CreatePOModal = ({ open, onClose, prefillMedicineId, onCreated }) =
 const RowMenu = ({ po, onApprove, onReceive, onCancel }) => {
   const items = [
     // Approved = half-way (the second save failed): Approve again finishes it.
-    ['Pending Approval', 'Approved'].includes(po.dbStatus) && { label: 'Approve Order', icon: CheckCircle2, onClick: onApprove },
+    ['Pending Approval', 'Approved'].includes(po.dbStatus) && { label: 'Approve Order', icon: CheckCircle2, onClick: onApprove, primary: true },
     RECEIVABLE.includes(po.dbStatus) && { label: 'Receive goods', icon: PackageCheck, onClick: onReceive },
     !['Received', 'Cancelled'].includes(po.status) && { label: 'Cancel order', icon: Trash2, onClick: onCancel, danger: true },
   ].filter(Boolean);

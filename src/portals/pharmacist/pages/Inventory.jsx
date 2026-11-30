@@ -970,9 +970,9 @@ export const MoreMenu = ({ items }) => {
                 type="button"
                 role="menuitem"
                 onClick={() => { setPos(null); it.onClick(); }}
-                className={cn('w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left', it.danger ? 'text-rose-700 hover:bg-rose-50' : 'text-slate-700 hover:bg-slate-50')}
+                className={cn('w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left', it.danger ? 'text-rose-700 hover:bg-rose-50' : it.primary ? 'text-teal-700 font-medium hover:bg-teal-50' : 'text-slate-700 hover:bg-slate-50')}
               >
-                <it.icon className={cn('w-4 h-4', it.danger ? 'text-rose-500' : 'text-slate-400')} />
+                <it.icon className={cn('w-4 h-4', it.danger ? 'text-rose-500' : it.primary ? 'text-teal-600' : 'text-slate-400')} />
                 {it.label}
               </button>
             ))}
