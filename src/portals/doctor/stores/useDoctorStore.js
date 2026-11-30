@@ -167,7 +167,7 @@ export const normalizeDoctorProfileResponse = (raw) => {
       const storedAuth = JSON.parse(sessionStorage.getItem('authUser') || '{}');
       const storedDoc = JSON.parse(sessionStorage.getItem('doctorUser') || '{}');
       username = storedAuth?.username || storedAuth?.Username || storedDoc?.username || storedDoc?.Username || '';
-    } catch {}
+    } catch { }
   }
 
   return {
@@ -247,7 +247,7 @@ export const useDoctorStore = create((set, get) => ({
           username: u.Username || u.username || DEFAULT_DOCTOR.username,
         };
       }
-    } catch {}
+    } catch { }
     return DEFAULT_DOCTOR;
   })(),
   doctorStatus: EMPTY_DOCTOR.status,
@@ -269,7 +269,7 @@ export const useDoctorStore = create((set, get) => ({
         });
         try {
           sessionStorage.setItem('doctorUser', JSON.stringify(normalized));
-        } catch {}
+        } catch { }
         return normalized;
       }
       return null;
@@ -292,7 +292,7 @@ export const useDoctorStore = create((set, get) => ({
           ...(u?.Email || u?.email ? { email: u.Email || u.email } : {}),
           ...(u?.username || u?.Username ? { username: u.username || u.Username } : {}),
         };
-      } catch {}
+      } catch { }
 
       set({
         activeDoctor: fallbackDoc,
@@ -366,15 +366,15 @@ export const useDoctorStore = create((set, get) => ({
       sessionStorage.setItem('authToken', 'demo-doctor-token');
       const docToSet = options.doctorData
         ? {
-            ...EMPTY_DOCTOR,
-            ...options.doctorData,
-            name: options.doctorData.name || EMPTY_DOCTOR.name,
-            specialization: options.doctorData.speciality || options.doctorData.specialization || EMPTY_DOCTOR.specialization,
-            department: options.doctorData.speciality || options.doctorData.department || EMPTY_DOCTOR.department,
-            avatar: options.doctorData.image || options.doctorData.avatar || EMPTY_DOCTOR.avatar,
-            dutyStatus: options.doctorData.dutyStatus || options.doctorData.status || 'On Duty',
-            status: options.doctorData.status || options.doctorData.dutyStatus || 'Available (OPD)',
-          }
+          ...EMPTY_DOCTOR,
+          ...options.doctorData,
+          name: options.doctorData.name || EMPTY_DOCTOR.name,
+          specialization: options.doctorData.speciality || options.doctorData.specialization || EMPTY_DOCTOR.specialization,
+          department: options.doctorData.speciality || options.doctorData.department || EMPTY_DOCTOR.department,
+          avatar: options.doctorData.image || options.doctorData.avatar || EMPTY_DOCTOR.avatar,
+          dutyStatus: options.doctorData.dutyStatus || options.doctorData.status || 'On Duty',
+          status: options.doctorData.status || options.doctorData.dutyStatus || 'Available (OPD)',
+        }
         : EMPTY_DOCTOR;
 
       set({
@@ -398,8 +398,8 @@ export const useDoctorStore = create((set, get) => ({
         const profile = await get().fetchProfile();
         const docId = profile?.DoctorId || profile?.doctorId || profile?.id;
         if (docId) {
-          get().fetchTodaySlots(docId).catch(() => {});
-          get().fetchDoctorAvailability(docId).catch(() => {});
+          get().fetchTodaySlots(docId).catch(() => { });
+          get().fetchDoctorAvailability(docId).catch(() => { });
         }
       } catch (profileErr) {
         console.warn('Profile fetch note upon login:', profileErr.message);
@@ -416,8 +416,8 @@ export const useDoctorStore = create((set, get) => ({
           },
         }));
       }
-      get().fetchPrescriptionOptions().catch(() => {});
-      get().fetchAppointments().catch(() => {});
+      get().fetchPrescriptionOptions().catch(() => { });
+      get().fetchAppointments().catch(() => { });
       return { success: true };
     } catch (err) {
       // If network is offline and fallback is permitted
@@ -426,13 +426,13 @@ export const useDoctorStore = create((set, get) => ({
         sessionStorage.setItem('authToken', 'demo-doctor-token');
         const fallbackDoc = options.doctorData
           ? {
-              ...EMPTY_DOCTOR,
-              ...options.doctorData,
-              name: options.doctorData.name || EMPTY_DOCTOR.name,
-              specialization: options.doctorData.speciality || options.doctorData.specialization || EMPTY_DOCTOR.specialization,
-              department: options.doctorData.speciality || options.doctorData.department || EMPTY_DOCTOR.department,
-              avatar: options.doctorData.image || options.doctorData.avatar || EMPTY_DOCTOR.avatar,
-            }
+            ...EMPTY_DOCTOR,
+            ...options.doctorData,
+            name: options.doctorData.name || EMPTY_DOCTOR.name,
+            specialization: options.doctorData.speciality || options.doctorData.specialization || EMPTY_DOCTOR.specialization,
+            department: options.doctorData.speciality || options.doctorData.department || EMPTY_DOCTOR.department,
+            avatar: options.doctorData.image || options.doctorData.avatar || EMPTY_DOCTOR.avatar,
+          }
           : EMPTY_DOCTOR;
         set({ isAuthenticated: true, activeDoctor: fallbackDoc });
         get().addToast(`Backend unreachable: running in clinical fallback preview for ${fallbackDoc.name}.`, 'info');
@@ -714,13 +714,13 @@ export const useDoctorStore = create((set, get) => ({
         const list =
           res && res.success && Array.isArray(res.appointments)
             ? res.appointments.filter(
-                (apt) =>
-                  apt &&
-                  (apt.appointmentDate === isoDate ||
-                    apt.appointmentDate === ddmmyyyy ||
-                    apt.rawDate === ddmmyyyy ||
-                    !apt.appointmentDate)
-              )
+              (apt) =>
+                apt &&
+                (apt.appointmentDate === isoDate ||
+                  apt.appointmentDate === ddmmyyyy ||
+                  apt.rawDate === ddmmyyyy ||
+                  !apt.appointmentDate)
+            )
             : [];
         return { isoDate, list };
       })
@@ -756,6 +756,7 @@ export const useDoctorStore = create((set, get) => ({
   updateAppointmentStatus: async (aptId, newStatus) => {
     const prevAppointments = get().appointments;
     const prevByDate = get().appointmentsByDate;
+    const prevActiveConsultation = get().activeConsultation;
 
     const mapApt = (apt) =>
       String(apt.id) === String(aptId) || String(apt.appointmentId) === String(aptId)
@@ -767,19 +768,57 @@ export const useDoctorStore = create((set, get) => ({
       Object.entries(state.appointmentsByDate || {}).forEach(([k, list]) => {
         updatedByDate[k] = Array.isArray(list) ? list.map(mapApt) : list;
       });
+      const matchesActive =
+        state.activeConsultation?.appointmentId &&
+        String(state.activeConsultation.appointmentId) === String(aptId);
       return {
         appointments: state.appointments.map(mapApt),
         appointmentsByDate: updatedByDate,
+        activeConsultation: matchesActive
+          ? { ...state.activeConsultation, status: newStatus }
+          : state.activeConsultation,
       };
     });
 
     try {
-      await doctorService.updateAppointmentStatus(aptId, newStatus);
-      get().addToast(`Appointment updated to ${newStatus}`, 'success');
-      return true;
+      const res = await doctorService.updateAppointmentStatus(aptId, newStatus);
+      const resolvedStatus = res?.data?.Status || res?.data?.status || newStatus;
+      const updatedAt = res?.data?.UpdatedAt || res?.data?.updatedAt;
+
+      const mapConfirmed = (apt) =>
+        String(apt.id) === String(aptId) || String(apt.appointmentId) === String(aptId)
+          ? { ...apt, status: resolvedStatus, ...(updatedAt ? { updatedAt } : {}) }
+          : apt;
+
+      set((state) => {
+        const updatedByDate = {};
+        Object.entries(state.appointmentsByDate || {}).forEach(([k, list]) => {
+          updatedByDate[k] = Array.isArray(list) ? list.map(mapConfirmed) : list;
+        });
+        const matchesActive =
+          state.activeConsultation?.appointmentId &&
+          String(state.activeConsultation.appointmentId) === String(aptId);
+        return {
+          appointments: state.appointments.map(mapConfirmed),
+          appointmentsByDate: updatedByDate,
+          activeConsultation: matchesActive
+            ? { ...state.activeConsultation, status: resolvedStatus }
+            : state.activeConsultation,
+        };
+      });
+
+      get().addToast(res?.message || `Appointment updated to ${resolvedStatus}`, 'success');
+      return res;
     } catch (err) {
-      set({ appointments: prevAppointments, appointmentsByDate: prevByDate });
-      const msg = err?.response?.data?.message || err?.message || `Failed to update appointment status to ${newStatus}.`;
+      set({
+        appointments: prevAppointments,
+        appointmentsByDate: prevByDate,
+        activeConsultation: prevActiveConsultation,
+      });
+      const msg =
+        err?.response?.data?.message ||
+        err?.message ||
+        `Failed to update appointment status to ${newStatus}.`;
       get().addToast(msg, 'error');
       throw err;
     }
@@ -854,7 +893,7 @@ export const useDoctorStore = create((set, get) => ({
   // Live Consultation State & Actions
   activeConsultation: { ...EMPTY_CONSULTATION },
 
-  startConsultationForPatient: (patientId, appointmentData = null) => {
+  startConsultationForPatient: (patientId, appointmentData = null, options = {}) => {
     const appointmentsList = get().appointments || [];
     const apt =
       appointmentData ||
@@ -873,12 +912,12 @@ export const useDoctorStore = create((set, get) => ({
     const safeAllergies = Array.isArray(rawAllergies)
       ? rawAllergies
       : typeof rawAllergies === 'string' && rawAllergies.trim()
-      ? [rawAllergies.trim()]
-      : ['NKDA (No known drug allergies)'];
+        ? [rawAllergies.trim()]
+        : ['NKDA (No known drug allergies)'];
 
     set({
       selectedPatientId: resolvedPatientId,
-      activeTab: 'consultation',
+      activeTab: options.keepTab ? get().activeTab : 'consultation',
       activeConsultation: {
         ...EMPTY_CONSULTATION,
         ...source,
@@ -901,6 +940,7 @@ export const useDoctorStore = create((set, get) => ({
         followUpInDays: 14,
         vitals: source.vitals || null,
         appointmentId: source.id || source.appointmentId || null,
+        status: source.status || 'Scheduled',
         allergies: safeAllergies,
         chronicConditions: Array.isArray(source.chronicConditions) ? source.chronicConditions : [],
         rxNumber: null,
@@ -910,13 +950,17 @@ export const useDoctorStore = create((set, get) => ({
     });
 
     const numericAptId = Number(apt?.appointmentId || apt?.id);
+    const canStartConsult = ['Scheduled', 'Booked', 'Rescheduled', 'Confirmed', 'Waiting'].includes(
+      apt?.status
+    );
     if (
+      !options.autoSelectOnly &&
       apt &&
       Number.isInteger(numericAptId) &&
       numericAptId > 0 &&
-      (apt.status === 'Waiting' || apt.status === 'Confirmed' || apt.status === 'Scheduled')
+      canStartConsult
     ) {
-      get().updateAppointmentStatus(numericAptId, 'In-Room').catch(() => {});
+      get().updateAppointmentStatus(numericAptId, 'In Consultation').catch(() => { });
     }
   },
 
@@ -960,15 +1004,21 @@ export const useDoctorStore = create((set, get) => ({
       }
     }
 
-    // 1. Mark appointment completed in state and on backend (required by DB rule before prescribing with appointmentId)
+    // 1. Ensure appointment is in "In Consultation" before saving prescription & completing
+    // Allowed moves: Scheduled/Booked/Rescheduled -> In Consultation -> Completed
     const rawAptId = apt?.appointmentId || apt?.id;
     const numericAptId = Number(rawAptId);
     const hasValidAptId = Number.isInteger(numericAptId) && numericAptId > 0;
-    if (hasValidAptId && apt?.status !== 'Completed') {
-      await get().updateAppointmentStatus(numericAptId, 'Completed');
+    const currentStatus = apt?.status || activeConsultation?.status;
+    if (
+      hasValidAptId &&
+      ['Scheduled', 'Booked', 'Rescheduled', 'Confirmed', 'Waiting'].includes(currentStatus)
+    ) {
+      await get().updateAppointmentStatus(numericAptId, 'In Consultation');
     }
 
     // 2. Generate Prescription if medicines or lab orders were added
+    // Note: Saving a prescription does not change the appointment status.
     let createdRx = null;
     if (hasMedicines || hasLabs) {
       const resolvedCategory = resolvePrescriptionCategory(
@@ -1052,7 +1102,18 @@ export const useDoctorStore = create((set, get) => ({
       }
     }
 
-    // 3. Add to EMR Timeline
+    // 3. Complete Consult (PATCH /doctor-appointments/:id/status -> "Completed")
+    const latestApt =
+      get().appointments.find((a) => Number(a.appointmentId || a.id) === numericAptId) || apt;
+    const latestStatus = latestApt?.status || get().activeConsultation?.status;
+    if (
+      hasValidAptId &&
+      !['Completed', 'Cancelled', 'NoShow'].includes(latestStatus)
+    ) {
+      await get().updateAppointmentStatus(numericAptId, 'Completed');
+    }
+
+    // 4. Add to EMR Timeline
     const newTimelineItem = {
       date: new Date().toISOString().split('T')[0],
       title: `OPD Consultation - ${consultationData.diagnoses?.[0]?.name || 'Cardiology Evaluation'}`,
@@ -1142,6 +1203,10 @@ export const useDoctorStore = create((set, get) => ({
       console.warn(`Could not fetch prescription #${id} from backend:`, err.message);
       return get().prescriptions.find((rx) => String(rx.id) === String(id)) || null;
     }
+  },
+
+  fetchPatientPrescriptionHistory: async (patientId, params = {}) => {
+    return await prescriptionService.getPatientPrescriptionHistory(patientId, params);
   },
 
   createPrescription: async (rxData, customIdempotencyKey = null) => {

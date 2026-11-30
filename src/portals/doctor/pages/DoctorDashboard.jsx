@@ -16,6 +16,7 @@ import { ReportsPage } from './ReportsPage';
 import { ProfilePage } from './ProfilePage';
 import { AnimatedCounter } from '../components/common/AnimatedCounter';
 import { DoctorErrorBoundary } from '../components/common/DoctorErrorBoundary';
+import { CheckupFilesModal } from '../components/appointments/CheckupFilesModal';
 import {
   Calendar,
   Clock,
@@ -47,6 +48,7 @@ import {
   Mail,
   ShieldCheck,
   AlertOctagon,
+  Paperclip,
 } from 'lucide-react';
 
 /**
@@ -109,6 +111,7 @@ export const DoctorDashboard = () => {
 
   const [greeting, setGreeting] = useState(getTimeBasedGreeting);
   const [selectedAppointment, setSelectedAppointment] = useState(null);
+  const [checkupFilesAppointment, setCheckupFilesAppointment] = useState(null);
   const [dashboardDate, setDashboardDate] = useState(() => new Date());
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const [appointmentFilter, setAppointmentFilter] = useState('active'); // 'active' (completed invisible) | 'completed' | 'all'
@@ -228,7 +231,12 @@ export const DoctorDashboard = () => {
         : appointments;
 
     const waitingOrInRoom = todayAppointments.filter(
-      (a) => a.status === 'Waiting' || a.status === 'In-Room'
+      (a) =>
+        a.status === 'Waiting' ||
+        a.status === 'In Consultation' ||
+        a.status === 'In-Room' ||
+        a.status === 'Scheduled' ||
+        a.status === 'Booked'
     );
     const completedCount = completedAppointments.length;
     const criticalAlerts = notifications.filter(
@@ -244,7 +252,7 @@ export const DoctorDashboard = () => {
       { dotColor: 'bg-emerald-500 ring-4 ring-emerald-100/90', badgeColor: 'bg-emerald-50 text-emerald-800 border-emerald-200/80' },
     ];
     const upcomingScheduleItems = activeAppointments
-      .filter((apt) => !['Cancelled', 'No-Show'].includes(apt.status))
+      .filter((apt) => !['Cancelled', 'NoShow', 'No-Show'].includes(apt.status))
       .slice(0, 4)
       .map((apt, idx) => {
         const palette = dotPalette[idx % dotPalette.length];
@@ -583,8 +591,15 @@ export const DoctorDashboard = () => {
                       ) : (
                         displayedAppointments.slice(0, 10).map((apt, idx) => {
                           const isCompleted = isAppointmentCompleted(apt);
-                          const isInProgress = apt.status === 'In-Room' || apt.status === 'In Progress';
-                          const isWaiting = apt.status === 'Waiting';
+                          const isInProgress =
+                            apt.status === 'In Consultation' ||
+                            apt.status === 'In-Room' ||
+                            apt.status === 'In Progress';
+                          const isCancelledOrNoShow =
+                            apt.status === 'Cancelled' || apt.status === 'NoShow';
+                          const isWaiting =
+                            apt.status === 'Waiting' ||
+                            apt.status === 'Rescheduled';
 
                           return (
                             <tr
@@ -627,6 +642,8 @@ export const DoctorDashboard = () => {
                                   className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
                                     isCompleted
                                       ? 'bg-slate-100 text-slate-600 border-slate-200'
+                                      : isCancelledOrNoShow
+                                      ? 'bg-rose-50 text-rose-700 border-rose-200'
                                       : isInProgress
                                       ? 'bg-teal-50 text-teal-800 border-teal-200'
                                       : isWaiting
@@ -638,6 +655,8 @@ export const DoctorDashboard = () => {
                                     className={`w-1.5 h-1.5 rounded-full ${
                                       isCompleted
                                         ? 'bg-slate-400'
+                                        : isCancelledOrNoShow
+                                        ? 'bg-rose-500'
                                         : isInProgress
                                         ? 'bg-teal-600'
                                         : isWaiting
@@ -646,7 +665,7 @@ export const DoctorDashboard = () => {
                                     }`}
                                   />
                                   <span>
-                                    {isCompleted ? 'Completed' : isInProgress ? 'In Progress' : apt.status || 'Confirmed'}
+                                    {isCompleted ? 'Completed' : isInProgress ? 'In Consultation' : apt.status || 'Scheduled'}
                                   </span>
                                 </span>
                               </td>
@@ -665,6 +684,25 @@ export const DoctorDashboard = () => {
                                   >
                                     <Stethoscope className="w-3 h-3" />
                                     <span>Consult</span>
+                                  </button>
+
+                                  {/* Previous Checkup Files Action Button */}
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setCheckupFilesAppointment(apt);
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg text-xs font-semibold text-teal-800 bg-teal-50/80 hover:bg-teal-100 border border-teal-200/90 transition-colors flex items-center gap-1 cursor-pointer"
+                                    title="View patient's uploaded previous checkup files"
+                                  >
+                                    <Paperclip className="w-3 h-3 text-teal-700" />
+                                    <span>Files</span>
+                                    {(apt.checkupFiles?.length || 0) > 0 && (
+                                      <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-teal-700 text-white text-[10px] font-bold leading-tight">
+                                        {apt.checkupFiles.length}
+                                      </span>
+                                    )}
                                   </button>
 
                                   {/* View Modal Action Button */}
@@ -1131,9 +1169,9 @@ export const DoctorDashboard = () => {
                 )}
               </div>
 
-              <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-2.5">
-                <div>
-                  {!isAppointmentCompleted(selectedAppointment) ? (
+              <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2">
+                  {selectedAppointment.status === 'In Consultation' ? (
                     <button
                       type="button"
                       onClick={async () => {
@@ -1149,16 +1187,66 @@ export const DoctorDashboard = () => {
                       className="px-3 py-1.5 rounded-xl text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition-colors cursor-pointer flex items-center gap-1.5"
                     >
                       <Check className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Mark as Completed</span>
+                      <span>Complete Consult</span>
+                    </button>
+                  ) : ['Scheduled', 'Booked', 'Rescheduled', 'Confirmed', 'Waiting'].includes(
+                      selectedAppointment.status
+                    ) ? (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          if (updateAppointmentStatus) {
+                            await updateAppointmentStatus(selectedAppointment.id, 'In Consultation');
+                          }
+                          setSelectedAppointment((prev) => ({ ...prev, status: 'In Consultation' }));
+                        } catch {
+                          // Error toast already displayed by store
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-xl text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 transition-colors cursor-pointer flex items-center gap-1.5"
+                    >
+                      <Stethoscope className="w-3.5 h-3.5 text-teal-700" />
+                      <span>Start Consult</span>
                     </button>
                   ) : (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
                       <Check className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Completed</span>
+                      <span>{selectedAppointment.status}</span>
                     </span>
+                  )}
+                  {!['Completed', 'Cancelled', 'NoShow'].includes(selectedAppointment.status) && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          if (updateAppointmentStatus) {
+                            await updateAppointmentStatus(selectedAppointment.id, 'Cancelled');
+                          }
+                          setSelectedAppointment((prev) => ({ ...prev, status: 'Cancelled' }));
+                        } catch {
+                          // Error toast already displayed by store
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-xl text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-colors cursor-pointer"
+                    >
+                      Cancel
+                    </button>
                   )}
                 </div>
                 <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = selectedAppointment;
+                      setSelectedAppointment(null);
+                      setCheckupFilesAppointment(target);
+                    }}
+                    className="px-3.5 py-2 rounded-xl text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 transition-colors cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Paperclip className="w-3.5 h-3.5 text-teal-700" />
+                    <span>Checkup Files</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => setSelectedAppointment(null)}
@@ -1178,6 +1266,15 @@ export const DoctorDashboard = () => {
               </div>
             </div>
           </div>
+        )}
+
+        {/* Modal: Patient Previous Checkup Files */}
+        {checkupFilesAppointment && (
+          <CheckupFilesModal
+            appointment={checkupFilesAppointment}
+            onClose={() => setCheckupFilesAppointment(null)}
+            onStartConsultation={handleStartConsultation}
+          />
         )}
 
         {/* Modal: Add Patient */}

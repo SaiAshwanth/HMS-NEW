@@ -31,11 +31,13 @@ export const MedicalRecordsPage = () => {
     activeDoctor,
     prescriptions = [],
     fetchPrescriptions,
+    fetchPatientPrescriptionHistory,
   } = useDoctorStore();
 
   const [selectedRecordId, setSelectedRecordId] = useState(emrRecords[0]?.id || 'emr-01');
   const [search, setSearch] = useState('');
   const [activeSubTab, setActiveSubTab] = useState('timeline'); // 'timeline', 'labs', 'imaging', 'prescriptions'
+  const [patientHistoryMap, setPatientHistoryMap] = useState({});
 
   useEffect(() => {
     if (fetchPrescriptions) {
@@ -50,6 +52,28 @@ export const MedicalRecordsPage = () => {
   const activeRecord =
     emrRecords.find((r) => r.id === selectedRecordId) || emrRecords[0];
 
+  useEffect(() => {
+    const rawPid = activeRecord?.patientId;
+    const numericPid = Number(String(rawPid || '').replace(/^p-/i, ''));
+    if (
+      activeSubTab === 'prescriptions' &&
+      fetchPatientPrescriptionHistory &&
+      Number.isInteger(numericPid) &&
+      numericPid > 0
+    ) {
+      fetchPatientPrescriptionHistory(numericPid)
+        .then((res) => {
+          if (res?.success && Array.isArray(res.data)) {
+            setPatientHistoryMap((prev) => ({
+              ...prev,
+              [String(numericPid)]: res.data,
+            }));
+          }
+        })
+        .catch(() => {});
+    }
+  }, [activeSubTab, activeRecord?.patientId, fetchPatientPrescriptionHistory]);
+
   const filteredRecords = emrRecords.filter((r) => {
     const q = search.trim().toLowerCase();
     if (!q) return true;
@@ -60,7 +84,17 @@ export const MedicalRecordsPage = () => {
   });
 
   const patientPrescriptions = useMemo(() => {
-    if (!activeRecord || !Array.isArray(prescriptions)) return [];
+    if (!activeRecord) return [];
+    const numericPid = Number(String(activeRecord.patientId || '').replace(/^p-/i, ''));
+    if (
+      Number.isInteger(numericPid) &&
+      numericPid > 0 &&
+      Array.isArray(patientHistoryMap[String(numericPid)]) &&
+      patientHistoryMap[String(numericPid)].length > 0
+    ) {
+      return patientHistoryMap[String(numericPid)];
+    }
+    if (!Array.isArray(prescriptions)) return [];
     const targetUhid = String(activeRecord.uhid || '').trim().toLowerCase();
     const targetName = String(activeRecord.patientName || '').trim().toLowerCase();
     const targetPid = String(activeRecord.patientId || '').trim().toLowerCase();
@@ -74,7 +108,7 @@ export const MedicalRecordsPage = () => {
         (targetName && rxName && targetName === rxName)
       );
     });
-  }, [activeRecord, prescriptions]);
+  }, [activeRecord, prescriptions, patientHistoryMap]);
 
   const getInitials = (name) => {
     if (!name) return 'PT';

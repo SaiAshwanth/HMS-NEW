@@ -15,14 +15,19 @@ import {
 
 const QUICK_SEARCH_CHIPS = [
   'Paracetamol',
-  'Atorvastatin',
-  'Telmisartan',
-  'Metformin',
-  'Pantoprazole',
   'Amoxicillin',
-  'Aspirin',
-  'Clopidogrel',
+  'Azithromycin',
+  'Cetirizine',
+  'Ibuprofen',
+  'Montelukast',
+  'Dolo',
+  'Crocin',
 ];
+
+const BROWSE_SEED_TERMS = ['mg', 'ta', 'in', 'am'];
+
+const isAbortError = (err) =>
+  err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError' || err?.name === 'AbortError';
 
 export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology', onApplyPreset }) => {
   const { prescriptionOptions, searchMedicines, fetchPresets, prescriptionPresets } = useDoctorStore();
@@ -41,9 +46,15 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology', 
   const [browseResults, setBrowseResults] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
+  const [searchError, setSearchError] = useState('');
   const [showDropdown, setShowDropdown] = useState(false);
   const dropdownRef = useRef(null);
   const medicineInputRef = useRef(null);
+  const requestIdRef = useRef(0);
+  const abortControllerRef = useRef(null);
+  const debounceTimerRef = useRef(null);
+  const skipNextFocusRef = useRef(false);
+  const justFocusedRef = useRef(false);
   const [medError, setMedError] = useState('');
 
   // Available options from store or fallback
@@ -86,70 +97,153 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology', 
 
   const apiPresets = prescriptionPresets[category] || [];
 
-  // Load initial formulary browse list from GET /doctor-prescriptions/medicines
+  const startNewRequest = () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const reqId = ++requestIdRef.current;
+    return { reqId, signal: controller.signal };
+  };
+
+  // Cleanup any in-flight search on unmount
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+      if (abortControllerRef.current) abortControllerRef.current.abort();
+    };
+  }, []);
+
+  // Load formulary browse list from GET /doctor-prescriptions/medicines
   const loadBrowseMedicines = async (forceInStock = inStockOnly) => {
+    const { reqId, signal } = startNewRequest();
     setIsSearching(true);
+    setSearchError('');
     try {
-      const prefixes = ['pa', 'at', 'am', 'me', 'te', 'as', 'cl', 'om', 'ce', 'az'];
       const settled = await Promise.allSettled(
-        prefixes.map((term) =>
-          searchMedicines(term, 15, forceInStock ? { inStockOnly: true } : {})
+        BROWSE_SEED_TERMS.map((term) =>
+          searchMedicines(term, 50, {
+            ...(forceInStock ? { inStockOnly: true } : {}),
+            throwOnError: true,
+            signal,
+          })
         )
       );
+      if (reqId !== requestIdRef.current) return [];
+
       const byId = new Map();
+      let successCount = 0;
+      let firstError = '';
       settled.forEach((res) => {
-        if (res.status === 'fulfilled' && Array.isArray(res.value)) {
-          res.value.forEach((item) => {
-            if (item?.medicineId && !byId.has(item.medicineId)) {
-              byId.set(item.medicineId, item);
-            }
-          });
+        if (res.status === 'fulfilled') {
+          successCount += 1;
+          if (Array.isArray(res.value)) {
+            res.value.forEach((item) => {
+              if (item?.medicineId && !byId.has(item.medicineId)) {
+                byId.set(item.medicineId, item);
+              }
+            });
+          }
+        } else if (!isAbortError(res.reason) && !firstError) {
+          firstError = res.reason?.message || 'Unable to load pharmacy inventory.';
         }
       });
+
+      if (successCount === 0 && firstError) {
+        setSearchError(firstError);
+        setBrowseResults([]);
+        setHasSearched(true);
+        return [];
+      }
+
       const combined = Array.from(byId.values()).sort((a, b) =>
         String(a.drugName || '').localeCompare(String(b.drugName || ''))
       );
       setBrowseResults(combined);
       setHasSearched(true);
       return combined;
-    } catch {
-      setHasSearched(true);
+    } catch (err) {
+      if (reqId === requestIdRef.current && !isAbortError(err)) {
+        setSearchError(err?.message || 'Unable to load pharmacy inventory.');
+        setHasSearched(true);
+      }
       return [];
     } finally {
-      setIsSearching(false);
+      if (reqId === requestIdRef.current) {
+        setIsSearching(false);
+      }
+    }
+  };
+
+  // Execute live query search against GET /doctor-prescriptions/medicines?q=...
+  const executeQuerySearch = async (queryStr, forceInStock = inStockOnly) => {
+    const q = String(queryStr || '').trim();
+    if (q.length < 2) return [];
+    const { reqId, signal } = startNewRequest();
+    setIsSearching(true);
+    setSearchError('');
+    try {
+      const results = await searchMedicines(q, 20, {
+        ...(forceInStock ? { inStockOnly: true } : {}),
+        throwOnError: true,
+        signal,
+      });
+      if (reqId !== requestIdRef.current) return [];
+      const list = Array.isArray(results) ? results : [];
+      setSearchResults(list);
+      setHasSearched(true);
+      return list;
+    } catch (err) {
+      if (reqId === requestIdRef.current && !isAbortError(err)) {
+        setSearchResults([]);
+        setSearchError(err?.message || 'Failed to search pharmacy inventory.');
+        setHasSearched(true);
+      }
+      return [];
+    } finally {
+      if (reqId === requestIdRef.current) {
+        setIsSearching(false);
+      }
     }
   };
 
   // Triggered when clicking Search button or focusing the search bar
-  const handleTriggerSearch = async () => {
+  const handleTriggerSearch = async (overrideInStock = inStockOnly) => {
+    const useInStock = typeof overrideInStock === 'boolean' ? overrideInStock : inStockOnly;
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
     setShowDropdown(true);
     setMedError('');
+    setSearchError('');
     const q = searchText.trim();
     if (q.length >= 2) {
-      setIsSearching(true);
-      try {
-        const results = await searchMedicines(q, 20, inStockOnly ? { inStockOnly: true } : {});
-        setSearchResults(Array.isArray(results) ? results : []);
-        setHasSearched(true);
-      } catch {
-        setSearchResults([]);
-        setHasSearched(true);
-      } finally {
-        setIsSearching(false);
-      }
-    } else if (browseResults.length === 0) {
-      await loadBrowseMedicines(inStockOnly);
+      await executeQuerySearch(q, useInStock);
+    } else {
+      await loadBrowseMedicines(useInStock);
     }
   };
 
-  // Refresh browse list if inStockOnly changes while dropdown is open without search text
-  useEffect(() => {
-    if (showDropdown && searchText.trim().length < 2) {
-      loadBrowseMedicines(inStockOnly);
-    } else if (browseResults.length > 0) {
-      setBrowseResults([]);
+  // Handle "In stock only" toggle cleanly
+  const handleToggleInStock = (checked) => {
+    setInStockOnly(checked);
+    setBrowseResults([]);
+    setSearchError('');
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
     }
-  }, [inStockOnly]);
+    if (showDropdown) {
+      const q = searchText.trim();
+      if (q.length >= 2) {
+        executeQuerySearch(q, checked);
+      } else {
+        loadBrowseMedicines(checked);
+      }
+    }
+  };
 
   // Debounced live search against GET /doctor-prescriptions/medicines?q=...
   useEffect(() => {
@@ -160,33 +254,38 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology', 
 
     if (!q || q.length < 2) {
       setSearchResults([]);
-      setIsSearching(false);
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
       return;
     }
 
-    const timer = setTimeout(async () => {
-      setIsSearching(true);
-      try {
-        const results = await searchMedicines(q, 20, inStockOnly ? { inStockOnly: true } : {});
-        setSearchResults(Array.isArray(results) ? results : []);
-        setHasSearched(true);
-        setShowDropdown(true);
-      } catch {
-        setSearchResults([]);
-        setHasSearched(true);
-      } finally {
-        setIsSearching(false);
-      }
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+    debounceTimerRef.current = setTimeout(() => {
+      setShowDropdown(true);
+      executeQuerySearch(q, inStockOnly);
     }, 250);
 
-    return () => clearTimeout(timer);
-  }, [searchText, selectedMedicine, searchMedicines, inStockOnly]);
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+    };
+  }, [searchText, selectedMedicine]);
 
   // Close dropdown on outside click
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
         setShowDropdown(false);
+        if (abortControllerRef.current) {
+          abortControllerRef.current.abort();
+        }
+        setIsSearching(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -256,10 +355,17 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology', 
     setSelectedMedicine(null);
     setSearchText(term);
     setMedError('');
+    setSearchError('');
     setShowDropdown(true);
+    skipNextFocusRef.current = true;
     if (medicineInputRef.current) {
       medicineInputRef.current.focus();
     }
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    executeQuerySearch(term, inStockOnly);
   };
 
   const handleAddMedicine = (e) => {
@@ -502,7 +608,7 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology', 
                     <input
                       type="checkbox"
                       checked={inStockOnly}
-                      onChange={(e) => setInStockOnly(e.target.checked)}
+                      onChange={(e) => handleToggleInStock(e.target.checked)}
                       className="rounded border-slate-300 text-teal-700 focus:ring-teal-600 w-3 h-3"
                     />
                     <span>In stock only</span>
@@ -522,9 +628,27 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology', 
                         setSelectedMedicine(null);
                       }
                       if (medError) setMedError('');
+                      if (searchError) setSearchError('');
                       setShowDropdown(true);
                     }}
+                    onFocus={() => {
+                      if (skipNextFocusRef.current) {
+                        skipNextFocusRef.current = false;
+                        return;
+                      }
+                      justFocusedRef.current = true;
+                      setTimeout(() => {
+                        justFocusedRef.current = false;
+                      }, 150);
+                      if (!showDropdown) {
+                        handleTriggerSearch();
+                      }
+                    }}
                     onClick={() => {
+                      if (justFocusedRef.current) {
+                        justFocusedRef.current = false;
+                        return;
+                      }
                       if (!showDropdown) {
                         handleTriggerSearch();
                       }
@@ -534,15 +658,14 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology', 
                         e.preventDefault();
                         if (selectedMedicine) {
                           handleAddMedicine(e);
-                        } else if (searchResults.length > 0) {
+                        } else if (searchResults.length > 0 && searchText.trim().length >= 2) {
                           handleSelectSearchResult(searchResults[0]);
                         } else {
                           handleTriggerSearch();
                         }
                       }
                     }}
-                    onFocus={handleTriggerSearch}
-                    placeholder="Type medicine name (e.g. Para, Atorva, Telmi)..."
+                    placeholder="Type medicine name (e.g. Para, Amox, Dolo)..."
                     className={`w-full pl-3 pr-8 py-1.5 bg-white border rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:ring-1 ${selectedMedicine
                       ? 'border-emerald-400 focus:ring-emerald-600'
                       : 'border-slate-200 focus:ring-teal-700'
@@ -554,7 +677,7 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology', 
                 </div>
                 <button
                   type="button"
-                  onClick={handleTriggerSearch}
+                  onClick={() => handleTriggerSearch()}
                   className="px-3 py-1.5 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-xl transition-colors flex items-center gap-1 shrink-0 cursor-pointer shadow-2xs"
                   title="Search hospital pharmacy medicines"
                 >
@@ -565,8 +688,20 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology', 
 
               {/* Autocomplete & Browse Dropdown */}
               {showDropdown && (() => {
-                const isQuerySearch = searchText.trim().length >= 2 && !(selectedMedicine && (selectedMedicine.drugName || selectedMedicine.name) === searchText.trim());
-                const displayedResults = isQuerySearch ? searchResults : browseResults;
+                const trimmed = searchText.trim();
+                const isQuerySearch = trimmed.length >= 2;
+                const filteredBrowse =
+                  trimmed.length === 1
+                    ? browseResults.filter((item) => {
+                        const qLower = trimmed.toLowerCase();
+                        return (
+                          String(item.drugName || item.name || '').toLowerCase().includes(qLower) ||
+                          String(item.genericName || '').toLowerCase().includes(qLower) ||
+                          String(item.categoryName || '').toLowerCase().includes(qLower)
+                        );
+                      })
+                    : browseResults;
+                const displayedResults = isQuerySearch ? searchResults : filteredBrowse;
                 return (
                 <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-30 max-h-60 overflow-y-auto divide-y divide-slate-100">
                   <div className="px-3 py-1.5 bg-slate-50 text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center justify-between sticky top-0 z-10 border-b border-slate-100">
@@ -577,7 +712,13 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology', 
                     </span>
                     <button
                       type="button"
-                      onClick={() => setShowDropdown(false)}
+                      onClick={() => {
+                        setShowDropdown(false);
+                        if (abortControllerRef.current) {
+                          abortControllerRef.current.abort();
+                        }
+                        setIsSearching(false);
+                      }}
                       className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
                     >
                       Close
@@ -586,6 +727,17 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology', 
                   {isSearching ? (
                     <div className="px-3 py-3 text-xs text-slate-500 text-center">
                       Loading hospital medicines...
+                    </div>
+                  ) : searchError ? (
+                    <div className="px-3 py-3 text-xs text-rose-700 text-center space-y-2">
+                      <p className="font-semibold">{searchError}</p>
+                      <button
+                        type="button"
+                        onClick={() => handleTriggerSearch()}
+                        className="px-3 py-1 bg-teal-700 hover:bg-teal-800 text-white text-[11px] font-bold rounded-lg cursor-pointer"
+                      >
+                        Retry Search
+                      </button>
                     </div>
                   ) : displayedResults.length > 0 ? (
                     displayedResults.map((item) => {
@@ -638,10 +790,35 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology', 
                       );
                     })
                   ) : hasSearched ? (
-                    <div className="px-3 py-3 text-xs text-slate-500 text-center">
-                      {isQuerySearch
-                        ? `No medicines found in database for "${searchText.trim()}".`
-                        : 'No medicines returned from pharmacy inventory.'}
+                    <div className="px-3 py-3 text-xs text-slate-500 text-center space-y-2">
+                      <p>
+                        {inStockOnly
+                          ? `No in-stock medicines found${isQuerySearch ? ` for "${trimmed}"` : ''} (matching inventory items currently have 0 stock).`
+                          : isQuerySearch
+                            ? `No medicines found in database for "${trimmed}".`
+                            : 'No medicines returned from pharmacy inventory.'}
+                      </p>
+                      {inStockOnly ? (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleInStock(false)}
+                          className="px-3 py-1 bg-teal-700 hover:bg-teal-800 text-white text-[11px] font-bold rounded-lg cursor-pointer"
+                        >
+                          Show all medicines (including out of stock)
+                        </button>
+                      ) : isQuerySearch ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSearchText('');
+                            setSelectedMedicine(null);
+                            loadBrowseMedicines(false);
+                          }}
+                          className="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold rounded-lg cursor-pointer"
+                        >
+                          Browse all pharmacy medicines
+                        </button>
+                      ) : null}
                     </div>
                   ) : null}
                 </div>
