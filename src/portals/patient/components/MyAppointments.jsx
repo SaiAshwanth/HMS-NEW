@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { usePatient } from '../context/PatientContext';
 import { patientService } from '../services/patientService';
 import ModalPortal from '../../../components/common/ModalPortal';
+import { matchDoctorForAppointment } from '../../../utils/appointmentFeeLedger';
 import {
   DoctorSlotGrid,
   formatSlotTo12h,
@@ -195,11 +196,15 @@ const MyAppointments = () => {
 
   const todayStr = getLocalDateStr(0);
 
-  // BUG_054: Helper to determine if appointment has passed (strictly prior dates)
+  // Helper to determine if appointment has passed (strictly prior dates)
   const isPastAppointment = (apt) => {
     if (!apt) return false;
     const rawStatus = String(apt.status || '').toLowerCase();
-    if (rawStatus === 'completed' || rawStatus === 'cancelled' || rawStatus === 'canceled' || rawStatus === 'noshow' || rawStatus === 'no-show') {
+    // Cancelled appointments must NEVER be treated as completed past visits
+    if (rawStatus === 'cancelled' || rawStatus === 'canceled') {
+      return false;
+    }
+    if (rawStatus === 'completed' || rawStatus === 'noshow' || rawStatus === 'no-show') {
       return true;
     }
     const aptDate = apt.date || String(apt.appointmentDateTime || '').slice(0, 10);
@@ -214,6 +219,7 @@ const MyAppointments = () => {
     const lower = raw.toLowerCase();
     if (lower === 'cancelled' || lower === 'canceled') return 'Cancelled';
     if (lower === 'completed') return 'Completed';
+    if (lower === 'rescheduled' && !isPastAppointment(apt)) return 'Rescheduled';
     if (isPastAppointment(apt)) return 'Completed';
     return raw;
   };
@@ -230,23 +236,60 @@ const MyAppointments = () => {
     const rawDate = apt.date || apt.appointmentDateTime || '';
     const match = String(rawDate).trim().match(/^(\d{4}-\d{2}-\d{2})/);
     const aptDate = match ? match[1] : '';
+    const isCancelled = status === 'cancelled' || status === 'canceled' || String(apt.status || '').trim().toLowerCase() === 'cancelled' || String(apt.status || '').trim().toLowerCase() === 'canceled';
 
     if (activeFilter === 'All') return true;
-    if (activeFilter === 'Today') return aptDate === todayStr;
+    if (activeFilter === 'Today') return aptDate === todayStr && !isCancelled;
     if (activeFilter === 'Scheduled') {
-      return !isPastAppointment(apt) && (status === 'scheduled' || status === 'upcoming' || status === 'booked' || status === 'in consultation' || status === 'in-consultation');
+      return !isCancelled && !isPastAppointment(apt) && (status === 'scheduled' || status === 'upcoming' || status === 'booked' || status === 'in consultation' || status === 'in-consultation');
     }
-    if (activeFilter === 'Rescheduled') return !isPastAppointment(apt) && status === 'rescheduled';
-    if (activeFilter === 'Completed') return status === 'completed' || isPastAppointment(apt);
-    if (activeFilter === 'Cancelled') return status === 'cancelled';
+    if (activeFilter === 'Rescheduled') return !isCancelled && !isPastAppointment(apt) && status === 'rescheduled';
+    if (activeFilter === 'Completed') {
+      // Cancelled appointments must never appear under the Completed filter
+      if (isCancelled) return false;
+      return status === 'completed' || isPastAppointment(apt);
+    }
+    if (activeFilter === 'Cancelled') return isCancelled;
     return status === activeFilter.toLowerCase();
   }).sort((a, b) => {
-    const dateA = String(a.date || a.appointmentDateTime || '').slice(0, 10);
-    const dateB = String(b.date || b.appointmentDateTime || '').slice(0, 10);
-    if (dateA && dateB && dateA !== dateB) return dateA.localeCompare(dateB);
+    const rawDateA = a.date || a.appointmentDateTime || '';
+    const rawDateB = b.date || b.appointmentDateTime || '';
+    const matchA = String(rawDateA).trim().match(/^(\d{4}-\d{2}-\d{2})/);
+    const matchB = String(rawDateB).trim().match(/^(\d{4}-\d{2}-\d{2})/);
+    const dateA = matchA ? matchA[1] : '';
+    const dateB = matchB ? matchB[1] : '';
+
+    const isTodayA = dateA === todayStr;
+    const isTodayB = dateB === todayStr;
+
+    // 1. Today's appointments always sort first at the top
+    if (isTodayA && !isTodayB) return -1;
+    if (!isTodayA && isTodayB) return 1;
+
+    // 2. Future active appointments (Scheduled, Rescheduled) sort next, earliest date first
+    const statusA = String(a.displayStatus || a.status || '').toLowerCase();
+    const statusB = String(b.displayStatus || b.status || '').toLowerCase();
+    const isActiveA = dateA > todayStr && (statusA === 'scheduled' || statusA === 'rescheduled' || statusA === 'upcoming' || statusA === 'booked');
+    const isActiveB = dateB > todayStr && (statusB === 'scheduled' || statusB === 'rescheduled' || statusB === 'upcoming' || statusB === 'booked');
+
+    if (isActiveA && !isActiveB) return -1;
+    if (!isActiveA && isActiveB) return 1;
+
+    if (isActiveA && isActiveB) {
+      if (dateA !== dateB) return dateA.localeCompare(dateB);
+      const timeA = String(a.time24 || a.time || '');
+      const timeB = String(b.time24 || b.time || '');
+      return timeA.localeCompare(timeB);
+    }
+
+    // 3. For remaining appointments (Cancelled, Completed, Past):
+    // Sort descending by date (most recent first)
+    if (dateA && dateB && dateA !== dateB) {
+      return dateB.localeCompare(dateA);
+    }
     const timeA = String(a.time24 || a.time || '');
     const timeB = String(b.time24 || b.time || '');
-    return timeA.localeCompare(timeB);
+    return timeB.localeCompare(timeA);
   });
 
   const handleOpenCancel = (apt) => {
@@ -293,14 +336,15 @@ const MyAppointments = () => {
     if (s === 'in consultation' || s === 'in-consultation') return { color: '#0284C7', background: '#E0F2FE' };
     if (s === 'completed') return { color: '#059669', background: '#D1FAE5' };
     if (s === 'noshow' || s === 'no-show') return { color: '#D97706', background: '#FEF3C7' };
+    if (s === 'cancelled' || s === 'canceled') return { color: '#E11D48', background: '#FFF1F2' };
     return { color: '#E11D48', background: '#FFF1F2' };
   };
 
-  // BUG_054: Hide Reschedule & Cancel buttons if appointment date/time has passed
+  // Hide Reschedule & Cancel buttons if appointment date/time has passed or cancelled/completed
   const canCancel = (apt) => {
     if (!apt) return false;
     if (isPastAppointment(apt)) return false;
-    const s = String(apt.status || '').trim().toLowerCase();
+    const s = String(apt.displayStatus || apt.status || '').trim().toLowerCase();
     return s === 'scheduled' || s === 'rescheduled' || s === 'upcoming' || s === 'booked';
   };
 
@@ -460,7 +504,12 @@ const MyAppointments = () => {
                         <span className="truncate">{apt.location}</span>
                       </div>
                       <div className="flex items-center gap-1 bg-teal-50 px-2 py-0.5 rounded text-teal-800 font-mono font-bold text-[10px] border border-teal-200/60">
-                        <span>Fee: {apt.fee || `₹${apt.consultationFee || 300}`}</span>
+                        <span>Fee: {apt.fee || (apt.consultationFee ? `₹${apt.consultationFee}` : (
+                          (() => {
+                            const matched = matchDoctorForAppointment(apt, doctors);
+                            return matched?.fee || (matched?.consultationFee ? `₹${matched.consultationFee}` : '₹500');
+                          })()
+                        ))}</span>
                       </div>
                       {apt.reason && (
                         <div className="w-full text-slate-600 text-xs mt-1 bg-slate-50 p-2 rounded-lg border border-slate-100 break-words">
@@ -503,7 +552,13 @@ const MyAppointments = () => {
                       </button>
                     </>
                   )}
-                  {apt.status === 'Completed' && (
+                  {apt.displayStatus === 'Cancelled' && (
+                    <div className="flex items-center gap-1.5 text-rose-600 bg-rose-50 border border-rose-200/80 px-3.5 py-1.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider">
+                      <XCircle className="w-3.5 h-3.5 text-rose-500" />
+                      <span>Cancelled Consultation</span>
+                    </div>
+                  )}
+                  {apt.displayStatus !== 'Cancelled' && (apt.status === 'Completed' || apt.displayStatus === 'Completed') && (
                     <button
                       onClick={() => setSummaryNotesAppt(apt)}
                       className="w-full sm:w-auto justify-center font-mono font-bold px-4 py-2.5 sm:py-2 rounded-full text-[10px] uppercase tracking-wide flex items-center gap-1.5 transition-colors cursor-pointer border"
