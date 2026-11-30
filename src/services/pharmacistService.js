@@ -2,7 +2,7 @@ import axiosInstance from '../axios/axios.js';
 
 /**
  * Service for CareSphere HIMS Pharmacist APIs
- * Base URL: https://mwzfftvx-5000.inc1.devtunnels.ms/api/v1
+ * Base URL: https://4pcz775c-5000.inc1.devtunnels.ms/api/v1
  *
  * Implements:
  * 1. POST   /pharmacist-auth/register  (Super Admin: creates login account and profile in one call)
@@ -34,7 +34,7 @@ export const extractPharmacistApiError = (error, defaultMsg = 'An unexpected err
   if (!status) {
     if (error?.message === 'Network Error' || error?.code === 'ERR_NETWORK') {
       message =
-        'Network Error: Unable to reach backend server at https://mwzfftvx-5000.inc1.devtunnels.ms. Verify the backend server is running and reachable.';
+        'Network Error: Unable to reach backend server at https://4pcz775c-5000.inc1.devtunnels.ms. Verify the backend server is running and reachable.';
     } else {
       message = error?.message || defaultMsg;
     }

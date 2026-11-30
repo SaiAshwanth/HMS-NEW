@@ -4,7 +4,7 @@ import { mapDutyStatus } from '../portals/superadmin/utils/doctorFormValidation.
 /**
  * Doctor Profile API Service
  * Integrates all documented endpoints from CareSphere HIMS: Doctor APIs:
- * Base URL: https://mwzfftvx-5000.inc1.devtunnels.ms/api/v1
+ * Base URL: https://4pcz775c-5000.inc1.devtunnels.ms/api/v1
  *
  * Documented Endpoints:
  * 1. POST   /doctor-auth/register  (Super Admin creates doctor account and profile in one request)
@@ -86,7 +86,7 @@ export const extractDoctorApiError = (error, defaultMsg = 'An unexpected error o
   if (!status) {
     if (error?.message === 'Network Error' || error?.code === 'ERR_NETWORK') {
       message =
-        'Network Error: Unable to reach backend server at https://mwzfftvx-5000.inc1.devtunnels.ms. Verify the backend server is running and reachable.';
+        'Network Error: Unable to reach backend server at https://4pcz775c-5000.inc1.devtunnels.ms. Verify the backend server is running and reachable.';
     } else {
       message = error?.message || defaultMsg;
     }
