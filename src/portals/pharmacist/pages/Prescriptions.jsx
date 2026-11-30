@@ -4,12 +4,11 @@ import { createPortal } from 'react-dom';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   ClipboardCheck, PackageCheck, PauseCircle, PlayCircle, Printer, MoreHorizontal, Ban, AlertTriangle,
-  FileText, User, Stethoscope, Pill, History as HistoryIcon,
+  User, Stethoscope, Pill,
 } from 'lucide-react';
 import { usePharmacyStore } from '../store/pharmacyStore';
 import { useToast } from '../components/Toast';
 import { Drawer, ConfirmDialog } from '../components/Overlay';
-import { PatientReports, countPatientReports } from '../components/PatientReports';
 import { PageHeader, SearchInput, Select, Table, THead, Th, Tr, Td, StatusBadge, EmptyState, Button, FilterChip, PackOnlyBadge } from '../components/PharmacyUI';
 import { formatDate, daysUntil } from '../utils/date';
 import { cn } from '../../../utils/cn';
@@ -177,22 +176,16 @@ const RowActions = ({ rx, onView, onDispense, menu }) => {
 };
 
 // ---------------------------------------------------------------------------
-// Detail drawer tabs
+// Detail drawer (phase 1: important fields only)
 // ---------------------------------------------------------------------------
 
-const PatientCard = ({ rx, patient }) => (
+const PatientCard = ({ rx }) => (
   <div className="rounded-xl border border-slate-200 p-4">
     <SectionLabel icon={User}>Patient</SectionLabel>
-    <div className="flex items-start justify-between gap-3">
-      <div>
-        <div className="text-base font-semibold text-slate-900">{formatPersonName(rx.patientName)}</div>
-        <div className="text-xs text-slate-500 mt-0.5">
-          <span className="font-mono font-semibold text-slate-700">{rx.patientId}</span>
-          {patient && <> · {patient.age} yrs · {patient.gender}</>}
-        </div>
-      </div>
+    <div className="text-base font-semibold text-slate-900">{formatPersonName(rx.patientName)}</div>
+    <div className="text-xs text-slate-500 mt-0.5">
+      <span className="font-mono font-semibold text-slate-700">{rx.patientId}</span>
     </div>
-    {patient?.notes && <p className="text-xs text-slate-600 mt-3 leading-relaxed"><span className="font-semibold text-slate-500">Patient note: </span>{patient.notes}</p>}
   </div>
 );
 
@@ -202,9 +195,9 @@ const PackHint = ({ medicineId }) => {
   return <PackOnlyBadge medicine={medicine} showSize className="mt-1" />;
 };
 
-const PrescriptionTab = ({ rx, patient }) => (
+const PrescriptionTab = ({ rx }) => (
   <div className="space-y-5">
-    <PatientCard rx={rx} patient={patient} />
+    <PatientCard rx={rx} />
 
     <div className="rounded-xl border border-slate-200 p-4">
       <SectionLabel icon={Stethoscope}>Prescription</SectionLabel>
@@ -213,8 +206,6 @@ const PrescriptionTab = ({ rx, patient }) => (
         <KV label="Date">{formatDate(rx.date)}</KV>
         <KV label="Doctor">{rx.doctorName}</KV>
         <KV label="Department">{rx.department}</KV>
-        {rx.diagnosis && <div className="col-span-2 sm:col-span-3"><KV label="Diagnosis / Reason">{rx.diagnosis}</KV></div>}
-        {rx.notes && <div className="col-span-2 sm:col-span-3"><KV label="Doctor's notes"><span className="text-slate-700">{rx.notes}</span></KV></div>}
       </dl>
     </div>
 
@@ -237,82 +228,12 @@ const PrescriptionTab = ({ rx, patient }) => (
               <KV label="Frequency">{m.frequency}</KV>
               <KV label="Duration">{m.duration}</KV>
             </dl>
-            {m.instructions && (
-              <div className="mt-2.5 text-xs text-slate-700 bg-slate-50 rounded-md px-2.5 py-1.5">
-                <span className="font-semibold text-slate-500">Instructions: </span>{m.instructions}
-              </div>
-            )}
           </li>
         ))}
       </ol>
     </div>
   </div>
 );
-
-const HistoryTab = ({ rx, patient, prescriptions, onOpen }) => {
-  const patientRx = useMemo(
-    () => prescriptions.filter((p) => p.patientId === rx.patientId).sort((a, b) => new Date(b.date) - new Date(a.date)),
-    [prescriptions, rx.patientId]
-  );
-  const dispensed = patient?.dispensingHistory || [];
-
-  return (
-    <div className="space-y-6">
-      <div>
-        <SectionLabel icon={FileText}>Prescriptions for this patient</SectionLabel>
-        <ul className="rounded-xl border border-slate-200 divide-y divide-slate-100">
-          {patientRx.map((p) => {
-            const current = p.id === rx.id;
-            return (
-              <li key={p.id}>
-                <button
-                  type="button"
-                  disabled={current}
-                  onClick={() => onOpen(p.id)}
-                  className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50 disabled:hover:bg-transparent disabled:cursor-default"
-                >
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold text-slate-900">
-                      <span className="font-mono">{p.id}</span>
-                      {current && <span className="ml-2 text-[10px] font-bold uppercase tracking-wide text-teal-700 bg-teal-50 border border-teal-200 rounded px-1.5 py-0.5 align-middle">Viewing</span>}
-                    </div>
-                    <div className="text-xs text-slate-500 mt-0.5 truncate">{formatDate(p.date)} · {p.doctorName} · {p.medicines.length} item{p.medicines.length === 1 ? '' : 's'}</div>
-                  </div>
-                  <StatusBadge status={p.status} />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-
-      <div>
-        <SectionLabel icon={HistoryIcon}>Dispensing history</SectionLabel>
-        {dispensed.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-xs text-slate-500">No medicines have been dispensed to this patient yet.</div>
-        ) : (
-          <ul className="rounded-xl border border-slate-200 divide-y divide-slate-100">
-            {dispensed.map((h, i) => (
-              <li key={i} className="flex items-center justify-between gap-3 px-4 py-3">
-                <div className="min-w-0">
-                  <div className="text-sm font-medium text-slate-900">{h.medicine}</div>
-                  <div className="text-xs text-slate-500 mt-0.5">{h.note ? h.note : `Quantity ${h.qty}`}{h.rxId ? <> · <span className="font-mono">{h.rxId}</span></> : null}</div>
-                </div>
-                <span className="text-xs text-slate-500 whitespace-nowrap">{formatDate(h.date)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
-  );
-};
-
-const DETAIL_TABS = [
-  { id: 'prescription', label: 'Prescription' },
-  { id: 'reports', label: 'Patient Reports' },
-  { id: 'history', label: 'History' },
-];
 
 // ---------------------------------------------------------------------------
 // Page
@@ -334,7 +255,6 @@ export const Prescriptions = () => {
   const [department, setDepartment] = useState('All');
   const [dateRange, setDateRange] = useState(location.state?.dateRange || 'All');
   const [activeId, setActiveId] = useState(location.state?.focusId || null);
-  const [detailTab, setDetailTab] = useState('prescription');
   const [cancelId, setCancelId] = useState(null);
 
   const doctors = useMemo(() => ['All', ...new Set(prescriptions.map((p) => p.doctorName))], [prescriptions]);
@@ -359,7 +279,6 @@ export const Prescriptions = () => {
 
   const active = prescriptions.find((p) => p.id === activeId) || null;
   const activePatient = active ? patients.find((p) => p.id === active.patientId) : null;
-  const reportCount = active ? countPatientReports(active.patientId) : 0;
   const hasAllergy = !!(active && (active.allergyWarning || activePatient?.allergies?.length > 0));
 
   const activeFilters = [
@@ -370,7 +289,7 @@ export const Prescriptions = () => {
     dateRange !== 'All' && { key: 'date', label: dateRange, clear: () => setDateRange('All') },
   ].filter(Boolean);
 
-  const openDetails = (id) => { setActiveId(id); setDetailTab('prescription'); };
+  const openDetails = (id) => setActiveId(id);
   const dispense = (id) => navigate(`/portal/pharmacist/dispensing/${id}`);
 
   // Status changes offer Undo, which restores whatever status the prescription had before.
@@ -564,27 +483,7 @@ export const Prescriptions = () => {
               </div>
             )}
 
-            <div role="tablist" aria-label="Prescription details" className="grid grid-cols-3 sm:flex sm:gap-1 border-b border-slate-200 mb-5">
-              {DETAIL_TABS.map((t) => (
-                <button
-                  key={t.id}
-                  role="tab"
-                  type="button"
-                  aria-selected={detailTab === t.id}
-                  onClick={() => setDetailTab(t.id)}
-                  className={cn('px-1.5 sm:px-3.5 py-2.5 text-[13px] sm:text-sm font-semibold text-center border-b-2 -mb-px whitespace-nowrap', detailTab === t.id ? 'border-teal-700 text-teal-800' : 'border-transparent text-slate-500 hover:text-slate-800')}
-                >
-                  {t.label}
-                  {t.id === 'reports' && reportCount > 0 && <span className="hidden sm:inline ml-1.5 text-[11px] font-bold text-slate-500 bg-slate-100 rounded px-1.5 py-0.5">{reportCount}</span>}
-                </button>
-              ))}
-            </div>
-
-            <div role="tabpanel">
-              {detailTab === 'prescription' && <PrescriptionTab rx={active} patient={activePatient} />}
-              {detailTab === 'reports' && <PatientReports rx={active} patient={activePatient} />}
-              {detailTab === 'history' && <HistoryTab rx={active} patient={activePatient} prescriptions={prescriptions} onOpen={openDetails} />}
-            </div>
+            <PrescriptionTab rx={active} />
           </div>
         )}
       </Drawer>
