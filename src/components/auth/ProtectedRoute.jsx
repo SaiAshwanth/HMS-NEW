@@ -6,6 +6,19 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom';
  * Prevents unauthorized access and locks the browser back button so authenticated users
  * cannot leave their portal via browser navigation (they must use the portal's Logout button).
  */
+const normalizeRole = (role) => {
+  const normalized = String(role || '')
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
+  return normalized === 'superadmin' ? 'super_admin' : normalized;
+};
+
+const resolveRolePortal = (role) => {
+  const r = normalizeRole(role);
+  if (!r) return '/login';
+  return r === 'super_admin' ? '/portal/super_admin' : `/portal/${r}`;
+};
+
 export const ProtectedRoute = ({ children, allowedRole, allowedRoles }) => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -39,24 +52,13 @@ export const ProtectedRoute = ({ children, allowedRole, allowedRoles }) => {
         try {
           const rawUser = sessionStorage.getItem('authUser');
           const currentUser = rawUser ? JSON.parse(rawUser) : null;
-          const userRole = currentUser?.role;
-          const expectedRoles = allowedRoles || (allowedRole ? [allowedRole] : []);
+          const userRole = normalizeRole(currentUser?.role || currentUser?.roleName);
+          const expectedRoles = (allowedRoles || (allowedRole ? [allowedRole] : [])).map(normalizeRole);
 
-          const isRoleMatch = expectedRoles.some(
-            (r) =>
-              r === userRole ||
-              (r === 'super_admin' && userRole === 'superadmin') ||
-              (r === 'superadmin' && userRole === 'super_admin')
-          );
+          const isRoleMatch = Boolean(userRole) && expectedRoles.includes(userRole);
 
           if (!isRoleMatch) {
-            const targetPortal =
-              userRole === 'superadmin' || userRole === 'super_admin'
-                ? '/portal/super_admin'
-                : userRole
-                  ? `/portal/${userRole}`
-                  : '/login';
-            navigate(targetPortal, { replace: true });
+            navigate(resolveRolePortal(userRole), { replace: true });
           }
         } catch {
           window.location.replace('/login');
@@ -112,23 +114,12 @@ export const ProtectedRoute = ({ children, allowedRole, allowedRoles }) => {
   }
 
   if (allowedRole || allowedRoles) {
-    const expectedRoles = allowedRoles || (allowedRole ? [allowedRole] : []);
-    const userRole = user?.role;
-    const isRoleMatch = expectedRoles.some(
-      (r) =>
-        r === userRole ||
-        (r === 'super_admin' && userRole === 'superadmin') ||
-        (r === 'superadmin' && userRole === 'super_admin')
-    );
+    const expectedRoles = (allowedRoles || (allowedRole ? [allowedRole] : [])).map(normalizeRole);
+    const userRole = normalizeRole(user?.role || user?.roleName);
+    const isRoleMatch = Boolean(userRole) && expectedRoles.includes(userRole);
 
     if (!isRoleMatch) {
-      const targetPortal =
-        userRole === 'superadmin' || userRole === 'super_admin'
-          ? '/portal/super_admin'
-          : userRole
-            ? `/portal/${userRole}`
-            : '/login';
-      return <Navigate to={targetPortal} replace />;
+      return <Navigate to={resolveRolePortal(userRole)} replace />;
     }
   }
 

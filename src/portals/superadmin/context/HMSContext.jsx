@@ -4,7 +4,6 @@ import {
   initialDoctors,
   initialPatients,
   initialPharmacists,
-  initialWardBeds,
   initialAppointments,
   initialRolesConfig,
   initialHospitalUsers,
@@ -780,6 +779,7 @@ export const HMSProvider = ({ children }) => {
 
   const resetPatientSearch = useCallback(() => {
     latestPatientRequestIdRef.current++;
+    setLoadingPatients(false);
     if (defaultPatientsRef.current && defaultPatientsRef.current.length > 0) {
       setPatients(defaultPatientsRef.current);
       setPatientPaginationMeta(defaultPatientMetaRef.current);
@@ -788,6 +788,7 @@ export const HMSProvider = ({ children }) => {
 
   const resetDoctorSearch = useCallback(() => {
     latestDoctorRequestIdRef.current++;
+    setLoadingDoctors(false);
     if (defaultDoctorsRef.current && defaultDoctorsRef.current.length > 0) {
       setDoctors(defaultDoctorsRef.current);
       setDoctorPaginationMeta(defaultDoctorMetaRef.current);
@@ -796,20 +797,16 @@ export const HMSProvider = ({ children }) => {
 
   const resetPharmacistSearch = useCallback(() => {
     latestPharmacistRequestIdRef.current++;
+    setLoadingPharmacists(false);
     if (defaultPharmacistsRef.current && defaultPharmacistsRef.current.length > 0) {
       setPharmacists(defaultPharmacistsRef.current);
       setPharmacistPaginationMeta(defaultPharmacistMetaRef.current);
     }
   }, []);
 
-  const [wardBeds, setWardBeds] = useState(() => {
-    try {
-      const saved = localStorage.getItem('lunar_beds_v2');
-      return saved ? JSON.parse(saved) : initialWardBeds;
-    } catch {
-      return initialWardBeds;
-    }
-  });
+  const [wardBeds, setWardBeds] = useState([]);
+  const [loadingBeds] = useState(false);
+  const [bedsError] = useState(null);
 
   const [appointments, setAppointments] = useState(() => {
     try {
@@ -949,11 +946,11 @@ export const HMSProvider = ({ children }) => {
 
   useEffect(() => {
     try {
-      localStorage.setItem('lunar_beds_v2', JSON.stringify(wardBeds));
+      localStorage.removeItem('lunar_beds_v2');
     } catch (e) {
       console.error(e);
     }
-  }, [wardBeds]);
+  }, []);
 
   useEffect(() => {
     try {
@@ -1909,74 +1906,11 @@ export const HMSProvider = ({ children }) => {
     }
   };
 
-  // Ward & Bed Actions
-  const allocateBed = (bedId, patientId) => {
-    const list = (allPatients && allPatients.length > 0) ? allPatients : patients;
-    const patient = list.find((p) => String(p.id) === String(patientId) || String(p.PatientId) === String(patientId) || String(p.userId) === String(patientId));
-    if (!patient) return;
-
-    const realPatientId = String(patient.id || patient.PatientId || patientId);
-    const patName = patient.name || patient.fullName || patient.FullName;
-
-    setWardBeds((prev) =>
-      prev.map((bed) => {
-        if (bed.id === bedId) {
-          return {
-            ...bed,
-            status: 'Occupied',
-            patientId: realPatientId,
-            patientName: patName,
-            admittedAt: new Date().toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
-          };
-        }
-        return bed;
-      })
-    );
-
-    const targetBed = wardBeds.find((b) => b.id === bedId);
-    const bedLabel = targetBed ? `${targetBed.ward} - ${targetBed.bedNumber}` : 'Bed';
-
-    const matchPat = (p) => (String(p.id) === realPatientId || String(p.PatientId) === realPatientId || String(p.userId) === realPatientId);
-
-    setPatients((prev) =>
-      prev.map((p) => (matchPat(p) ? { ...p, status: 'Admitted', wardBed: bedLabel } : p))
-    );
-    setAllPatients((prev) =>
-      prev.map((p) => (matchPat(p) ? { ...p, status: 'Admitted', wardBed: bedLabel } : p))
-    );
-
-    logAudit('Ward', 'Bed Allocated', `Allocated ${bedLabel} to patient ${patName} (${patient.mrn || patient.PatientMRN || ''})`);
-    showToast('Bed Allocated', `${patName} assigned to ${bedLabel}.`, 'success');
-  };
-
-  const releaseBed = (bedId) => {
-    const targetBed = wardBeds.find((b) => b.id === bedId);
-    if (!targetBed) return;
-
-    if (targetBed.patientId) {
-      const targetPatId = String(targetBed.patientId);
-      const matchTarget = (p) => (String(p.id) === targetPatId || String(p.PatientId) === targetPatId || String(p.userId) === targetPatId);
-      setPatients((prev) =>
-        prev.map((p) => (matchTarget(p) ? { ...p, wardBed: undefined } : p))
-      );
-      setAllPatients((prev) =>
-        prev.map((p) => (matchTarget(p) ? { ...p, wardBed: undefined } : p))
-      );
-    }
-
-    setWardBeds((prev) =>
-      prev.map((bed) => (bed.id === bedId ? { ...bed, status: 'Available', patientId: undefined, patientName: undefined, admittedAt: undefined } : bed))
-    );
-
-    logAudit('Ward', 'Bed Released', `Released ${targetBed.ward} - ${targetBed.bedNumber} into available pool`);
-    showToast('Bed Released', `${targetBed.ward} - ${targetBed.bedNumber} is now available.`, 'info');
-  };
-
-  const updateBedStatus = (bedId, status) => {
-    setWardBeds((prev) =>
-      prev.map((bed) => (bed.id === bedId ? { ...bed, status } : bed))
-    );
-  };
+  // Ward & Bed UI placeholders (ready for future API integration; no API calls or mock data)
+  const fetchBedOccupancyData = useCallback(async () => [], []);
+  const allocateBed = useCallback(async () => null, []);
+  const releaseBed = useCallback(async () => null, []);
+  const updateBedStatus = useCallback(async () => null, []);
 
   // Appointment Actions
   const scheduleAppointment = (aptData) => {
@@ -2119,7 +2053,7 @@ export const HMSProvider = ({ children }) => {
     fetchPatients();
     fetchDoctors();
     setPharmacists(initialPharmacists);
-    setWardBeds(initialWardBeds);
+    setWardBeds([]);
     setAppointments(initialAppointments);
     setRolesConfig(initialRolesConfig);
     setHospitalUsers(initialHospitalUsers);
@@ -2134,6 +2068,9 @@ export const HMSProvider = ({ children }) => {
       doctors,
       pharmacists,
       wardBeds,
+      loadingBeds,
+      bedsError,
+      fetchBedOccupancyData,
       appointments,
       setAppointments: updateAppointments,
       rolesConfig,
@@ -2237,6 +2174,9 @@ export const HMSProvider = ({ children }) => {
       selectedPharmacistForDetail,
       updatePharmacist,
       wardBeds,
+      loadingBeds,
+      bedsError,
+      fetchBedOccupancyData,
       appointments,
       updateAppointments,
       rolesConfig,
