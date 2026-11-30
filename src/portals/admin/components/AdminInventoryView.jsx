@@ -9,6 +9,10 @@ import {
   Truck,
 } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
+import { ApiPendingNotice } from './ApiPendingNotice';
+
+// ponytail: no medical inventory API on the backend yet; set to false once it exists and wire the data in AdminContext
+const INVENTORY_API_PENDING = true;
 
 export const AdminInventoryView = () => {
   const { inventoryItems } = useAdmin();
@@ -37,7 +41,7 @@ export const AdminInventoryView = () => {
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900">Hospital Medical Inventory & Supplies</h1>
             <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
-              {inventoryItems.length} Stock SKU Lines
+              {INVENTORY_API_PENDING ? 'API integration pending' : <>{inventoryItems.length} Stock SKU Lines</>}
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
@@ -46,6 +50,10 @@ export const AdminInventoryView = () => {
         </div>
       </div>
 
+      {INVENTORY_API_PENDING ? (
+        <ApiPendingNotice title="Medical Inventory: API Integration Pending">Stock items, reorder thresholds and suppliers will appear here as soon as the backend provides the inventory API.</ApiPendingNotice>
+      ) : (
+      <>
       {/* Filter and Search */}
       <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-3">
         <div className="flex flex-col md:flex-row gap-3 items-center justify-between">
@@ -138,6 +146,8 @@ export const AdminInventoryView = () => {
           </table>
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 };
