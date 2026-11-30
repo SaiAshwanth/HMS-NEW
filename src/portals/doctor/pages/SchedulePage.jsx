@@ -10,6 +10,7 @@ import { DayEventsModal } from '../components/schedule/DayEventsModal';
 import { RemindersPopover } from '../components/schedule/RemindersPopover';
 import { DatePickerPopover } from '../components/schedule/DatePickerPopover';
 import { CancelBookingModal } from '../components/schedule/CancelBookingModal';
+import { CheckupFilesModal } from '../components/appointments/CheckupFilesModal';
 import {
   ChevronLeft,
   ChevronRight,
@@ -28,6 +29,7 @@ import {
   Download,
   Check,
   X,
+  Paperclip,
 } from 'lucide-react';
 
 const formatDatePill = (d) => {
@@ -159,6 +161,7 @@ export const SchedulePage = ({
   }));
   const [rescheduleTarget, setRescheduleTarget] = useState(null);
   const [cancelBookingTarget, setCancelBookingTarget] = useState(null);
+  const [checkupFilesTarget, setCheckupFilesTarget] = useState(null);
   const [dayEventsTarget, setDayEventsTarget] = useState({
     isOpen: false,
     date: '',
@@ -480,7 +483,7 @@ export const SchedulePage = ({
 
   // Status badge styling matching reference picture
   const renderStatusBadge = (status) => {
-    const s = (status || 'Pending').toLowerCase();
+    const s = (status || 'Scheduled').toLowerCase();
     if (s === 'completed') {
       return (
         <span className="px-3 py-1 rounded-full text-xs font-semibold bg-[#E8F8F0] text-[#10B981] border border-[#A7F3D0]/60 inline-flex items-center gap-1">
@@ -488,16 +491,30 @@ export const SchedulePage = ({
         </span>
       );
     }
-    if (s === 'in progress' || s === 'in-progress' || s === 'in-room') {
+    if (s === 'in consultation' || s === 'in-consultation' || s === 'in progress' || s === 'in-progress' || s === 'in-room') {
       return (
         <span className="px-3 py-1 rounded-full text-xs font-semibold bg-[#EBF5FF] text-[#3B82F6] border border-[#BFDBFE]/60 inline-flex items-center gap-1">
-          In Progress
+          In Consultation
+        </span>
+      );
+    }
+    if (s === 'cancelled' || s === 'noshow') {
+      return (
+        <span className="px-3 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 inline-flex items-center gap-1">
+          {status}
+        </span>
+      );
+    }
+    if (s === 'rescheduled') {
+      return (
+        <span className="px-3 py-1 rounded-full text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200 inline-flex items-center gap-1">
+          Rescheduled
         </span>
       );
     }
     return (
       <span className="px-3 py-1 rounded-full text-xs font-semibold bg-[#FEF9C3] text-[#CA8A04] border border-[#FDE68A]/60 inline-flex items-center gap-1">
-        Pending
+        {status || 'Scheduled'}
       </span>
     );
   };
@@ -868,8 +885,11 @@ export const SchedulePage = ({
                     const ev = item.data;
                     const duration = getEventDuration(ev);
                     const isInProgress =
+                      (ev.status || '').toLowerCase() === 'in consultation' ||
+                      (ev.status || '').toLowerCase() === 'in-consultation' ||
                       (ev.status || '').toLowerCase() === 'in progress' ||
-                      (ev.status || '').toLowerCase() === 'in-progress';
+                      (ev.status || '').toLowerCase() === 'in-progress' ||
+                      (ev.status || '').toLowerCase() === 'in-room';
                     const isCompleted =
                       (ev.status || '').toLowerCase() === 'completed';
 
@@ -925,6 +945,20 @@ export const SchedulePage = ({
 
                           {/* Right: Status badge & Action options */}
                           <div className="flex items-center gap-2 shrink-0">
+                            {(ev.isAppointment || ev.patientId) && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setCheckupFilesTarget(findAppointmentForEvent(ev) || ev);
+                                }}
+                                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-semibold text-teal-800 bg-teal-50/80 hover:bg-teal-100 border border-teal-200 transition-colors cursor-pointer"
+                                title="View patient's uploaded previous checkup files"
+                              >
+                                <Paperclip className="w-3 h-3 text-teal-700" />
+                                <span>Checkup Files</span>
+                              </button>
+                            )}
                             {renderStatusBadge(ev.status)}
 
                             {/* Option dots menu */}
@@ -967,6 +1001,19 @@ export const SchedulePage = ({
                                     >
                                       View Details
                                     </button>
+                                    {(ev.isAppointment || ev.patientId) && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setOpenCardMenuId(null);
+                                          setCheckupFilesTarget(findAppointmentForEvent(ev) || ev);
+                                        }}
+                                        className="w-full px-3 py-1.5 text-left text-teal-800 hover:bg-teal-50 flex items-center gap-2 cursor-pointer"
+                                      >
+                                        Checkup Files
+                                      </button>
+                                    )}
                                     {ev.patientId && (
                                       <button
                                         type="button"
@@ -1240,6 +1287,18 @@ export const SchedulePage = ({
           setIsNewEventModalOpen(true);
         }}
       />
+
+      {/* 5. Previous Checkup Files Modal */}
+      {checkupFilesTarget && (
+        <CheckupFilesModal
+          appointment={checkupFilesTarget}
+          onClose={() => setCheckupFilesTarget(null)}
+          onStartConsultation={(apt) => {
+            const pid = apt.patientId || apt.PatientId || apt.id;
+            startConsultationForPatient(pid, apt);
+          }}
+        />
+      )}
     </div>
   );
 };

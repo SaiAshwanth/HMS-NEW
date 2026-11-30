@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useDoctorStore } from '../../stores/useDoctorStore';
 import { StatusBadge } from '../common/StatusBadge';
+import { CheckupFilesModal } from './CheckupFilesModal';
 import {
   User,
   Phone,
@@ -13,16 +14,18 @@ import {
   Stethoscope,
   X,
   FileText,
+  Paperclip,
 } from 'lucide-react';
 
 export const AppointmentDetailsModal = ({ appointment, onClose, onReschedule }) => {
   const { startConsultationForPatient } = useDoctorStore();
+  const [showCheckupFiles, setShowCheckupFiles] = useState(false);
 
   if (!appointment) return null;
 
   const handleStartConsultation = () => {
     onClose();
-    startConsultationForPatient(appointment.patientId);
+    startConsultationForPatient(appointment.patientId || appointment.id, appointment);
   };
 
   return (
@@ -165,6 +168,14 @@ export const AppointmentDetailsModal = ({ appointment, onClose, onReschedule }) 
 
           <div className="flex items-center gap-2">
             <button
+              type="button"
+              onClick={() => setShowCheckupFiles(true)}
+              className="px-3.5 py-2 border border-teal-200 bg-teal-50/70 hover:bg-teal-100 text-teal-800 text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
+            >
+              <Paperclip className="w-3.5 h-3.5 text-teal-700" />
+              <span>Checkup Files</span>
+            </button>
+            <button
               onClick={() => {
                 onClose();
                 if (onReschedule) onReschedule(appointment);
@@ -184,6 +195,16 @@ export const AppointmentDetailsModal = ({ appointment, onClose, onReschedule }) 
         </div>
         </motion.div>
       </div>
+      {showCheckupFiles && (
+        <CheckupFilesModal
+          appointment={appointment}
+          onClose={() => setShowCheckupFiles(false)}
+          onStartConsultation={() => {
+            setShowCheckupFiles(false);
+            handleStartConsultation();
+          }}
+        />
+      )}
     </AnimatePresence>
   );
 };

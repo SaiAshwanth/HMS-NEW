@@ -32,7 +32,6 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
   const {
     createPrescription,
     updatePrescription,
-    updateAppointmentStatus,
     appointments,
     fetchAppointments,
     activeDoctor,
@@ -369,16 +368,6 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
       const hasNumericAptId = Number.isInteger(numericAptId) && numericAptId > 0;
       const numericPatId = Number(patientId);
       const hasNumericPatId = Number.isInteger(numericPatId) && numericPatId > 0;
-
-      // Enforce DB rule: If appointmentId is sent, appointment must have status Completed
-      if (hasNumericAptId && !isEdit) {
-        const linkedApt = appointments.find(
-          (a) => Number(a.appointmentId || a.id) === numericAptId
-        );
-        if (!linkedApt || String(linkedApt.status || '').toLowerCase() !== 'completed') {
-          await updateAppointmentStatus(numericAptId, 'Completed');
-        }
-      }
 
       // Build structured labs list, preserving metadata from editPrescription.labs when available
       const existingLabsMap = new Map(
