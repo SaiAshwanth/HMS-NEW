@@ -38,6 +38,7 @@ export const Autocomplete = ({
   const inputRef = useRef(null);
   const listboxRef = useRef(null);
   const prevValueRef = useRef(value);
+  const prevLabelRef = useRef('');
 
   // Find currently selected option
   const selectedOption = options.find(
@@ -50,10 +51,11 @@ export const Autocomplete = ({
     ? value
     : '';
 
-  // Synchronize input text when external `value` prop changes (e.g. form reset or parent state update)
+  // Synchronize input text when external `value` or resolved option label changes
   useEffect(() => {
-    if (prevValueRef.current !== value) {
+    if (prevValueRef.current !== value || prevLabelRef.current !== selectedLabel) {
       prevValueRef.current = value;
+      prevLabelRef.current = selectedLabel;
       setInputValue(selectedLabel);
       setSearchQuery(selectedLabel);
     }
@@ -61,6 +63,7 @@ export const Autocomplete = ({
 
   // Initial sync on mount
   useEffect(() => {
+    prevLabelRef.current = selectedLabel;
     setInputValue(selectedLabel);
     setSearchQuery(selectedLabel);
   }, []);

@@ -8,6 +8,8 @@ import { DEPARTMENTS_DATA } from '../../departments/data/departments';
 import { useUIStore } from '../../../stores/uiStore';
 import { useLandingStore } from '../../../stores/landingStore';
 import { Autocomplete } from '../../../portals/superadmin/components/Autocomplete';
+import { DoctorOption } from '../../../components/doctors/DoctorOption.jsx';
+import { formatDoctorDisplayName } from '../../../utils/format.jsx';
 import {
   CheckCircle2,
   ChevronRight,
@@ -238,6 +240,27 @@ export const findEarliestAvailableDate = (doc, todayStr, dynamicSlots) => {
   return todayStr;
 };
 
+const getDoctorFee = (doc) => {
+  if (!doc || typeof doc !== 'object') return null;
+  const raw = doc.ConsultationFee !== undefined ? doc.ConsultationFee : doc.consultationFee;
+  if (raw === null || raw === undefined || String(raw).trim() === '') return null;
+  const num = Number(raw);
+  return Number.isFinite(num) && num >= 0 ? num : null;
+};
+
+const matchesDepartmentId = (doc, target) => {
+  if (!doc || target === null || target === undefined) return false;
+  const docDeptId = doc.DepartmentId ?? doc.departmentId;
+  if (docDeptId === null || docDeptId === undefined) return false;
+  const docDeptStr = String(docDeptId).trim();
+  const targetStr = String(target).trim();
+  if (!docDeptStr || !targetStr) return false;
+  if (docDeptStr === targetStr) return true;
+  const docNum = Number(docDeptStr);
+  const targetNum = Number(targetStr);
+  return !Number.isNaN(docNum) && !Number.isNaN(targetNum) && targetNum > 0 && docNum === targetNum;
+};
+
 export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
   const { appointmentPrefill } = useUIStore();
   const [currentScreen, setCurrentScreen] = useState(1);
@@ -336,12 +359,18 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
       doctorsList.forEach((d) => {
         const name = d.DepartmentName || d.department || d.specialization || d.specialty;
         if (name) {
-          const id = String(d.DepartmentId || d.departmentId || name.toLowerCase());
+          const rawDeptId = d.DepartmentId ?? d.departmentId;
+          const deptIdStr =
+            rawDeptId !== null && rawDeptId !== undefined && String(rawDeptId).trim() !== ''
+              ? String(rawDeptId).trim()
+              : null;
+          const id = deptIdStr || name.toLowerCase();
           const key = name.toLowerCase();
           if (!map.has(key)) {
             map.set(key, {
               id,
-              departmentId: d.DepartmentId || d.departmentId || null,
+              departmentId: deptIdStr,
+              DepartmentId: deptIdStr,
               name,
               tagline: `${name} Care & Specialist Consultation`,
             });
@@ -355,15 +384,14 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
     return DEPARTMENTS_DATA;
   }, [dynamicDepartments, doctorsList]);
 
-  // Filter doctors strictly by selected stream/department (supports DepartmentId and Name)
+  // Filter doctors strictly by selected stream/department (supports text/numeric DepartmentId and Name)
   const filteredDoctors = useMemo(() => {
     if (!selectedSpecialityId) return doctorsList;
     const sId = String(selectedSpecialityId).toLowerCase().trim();
-    const numId = Number(selectedSpecialityId);
 
     const matched = doctorsList.filter((d) => {
-      // Direct numeric departmentId match
-      if (!isNaN(numId) && numId > 0 && Number(d.departmentId || d.DepartmentId) === numId) {
+      // Direct DepartmentId match (handles text "7" and numeric 7)
+      if (matchesDepartmentId(d, selectedSpecialityId)) {
         return true;
       }
 
@@ -393,12 +421,22 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
   // Selected doctor object from real database doctors list
   const selectedDocObj = useMemo(() => {
     if (!selectedDoctorId) return null;
-    return doctorsList.find((d) => Number(d.id) === Number(selectedDoctorId)) || null;
+    return doctorsList.find((d) => String(d.id) === String(selectedDoctorId)) || null;
   }, [selectedDoctorId, doctorsList]);
+
+  const selectedDocFee = useMemo(() => getDoctorFee(selectedDocObj), [selectedDocObj]);
 
   const selectedSpecObj = useMemo(() => {
     if (!selectedSpecialityId) return null;
-    return availableDepartments.find((d) => String(d.id) === String(selectedSpecialityId) || d.name?.toLowerCase() === String(selectedSpecialityId).toLowerCase()) || null;
+    const target = String(selectedSpecialityId).trim().toLowerCase();
+    return (
+      availableDepartments.find(
+        (d) =>
+          String(d.id).trim().toLowerCase() === target ||
+          String(d.DepartmentId ?? d.departmentId ?? '').trim().toLowerCase() === target ||
+          d.name?.toLowerCase() === target
+      ) || null
+    );
   }, [selectedSpecialityId, availableDepartments]);
 
   // Dynamic list of Specialities / Departments for Autocomplete dropdown
@@ -424,15 +462,27 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
     setIsManualCalendarDate(false);
     clearErrors('specialityId');
 
-    // If currently selected doctor does not belong to chosen department, clear doctor and slot
-    if (selectedDoctorId && chosenSpec) {
-      const currentDoc = doctorsList.find((d) => Number(d.id) === Number(selectedDoctorId));
+    // If department is cleared, remove the selected doctor, date, and slot together
+    if (!chosenSpec) {
+      setValue('doctorId', '');
+      setValue('appointmentDate', '');
+      setValue('timeSlot', '');
+      clearErrors(['doctorId', 'appointmentDate', 'timeSlot']);
+      return;
+    }
+
+    // If currently selected doctor does not belong to chosen department, clear doctor, date, and slot
+    if (selectedDoctorId) {
+      const currentDoc = doctorsList.find((d) => String(d.id) === String(selectedDoctorId));
       if (currentDoc) {
         const docDept = String(currentDoc.DepartmentName || currentDoc.department || currentDoc.specialty || '').toLowerCase();
         const chosenLower = chosenSpec.toLowerCase();
-        if (!docDept.includes(chosenLower) && !chosenLower.includes(docDept)) {
+        const deptIdMatches = matchesDepartmentId(currentDoc, chosenSpec);
+        if (!deptIdMatches && !docDept.includes(chosenLower) && !chosenLower.includes(docDept)) {
           setValue('doctorId', '');
+          setValue('appointmentDate', '');
           setValue('timeSlot', '');
+          clearErrors(['doctorId', 'appointmentDate', 'timeSlot']);
         }
       }
     }
@@ -446,13 +496,20 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
     setIsManualCalendarDate(false);
     clearErrors('doctorId');
 
-    if (!docId) return;
+    // If doctor is cleared, remove the selected department, date, and slot together
+    if (!docId) {
+      setValue('specialityId', '');
+      setValue('appointmentDate', '');
+      clearErrors(['specialityId', 'appointmentDate', 'timeSlot']);
+      return;
+    }
 
     // Two-way sync: auto-select the department of this doctor
-    const doc = selectedDoc || doctorsList.find((d) => Number(d.id) === Number(docId));
+    const doc = selectedDoc || doctorsList.find((d) => String(d.id) === String(docId));
     const deptName = doc?.DepartmentName || doc?.department || doc?.specialty;
     if (deptName) {
-      setValue('specialityId', deptName, { shouldValidate: true });
+      const matchedDept = specialitiesList.find((x) => x.toLowerCase() === deptName.toLowerCase()) || deptName;
+      setValue('specialityId', matchedDept, { shouldValidate: true });
       clearErrors('specialityId');
     }
   };
@@ -728,15 +785,17 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
 
   // Reset doctorId when stream changes if current doctor doesn't belong to the newly selected stream
   useEffect(() => {
-    if (selectedDoctorId) {
+    if (selectedDoctorId && selectedSpecialityId && !isLoadingDoctors && doctorsList.length > 0) {
       const isDocInList = filteredDoctors.some(
-        (d) => Number(d.id) === Number(selectedDoctorId)
+        (d) => String(d.id) === String(selectedDoctorId)
       );
       if (!isDocInList) {
         setValue('doctorId', '');
+        setValue('appointmentDate', '');
+        setValue('timeSlot', '');
       }
     }
-  }, [selectedSpecialityId, filteredDoctors, selectedDoctorId, setValue]);
+  }, [selectedSpecialityId, filteredDoctors, selectedDoctorId, isLoadingDoctors, doctorsList.length, setValue]);
 
   // Prefill handling
   useEffect(() => {
@@ -836,10 +895,13 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
     const appointmentDateTime = `${data.appointmentDate}T${time24}`;
 
     const chosenDoctor =
-      doctorsList.find((d) => Number(d.id) === Number(data.doctorId)) ||
+      doctorsList.find((d) => String(d.id) === String(data.doctorId)) ||
       selectedDocObj;
-    const rawDept = chosenDoctor?.DepartmentId ?? chosenDoctor?.departmentId ?? selectedSpecObj?.departmentId ?? null;
-    const departmentId = rawDept !== null && !isNaN(Number(rawDept)) ? Number(rawDept) : undefined;
+    const rawDept = chosenDoctor?.DepartmentId ?? chosenDoctor?.departmentId ?? selectedSpecObj?.DepartmentId ?? selectedSpecObj?.departmentId ?? null;
+    const departmentId =
+      rawDept !== null && rawDept !== undefined && String(rawDept).trim() !== '' && !Number.isNaN(Number(rawDept))
+        ? Number(rawDept)
+        : undefined;
 
     const apiPayload = {
       fullName: data.patientName.trim(),
@@ -870,7 +932,7 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
 
       const doctorName = confirmedDoctor?.name || 'Dr. Attending Specialist';
       const doctorDept = confirmedDoctor?.specialty || confirmedDoctor?.department || 'Cardiology';
-      const docFee = confirmedDoctor?.consultationFee || 1000;
+      const docFee = getDoctorFee(confirmedDoctor);
       const docRoom = confirmedDoctor?.roomNumber || confirmedDoctor?.opdCabin || 'OPD Suite 201';
 
       // 2. Synchronize to Doctor Portal Schedule Events (for Schedule Timeline & Reminders Bell)
@@ -1015,7 +1077,7 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
           resData?.mrn;
 
         const confirmedDoctor =
-          doctorsList.find((d) => Number(d.id) === Number(data.doctorId)) ||
+          doctorsList.find((d) => String(d.id) === String(data.doctorId)) ||
           selectedDocObj;
 
         synchronizeAndCompleteAppointment(
@@ -1086,6 +1148,7 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
       doctorName: selectedDocObj?.name || 'Dr. Radhakrishnan K',
       doctorTitle: selectedDocObj?.title || 'Attending Specialist',
       doctorSpecialty: selectedSpecObj?.name || 'Cardiology & Cardiac Sciences',
+      consultationFee: selectedDocFee ?? apiSuccessData?.ConsultationFee ?? null,
       appointmentDate: selectedDate,
       timeSlot: selectedTimeSlot,
       venue: selectedDocObj?.opdCabin
@@ -1107,6 +1170,7 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
       doctorName: selectedDocObj?.name || 'Dr. Radhakrishnan K',
       doctorTitle: selectedDocObj?.title || 'Attending Specialist',
       doctorSpecialty: selectedSpecObj?.name || 'Cardiology & Cardiac Sciences',
+      consultationFee: selectedDocFee ?? apiSuccessData?.ConsultationFee ?? null,
       appointmentDate: selectedDate,
       timeSlot: selectedTimeSlot,
       venue: selectedDocObj?.opdCabin
@@ -1257,12 +1321,14 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                     • {selectedGender || 'Male'}
                   </span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400 font-mono">Consultation Fee:</span>
-                  <span className="text-emerald-700 font-mono font-bold">
-                    ₹{selectedDocObj?.consultationFee?.toLocaleString('en-IN') || '1,000'}
-                  </span>
-                </div>
+                {selectedDocFee != null && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-400 font-mono">Consultation Fee:</span>
+                    <span className="text-emerald-700 font-mono font-bold">
+                      ₹{selectedDocFee.toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div className="pt-2 border-t border-slate-200/60 flex items-center gap-1.5 text-xs text-teal-800 font-mono">
@@ -1357,10 +1423,10 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
               </div>
 
               <div className="flex items-center gap-2 sm:gap-3">
-                {/* <div className="hidden sm:flex items-center gap-1.5 text-xs font-mono text-slate-500 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200/60">
+                <div className="hidden sm:flex items-center gap-1.5 text-xs font-mono text-slate-500 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200/60">
                   <ShieldCheck className="w-4 h-4 text-teal-600" />
-                  <span>Real-Time Database Sync</span>
-                </div> */}
+                  <span>Booking for a patient</span>
+                </div>
                 {isModal && onCloseModal && (
                   <button
                     type="button"
@@ -1569,18 +1635,18 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                         <label className="block text-xs font-mono font-bold text-slate-800 uppercase">
                           Gender *
                         </label>
-                        <div className="grid grid-cols-3 gap-1">
+                        <div className="grid grid-cols-3 gap-1.5">
                           {['Male', 'Female', 'Other'].map((g) => (
                             <button
                               type="button"
                               key={g}
                               onClick={() => setValue('gender', g)}
-                              className={`p-2 sm:p-2.5 rounded-lg text-xs font-mono font-bold uppercase transition-all cursor-pointer border text-center ${selectedGender === g
-                                ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
-                                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                              className={`py-2 px-1 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer border text-center ${selectedGender === g
+                                ? 'bg-teal-700 text-white border-teal-700 shadow-2xs scale-[1.01]'
+                                : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
                                 }`}
                             >
-                              {g === 'Other' ? 'Other' : g === 'Male' ? 'Male' : 'Female'}
+                              {g}
                             </button>
                           ))}
                         </div>
@@ -1639,12 +1705,12 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                     transition={{ duration: 0.25 }}
                     className={isModal ? 'space-y-4' : 'space-y-5'}
                   >
-                    {/* Clinical Speciality & Attending Doctor Selection (2-Column Searchable Autocomplete matching Register Patient Flow) */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
+                    {/* Clinical Speciality & Attending Doctor Selection */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       {/* Department / Speciality */}
-                      <div>
-                        <div className="flex items-center justify-between mb-1.5">
-                          <label className="block text-xs font-semibold text-slate-800">
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <label className="text-xs font-semibold text-slate-700">
                             Department / Speciality <span className="text-rose-500">*</span>
                           </label>
                           {isLoadingDoctors && (
@@ -1659,10 +1725,18 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                           name="specialityId"
                           value={selectedSpecialityId || ''}
                           onChange={handleDepartmentChange}
-                          options={specialitiesList}
-                          placeholder="-- Select Department / Spec"
-                          emptyOptionLabel="-- Select Department / Spec"
+                          options={
+                            selectedSpecialityId && !specialitiesList.includes(selectedSpecialityId)
+                              ? [selectedSpecialityId, ...specialitiesList]
+                              : specialitiesList
+                          }
+                          placeholder={
+                            isLoadingDoctors
+                              ? 'Loading specialities...'
+                              : 'Search or select a speciality'
+                          }
                           error={Boolean(errors.specialityId)}
+                          disabled={isLoadingDoctors}
                           required
                         />
                         {errors.specialityId && (
@@ -1673,9 +1747,9 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                       </div>
 
                       {/* Attending Doctor */}
-                      <div>
-                        <div className="flex items-center justify-between mb-1.5">
-                          <label className="block text-xs font-semibold text-slate-800">
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <label className="text-xs font-semibold text-slate-700">
                             Attending Doctor <span className="text-rose-500">*</span>
                           </label>
                           {isLoadingDoctors && (
@@ -1691,21 +1765,29 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                           value={selectedDoctorId ? String(selectedDoctorId) : ''}
                           onChange={handleDoctorChange}
                           options={filteredDoctors}
-                          getOptionLabel={(d) => d.name}
+                          getOptionLabel={(d) => formatDoctorDisplayName(d.name)}
                           getOptionValue={(d) => String(d.id)}
                           getOptionSubtitle={(d) => {
                             const dept = d.DepartmentName || d.specialty || d.department || d.specialization;
-                            const fee = d.consultationFee ? `₹${d.consultationFee.toLocaleString('en-IN')}` : '';
-                            const isDocInactive = d.isActive === false || d.status === 'Inactive' || d.dutyStatus === 'Inactive';
-                            const statusNote = isDocInactive ? '(Not Available)' : null;
-                            return [dept, fee, statusNote].filter(Boolean).join(' • ');
+                            const qual = Array.isArray(d.qualifications)
+                              ? d.qualifications.join(', ')
+                              : d.qualificationDegree || d.qualification;
+                            const exp = d.yearsOfExperience ?? d.experience;
+                            const days = getDoctorAvailableDays(d).join(', ');
+                            const docFee = getDoctorFee(d);
+                            const fee = docFee != null ? `₹${docFee.toLocaleString('en-IN')}` : '';
+                            return [dept, qual, exp != null && `${exp} Yrs Exp`, fee, days && `Works ${days}`]
+                              .filter(Boolean)
+                              .join(' • ');
                           }}
+                          renderOption={(d, { isSelected }) => <DoctorOption doc={d} isSelected={isSelected} />}
                           placeholder={
                             isLoadingDoctors
                               ? 'Loading doctors...'
-                              : '-- Assign Doctor (or leave for'
+                              : selectedSpecialityId
+                              ? `Search ${selectedSpecialityId} doctors by name`
+                              : 'Search a doctor by name'
                           }
-                          emptyOptionLabel="-- Assign Doctor (or leave for"
                           error={Boolean(errors.doctorId)}
                           disabled={isLoadingDoctors}
                           required
@@ -1733,7 +1815,7 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                             Consultation Schedule &amp; Slots Locked
                           </h4>
                           <p className="text-xs text-slate-500 font-mono">
-                            Please select an attending specialist above to view their consultation calendar, working days, and available appointment slots.
+                            Please select an attending doctor above to view their consultation calendar, working days, and available appointment slots.
                           </p>
                         </div>
                         <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-white rounded-full border border-teal-200 text-[11px] font-mono text-teal-800 font-semibold shadow-2xs">
@@ -1776,12 +1858,14 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                               </p>
                             </div>
                           </div>
-                          <div className="text-right shrink-0">
-                            <span className="text-[10px] font-mono text-slate-400 block uppercase">Fee</span>
-                            <span className="text-xs sm:text-sm font-mono font-bold text-emerald-700">
-                              ₹{selectedDocObj.consultationFee?.toLocaleString('en-IN') || '1,000'}
-                            </span>
-                          </div>
+                          {selectedDocFee != null && (
+                            <div className="text-right shrink-0">
+                              <span className="text-[10px] font-mono text-slate-400 block uppercase">Fee</span>
+                              <span className="text-xs sm:text-sm font-mono font-bold text-emerald-700">
+                                ₹{selectedDocFee.toLocaleString('en-IN')}
+                              </span>
+                            </div>
+                          )}
                         </div>
 
                         {/* Section 3: Consultation Date Selection (Dynamic - Future Dates Only) */}
@@ -2208,28 +2292,22 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
 
                       <div>
                         <span className="text-[10px] font-mono text-slate-500 block uppercase">
-                          Specialist &amp; OPD
+                          Doctor
                         </span>
                         <span className="font-bold text-teal-800 truncate max-w-[190px] block">
                           {selectedDocObj
-                            ? `${selectedDocObj.name} (${selectedDocObj.opdCabin || 'OPD Suite 201'})`
-                            : selectedSpecObj?.name
-                            ? `${selectedSpecObj.name.split('&')[0].trim()} (Pick Specialist)`
-                            : 'Select Specialist'}
+                            ? `${formatDoctorDisplayName(selectedDocObj.name)} (ID: ${selectedDocObj.id})`
+                            : '—'}
                         </span>
                       </div>
 
                       <div className="text-right">
                         <span className="text-[10px] font-mono text-slate-500 block uppercase">
-                          Fee &amp; Slot
+                          {selectedDocFee != null ? 'Fee & Time' : 'Time'}
                         </span>
                         <span className="font-bold font-mono text-teal-900">
-                          {selectedDocObj ? `₹${selectedDocObj.consultationFee?.toLocaleString('en-IN')}` : '—'} •{' '}
-                          {!selectedDocObj
-                            ? 'Pick Specialist Above'
-                            : !isSelectedDateDoctorWorkingDay
-                            ? 'Specialist Off-Duty'
-                            : `${selectedDate || 'Pick Date'} @ ${selectedTimeSlot || 'Pick Slot'}`}
+                          {selectedDocFee != null ? `₹${selectedDocFee.toLocaleString('en-IN')} • ` : ''}
+                          {selectedDate ? formatDisplayDate(selectedDate) : 'Select date'} at {selectedTimeSlot || '—'}
                         </span>
                       </div>
                     </div>
@@ -2298,7 +2376,7 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                         ) : !selectedDoctorId ? (
                           <>
                             <Stethoscope className="w-4 h-4" />
-                            <span>Select Specialist Above</span>
+                            <span>Select Doctor Above</span>
                           </>
                         ) : selectedDocObj && (selectedDocObj.isActive === false || selectedDocObj.status === 'Inactive' || selectedDocObj.dutyStatus === 'Inactive') ? (
                           <>
@@ -2328,7 +2406,7 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
                         ) : (
                           <>
                             <CheckCircle2 className="w-4 h-4" />
-                            <span>Confirm &amp; Reserve Appointment</span>
+                            <span>Confirm &amp; Book Appointment</span>
                           </>
                         )}
                       </button>

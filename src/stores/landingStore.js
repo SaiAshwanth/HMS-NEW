@@ -3,11 +3,25 @@ import axiosInstance from '../axios/axios';
 import { initialDoctors, HOSPITAL_DEPARTMENTS } from '../portals/superadmin/data/mockData';
 import { DOCTORS_DATA } from '../features/doctors/data/doctors';
 
+const LANDING_DOCTORS_CACHE_KEY = 'hms_db_doctors_cache_v2';
+
+export const parseConsultationFee = (doc) => {
+  if (!doc || typeof doc !== 'object') return null;
+  const raw =
+    doc.ConsultationFee !== undefined
+      ? doc.ConsultationFee
+      : doc.consultationFee !== undefined
+        ? doc.consultationFee
+        : doc.consultation_fee;
+  if (raw === null || raw === undefined || String(raw).trim() === '') return null;
+  const num = Number(raw);
+  return Number.isFinite(num) && num >= 0 ? num : null;
+};
+
 /**
  * Normalizes a raw doctor record from /patient-appointments/landing-doctors
  * into standard UI shape compatible with AppointmentWizard, PatientRegisterModal, and DoctorsPreview.
- * Backend Spec (17 Nov 2026):
- * Returns: { DoctorId, DoctorName, DepartmentId, DepartmentName }
+ * Returns: { DoctorId, DoctorName, DepartmentId, DepartmentName, ConsultationFee }
  */
 export const normalizeLandingDoctor = (doc, idx = 0) => {
   const rawId = doc.DoctorId ?? doc.doctorId ?? doc.id ?? idx + 1;
@@ -15,7 +29,10 @@ export const normalizeLandingDoctor = (doc, idx = 0) => {
   const strId = String(rawId);
 
   const rawDeptId = doc.DepartmentId ?? doc.departmentId ?? null;
-  const deptId = rawDeptId !== null && !isNaN(Number(rawDeptId)) ? Number(rawDeptId) : null;
+  const deptId =
+    rawDeptId !== null && rawDeptId !== undefined && String(rawDeptId).trim() !== ''
+      ? String(rawDeptId).trim()
+      : null;
   const deptName =
     doc.DepartmentName ||
     doc.departmentName ||
@@ -38,7 +55,7 @@ export const normalizeLandingDoctor = (doc, idx = 0) => {
     name = `Dr. Specialist ${rawId}`;
   }
 
-  const fee = Number(doc.ConsultationFee ?? doc.consultationFee ?? doc.consultation_fee ?? doc.fee ?? 1000) || 1000;
+  const fee = parseConsultationFee(doc);
 
   const rawDays = doc.AvailableDays || doc.availableDays || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
   const availableDays = Array.isArray(rawDays)
@@ -76,6 +93,7 @@ export const normalizeLandingDoctor = (doc, idx = 0) => {
     department: deptName,
     specialty: deptName,
     specialization: deptName,
+    ConsultationFee: fee,
     consultationFee: fee,
     fee,
     availableDays: availableDays.length > 0 ? availableDays : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
@@ -101,16 +119,17 @@ export const useLandingStore = create((set, get) => ({
   // Data Collections
   doctors: (() => {
     try {
-      const cached = sessionStorage.getItem('hms_db_doctors_cache');
+      sessionStorage.removeItem('hms_db_doctors_cache');
+      const cached = sessionStorage.getItem(LANDING_DOCTORS_CACHE_KEY);
       if (cached) {
         const parsed = JSON.parse(cached);
         // Only use cache if it has DepartmentId / live structure
         if (Array.isArray(parsed) && parsed.length > 0 && parsed[0]?.DepartmentId !== undefined) {
-          return parsed;
+          return parsed.map((d, i) => normalizeLandingDoctor(d, i));
         }
       }
     } catch (_) { }
-    return (initialDoctors || []).map((d, i) => normalizeLandingDoctor(d, i));
+    return [];
   })(),
   departments: (() => {
     const deptMap = new Map();
@@ -224,7 +243,7 @@ export const useLandingStore = create((set, get) => ({
 
           if (!hasDeptFilter) {
             try {
-              sessionStorage.setItem('hms_db_doctors_cache', JSON.stringify(finalDocs));
+              sessionStorage.setItem(LANDING_DOCTORS_CACHE_KEY, JSON.stringify(finalDocs));
             } catch (_) { }
           }
 
@@ -357,13 +376,19 @@ export const useLandingStore = create((set, get) => ({
     const all = get().doctors;
     if (!deptOrId || deptOrId === 'All') return all;
 
-    const numId = Number(deptOrId);
-    if (!isNaN(numId) && numId > 0) {
-      const byId = all.filter((d) => Number(d.DepartmentId || d.departmentId) === numId);
-      if (byId.length > 0) return byId;
-    }
+    const targetStr = String(deptOrId).trim();
+    const numId = targetStr !== '' ? Number(targetStr) : NaN;
+    const byId = all.filter((d) => {
+      const docDeptId = d.DepartmentId ?? d.departmentId;
+      if (docDeptId === null || docDeptId === undefined) return false;
+      const docDeptStr = String(docDeptId).trim();
+      if (docDeptStr === '') return false;
+      if (docDeptStr === targetStr) return true;
+      return !Number.isNaN(numId) && numId > 0 && Number(docDeptStr) === numId;
+    });
+    if (byId.length > 0) return byId;
 
-    const clean = String(deptOrId).toLowerCase().trim();
+    const clean = targetStr.toLowerCase();
     const filtered = all.filter((d) => {
       const s = String(
         d.DepartmentName || d.departmentName || d.department || d.specialty || d.specialization || ''
