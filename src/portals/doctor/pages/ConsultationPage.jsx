@@ -667,7 +667,7 @@ export const ConsultationPage = () => {
     vitalsTemp: patient?.vitals?.temp,
     vitalsWeight: patient?.vitals?.weight,
     vitalsBmi: patient?.vitals?.bmi,
-    status: 'Active',
+    status: 'New',
   };
 
   // Open Prescription Preview Modal
@@ -2287,7 +2287,7 @@ export const ConsultationPage = () => {
                       </div>
                       <div className="flex items-center gap-2 text-[11px] text-slate-500">
                         <span>{rx.date || rx.dateIssued || '—'}</span>
-                        <StatusBadge status={rx.status || 'Active'} size="xs" />
+                        <StatusBadge status={rx.status || 'New'} size="xs" />
                         <button
                           type="button"
                           onClick={() => setHistoryPreviewRx(rx)}

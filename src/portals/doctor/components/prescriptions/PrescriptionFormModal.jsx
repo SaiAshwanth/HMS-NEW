@@ -65,10 +65,10 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
     editPrescription?.uhid || defaultPatient?.uhid || ''
   );
   const [age, setAge] = useState(
-    editPrescription?.age || defaultPatient?.age || 45
+    editPrescription?.age || defaultPatient?.age || ''
   );
   const [gender, setGender] = useState(
-    editPrescription?.gender || defaultPatient?.gender || 'Male'
+    editPrescription?.gender || defaultPatient?.gender || ''
   );
   const [phone, setPhone] = useState(
     editPrescription?.phone || defaultPatient?.phone || ''
@@ -108,8 +108,8 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
     setPatientName(apt.patientName || '');
     setPatientSearchQuery(apt.patientName || '');
     setUhid(apt.uhid || `LH-2026-${Math.floor(1000 + Math.random() * 9000)}`);
-    setAge(apt.age || 45);
-    setGender(apt.gender || 'Male');
+    setAge(apt.age || '');
+    setGender(apt.gender || '');
     setPhone(apt.phone || '');
     if (apt.chiefComplaints) {
       setDiagnosis(apt.chiefComplaints);
@@ -161,9 +161,6 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
   );
   const [adviceLanguage, setAdviceLanguage] = useState(
     editPrescription?.adviceLanguage || 'English'
-  );
-  const [status, setStatus] = useState(
-    editPrescription?.status || 'Active'
   );
   const [amendmentNote, setAmendmentNote] = useState(
     editPrescription?.amendmentNote || ''
@@ -219,18 +216,9 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
     'Neurology',
   ];
 
-  const priorityOptions = ['Low', 'Normal', 'Urgent', 'Emergency'];
+  const priorityOptions = ['Low', 'Normal', 'Emergency'];
   const languageOptions = ['English', 'Hindi', 'Bengali', 'Telugu', 'Tamil', 'Kannada', 'Marathi', 'Gujarati'];
   const genderOptions = prescriptionOptions?.genders || ['Male', 'Female', 'Other'];
-  const statusOptions = prescriptionOptions?.statuses || [
-    'New',
-    'Active',
-    'Refill Due',
-    'Completed',
-    'Dispensed',
-    'Partially Dispensed',
-    'Cancelled',
-  ];
 
   // Quick Diagnosis suggestions
   const diagnosisSuggestions = [
@@ -280,8 +268,8 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
       setAppointmentId(apt.id || '');
       setPatientName(apt.patientName || '');
       setUhid(apt.uhid || `LH-2026-${Math.floor(1000 + Math.random() * 9000)}`);
-      setAge(apt.age || 45);
-      setGender(apt.gender || 'Male');
+      setAge(apt.age || '');
+      setGender(apt.gender || '');
       setPhone(apt.phone || '+91 98450 12345');
       if (apt.chiefComplaints) {
         setDiagnosis(apt.chiefComplaints);
@@ -401,7 +389,7 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
         patientName: patientName.trim(),
         uhid: uhid.trim() || undefined,
         age: age !== '' && age !== null && age !== undefined ? Number(age) : undefined,
-        gender: gender || 'Male',
+        gender: gender || undefined,
         phone: phone.trim() || undefined,
         category: category || 'General Medicine',
         priority: priority || 'Normal',
@@ -423,7 +411,6 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
         followUpDate: followUpDate.trim() || '15 Days',
         ...(isEdit
           ? {
-              status: status || 'Active',
               amendmentNote: amendmentNote.trim() || 'Prescription modified by doctor',
             }
           : {}),
@@ -551,32 +538,15 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-amber-900 uppercase tracking-wider flex items-center gap-1.5">
                     <FileText className="w-3.5 h-3.5 text-amber-700" />
-                    <span>Prescription Amendment & Status</span>
+                    <span>Prescription Amendment</span>
                   </span>
                   <span className="text-[10px] text-amber-700 font-mono font-bold">
                     Audit Tracking Enabled
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 gap-3">
                   <div>
-                    <label className="block text-[10px] font-bold text-amber-900 uppercase mb-1">
-                      Prescription Status *
-                    </label>
-                    <select
-                      value={status}
-                      onChange={(e) => setStatus(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-amber-300 rounded-xl text-xs font-bold text-amber-950 focus:ring-2 focus:ring-teal-700 focus:outline-none"
-                    >
-                      {statusOptions.map((st) => (
-                        <option key={st} value={st}>
-                          {st}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="sm:col-span-2">
                     <label className="block text-[10px] font-bold text-amber-900 uppercase mb-1">
                       Amendment Note / Clinical Revision Reason *
                     </label>
@@ -746,6 +716,7 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
                     onChange={(e) => setGender(e.target.value)}
                     className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:ring-2 focus:ring-teal-700 focus:outline-none"
                   >
+                    <option value="">Select</option>
                     {genderOptions.map((g) => (
                       <option key={g} value={g}>
                         {g}

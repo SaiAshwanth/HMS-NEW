@@ -1042,11 +1042,12 @@ export const useDoctorStore = create((set, get) => ({
 
       const rxPayload = {
         patientId: validPatientId,
-        patientName: apt?.patientName || activeConsultation?.patientName || 'Consultation Patient',
+        // Missing values stay empty: the database fills them from the patient's record.
+        patientName: apt?.patientName || activeConsultation?.patientName || undefined,
         appointmentId: hasValidAptId ? numericAptId : undefined,
         uhid: apt?.uhid || activeConsultation?.uhid || undefined,
-        age: apt?.age || activeConsultation?.age || 45,
-        gender: apt?.gender || activeConsultation?.gender || 'Male',
+        age: apt?.age || activeConsultation?.age || undefined,
+        gender: apt?.gender || activeConsultation?.gender || undefined,
         phone: apt?.phone || activeConsultation?.phone || '',
         category: resolvedCategory,
         priority: 'Normal',

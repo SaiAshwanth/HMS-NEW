@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useDoctorStore } from '../../stores/useDoctorStore';
+import { calcQuantity } from '../../../../services/prescriptionService';
 import {
   Pill,
   Plus,
@@ -39,7 +40,7 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology', 
   const [frequency, setFrequency] = useState('1-0-0 (Morning)');
   const [duration, setDuration] = useState('5 Days');
   const [instructions, setInstructions] = useState('Take after food');
-  const [quantity, setQuantity] = useState(5);
+  const [quantity, setQuantity] = useState(() => calcQuantity('1-0-0 (Morning)', '5 Days') || '');
 
   // Autocomplete & Browse state
   const [searchResults, setSearchResults] = useState([]);
@@ -87,6 +88,11 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology', 
       setDuration(durationOptions[0]);
     }
   }, [frequencyOptions, durationOptions]);
+
+  // Quantity = doses per day x days. Doctor can still edit it; SOS / Continuous must be entered.
+  useEffect(() => {
+    setQuantity(calcQuantity(frequency, duration) || '');
+  }, [frequency, duration]);
 
   // Fetch presets for this category from backend
   useEffect(() => {
@@ -308,14 +314,16 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology', 
         })
         .map((d) => {
           const id = Number(d.MedicineId ?? d.medicineId ?? d.id);
-          const qty = Number(d.quantity ?? d.prescribedQuantity) || 5;
+          const freq = d.frequency || frequencyOptions[0] || '1-0-0 (Morning)';
+          const dur = d.duration || durationOptions[1] || '5 Days';
+          const qty = Number(d.quantity ?? d.prescribedQuantity) || calcQuantity(freq, dur);
           return {
             medicineId: id,
             MedicineId: id,
             drugName: d.drugName || d.name || d.MedicineName || `Medicine #${id}`,
             dosage: d.dosage || d.strength || '1 tablet',
-            frequency: d.frequency || frequencyOptions[0] || '1-0-0 (Morning)',
-            duration: d.duration || durationOptions[1] || '5 Days',
+            frequency: freq,
+            duration: dur,
             instructions: d.instructions || 'Take after food',
             quantity: qty,
             prescribedQuantity: qty,
@@ -423,7 +431,7 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology', 
     setFrequency(frequencyOptions[0] || '1-0-0 (Morning)');
     setDuration(durationOptions[1] || '5 Days');
     setInstructions('Take after food');
-    setQuantity(5);
+    setQuantity(calcQuantity(frequencyOptions[0] || '1-0-0 (Morning)', durationOptions[1] || '5 Days') || '');
     setShowDropdown(false);
   };
 
@@ -531,7 +539,7 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology', 
                         {m.duration}
                       </td>
                       <td className="py-2.5 px-3 font-mono text-teal-800 text-[11px] font-bold">
-                        {m.quantity || m.prescribedQuantity || 1}
+                        {m.quantity || m.prescribedQuantity || '-'}
                       </td>
                       <td className="py-2.5 px-3 text-slate-500 text-[11px] italic max-w-[140px] truncate">
                         {m.instructions}
