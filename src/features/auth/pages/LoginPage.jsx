@@ -1,20 +1,23 @@
 
-import React, { useEffect } from 'react';
-import { useNavigate, Navigate } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import LoginForm from '../components/LoginForm';
 import { useAuth } from '../hooks/useAuth';
 import { useDoctorStore } from '../../../portals/doctor/stores/useDoctorStore';
+import { getRolePortalPath, preloadPortalByPath, PortalLoadingFallback } from '../../../app/App';
 
 const LoginPage = () => {
   const { login, isLoading, error, clearError } = useAuth();
   const navigate = useNavigate();
+  const [isRedirecting, setIsRedirecting] = useState(false);
+  const isSubmittingRef = useRef(false);
 
   const token =
     typeof window !== 'undefined'
       ? sessionStorage.getItem('authToken')
       : null;
 
-  const user =
+  const sessionUser =
     typeof window !== 'undefined'
       ? (() => {
           try {
@@ -27,108 +30,74 @@ const LoginPage = () => {
       : null;
 
   const storedRole =
-    user?.role || localStorage.getItem('role');
-
-
-const getRolePortalPath = (role) => {
-  const r = String(role || '')
-    .toLowerCase()
-    .replace(/[\s-]/g, '_');
-
-  switch (r) {
-    case 'superadmin':
-    case 'super_admin':
-      return '/portal/super_admin';
-
-    case 'admin':
-      return '/portal/admin';
-
-    case 'doctor':
-      return '/portal/doctor';
-
-    case 'patient':
-      return '/portal/patient';
-
-    case 'pharmacist':
-      return '/portal/pharmacist';
-
-    case 'staff':
-      return '/portal/staff';
-
-    default:
-      return '/login';
-  }
-};
-
+    sessionUser?.role || (token ? localStorage.getItem('role') : null);
+  const resolvedPortal = token && storedRole ? getRolePortalPath(storedRole) : null;
 
   useEffect(() => {
-    if (token && storedRole) {
-      navigate(getRolePortalPath(storedRole), {
-        replace: true,
+    if (isSubmittingRef.current) return;
+    if (resolvedPortal && resolvedPortal !== '/login') {
+      let active = true;
+      setIsRedirecting(true);
+      preloadPortalByPath(resolvedPortal).finally(() => {
+        if (active) {
+          navigate(resolvedPortal, { replace: true });
+        }
       });
+      return () => {
+        active = false;
+      };
     }
-  }, [token, storedRole, navigate]);
+  }, [resolvedPortal, navigate]);
 
-  if (token && storedRole) {
-    return (
-      <Navigate
-        to={getRolePortalPath(storedRole)}
-        replace
-      />
-    );
-  }
-
- 
-const handleLoginSubmit = async (credentials) => {
-  try {
-    const response = await login(
-      credentials.email,
-      credentials.password,
-      credentials.role
-    );
-
-    // Role returned by backend
-    const resolvedRole =
-      response?.user?.role ||
-      response?.role ||
-      response?.user?.roleName ||
-      response?.roleName;
-
-    if (!resolvedRole) {
-      throw new Error(
-        'Unable to identify the logged-in user role.'
-      );
-    }
-
-    console.log('Backend Role:', resolvedRole);
-    console.log(
-      'Navigating to:',
-      getRolePortalPath(resolvedRole)
-    );
-
-    // Doctor-specific login
-    if (
-      String(resolvedRole).toLowerCase() === 'doctor'
-    ) {
-      useDoctorStore.getState().login(
+  const handleLoginSubmit = async (credentials) => {
+    if (isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
+    setIsRedirecting(true);
+    try {
+      const response = await login(
         credentials.email,
-        credentials.password
+        credentials.password,
+        credentials.role
       );
+
+      // Role returned by backend
+      const resolvedRole =
+        response?.user?.role ||
+        response?.role ||
+        response?.user?.roleName ||
+        response?.roleName;
+
+      if (!resolvedRole) {
+        throw new Error(
+          'Unable to identify the logged-in user role.'
+        );
+      }
+
+      // Doctor-specific login
+      if (String(resolvedRole).toLowerCase() === 'doctor') {
+        useDoctorStore.getState().login(
+          credentials.email,
+          credentials.password
+        );
+      }
+
+      const targetPortal = getRolePortalPath(resolvedRole);
+      // Preload the portal chunk before navigating so React commits the portal in one frame without flashing /login
+      await preloadPortalByPath(targetPortal);
+      navigate(targetPortal, { replace: true });
+    } catch (err) {
+      isSubmittingRef.current = false;
+      setIsRedirecting(false);
+      console.error('Login error:', err);
     }
+  };
 
-    // Navigate based on backend RoleName
-    const targetPortal = getRolePortalPath(resolvedRole);
-
-    navigate(targetPortal, {
-      replace: true,
-    });
-
-  } catch (err) {
-    console.error('Login error:', err);
-    // useAuth already updates the error state.
-    // The existing error message UI will display it.
+  if (isRedirecting && !isSubmittingRef.current) {
+    return <PortalLoadingFallback />;
   }
-};
+  if (!isSubmittingRef.current && resolvedPortal && resolvedPortal !== '/login') {
+    return <PortalLoadingFallback />;
+  }
 
 
   return (
@@ -168,7 +137,7 @@ const handleLoginSubmit = async (credentials) => {
 
         <LoginForm
           onSubmit={handleLoginSubmit}
-          isLoading={isLoading}
+          isLoading={isLoading || isRedirecting}
           onRoleChange={() => clearError?.()}
         />
       </div>
