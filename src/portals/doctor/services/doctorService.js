@@ -255,19 +255,27 @@ export const normalizeDoctorAppointment = (apt) => {
     apt.patientUhid ??
     (patientId ? `PAT-${patientId}` : 'PAT-0001');
 
-  // Status mapping
-  const rawStatus = String(apt.Status ?? apt.status ?? 'Confirmed').trim();
-  let status = 'Confirmed';
+  // Status mapping (aligns with backend: Scheduled, Booked, In Consultation, Completed, Cancelled, NoShow, Rescheduled)
+  const rawStatus = String(apt.Status ?? apt.status ?? 'Scheduled').trim();
+  let status = 'Scheduled';
   const sLower = rawStatus.toLowerCase();
-  if (sLower === 'in-room' || sLower === 'in room' || sLower === 'in progress' || sLower === 'inprogress') {
-    status = 'In-Room';
+  if (sLower === 'in consultation' || sLower === 'in-consultation' || sLower === 'in-room' || sLower === 'in room' || sLower === 'in progress' || sLower === 'inprogress') {
+    status = 'In Consultation';
   } else if (sLower === 'waiting' || sLower === 'checked-in' || sLower === 'checkedin') {
     status = 'Waiting';
   } else if (sLower === 'completed' || sLower === 'done' || sLower === 'attended') {
     status = 'Completed';
   } else if (sLower === 'cancelled' || sLower === 'canceled') {
     status = 'Cancelled';
-  } else if (sLower === 'scheduled' || sLower === 'confirmed' || sLower === 'booked') {
+  } else if (sLower === 'noshow' || sLower === 'no-show' || sLower === 'no show') {
+    status = 'NoShow';
+  } else if (sLower === 'rescheduled') {
+    status = 'Rescheduled';
+  } else if (sLower === 'booked') {
+    status = 'Booked';
+  } else if (sLower === 'scheduled') {
+    status = 'Scheduled';
+  } else if (sLower === 'confirmed') {
     status = 'Confirmed';
   } else {
     status = rawStatus;
@@ -303,6 +311,9 @@ export const normalizeDoctorAppointment = (apt) => {
     rbs: rawVitals.rbs || (apt.Rbs ? `${apt.Rbs} mg/dL` : '110 mg/dL'),
   };
 
+  // Checkup / Medical Documents attached to appointment
+  const checkupFiles = extractAppointmentCheckupFiles(apt, id);
+
   return {
     ...apt,
     id: String(id),
@@ -333,7 +344,181 @@ export const normalizeDoctorAppointment = (apt) => {
       ? (apt.ChronicConditions ?? apt.chronicConditions)
       : [],
     notes: apt.Notes ?? apt.notes ?? '',
+    checkupFiles,
   };
+};
+
+/**
+ * Normalizes a single patient checkup / uploaded document record.
+ */
+export const normalizeCheckupFile = (raw, index = 0, appointmentId = null) => {
+  if (!raw) return null;
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    const guessedName = trimmed.split('/').pop()?.split('?')[0] || `Checkup File #${index + 1}`;
+    const ext = guessedName.includes('.') ? guessedName.split('.').pop().toLowerCase() : '';
+    return {
+      id: `file-${index}-${guessedName}`,
+      documentId: null,
+      name: guessedName,
+      fileName: guessedName,
+      documentType: 'Previous Checkup',
+      documentSource: 'Past',
+      fileType: ext,
+      mimeType: '',
+      fileSize: '',
+      uploadedAt: '',
+      url: trimmed,
+      downloadUrl: trimmed,
+      notes: '',
+    };
+  }
+  if (typeof raw !== 'object') return null;
+
+  const docId =
+    raw.DocumentId ?? raw.documentId ?? raw.fileId ?? raw.FileId ?? raw.id ?? null;
+  const rawUrl =
+    raw.downloadUrl ??
+    raw.DownloadUrl ??
+    raw.fileUrl ??
+    raw.FileUrl ??
+    raw.url ??
+    raw.Url ??
+    raw.filePath ??
+    raw.FilePath ??
+    raw.path ??
+    raw.dataUrl ??
+    '';
+  const fileName =
+    raw.FileName ??
+    raw.fileName ??
+    raw.OriginalFileName ??
+    raw.originalFileName ??
+    raw.DocumentName ??
+    raw.documentName ??
+    raw.name ??
+    raw.title ??
+    (rawUrl ? String(rawUrl).split('/').pop()?.split('?')[0] : '') ??
+    `Checkup File #${index + 1}`;
+  const name =
+    raw.DocumentName ??
+    raw.documentName ??
+    raw.title ??
+    raw.name ??
+    fileName;
+  const extSource = String(fileName || rawUrl || '').toLowerCase();
+  const ext = extSource.includes('.') ? extSource.split('.').pop().split('?')[0] : '';
+  const mimeType = raw.MimeType ?? raw.mimeType ?? raw.contentType ?? raw.ContentType ?? '';
+  const fileType = raw.FileType ?? raw.fileType ?? ext ?? '';
+
+  let uploadedAt = raw.UploadedAt ?? raw.uploadedAt ?? raw.CreatedAt ?? raw.createdAt ?? raw.date ?? '';
+  if (uploadedAt && typeof uploadedAt === 'string' && uploadedAt.includes('T')) {
+    uploadedAt = uploadedAt.split('T')[0];
+  }
+
+  const numericAptId = Number(String(appointmentId || '').replace(/^APT-/i, ''));
+  const cleanDocId = docId !== null && docId !== undefined && docId !== ''
+    ? String(docId).replace(/^DOC-/i, '')
+    : '';
+  const downloadEndpoint =
+    rawUrl ||
+    (cleanDocId && Number.isInteger(numericAptId) && numericAptId > 0
+      ? `/doctor-appointments/${encodeURIComponent(numericAptId)}/documents/${encodeURIComponent(cleanDocId)}/download`
+      : cleanDocId
+        ? `/patient-documents/${encodeURIComponent(cleanDocId)}/download`
+        : '');
+
+  return {
+    ...raw,
+    id: docId !== null && docId !== undefined && docId !== '' ? String(docId) : `file-${index}-${fileName}`,
+    documentId: docId,
+    name: String(name || `Checkup File #${index + 1}`),
+    fileName: String(fileName || name || `Checkup File #${index + 1}`),
+    documentType: raw.DocumentType ?? raw.documentType ?? raw.category ?? 'Previous Checkup',
+    documentSource: raw.DocumentSource ?? raw.documentSource ?? 'Past',
+    fileType: String(fileType).toLowerCase(),
+    mimeType: String(mimeType).toLowerCase(),
+    fileSize: raw.FileSize ?? raw.fileSize ?? raw.size ?? '',
+    uploadedAt: String(uploadedAt || ''),
+    url: rawUrl || downloadEndpoint,
+    downloadUrl: downloadEndpoint,
+    notes: raw.Notes ?? raw.notes ?? raw.Description ?? raw.description ?? '',
+  };
+};
+
+/**
+ * Extracts and deduplicates any previous checkup / medical files attached to an appointment object.
+ */
+export const extractAppointmentCheckupFiles = (apt, appointmentId = null) => {
+  if (!apt || typeof apt !== 'object') return [];
+  const resolvedAptId =
+    appointmentId ?? apt.AppointmentId ?? apt.appointmentId ?? apt.id ?? apt.AppointmentID ?? null;
+  const candidateArrays = [
+    apt.previousCheckupFiles,
+    apt.PreviousCheckupFiles,
+    apt.checkupFiles,
+    apt.CheckupFiles,
+    apt.previousReports,
+    apt.PreviousReports,
+    apt.uploadedFiles,
+    apt.UploadedFiles,
+    apt.medicalFiles,
+    apt.MedicalFiles,
+    apt.documents,
+    apt.Documents,
+    apt.attachments,
+    apt.Attachments,
+    apt.files,
+    apt.Files,
+  ];
+  const rawList = [];
+  candidateArrays.forEach((arr) => {
+    if (Array.isArray(arr)) {
+      rawList.push(...arr);
+    }
+  });
+
+  const singleFile =
+    apt.previousCheckupFile ??
+    apt.PreviousCheckupFile ??
+    apt.checkupFile ??
+    apt.CheckupFile ??
+    apt.attachment ??
+    apt.Attachment;
+  if (singleFile) {
+    rawList.push(singleFile);
+  }
+
+  const singleUrl =
+    apt.checkupFileUrl ??
+    apt.CheckupFileUrl ??
+    apt.previousCheckupFileUrl ??
+    apt.PreviousCheckupFileUrl ??
+    apt.attachmentUrl ??
+    apt.AttachmentUrl ??
+    apt.documentUrl ??
+    apt.DocumentUrl ??
+    apt.fileUrl ??
+    apt.FileUrl;
+  if (singleUrl) {
+    rawList.push({
+      url: singleUrl,
+      documentName: apt.checkupFileName || apt.documentName || apt.fileName || 'Previous Checkup File',
+      documentId: apt.documentId ?? apt.DocumentId ?? null,
+    });
+  }
+
+  const seen = new Set();
+  return rawList
+    .map((item, idx) => normalizeCheckupFile(item, idx, resolvedAptId))
+    .filter((file) => {
+      if (!file) return false;
+      const key = `${file.documentId ?? ''}|${file.url}|${file.fileName}`.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
 };
 
 /**
@@ -375,6 +560,7 @@ export const appointmentToScheduleEvent = (apt) => {
     notes: apt.chiefComplaints || apt.notes || '',
     reminder: '15m',
     isAppointment: true,
+    checkupFiles: apt.checkupFiles || [],
   };
 };
 
@@ -640,24 +826,67 @@ export const doctorService = {
 
   /**
    * 6. Doctor Appointments API
-   * GET /doctor-appointments?date=DD/MM/YYYY
+   * GET /doctor-appointments
+   * Query (all optional): date=DD/MM/YYYY, fromDate, toDate, status, search, sort=asc|desc, page, pageSize.
+   * status: Scheduled | Booked | In Consultation | Completed | Cancelled | NoShow | Rescheduled
    * Auth: Doctor Bearer token
    *
-   * ALWAYS queries date-wise with ?date=DD/MM/YYYY to prevent heavy database loads.
-   *
-   * @param {string|Date} [dateInput] - e.g. "17/11/2026", "2026-11-17", or Date object (defaults to today)
+   * @param {string|Date|object} [dateOrParams] - date string/Date, or query options object
    * @param {string|number} [doctorId] - optional doctor ID override
-   * @returns {Promise<{ success: boolean, appointments: Array, total: number, date: string, raw: any }>}
+   * @returns {Promise<{ success: boolean, appointments: Array, total: number, meta: object|null, date: string, raw: any }>}
    */
-  getDoctorAppointments: async (dateInput = null, doctorId = null) => {
+  getDoctorAppointments: async (dateOrParams = null, doctorId = null) => {
     try {
-      // Must ALWAYS query for a specific date (defaulting to today if not supplied)
-      const targetDate = dateInput && dateInput !== 'all' ? dateInput : new Date();
-      const formattedDate = formatDateToDDMMYYYY(targetDate);
-      const params = { date: formattedDate };
+      const params = {};
+      const isOptionsObj =
+        dateOrParams &&
+        typeof dateOrParams === 'object' &&
+        !(dateOrParams instanceof Date);
+
+      if (isOptionsObj) {
+        const {
+          date,
+          fromDate,
+          toDate,
+          status,
+          search,
+          sort,
+          page,
+          pageSize,
+        } = dateOrParams;
+
+        if (date && date !== 'all') {
+          params.date = formatDateToDDMMYYYY(date);
+        }
+        if (fromDate) {
+          params.fromDate = formatDateToDDMMYYYY(fromDate);
+        }
+        if (toDate) {
+          params.toDate = formatDateToDDMMYYYY(toDate);
+        }
+        if (status && status !== 'All') {
+          params.status = String(status).trim();
+        }
+        if (search && String(search).trim()) {
+          params.search = String(search).trim();
+        }
+        if (sort === 'asc' || sort === 'desc') {
+          params.sort = sort;
+        }
+        if (page !== undefined && page !== null && page !== '') {
+          params.page = Number(page);
+        }
+        if (pageSize !== undefined && pageSize !== null && pageSize !== '') {
+          params.pageSize = Number(pageSize);
+        }
+      } else {
+        // Legacy call: query date-wise with ?date=DD/MM/YYYY
+        const targetDate = dateOrParams && dateOrParams !== 'all' ? dateOrParams : new Date();
+        params.date = formatDateToDDMMYYYY(targetDate);
+      }
 
       if (doctorId) {
-        // Backend identifies doctor by Bearer token; pass only if explicitly needed
+        // Backend identifies doctor by Bearer token
       }
 
       const response = await axiosInstance.get('/doctor-appointments', { params });
@@ -677,10 +906,12 @@ export const doctorService = {
       }
 
       const appointments = rawList.map(normalizeDoctorAppointment).filter(Boolean);
+      const meta = res?.meta || null;
       return {
         success: true,
         appointments,
-        total: appointments.length,
+        total: meta?.total ?? appointments.length,
+        meta,
         date: params.date || 'all',
         raw: res,
       };
@@ -688,7 +919,7 @@ export const doctorService = {
       if (error.response) {
         const { status, data } = error.response;
         if (status === 401) {
-          throw new Error('Doctor session expired. Please log in again.');
+          throw new Error(data?.message || 'Doctor session expired. Please log in again.');
         }
         throw new Error(data?.message || data?.Message || `Failed to fetch appointments (HTTP ${status})`);
       }
@@ -697,15 +928,214 @@ export const doctorService = {
   },
 
   /**
-   * Update status of an appointment
+   * Get single appointment of this doctor.
+   * GET /doctor-appointments/:id
+   * Returns 404 if the appointment isn't theirs or doesn't exist.
+   */
+  getDoctorAppointmentById: async (appointmentId) => {
+    if (!appointmentId) throw new Error('Appointment ID is required.');
+    try {
+      const response = await axiosInstance.get(
+        `/doctor-appointments/${encodeURIComponent(appointmentId)}`
+      );
+      const res = response.data;
+      const raw = res?.data || res;
+      return {
+        success: true,
+        data: normalizeDoctorAppointment(raw),
+        raw: res,
+      };
+    } catch (error) {
+      if (error.response) {
+        const { status, data } = error.response;
+        const err = new Error(
+          data?.message ||
+            data?.Message ||
+            (status === 404
+              ? 'Appointment not found.'
+              : `Failed to fetch appointment #${appointmentId} (HTTP ${status})`)
+        );
+        err.status = status;
+        throw err;
+      }
+      throw error;
+    }
+  },
+
+  /**
+   * Update status of an appointment (Start Consult, Complete Consult, Cancel)
    * PATCH /doctor-appointments/:id/status
+   * Body: { status: "In Consultation" | "Completed" | "Cancelled" }
+   * Allowed moves:
+   * - Scheduled, Booked or Rescheduled -> In Consultation | Cancelled
+   * - In Consultation -> Completed | Cancelled
    */
   updateAppointmentStatus: async (appointmentId, status) => {
-    const response = await axiosInstance.patch(
-      `/doctor-appointments/${encodeURIComponent(appointmentId)}/status`,
-      { status }
+    try {
+      const response = await axiosInstance.patch(
+        `/doctor-appointments/${encodeURIComponent(appointmentId)}/status`,
+        { status }
+      );
+      return response.data;
+    } catch (error) {
+      if (error.response) {
+        const { status: httpStatus, data } = error.response;
+        const fieldMsgs = Array.isArray(data?.errors)
+          ? data.errors.map((e) => e?.message).filter(Boolean)
+          : [];
+        const serverMessage =
+          data?.message ||
+          data?.Message ||
+          (fieldMsgs.length > 0 ? fieldMsgs.join(', ') : null);
+
+        let fallback = `Failed to update appointment status (HTTP ${httpStatus}).`;
+        if (httpStatus === 401) fallback = 'Session expired. Please log in again.';
+        else if (httpStatus === 403) fallback = 'This appointment belongs to another doctor.';
+        else if (httpStatus === 404) fallback = 'Appointment not found.';
+        else if (httpStatus === 409) fallback = 'This status move is not allowed for the appointment.';
+        else if (httpStatus === 422) fallback = 'Invalid or missing appointment status.';
+
+        const err = new Error(serverMessage || fallback);
+        err.status = httpStatus;
+        err.errors = data?.errors || [];
+        err.response = error.response;
+        throw err;
+      }
+      throw error;
+    }
+  },
+
+  /**
+   * Fetch patient documents attached to an appointment.
+   * GET /doctor-appointments/:id/documents
+   */
+  getAppointmentCheckupFiles: async (appointmentOrId) => {
+    const isObj = appointmentOrId && typeof appointmentOrId === 'object';
+    const aptObj = isObj ? appointmentOrId : null;
+    const inlineFiles = aptObj ? extractAppointmentCheckupFiles(aptObj) : [];
+
+    const rawAptId = isObj ? (aptObj.appointmentId ?? aptObj.id) : appointmentOrId;
+    const numericAptId = Number(String(rawAptId || '').replace(/^APT-/i, ''));
+
+    const fetchedFiles = [];
+    if (Number.isInteger(numericAptId) && numericAptId > 0) {
+      try {
+        const response = await axiosInstance.get(
+          `/doctor-appointments/${encodeURIComponent(numericAptId)}/documents`,
+          { timeout: 10000 }
+        );
+        const payload = response.data?.data ?? response.data?.documents ?? response.data;
+        if (Array.isArray(payload)) {
+          payload.forEach((item, idx) => {
+            const norm = normalizeCheckupFile(item, idx, numericAptId);
+            if (norm) fetchedFiles.push(norm);
+          });
+        } else if (payload && typeof payload === 'object') {
+          const extracted = extractAppointmentCheckupFiles(payload, numericAptId);
+          if (extracted.length > 0) {
+            fetchedFiles.push(...extracted);
+          }
+        }
+      } catch (err) {
+        if (err?.response?.status === 401) throw err;
+        // Fallback to single appointment detail endpoint if /documents returns 404
+        if (err?.response?.status === 404) {
+          try {
+            const aptRes = await axiosInstance.get(
+              `/doctor-appointments/${encodeURIComponent(numericAptId)}`,
+              { timeout: 10000 }
+            );
+            const aptPayload = aptRes.data?.data ?? aptRes.data;
+            if (aptPayload && typeof aptPayload === 'object') {
+              fetchedFiles.push(...extractAppointmentCheckupFiles(aptPayload, numericAptId));
+            }
+          } catch (innerErr) {
+            if (innerErr?.response?.status === 401) throw innerErr;
+          }
+        }
+      }
+    }
+
+    const merged = [...inlineFiles, ...fetchedFiles];
+    const seen = new Set();
+    return merged.filter((file) => {
+      const key = `${file.documentId ?? ''}|${file.url}|${file.fileName}`.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  },
+
+  /**
+   * Fetch a single document metadata on an appointment.
+   * GET /doctor-appointments/:id/documents/:documentId
+   */
+  getAppointmentDocumentById: async (appointmentId, documentId) => {
+    if (!appointmentId || !documentId) {
+      throw new Error('Appointment ID and Document ID are required.');
+    }
+    const cleanDocId = String(documentId).replace(/^DOC-/i, '');
+    const response = await axiosInstance.get(
+      `/doctor-appointments/${encodeURIComponent(appointmentId)}/documents/${encodeURIComponent(cleanDocId)}`
     );
-    return response.data;
+    const raw = response.data?.data ?? response.data;
+    return normalizeCheckupFile(raw, 0, appointmentId);
+  },
+
+  /**
+   * Resolves a checkup file into a previewable/downloadable object URL (fetching via Axios with auth when needed).
+   * Uses GET /doctor-appointments/:id/documents/:documentId/download
+   */
+  getCheckupFileBlobUrl: async (file, appointmentId = null) => {
+    if (!file) throw new Error('No file selected.');
+    const rawUrl = file.downloadUrl || file.url || '';
+
+    // Data URIs / Blob URLs can be used directly
+    if (rawUrl.startsWith('data:') || rawUrl.startsWith('blob:')) {
+      return { objectUrl: rawUrl, isObjectUrl: false, mimeType: file.mimeType || '' };
+    }
+
+    const apiCandidates = [];
+    const docId = file.documentId ?? file.DocumentId ?? null;
+    const cleanDocId = docId !== null && docId !== undefined && docId !== ''
+      ? String(docId).replace(/^DOC-/i, '')
+      : '';
+    const numericAptId = Number(String(appointmentId || '').replace(/^APT-/i, ''));
+    if (Number.isInteger(numericAptId) && numericAptId > 0 && cleanDocId) {
+      apiCandidates.push(
+        `/doctor-appointments/${encodeURIComponent(numericAptId)}/documents/${encodeURIComponent(cleanDocId)}/download`
+      );
+    }
+    if (rawUrl && !apiCandidates.includes(rawUrl)) {
+      apiCandidates.push(rawUrl);
+    }
+    if (cleanDocId) {
+      const legacyUrl = `/patient-documents/${encodeURIComponent(cleanDocId)}/download`;
+      if (!apiCandidates.includes(legacyUrl)) {
+        apiCandidates.push(legacyUrl);
+      }
+    }
+
+    for (const target of apiCandidates) {
+      try {
+        const isExternal = /^https?:\/\//i.test(target) && !target.includes(axiosInstance.defaults.baseURL || '');
+        if (isExternal) {
+          return { objectUrl: target, isObjectUrl: false, mimeType: file.mimeType || '' };
+        }
+        const response = await axiosInstance.get(target, {
+          responseType: 'blob',
+          timeout: 15000,
+        });
+        const contentType = response.headers?.['content-type'] || file.mimeType || 'application/octet-stream';
+        const blob = new Blob([response.data], { type: contentType });
+        const objectUrl = window.URL.createObjectURL(blob);
+        return { objectUrl, isObjectUrl: true, mimeType: contentType };
+      } catch (err) {
+        if (err?.response?.status === 401) throw err;
+      }
+    }
+
+    throw new Error('File preview/download is unavailable from the server.');
   },
 
   /**
@@ -714,6 +1144,8 @@ export const doctorService = {
   getPrescriptionOptions: () => prescriptionService.getOptions(),
   getPrescriptions: (params) => prescriptionService.getPrescriptions(params),
   getPrescriptionById: (id) => prescriptionService.getPrescriptionById(id),
+  getPatientPrescriptionHistory: (patientId, params) =>
+    prescriptionService.getPatientPrescriptionHistory(patientId, params),
   createPrescription: (data, customIdempotencyKey) => prescriptionService.createPrescription(data, customIdempotencyKey),
   updatePrescription: (id, data) => prescriptionService.updatePrescription(id, data),
   refillPrescription: (id) => prescriptionService.refillPrescription(id),

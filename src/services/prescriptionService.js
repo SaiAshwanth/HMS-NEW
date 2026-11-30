@@ -184,13 +184,13 @@ export const normalizePrescription = (raw) => {
   const rawDiagnoses = raw.diagnoses ?? raw.Diagnoses ?? [];
   const diagnoses = Array.isArray(rawDiagnoses)
     ? rawDiagnoses.map((d) => {
-        if (typeof d === 'string') return { diagnosisName: d, diagnosis: d, icdCode: '' };
-        return {
-          icdCode: d.IcdCode ?? d.icdCode ?? d.code ?? '',
-          diagnosis: d.DiagnosisName ?? d.diagnosisName ?? d.diagnosis ?? d.name ?? '',
-          diagnosisName: d.DiagnosisName ?? d.diagnosisName ?? d.diagnosis ?? d.name ?? '',
-        };
-      })
+      if (typeof d === 'string') return { diagnosisName: d, diagnosis: d, icdCode: '' };
+      return {
+        icdCode: d.IcdCode ?? d.icdCode ?? d.code ?? '',
+        diagnosis: d.DiagnosisName ?? d.diagnosisName ?? d.diagnosis ?? d.name ?? '',
+        diagnosisName: d.DiagnosisName ?? d.diagnosisName ?? d.diagnosis ?? d.name ?? '',
+      };
+    })
     : [];
 
   if (!diagnosis && diagnoses.length > 0) {
@@ -201,48 +201,48 @@ export const normalizePrescription = (raw) => {
   const rawMedicines = raw.medicines ?? raw.Medicines ?? [];
   const medicines = Array.isArray(rawMedicines)
     ? rawMedicines.map((m) => {
-        const drugName = m.drugName ?? m.DrugName ?? m.medicine_name ?? m.MedicineName ?? m.name ?? '';
-        const qty = m.prescribed_quantity !== undefined && m.prescribed_quantity !== null
-          ? Number(m.prescribed_quantity)
-          : (m.prescribedQuantity !== undefined && m.prescribedQuantity !== null
-              ? Number(m.prescribedQuantity)
-              : (m.quantity !== undefined && m.quantity !== null ? Number(m.quantity) : 1));
-        const rawMedId = m.MedicineId ?? m.medicineId ?? m.medicine_id ?? m.id ?? null;
-        const parsedMedId = rawMedId !== null && rawMedId !== '' && !isNaN(Number(rawMedId)) ? Number(rawMedId) : null;
-        return {
-          medicineId: parsedMedId,
-          MedicineId: parsedMedId,
-          drugName,
-          name: drugName,
-          genericName: m.generic_name ?? m.GenericName ?? m.genericName ?? '',
-          strength: m.strength ?? m.Strength ?? '',
-          dosageForm: m.dosage_form ?? m.dosageForm ?? m.DosageForm ?? '',
-          dosage: m.dosage ?? m.Dosage ?? '',
-          frequency: m.frequency ?? m.Frequency ?? '1-0-1 (Twice daily)',
-          duration: m.duration ?? m.Duration ?? '5 Days',
-          instructions: m.instructions ?? m.Instructions ?? 'Take after food',
-          quantity: qty,
-          prescribedQuantity: qty,
-          route: m.route ?? m.Route ?? 'Oral',
-          timing: m.timing ?? m.Timing ?? '',
-        };
-      })
+      const drugName = m.drugName ?? m.DrugName ?? m.medicine_name ?? m.MedicineName ?? m.name ?? '';
+      const qty = m.prescribed_quantity !== undefined && m.prescribed_quantity !== null
+        ? Number(m.prescribed_quantity)
+        : (m.prescribedQuantity !== undefined && m.prescribedQuantity !== null
+          ? Number(m.prescribedQuantity)
+          : (m.quantity !== undefined && m.quantity !== null ? Number(m.quantity) : 1));
+      const rawMedId = m.MedicineId ?? m.medicineId ?? m.medicine_id ?? m.id ?? null;
+      const parsedMedId = rawMedId !== null && rawMedId !== '' && !isNaN(Number(rawMedId)) ? Number(rawMedId) : null;
+      return {
+        medicineId: parsedMedId,
+        MedicineId: parsedMedId,
+        drugName,
+        name: drugName,
+        genericName: m.generic_name ?? m.GenericName ?? m.genericName ?? '',
+        strength: m.strength ?? m.Strength ?? '',
+        dosageForm: m.dosage_form ?? m.dosageForm ?? m.DosageForm ?? '',
+        dosage: m.dosage ?? m.Dosage ?? '',
+        frequency: m.frequency ?? m.Frequency ?? '1-0-1 (Twice daily)',
+        duration: m.duration ?? m.Duration ?? '5 Days',
+        instructions: m.instructions ?? m.Instructions ?? 'Take after food',
+        quantity: qty,
+        prescribedQuantity: qty,
+        route: m.route ?? m.Route ?? 'Oral',
+        timing: m.timing ?? m.Timing ?? '',
+      };
+    })
     : [];
 
   // Labs (handles database column names from GET /doctor-prescriptions/:id)
   const rawLabs = raw.labs ?? raw.Labs ?? [];
   const labs = Array.isArray(rawLabs)
     ? rawLabs.map((l) => {
-        const labName = l.LabName ?? l.labName ?? l.diagnosisLab ?? l.DiagnosisLab ?? l.name ?? (typeof l === 'string' ? l : '');
-        return {
-          labTestId: l.LabTestId ?? l.labTestId ?? l.id ?? null,
-          labName,
-          diagnosisLab: labName,
-          priority: l.Priority ?? l.priority ?? 'Routine',
-          testCode: l.TestCode ?? l.testCode ?? '',
-          instructions: l.Instructions ?? l.instructions ?? '',
-        };
-      })
+      const labName = l.LabName ?? l.labName ?? l.diagnosisLab ?? l.DiagnosisLab ?? l.name ?? (typeof l === 'string' ? l : '');
+      return {
+        labTestId: l.LabTestId ?? l.labTestId ?? l.id ?? null,
+        labName,
+        diagnosisLab: labName,
+        priority: l.Priority ?? l.priority ?? 'Routine',
+        testCode: l.TestCode ?? l.testCode ?? '',
+        instructions: l.Instructions ?? l.instructions ?? '',
+      };
+    })
     : [];
 
   // Follow-up
@@ -471,8 +471,8 @@ export const buildPrescriptionPayload = (data, { isUpdate = false } = {}) => {
           m.prescribedQuantity !== undefined && m.prescribedQuantity !== null && m.prescribedQuantity !== ''
             ? Number(m.prescribedQuantity)
             : (m.quantity !== undefined && m.quantity !== null && m.quantity !== ''
-                ? Number(m.quantity)
-                : 5);
+              ? Number(m.quantity)
+              : 5);
         const qty = Number.isFinite(rawQty) && rawQty > 0 ? Math.floor(rawQty) : 5;
 
         return {
@@ -697,6 +697,48 @@ export const prescriptionService = {
   },
 
   /**
+   * 3b. GET /doctor-prescriptions/patients/{patientId}/history
+   * Returns prescription history of a patient.
+   */
+  getPatientPrescriptionHistory: async (patientId, params = {}) => {
+    if (!patientId) throw new Error('Patient ID is required.');
+    try {
+      const cleanParams = {};
+      Object.entries(params || {}).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && v !== '') {
+          cleanParams[k] = v;
+        }
+      });
+
+      const response = await axiosInstance.get(
+        `/doctor-prescriptions/patients/${encodeURIComponent(patientId)}/history`,
+        { params: cleanParams }
+      );
+      const res = response.data;
+      let rawList = [];
+      if (Array.isArray(res?.data)) {
+        rawList = res.data;
+      } else if (Array.isArray(res)) {
+        rawList = res;
+      } else if (Array.isArray(res?.prescriptions)) {
+        rawList = res.prescriptions;
+      } else if (Array.isArray(res?.history)) {
+        rawList = res.history;
+      }
+
+      return {
+        success: true,
+        data: rawList.map(normalizePrescription).filter(Boolean),
+        meta: res?.meta || {},
+        raw: res,
+      };
+    } catch (err) {
+      const errorDetails = extractPrescriptionError(err, `Failed to fetch prescription history for patient #${patientId}.`);
+      throw errorDetails;
+    }
+  },
+
+  /**
    * 4. POST /doctor-prescriptions
    * Returns PrescriptionId, RxNumber, UHID.
    * Sends Idempotency-Key header to avoid duplicate prescriptions on double click.
@@ -852,42 +894,42 @@ export const prescriptionService = {
       const rawPresets = res?.data || res || [];
       const presets = Array.isArray(rawPresets)
         ? rawPresets.map((p, idx) => ({
-            id: p.id || p.PresetId || `preset-${idx}`,
-            title: p.title || p.Title || p.category || category,
-            category: p.category || p.Category || category,
-            chiefComplaints: p.ChiefComplaints || p.chiefComplaints || '',
-            generalAdvice: p.GeneralAdvice || p.generalAdvice || '',
-            diagnoses: Array.isArray(p.Diagnoses || p.diagnoses)
-              ? (p.Diagnoses || p.diagnoses).map((d) => ({
-                  icdCode: d.IcdCode || d.icdCode || d.code || '',
-                  diagnosis: d.Diagnosis || d.diagnosis || d.DiagnosisName || d.diagnosisName || d.name || '',
-                  diagnosisName: d.DiagnosisName || d.diagnosisName || d.Diagnosis || d.diagnosis || d.name || '',
-                }))
-              : [],
-            medicines: Array.isArray(p.Medicines || p.medicines || p.drugs)
-              ? (p.Medicines || p.medicines || p.drugs)
-                  .map((m) => {
-                    const rawId = m.MedicineId ?? m.medicineId ?? m.medicine_id ?? m.id;
-                    const numId = rawId !== undefined && rawId !== null && rawId !== '' ? Number(rawId) : null;
-                    if (!Number.isInteger(numId) || numId <= 0) return null;
-                    const medName = m.MedicineName ?? m.medicine_name ?? m.drugName ?? m.name ?? '';
-                    const qty = m.prescribed_quantity ?? m.prescribedQuantity ?? m.quantity ?? 10;
-                    return {
-                      MedicineId: numId,
-                      medicineId: numId,
-                      drugName: medName,
-                      name: medName,
-                      dosage: m.dosage ?? m.Dosage ?? m.strength ?? m.Strength ?? '1 tablet',
-                      frequency: m.frequency ?? m.Frequency ?? '1-0-1 (Twice daily)',
-                      duration: m.duration ?? m.Duration ?? '5 Days',
-                      instructions: m.instructions ?? m.Instructions ?? 'Take after food',
-                      prescribedQuantity: qty,
-                      quantity: qty,
-                    };
-                  })
-                  .filter(Boolean)
-              : [],
-          }))
+          id: p.id || p.PresetId || `preset-${idx}`,
+          title: p.title || p.Title || p.category || category,
+          category: p.category || p.Category || category,
+          chiefComplaints: p.ChiefComplaints || p.chiefComplaints || '',
+          generalAdvice: p.GeneralAdvice || p.generalAdvice || '',
+          diagnoses: Array.isArray(p.Diagnoses || p.diagnoses)
+            ? (p.Diagnoses || p.diagnoses).map((d) => ({
+              icdCode: d.IcdCode || d.icdCode || d.code || '',
+              diagnosis: d.Diagnosis || d.diagnosis || d.DiagnosisName || d.diagnosisName || d.name || '',
+              diagnosisName: d.DiagnosisName || d.diagnosisName || d.Diagnosis || d.diagnosis || d.name || '',
+            }))
+            : [],
+          medicines: Array.isArray(p.Medicines || p.medicines || p.drugs)
+            ? (p.Medicines || p.medicines || p.drugs)
+              .map((m) => {
+                const rawId = m.MedicineId ?? m.medicineId ?? m.medicine_id ?? m.id;
+                const numId = rawId !== undefined && rawId !== null && rawId !== '' ? Number(rawId) : null;
+                if (!Number.isInteger(numId) || numId <= 0) return null;
+                const medName = m.MedicineName ?? m.medicine_name ?? m.drugName ?? m.name ?? '';
+                const qty = m.prescribed_quantity ?? m.prescribedQuantity ?? m.quantity ?? 10;
+                return {
+                  MedicineId: numId,
+                  medicineId: numId,
+                  drugName: medName,
+                  name: medName,
+                  dosage: m.dosage ?? m.Dosage ?? m.strength ?? m.Strength ?? '1 tablet',
+                  frequency: m.frequency ?? m.Frequency ?? '1-0-1 (Twice daily)',
+                  duration: m.duration ?? m.Duration ?? '5 Days',
+                  instructions: m.instructions ?? m.Instructions ?? 'Take after food',
+                  prescribedQuantity: qty,
+                  quantity: qty,
+                };
+              })
+              .filter(Boolean)
+            : [],
+        }))
         : [];
 
       return {
@@ -918,9 +960,17 @@ export const prescriptionService = {
         limit: Math.min(Math.max(Number(limit) || 15, 1), 50),
       };
       if (options?.category) params.category = options.category;
-      if (options?.inStockOnly !== undefined) params.inStockOnly = options.inStockOnly;
+      if (options?.inStockOnly) params.inStockOnly = true;
 
-      const response = await axiosInstance.get('/doctor-prescriptions/medicines', { params });
+      const requestConfig = {
+        params,
+        timeout: options?.timeout ?? 15000,
+      };
+      if (options?.signal) {
+        requestConfig.signal = options.signal;
+      }
+
+      const response = await axiosInstance.get('/doctor-prescriptions/medicines', requestConfig);
       const res = response.data;
       const items = res?.data || res || [];
       if (Array.isArray(items)) {
@@ -955,7 +1005,15 @@ export const prescriptionService = {
       }
       return [];
     } catch (err) {
+      const isCanceled = err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError' || err?.name === 'AbortError';
+      if (isCanceled) {
+        if (options?.throwOnError) throw err;
+        return [];
+      }
       console.warn(`[prescriptionService] Medicines search failed for "${q}":`, err.message);
+      if (options?.throwOnError) {
+        throw extractPrescriptionError(err, 'Failed to search pharmacy inventory.');
+      }
       return [];
     }
   },
