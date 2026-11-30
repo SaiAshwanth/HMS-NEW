@@ -74,7 +74,7 @@ const PrescriptionsModule = () => {
   // Automatically fetch present prescriptions from API on mount
   useEffect(() => {
     if (fetchPrescriptions) {
-      fetchPrescriptions({ page: 1, pageSize: 10 });
+      fetchPrescriptions({ page: 1, pageSize: 10, force: true });
     }
   }, [fetchPrescriptions]);
 
@@ -956,7 +956,7 @@ const PrescriptionsModule = () => {
                 type="button"
                 onClick={() => {
                   if (presentDoctorPrescriptions.length > 0 && !selectedAppointmentId) {
-                    setSelectedAppointmentId(presentDoctorPrescriptions[0].appointmentId);
+                    setSelectedAppointmentId(presentDoctorPrescriptions[0].appointmentId || presentDoctorPrescriptions[0].id);
                   }
                   setIsPresentRxModalOpen(true);
                 }}
@@ -1225,9 +1225,8 @@ const PrescriptionsModule = () => {
                         {rx.labs.map((l, lIdx) => (
                           <span key={l.id || lIdx} className="px-2.5 py-1 rounded-lg bg-white border border-cyan-200 text-cyan-950 font-semibold text-xs flex items-center gap-1.5 shadow-2xs">
                             <span>{l.labName}</span>
-                            <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded font-bold ${
-                              l.priority === 'STAT' ? 'bg-rose-100 text-rose-800' : l.priority === 'Urgent' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700'
-                            }`}>
+                            <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded font-bold ${l.priority === 'STAT' ? 'bg-rose-100 text-rose-800' : l.priority === 'Urgent' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700'
+                              }`}>
                               {l.priority || 'Routine'}
                             </span>
                           </span>
@@ -1302,11 +1301,10 @@ const PrescriptionsModule = () => {
                   key={pNum}
                   type="button"
                   onClick={() => handlePageChange(pNum)}
-                  className={`w-8 h-8 rounded-xl font-mono font-bold text-xs transition-colors cursor-pointer ${
-                    prescriptionsMeta.page === pNum
-                      ? 'bg-teal-700 text-white shadow-xs'
-                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                  }`}
+                  className={`w-8 h-8 rounded-xl font-mono font-bold text-xs transition-colors cursor-pointer ${prescriptionsMeta.page === pNum
+                    ? 'bg-teal-700 text-white shadow-xs'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                    }`}
                 >
                   {pNum}
                 </button>
@@ -1615,9 +1613,8 @@ const PrescriptionsModule = () => {
                                   {activeRx.labs.map((l, lIdx) => (
                                     <span key={l.id || lIdx} className="px-2.5 py-1 rounded-lg bg-white border border-cyan-200 text-cyan-950 font-semibold text-xs flex items-center gap-1.5 shadow-2xs">
                                       <span>{l.labName}</span>
-                                      <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded font-bold ${
-                                        l.priority === 'STAT' ? 'bg-rose-100 text-rose-800' : l.priority === 'Urgent' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700'
-                                      }`}>
+                                      <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded font-bold ${l.priority === 'STAT' ? 'bg-rose-100 text-rose-800' : l.priority === 'Urgent' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700'
+                                        }`}>
                                         {l.priority || 'Routine'}
                                       </span>
                                     </span>
@@ -2086,9 +2083,8 @@ const PrescriptionsModule = () => {
                         {selectedRxForSlip.labs.map((l, lIdx) => (
                           <span key={l.id || lIdx} className="px-2.5 py-1 rounded-lg bg-white border border-cyan-200 text-cyan-950 font-semibold text-xs flex items-center gap-1.5 shadow-2xs">
                             <span>{l.labName}</span>
-                            <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded font-bold ${
-                              l.priority === 'STAT' ? 'bg-rose-100 text-rose-800' : l.priority === 'Urgent' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700'
-                            }`}>
+                            <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded font-bold ${l.priority === 'STAT' ? 'bg-rose-100 text-rose-800' : l.priority === 'Urgent' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700'
+                              }`}>
                               {l.priority || 'Routine'}
                             </span>
                           </span>
