@@ -10,7 +10,8 @@ import {
   Pill,
   LogOut,
   Menu,
-  Plus
+  Plus,
+  X
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
 import { GlobalSearch } from './GlobalSearch.jsx';
@@ -58,11 +59,9 @@ export const Header = () => {
       }
     };
 
-    document.addEventListener('pointerdown', handleOutsideClick);
     document.addEventListener('mousedown', handleOutsideClick);
 
     return () => {
-      document.removeEventListener('pointerdown', handleOutsideClick);
       document.removeEventListener('mousedown', handleOutsideClick);
     };
   }, []);
@@ -212,7 +211,17 @@ export const Header = () => {
                   <Sparkles className="w-4 h-4 text-teal-600" />
                   <span className="text-xs font-semibold text-slate-900">Lunar Hospitals Audit Stream</span>
                 </div>
-                <span className="text-[11px] text-slate-500">{auditLogs.length} events logged</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] text-slate-500">{auditLogs.length} events logged</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowNotifications(false)}
+                    className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                    title="Close notifications"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
               <div className="max-h-72 overflow-y-auto space-y-2">
                 {auditLogs.slice(0, 5).map((log) => (

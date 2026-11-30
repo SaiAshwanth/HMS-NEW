@@ -1,11 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useDoctorStore } from '../stores/useDoctorStore';
 import { DiagnosisSelector } from '../components/consultation/DiagnosisSelector';
 import { LabOrderModal } from '../components/consultation/LabOrderModal';
+import { RxQuickAdd } from '../components/consultation/RxQuickAdd';
 import { PrescriptionPreviewModal } from '../components/prescriptions/PrescriptionPreviewModal';
 import { StatusBadge } from '../components/common/StatusBadge';
-import { FORMULARY_MEDICATIONS, ICD10_DIAGNOSES } from '../data/medicalDictionary';
+import { ICD10_DIAGNOSES, LAB_INVESTIGATIONS } from '../data/medicalDictionary';
+import { resolvePrescriptionCategory } from '../../../services/prescriptionService';
 import {
   Stethoscope,
   User,
@@ -72,13 +74,15 @@ const CLINICAL_TEMPLATES = [
         frequency: 'SOS (As needed)',
         duration: '3 Days',
         instructions: 'Take post food if headache or body ache',
+        quantity: 10,
       },
       {
-        drugName: 'Multivitamin & Zinc Complex',
+        drugName: 'Multivitamin',
         dosage: '1 Tab',
         frequency: '1-0-0 (Morning)',
         duration: '15 Days',
         instructions: 'Take after breakfast with water',
+        quantity: 15,
       },
     ],
     labs: ['CBC (Complete Blood Count)'],
@@ -102,11 +106,12 @@ const CLINICAL_TEMPLATES = [
     ],
     medicines: [
       {
-        drugName: 'Telmisartan + Amlodipine',
-        dosage: '40mg/5mg',
+        drugName: 'Telmisartan',
+        dosage: '40mg',
         frequency: '1-0-0 (Morning)',
         duration: '30 Days',
         instructions: 'Take at fixed morning time after breakfast',
+        quantity: 30,
       },
       {
         drugName: 'Atorvastatin',
@@ -114,6 +119,7 @@ const CLINICAL_TEMPLATES = [
         frequency: '0-0-1 (Night)',
         duration: '30 Days',
         instructions: 'Take post dinner with water',
+        quantity: 30,
       },
     ],
     labs: ['Lipid Profile', 'ECG 12-Lead', 'Serum Creatinine & Urea'],
@@ -141,20 +147,23 @@ const CLINICAL_TEMPLATES = [
         frequency: '1-0-1 (Twice daily)',
         duration: '5 Days',
         instructions: 'Take after meals for fever/pain',
+        quantity: 10,
       },
       {
-        drugName: 'Amoxicillin + Clavulanic Acid',
+        drugName: 'Amoxicillin',
         dosage: '625mg',
         frequency: '1-0-1 (Twice daily)',
         duration: '5 Days',
         instructions: 'Complete full 5-day antibiotic course post meals',
+        quantity: 10,
       },
       {
         drugName: 'Pantoprazole',
         dosage: '40mg',
-        frequency: '1-0-0 (Empty stomach)',
+        frequency: '1-0-0 (Morning)',
         duration: '5 Days',
         instructions: 'Take 30 mins before breakfast',
+        quantity: 5,
       },
     ],
     labs: ['CBC (Complete Blood Count)'],
@@ -178,18 +187,20 @@ const CLINICAL_TEMPLATES = [
     ],
     medicines: [
       {
-        drugName: 'Pantoprazole + Domperidone',
-        dosage: '40mg/30mg',
-        frequency: '1-0-0 (Empty stomach)',
+        drugName: 'Pantoprazole',
+        dosage: '40mg',
+        frequency: '1-0-0 (Morning)',
         duration: '14 Days',
         instructions: 'Take 30 mins before morning breakfast',
+        quantity: 14,
       },
       {
-        drugName: 'Antacid Gel / Suspension',
-        dosage: '10ml',
-        frequency: '1-1-1 (Post meals)',
+        drugName: 'Domperidone',
+        dosage: '10mg',
+        frequency: '1-1-1 (Thrice daily)',
         duration: '7 Days',
-        instructions: 'Take 1 hour post meals and before bed as needed',
+        instructions: 'Take before meals as needed',
+        quantity: 14,
       },
     ],
     labs: ['Ultrasound Abdomen', 'CBC'],
@@ -237,6 +248,10 @@ export const ConsultationPage = () => {
     setSelectedPatientId,
     startConsultationForPatient,
     appointments = [],
+    fetchAppointments,
+    fetchPrescriptionOptions,
+    prescriptionOptions,
+    searchMedicines,
     activeConsultation,
     updateConsultationDraft,
     completeConsultation,
@@ -252,16 +267,11 @@ export const ConsultationPage = () => {
   const [isLabModalOpen, setIsLabModalOpen] = useState(false);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [isCompletedModalOpen, setIsCompletedModalOpen] = useState(false);
-  const [consultationSeconds, setConsultationSeconds] = useState(240);
+  const [consultationSeconds, setConsultationSeconds] = useState(0);
   const [lastSavedTime, setLastSavedTime] = useState('Just now');
-
-  // Fast Rx Add inputs
-  const [selectedMedId, setSelectedMedId] = useState('');
-  const [customDrugName, setCustomDrugName] = useState('');
-  const [dosage, setDosage] = useState('20mg');
-  const [frequency, setFrequency] = useState('1-0-0 (Morning)');
-  const [duration, setDuration] = useState('30 Days');
-  const [instructions, setInstructions] = useState('Take after food with water');
+  const [consultationAllergyAlert, setConsultationAllergyAlert] = useState(null);
+  const [isSubmittingConsultation, setIsSubmittingConsultation] = useState(false);
+  const [isApplyingTemplate, setIsApplyingTemplate] = useState(false);
 
   // Fast Diagnosis inputs
   const [diagSearch, setDiagSearch] = useState('');
@@ -270,15 +280,58 @@ export const ConsultationPage = () => {
 
   // Custom Lab test input
   const [customLabName, setCustomLabName] = useState('');
+  const [showLabSuggestions, setShowLabSuggestions] = useState(false);
+  const customLabInputRef = useRef(null);
+  const labDropdownRef = useRef(null);
+
+  useEffect(() => {
+    const handleLabOutside = (e) => {
+      if (labDropdownRef.current && !labDropdownRef.current.contains(e.target)) {
+        setShowLabSuggestions(false);
+      }
+    };
+    document.addEventListener('mousedown', handleLabOutside);
+    return () => document.removeEventListener('mousedown', handleLabOutside);
+  }, []);
+
+  const resolvedDoctorCategory = resolvePrescriptionCategory(
+    activeDoctor?.department || activeDoctor?.specialization,
+    prescriptionOptions?.categories
+  );
+
+  // Ensure prescription options & today's appointments are loaded on mount
+  useEffect(() => {
+    if (fetchPrescriptionOptions) {
+      fetchPrescriptionOptions().catch(() => {});
+    }
+    if ((!appointments || appointments.length === 0) && fetchAppointments) {
+      fetchAppointments().catch(() => {});
+    }
+  }, [fetchPrescriptionOptions, fetchAppointments]);
 
   // Active Patient Resolution
   const patientIndex = appointments.findIndex(
-    (a) => String(a.patientId) === String(selectedPatientId) || String(a.id) === String(selectedPatientId)
+    (a) =>
+      String(a.patientId) === String(selectedPatientId) ||
+      String(a.id) === String(selectedPatientId) ||
+      String(a.appointmentId) === String(selectedPatientId)
   );
   const patient =
     patientIndex >= 0
       ? appointments[patientIndex]
-      : (activeConsultation?.patientName ? activeConsultation : appointments[0]);
+      : (activeConsultation?.patientName ? activeConsultation : appointments[0] || null);
+
+  // Auto-select first active appointment when appointments arrive and no patient is loaded yet
+  useEffect(() => {
+    if (!activeConsultation?.patientName && appointments.length > 0 && startConsultationForPatient) {
+      const preferred =
+        appointments.find((a) => a.status === 'In-Room' || a.status === 'Waiting') ||
+        appointments[0];
+      if (preferred) {
+        startConsultationForPatient(preferred.patientId || preferred.id, preferred);
+      }
+    }
+  }, [appointments, activeConsultation?.patientName, startConsultationForPatient]);
 
   // Validation: Rx & Lab Orders Mandatory check
   const hasMedications = (activeConsultation.provisionalMedicines?.length || 0) > 0;
@@ -304,7 +357,7 @@ export const ConsultationPage = () => {
     const handleKeyDown = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
         e.preventDefault();
-        handleSubmitConsultation();
+        handleSubmitConsultation(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -331,25 +384,73 @@ export const ConsultationPage = () => {
   };
 
   const handleNextPatient = () => {
-    if (patientIndex < appointments.length - 1) {
+    if (patientIndex >= 0 && patientIndex < appointments.length - 1) {
       const nextApt = appointments[patientIndex + 1];
       handleSelectPatient(nextApt.patientId || nextApt.id);
     }
   };
 
-  // Quick template application (1-Click Fill)
-  const handleApplyTemplate = (tmpl) => {
+  // Quick template application (1-Click Fill; resolves medicines against GET /doctor-prescriptions/medicines?q=...)
+  const handleApplyTemplate = async (tmpl) => {
+    setIsApplyingTemplate(true);
     updateConsultationDraft({
       chiefComplaints: tmpl.complaints,
       clinicalObservations: tmpl.observations,
       diagnoses: tmpl.diagnoses,
-      provisionalMedicines: tmpl.medicines,
       orderedLabs: tmpl.labs,
       nursingInstructions: tmpl.advice,
       followUpInDays: tmpl.followUpInDays,
     });
+
+    if (Array.isArray(tmpl.medicines) && tmpl.medicines.length > 0 && searchMedicines) {
+      try {
+        const resolvedResults = await Promise.all(
+          tmpl.medicines.map(async (med) => {
+            const matches = await searchMedicines(med.drugName, 5);
+            const firstMatch = Array.isArray(matches)
+              ? matches.find((m) => Number.isInteger(Number(m.medicineId)) && Number(m.medicineId) > 0 && m.isActive !== false)
+              : null;
+            if (!firstMatch) return null;
+            const qty = Number(med.quantity ?? med.prescribedQuantity) || 10;
+            return {
+              id: `med-${firstMatch.medicineId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              medicineId: Number(firstMatch.medicineId),
+              MedicineId: Number(firstMatch.medicineId),
+              drugName: firstMatch.drugName || firstMatch.name || med.drugName,
+              genericName: firstMatch.genericName || '',
+              dosageForm: firstMatch.dosageForm || '',
+              dosage: med.dosage || firstMatch.strength || '1 tablet',
+              frequency: med.frequency || '1-0-0 (Morning)',
+              duration: med.duration || '5 Days',
+              instructions: med.instructions || 'Take after food',
+              quantity: qty,
+              prescribedQuantity: qty,
+            };
+          })
+        );
+
+        const matchedMeds = resolvedResults.filter(Boolean);
+        updateConsultationDraft({ provisionalMedicines: matchedMeds });
+
+        if (matchedMeds.length < tmpl.medicines.length) {
+          addToast(
+            `Applied "${tmpl.label}". ${matchedMeds.length}/${tmpl.medicines.length} medicines matched in hospital inventory; search remaining drugs below.`,
+            'info'
+          );
+        } else {
+          addToast(`Applied preset: "${tmpl.label}" with verified MedicineIds.`, 'success');
+        }
+      } catch {
+        addToast(`Applied "${tmpl.label}" notes & diagnoses. Pick medicines from database search.`, 'info');
+      } finally {
+        setIsApplyingTemplate(false);
+      }
+    } else {
+      updateConsultationDraft({ provisionalMedicines: [] });
+      setIsApplyingTemplate(false);
+      addToast(`Applied preset: "${tmpl.label}". Details populated.`, 'success');
+    }
     setLastSavedTime('Just now');
-    addToast(`Applied preset: "${tmpl.label}". Details populated.`, 'success');
   };
 
   const handleResetConsultation = () => {
@@ -385,53 +486,6 @@ export const ConsultationPage = () => {
     const updated = current.trim() ? `${current.trim()}. ${snippet}` : snippet;
     updateConsultationDraft({ nursingInstructions: updated });
     setLastSavedTime('Just now');
-  };
-
-  // Medicine add/remove
-  const handleSelectFormulary = (e) => {
-    const medId = e.target.value;
-    setSelectedMedId(medId);
-    if (medId) {
-      const med = FORMULARY_MEDICATIONS.find((m) => m.id === medId);
-      if (med) {
-        setCustomDrugName(med.name);
-        setDosage(med.commonDosage);
-        setFrequency(med.defaultFrequency);
-        setDuration(med.defaultDuration);
-        setInstructions(med.instructions);
-      }
-    }
-  };
-
-  const handleAddMedicine = (e) => {
-    if (e) e.preventDefault();
-    const drug = customDrugName.trim();
-    if (!drug) return;
-
-    const newMed = {
-      id: `med-${Date.now()}`,
-      drugName: drug,
-      dosage,
-      frequency,
-      duration,
-      instructions,
-    };
-
-    const currentMeds = activeConsultation.provisionalMedicines || [];
-    updateConsultationDraft({
-      provisionalMedicines: [...currentMeds, newMed],
-    });
-
-    setCustomDrugName('');
-    setSelectedMedId('');
-    setLastSavedTime('Just now');
-    addToast(`Prescribed: ${drug}`, 'success');
-  };
-
-  const handleRemoveMedicine = (index) => {
-    const currentMeds = activeConsultation.provisionalMedicines || [];
-    const updated = currentMeds.filter((_, i) => i !== index);
-    updateConsultationDraft({ provisionalMedicines: updated });
   };
 
   // Diagnosis add/remove
@@ -478,22 +532,40 @@ export const ConsultationPage = () => {
     setLastSavedTime('Just now');
   };
 
-  const handleAddCustomLab = (e) => {
-    if (e) e.preventDefault();
-    if (!customLabName.trim()) return;
-    const test = customLabName.trim();
+  const handleAddCustomLab = (e, explicitName = null) => {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    const test = (explicitName !== null ? explicitName : customLabName).trim();
+    if (!test) {
+      setShowLabSuggestions(true);
+      if (customLabInputRef.current) {
+        customLabInputRef.current.focus();
+      }
+      addToast('Type a lab/imaging test name or pick one from the suggestions.', 'info');
+      return;
+    }
     const current = activeConsultation.orderedLabs || [];
-    if (!current.includes(test)) {
+    const alreadyExists = current.some((t) => String(t).toLowerCase() === test.toLowerCase());
+    if (!alreadyExists) {
       updateConsultationDraft({ orderedLabs: [...current, test] });
-      addToast(`Requisitioned: ${test}`, 'info');
+      setLastSavedTime('Just now');
+      addToast(`Lab test added: ${test}`, 'success');
+    } else {
+      addToast(`"${test}" is already in ordered labs.`, 'info');
     }
     setCustomLabName('');
+    setShowLabSuggestions(false);
+  };
+
+  const handleRemoveLab = (testName) => {
+    const current = activeConsultation.orderedLabs || [];
+    updateConsultationDraft({ orderedLabs: current.filter((t) => t !== testName) });
+    setLastSavedTime('Just now');
   };
 
   // Build the complete preview prescription object
   const previewPrescription = {
     id: `rx-preview-${patient?.patientId || patient?.id || 'temp'}`,
-    rxNumber: activeConsultation.rxNumber || `RX-LH-${Math.floor(2000 + Math.random() * 8000)}`,
+    rxNumber: activeConsultation.rxNumber || null,
     patientId: patient?.patientId || patient?.id,
     patientName: patient?.patientName || 'Patient',
     uhid: patient?.uhid || 'LH-2026-UNKNOWN',
@@ -514,6 +586,12 @@ export const ConsultationPage = () => {
     followUpDate: `${activeConsultation.followUpInDays || 14} Days`,
     followUpDays: activeConsultation.followUpInDays || 14,
     vitals: patient?.vitals || null,
+    vitalsBp: patient?.vitals?.bp,
+    vitalsPulse: patient?.vitals?.pulse,
+    vitalsSpo2: patient?.vitals?.spo2,
+    vitalsTemp: patient?.vitals?.temp,
+    vitalsWeight: patient?.vitals?.weight,
+    vitalsBmi: patient?.vitals?.bmi,
     status: 'Active',
   };
 
@@ -527,29 +605,63 @@ export const ConsultationPage = () => {
     setIsPreviewOpen(true);
   };
 
-  // Submit Consultation Action (Validates mandatory Rx & Lab Orders)
-  const handleSubmitConsultation = () => {
+  // Submit Consultation Action (Validates mandatory Rx & Lab Orders + MedicineIds)
+  const handleSubmitConsultation = async (overrideAllergy = false) => {
     if (!hasRxOrLabs) {
       addToast('Rx & Lab Orders are mandatory! Please prescribe at least one medication or lab investigation before submitting.', 'error');
       setActiveStep(3);
       return;
     }
 
-    completeConsultation({
-      chiefComplaints: activeConsultation.chiefComplaints || 'General OPD consultation review',
-      clinicalObservations: activeConsultation.clinicalObservations || 'Systemic clinical examination completed.',
-      diagnoses:
-        activeConsultation.diagnoses?.length > 0
-          ? activeConsultation.diagnoses
-          : [{ code: 'Z00.00', name: 'General medical examination without abnormal findings', category: 'General' }],
-      provisionalMedicines: activeConsultation.provisionalMedicines || [],
-      orderedLabs: activeConsultation.orderedLabs || [],
-      nursingInstructions: activeConsultation.nursingInstructions || 'Follow prescribed medication regimen and hydration.',
-      followUpInDays: activeConsultation.followUpInDays || 14,
+    const meds = activeConsultation.provisionalMedicines || [];
+    const invalidMed = meds.find((m) => {
+      const medId = Number(m.MedicineId ?? m.medicineId ?? m.id);
+      return !Number.isInteger(medId) || medId <= 0;
     });
+    if (invalidMed) {
+      addToast(
+        `Medicine "${invalidMed.drugName || invalidMed.name || 'Item'}" must be picked from the live database search so it has a valid MedicineId.`,
+        'error'
+      );
+      setActiveStep(3);
+      return;
+    }
 
-    setIsCompletedModalOpen(true);
-    addToast('Consultation submitted successfully. Official prescription generated & signed.', 'success');
+    setConsultationAllergyAlert(null);
+    setIsSubmittingConsultation(true);
+
+    try {
+      await completeConsultation({
+        chiefComplaints: activeConsultation.chiefComplaints || 'General OPD consultation review',
+        clinicalObservations: activeConsultation.clinicalObservations || 'Systemic clinical examination completed.',
+        diagnoses:
+          activeConsultation.diagnoses?.length > 0
+            ? activeConsultation.diagnoses
+            : [{ code: 'Z00.00', name: 'General medical examination without abnormal findings', category: 'General' }],
+        provisionalMedicines: meds,
+        orderedLabs: activeConsultation.orderedLabs || [],
+        orderedLabPriority: activeConsultation.orderedLabPriority || 'Routine',
+        orderedLabInstructions: activeConsultation.orderedLabInstructions || 'Collect blood sample',
+        nursingInstructions: activeConsultation.nursingInstructions || 'Follow prescribed medication regimen and hydration.',
+        followUpInDays: activeConsultation.followUpInDays ?? 14,
+        overrideAllergyWarning: overrideAllergy === true,
+        idempotencyKey: activeConsultation.idempotencyKey,
+      });
+
+      setIsCompletedModalOpen(true);
+    } catch (err) {
+      if (err.allergyWarning || err.status === 409) {
+        setConsultationAllergyAlert({
+          message: err.message || 'Patient drug allergy warning detected for prescribed medication.',
+          matchedMedicine: err.matchedMedicine || '',
+        });
+        setActiveStep(3);
+      } else {
+        addToast(err.message || 'Failed to submit consultation. Please review entries.', 'error');
+      }
+    } finally {
+      setIsSubmittingConsultation(false);
+    }
   };
 
   const targetMinutes = 15;
@@ -643,15 +755,19 @@ export const ConsultationPage = () => {
 
           <div className="relative flex-1">
             <select
-              value={selectedPatientId || patient?.patientId || patient?.id}
+              value={selectedPatientId || patient?.patientId || patient?.id || ''}
               onChange={(e) => handleSelectPatient(e.target.value)}
               className="w-full pl-8 pr-8 py-1.5 bg-white border border-slate-200 hover:border-teal-400 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-teal-700 cursor-pointer shadow-2xs transition-colors appearance-none text-center"
             >
-              {appointments.map((a, i) => (
-                <option key={a.id || a.patientId} value={a.patientId || a.id}>
-                  #{a.tokenNumber || `TK-${String(i + 1).padStart(2, '0')}`} - {a.patientName} ({a.status || 'In-Room'})
-                </option>
-              ))}
+              {appointments.length === 0 ? (
+                <option value="">No appointments loaded for today</option>
+              ) : (
+                appointments.map((a, i) => (
+                  <option key={a.id || a.patientId} value={a.patientId || a.id}>
+                    #{a.tokenNumber || `TK-${String(i + 1).padStart(2, '0')}`} - {a.patientName} ({a.status || 'In-Room'})
+                  </option>
+                ))
+              )}
             </select>
             <User className="w-3.5 h-3.5 text-teal-700 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -1387,182 +1503,46 @@ export const ConsultationPage = () => {
               </span>
             </div>
 
-            {/* Quick Add Medication Form */}
-            <div className="p-4 bg-slate-50/70 rounded-2xl border border-slate-200 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-                  <Pill className="w-3.5 h-3.5 text-teal-700" />
-                  <span>Prescribe Medication *</span>
-                </span>
-                <span className="text-[10px] text-slate-400 font-medium">Select formulary or type custom</span>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
-                {/* Pick Formulary */}
-                <div className="md:col-span-4">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Drug Name / Formulary</label>
-                  <select
-                    value={selectedMedId}
-                    onChange={handleSelectFormulary}
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-teal-700 cursor-pointer"
-                  >
-                    <option value="">-- Choose From Formulary --</option>
-                    {FORMULARY_MEDICATIONS.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name} ({m.commonDosage})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Custom Drug Input */}
-                <div className="md:col-span-4">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Or Custom Drug Name</label>
-                  <input
-                    type="text"
-                    value={customDrugName}
-                    onChange={(e) => setCustomDrugName(e.target.value)}
-                    placeholder="e.g. Paracetamol, Metoprolol 25mg..."
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-teal-700"
-                  />
-                </div>
-
-                {/* Dosage */}
-                <div className="md:col-span-2">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Dosage / Strength</label>
-                  <input
-                    type="text"
-                    value={dosage}
-                    onChange={(e) => setDosage(e.target.value)}
-                    placeholder="e.g. 500mg, 20mg"
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-900 focus:outline-none focus:ring-1 focus:ring-teal-700"
-                  />
-                </div>
-
-                {/* Frequency */}
-                <div className="md:col-span-2">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Frequency</label>
-                  <select
-                    value={frequency}
-                    onChange={(e) => setFrequency(e.target.value)}
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-teal-700 cursor-pointer"
-                  >
-                    <option value="1-0-0 (Morning)">1-0-0 (Morning)</option>
-                    <option value="0-0-1 (Night)">0-0-1 (Night)</option>
-                    <option value="1-0-1 (Twice daily)">1-0-1 (Twice daily)</option>
-                    <option value="1-1-1 (Thrice daily)">1-1-1 (Thrice daily)</option>
-                    <option value="SOS (As needed)">SOS (As needed)</option>
-                  </select>
-                </div>
-
-                {/* Duration */}
-                <div className="md:col-span-3">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Duration</label>
-                  <div className="flex gap-1">
-                    {['3 Days', '5 Days', '14 Days', '30 Days'].map((d) => (
-                      <button
-                        key={d}
-                        type="button"
-                        onClick={() => setDuration(d)}
-                        className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${duration === d ? 'bg-teal-800 text-white border-teal-800' : 'bg-white text-slate-700 border-slate-200'
-                          }`}
-                      >
-                        {d}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Instructions */}
-                <div className="md:col-span-7">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Instructions</label>
-                  <input
-                    type="text"
-                    value={instructions}
-                    onChange={(e) => setInstructions(e.target.value)}
-                    placeholder="e.g. Take post breakfast with water"
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-teal-700"
-                  />
-                </div>
-
-                {/* Add Button */}
-                <div className="md:col-span-2 flex items-end">
-                  <button
-                    type="button"
-                    onClick={handleAddMedicine}
-                    disabled={!customDrugName.trim()}
-                    className="w-full py-1.5 bg-teal-800 hover:bg-teal-900 disabled:opacity-40 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1 cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add Drug</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Prescribed Medicines Table */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-black text-slate-800 uppercase tracking-wider block">
-                  Prescribed Drug Regimen ({activeConsultation.provisionalMedicines?.length || 0}):
-                </span>
-                {hasMedications && (
-                  <span className="text-[11px] font-bold text-emerald-700 flex items-center gap-1">
-                    <Check className="w-3 h-3 text-emerald-600" />
-                    <span>Formulary verified</span>
-                  </span>
-                )}
-              </div>
-
-              {(activeConsultation.provisionalMedicines?.length || 0) === 0 ? (
-                <div className="p-4 bg-slate-50 rounded-xl border border-dashed border-slate-300 text-center space-y-1">
-                  <p className="text-xs font-bold text-slate-600">
-                    No prescription medications added yet.
-                  </p>
-                  <p className="text-[11px] text-slate-400">
-                    Use the form above, select from formulary, or click any 1-Click Clinical Preset to populate drugs.
-                  </p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto rounded-xl border border-slate-200">
-                  <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-50 text-[10px] uppercase font-bold text-slate-500 border-b border-slate-200">
-                      <tr>
-                        <th className="px-3 py-2">#</th>
-                        <th className="px-3 py-2">Drug Name</th>
-                        <th className="px-3 py-2">Dosage</th>
-                        <th className="px-3 py-2">Frequency</th>
-                        <th className="px-3 py-2">Duration</th>
-                        <th className="px-3 py-2">Instructions</th>
-                        <th className="px-3 py-2 text-right">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 font-sans">
-                      {activeConsultation.provisionalMedicines.map((med, idx) => (
-                        <tr key={idx} className="hover:bg-slate-50/70">
-                          <td className="px-3 py-2 font-mono text-slate-400">{idx + 1}</td>
-                          <td className="px-3 py-2 font-bold text-slate-900">{med.drugName}</td>
-                          <td className="px-3 py-2 font-mono font-bold text-teal-800">{med.dosage}</td>
-                          <td className="px-3 py-2 text-slate-700">{med.frequency}</td>
-                          <td className="px-3 py-2 font-medium text-slate-700">{med.duration}</td>
-                          <td className="px-3 py-2 text-slate-500">{med.instructions}</td>
-                          <td className="px-3 py-2 text-right">
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveMedicine(idx)}
-                              className="p-1 hover:bg-rose-50 text-slate-400 hover:text-rose-600 rounded-lg cursor-pointer"
-                              title="Remove medication"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
+            {/* Live Database Medicine Search & Prescription Builder (GET /doctor-prescriptions/medicines?q=...) */}
+            <RxQuickAdd
+              medicines={activeConsultation.provisionalMedicines || []}
+              onChange={(updatedMeds) => {
+                updateConsultationDraft({ provisionalMedicines: updatedMeds });
+                setLastSavedTime('Just now');
+              }}
+              onApplyPreset={(preset) => {
+                const updates = {};
+                if (preset.chiefComplaints && !activeConsultation.chiefComplaints) {
+                  updates.chiefComplaints = preset.chiefComplaints;
+                }
+                if (preset.generalAdvice && !activeConsultation.nursingInstructions) {
+                  updates.nursingInstructions = preset.generalAdvice;
+                }
+                if (Array.isArray(preset.diagnoses) && preset.diagnoses.length > 0) {
+                  const existing = activeConsultation.diagnoses || [];
+                  const existingNames = new Set(existing.map((d) => (d.name || d.diagnosis || '').toLowerCase()));
+                  const newDiags = preset.diagnoses
+                    .filter((d) => {
+                      const label = (d.diagnosisName || d.diagnosis || '').trim();
+                      return label && !existingNames.has(label.toLowerCase());
+                    })
+                    .map((d, idx) => ({
+                      code: d.icdCode || `PRESET-${idx + 1}`,
+                      name: d.diagnosisName || d.diagnosis,
+                      category: preset.category || resolvedDoctorCategory,
+                    }));
+                  if (newDiags.length > 0) {
+                    updates.diagnoses = [...existing, ...newDiags];
+                  }
+                }
+                if (Object.keys(updates).length > 0) {
+                  updateConsultationDraft(updates);
+                }
+                setLastSavedTime('Just now');
+                addToast(`Applied "${preset.title || preset.category}" preset regimen.`, 'success');
+              }}
+              category={resolvedDoctorCategory}
+            />
 
             {/* Diagnostic Investigations (Inline) */}
             <div className="pt-4 border-t border-slate-100 space-y-3">
@@ -1604,23 +1584,126 @@ export const ConsultationPage = () => {
                 })}
               </div>
 
-              {/* Custom Lab Input */}
-              <div className="flex items-center gap-2 max-w-md pt-1">
-                <input
-                  type="text"
-                  value={customLabName}
-                  onChange={(e) => setCustomLabName(e.target.value)}
-                  placeholder="Or type custom test name (e.g. Troponin-I, CT Chest)..."
-                  className="w-full px-3 py-1.5 bg-slate-50/70 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-purple-700"
-                />
-                <button
-                  type="button"
-                  onClick={handleAddCustomLab}
-                  className="px-3 py-1.5 bg-purple-700 hover:bg-purple-800 text-white rounded-xl text-xs font-bold shrink-0 cursor-pointer"
-                >
-                  Add Lab
-                </button>
+              {/* Custom Lab Input with Live Suggestions & Active Add Lab Button */}
+              <div className="relative max-w-lg pt-1" ref={labDropdownRef}>
+                <div className="flex items-center gap-2">
+                  <input
+                    ref={customLabInputRef}
+                    type="text"
+                    value={customLabName}
+                    onFocus={() => setShowLabSuggestions(true)}
+                    onChange={(e) => {
+                      setCustomLabName(e.target.value);
+                      setShowLabSuggestions(true);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddCustomLab(e);
+                      }
+                    }}
+                    placeholder="Or type custom test name (e.g. Troponin-I, CT Chest)..."
+                    className="w-full px-3 py-1.5 bg-slate-50/70 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-purple-700"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddCustomLab}
+                    className="px-3.5 py-1.5 bg-purple-700 hover:bg-purple-800 active:scale-95 text-white rounded-xl text-xs font-bold shrink-0 cursor-pointer shadow-xs transition-all flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Lab</span>
+                  </button>
+                </div>
+
+                {showLabSuggestions && (() => {
+                  const q = customLabName.trim().toLowerCase();
+                  const matchingTests = LAB_INVESTIGATIONS.filter(
+                    (t) =>
+                      !q ||
+                      t.name.toLowerCase().includes(q) ||
+                      t.department.toLowerCase().includes(q)
+                  );
+                  return (
+                    <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-purple-200 rounded-xl shadow-xl z-30 max-h-48 overflow-y-auto divide-y divide-slate-100">
+                      <div className="px-3 py-1.5 bg-purple-50/70 text-[10px] font-bold text-purple-900 uppercase tracking-wider flex items-center justify-between sticky top-0 z-10 border-b border-purple-100">
+                        <span>Lab & Imaging Directory ({matchingTests.length})</span>
+                        <button
+                          type="button"
+                          onClick={() => setShowLabSuggestions(false)}
+                          className="text-purple-700 hover:text-purple-950 font-bold cursor-pointer"
+                        >
+                          Close
+                        </button>
+                      </div>
+                      {matchingTests.length > 0 ? (
+                        matchingTests.map((test) => {
+                          const alreadyAdded = (activeConsultation.orderedLabs || []).includes(test.name);
+                          return (
+                            <button
+                              key={test.id}
+                              type="button"
+                              onClick={() => handleAddCustomLab(null, test.name)}
+                              className="w-full text-left px-3 py-2 text-xs hover:bg-purple-50 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                            >
+                              <div>
+                                <span className="font-bold text-slate-900 block">{test.name}</span>
+                                <span className="text-[10px] text-slate-400">{test.department} · TAT: {test.turnAroundTime}</span>
+                              </div>
+                              <span
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
+                                  alreadyAdded
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : 'bg-purple-50 text-purple-800 border-purple-200'
+                                }`}
+                              >
+                                {alreadyAdded ? '✓ Added' : '+ Add'}
+                              </span>
+                            </button>
+                          );
+                        })
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleAddCustomLab}
+                          className="w-full text-left px-3 py-2.5 text-xs text-purple-800 font-bold hover:bg-purple-50 cursor-pointer"
+                        >
+                          + Add custom test "{customLabName.trim()}"
+                        </button>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
+
+              {/* Ordered Labs Summary Strip (shows all selected & custom labs visibly) */}
+              {(activeConsultation.orderedLabs || []).length > 0 && (
+                <div className="p-3 bg-purple-50/50 border border-purple-200/80 rounded-xl space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold text-purple-900 uppercase tracking-wider">
+                      Ordered Lab & Imaging Tests ({activeConsultation.orderedLabs.length}) · Priority: {activeConsultation.orderedLabPriority || 'Routine'}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {activeConsultation.orderedLabs.map((labName) => (
+                      <span
+                        key={labName}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white border border-purple-200 text-purple-950 rounded-lg text-[11px] font-bold shadow-2xs"
+                      >
+                        <TestTube2 className="w-3 h-3 text-purple-700" />
+                        <span>{labName}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveLab(labName)}
+                          className="p-0.5 text-slate-400 hover:text-rose-600 rounded cursor-pointer"
+                          title={`Remove ${labName}`}
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Bottom Actions in Step 3: Fast View & Submit directly if skipping Step 4 */}
@@ -1649,15 +1732,15 @@ export const ConsultationPage = () => {
                   {/* Quick Submit Button */}
                   <button
                     type="button"
-                    onClick={handleSubmitConsultation}
-                    disabled={!hasRxOrLabs}
-                    className={`px-4 py-2 text-white text-xs font-black uppercase tracking-wider rounded-xl transition-all flex items-center gap-1.5 shadow-md ${hasRxOrLabs
+                    onClick={() => handleSubmitConsultation(false)}
+                    disabled={!hasRxOrLabs || isSubmittingConsultation}
+                    className={`px-4 py-2 text-white text-xs font-black uppercase tracking-wider rounded-xl transition-all flex items-center gap-1.5 shadow-md ${hasRxOrLabs && !isSubmittingConsultation
                         ? 'bg-teal-800 hover:bg-teal-900 cursor-pointer'
                         : 'bg-slate-300 text-slate-500 cursor-not-allowed opacity-60'
                       }`}
                   >
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" />
-                    <span>Submit</span>
+                    <span>{isSubmittingConsultation ? 'Saving...' : 'Submit'}</span>
                   </button>
 
                   {/* Next Step: Advice */}
@@ -1855,6 +1938,36 @@ export const ConsultationPage = () => {
                   </div>
                 )}
 
+                {/* Allergy Alert Confirmation Box */}
+                {consultationAllergyAlert && (
+                  <div className="p-3 bg-amber-50 border-2 border-amber-300 rounded-xl space-y-2 text-xs text-amber-950">
+                    <div className="flex items-center gap-1.5 font-bold text-amber-900">
+                      <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                      <span>Allergy Warning</span>
+                    </div>
+                    <p className="text-[11px] text-amber-900 leading-relaxed font-medium">
+                      {consultationAllergyAlert.message}
+                    </p>
+                    <div className="flex items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={isSubmittingConsultation}
+                        onClick={() => handleSubmitConsultation(true)}
+                        className="px-3 py-1 bg-amber-700 hover:bg-amber-800 text-white font-bold text-xs rounded-lg transition-colors cursor-pointer shadow-xs"
+                      >
+                        Confirm & Override
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConsultationAllergyAlert(null)}
+                        className="px-2.5 py-1 text-xs text-amber-900 font-bold hover:bg-amber-100 rounded-lg transition-colors cursor-pointer"
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {/* TWO BUTTONS: VIEW & SUBMIT */}
                 <div className="space-y-2 pt-2 border-t border-teal-200/60">
                   <div className="grid grid-cols-2 gap-2">
@@ -1872,16 +1985,16 @@ export const ConsultationPage = () => {
                     {/* Submit Button */}
                     <button
                       type="button"
-                      onClick={handleSubmitConsultation}
-                      disabled={!hasRxOrLabs}
-                      className={`py-3 px-3 text-white text-xs font-black uppercase tracking-wider rounded-xl transition-all flex items-center justify-center gap-1.5 shadow-md ${hasRxOrLabs
+                      onClick={() => handleSubmitConsultation(false)}
+                      disabled={!hasRxOrLabs || isSubmittingConsultation}
+                      className={`py-3 px-3 text-white text-xs font-black uppercase tracking-wider rounded-xl transition-all flex items-center justify-center gap-1.5 shadow-md ${hasRxOrLabs && !isSubmittingConsultation
                           ? 'bg-teal-800 hover:bg-teal-900 cursor-pointer hover:shadow-lg active:scale-98'
                           : 'bg-slate-300 text-slate-500 cursor-not-allowed opacity-60'
                         }`}
                       title={!hasRxOrLabs ? 'Rx & Lab Orders are mandatory to fill' : 'Submit Consultation & Sign'}
                     >
                       <CheckCircle2 className="w-4 h-4 text-emerald-300" />
-                      <span>Submit</span>
+                      <span>{isSubmittingConsultation ? 'Saving...' : 'Submit'}</span>
                     </button>
                   </div>
 
@@ -1918,9 +2031,15 @@ export const ConsultationPage = () => {
       {isLabModalOpen && (
         <LabOrderModal
           currentOrders={activeConsultation.orderedLabs}
+          initialPriority={activeConsultation.orderedLabPriority}
+          initialNotes={activeConsultation.orderedLabInstructions}
           onClose={() => setIsLabModalOpen(false)}
           onSave={(labs, priority, notes) => {
-            updateConsultationDraft({ orderedLabs: labs });
+            updateConsultationDraft({
+              orderedLabs: labs,
+              orderedLabPriority: priority || 'Routine',
+              orderedLabInstructions: notes || 'Collect blood sample',
+            });
             addToast(`Ordered ${labs.length} diagnostic investigations (${priority})`, 'success');
           }}
         />
@@ -1931,7 +2050,7 @@ export const ConsultationPage = () => {
         <PrescriptionPreviewModal
           prescription={previewPrescription}
           onClose={() => setIsPreviewOpen(false)}
-          onSubmit={handleSubmitConsultation}
+          onSubmit={activeConsultation.rxNumber ? undefined : () => handleSubmitConsultation(false)}
         />
       )}
 
@@ -1956,7 +2075,12 @@ export const ConsultationPage = () => {
               <h3 className="text-lg font-black text-slate-900 tracking-tight">
                 Consultation Completed & Submitted
               </h3>
-              <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+              {activeConsultation.rxNumber && (
+                <span className="inline-block mt-1.5 px-2.5 py-0.5 rounded-lg bg-teal-50 text-teal-900 border border-teal-200 font-mono text-xs font-black">
+                  Rx # {activeConsultation.rxNumber}
+                </span>
+              )}
+              <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
                 Official electronic records for <strong>{patient?.patientName}</strong> have been digitally signed. Prescriptions and investigations dispatched to pharmacy and diagnostics lab.
               </p>
             </div>
@@ -1977,12 +2101,15 @@ export const ConsultationPage = () => {
                 type="button"
                 onClick={() => {
                   setIsCompletedModalOpen(false);
-                  handleNextPatient();
-                  setActiveTab('schedule');
+                  if (patientIndex >= 0 && patientIndex < appointments.length - 1) {
+                    handleNextPatient();
+                  } else {
+                    setActiveTab('schedule');
+                  }
                 }}
                 className="flex-1 py-2.5 bg-teal-800 hover:bg-teal-900 text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1.5"
               >
-                <span>Next Patient</span>
+                <span>{patientIndex >= 0 && patientIndex < appointments.length - 1 ? 'Next Patient' : 'Back to Schedule'}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>

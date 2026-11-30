@@ -91,6 +91,12 @@ export const DoctorDashboard = () => {
     fetchAppointments = doctorStore.fetchAppointments,
     loadingAppointments = doctorStore.loadingAppointments,
     updateAppointmentStatus = doctorStore.updateAppointmentStatus,
+    prescriptions = [],
+    prescriptionsMeta = {},
+    fetchPrescriptions = doctorStore.fetchPrescriptions,
+    fetchPrescriptionOptions = doctorStore.fetchPrescriptionOptions,
+    todaySlots = [],
+    fetchTodaySlots = doctorStore.fetchTodaySlots,
     admittedPatients = [],
     activeEmergencyCase,
     attendEmergencyCase,
@@ -133,6 +139,24 @@ export const DoctorDashboard = () => {
       fetchProfile();
     }
   }, [isAuthenticated, fetchProfile]);
+
+  // Load prescription options and summary list for dashboard KPIs
+  useEffect(() => {
+    if (isAuthenticated && fetchPrescriptionOptions) {
+      fetchPrescriptionOptions().catch(() => {});
+    }
+    if (isAuthenticated && fetchPrescriptions) {
+      fetchPrescriptions({ page: 1, pageSize: 12 }).catch(() => {});
+    }
+  }, [isAuthenticated, fetchPrescriptionOptions, fetchPrescriptions]);
+
+  // Load live slots for today once doctorId is available
+  useEffect(() => {
+    const docId = activeDoctor?.DoctorId || activeDoctor?.doctorId || activeDoctor?.id;
+    if (isAuthenticated && docId && fetchTodaySlots) {
+      fetchTodaySlots(docId).catch(() => {});
+    }
+  }, [isAuthenticated, activeDoctor?.DoctorId, activeDoctor?.doctorId, activeDoctor?.id, fetchTodaySlots]);
 
   // Update the greeting dynamically every minute so transitions happen without a page refresh
   useEffect(() => {
@@ -212,41 +236,28 @@ export const DoctorDashboard = () => {
     );
 
 
-    // Upcoming Schedule timeline using their real schedule & procedures (Harmonized Clinical Medical Green Palette)
-    const upcomingScheduleItems = [
-      {
-        time: '09:30 AM – 10:00 AM',
-        detail: 'Lab Report Pending – Rajesh Kumar (hs-cTnI)',
-        dotColor: 'bg-emerald-600 ring-4 ring-emerald-100/90',
-        badge: 'Lab Review',
-        badgeColor: 'bg-emerald-50 text-emerald-800 border-emerald-200/80',
-        patientId: 'p-101',
-      },
-      {
-        time: '10:00 AM – 10:30 AM',
-        detail: 'Follow Up – Sunita Sharma (Post-PTCA DES)',
-        dotColor: 'bg-teal-600 ring-4 ring-teal-100/90',
-        badge: 'Follow Up',
-        badgeColor: 'bg-teal-50 text-teal-800 border-teal-200/80',
-        patientId: 'p-102',
-      },
-      {
-        time: '02:00 PM – 04:00 PM',
-        detail: 'Cath Lab: TAVI Valve Implantation – Hybrid OR-2',
-        dotColor: 'bg-emerald-800 ring-4 ring-emerald-200/90',
-        badge: 'Cath Lab',
-        badgeColor: 'bg-emerald-100/80 text-emerald-950 border-emerald-300/80',
-        patientId: 'p-ipd-01',
-      },
-      {
-        time: '04:30 PM – 05:00 PM',
-        detail: 'Teleconsultation – Meenakshi Sundaram (BP Review)',
-        dotColor: 'bg-emerald-500 ring-4 ring-emerald-100/90',
-        badge: 'Tele-OPD',
-        badgeColor: 'bg-emerald-50 text-emerald-800 border-emerald-200/80',
-        patientId: 'p-104',
-      },
+    // Upcoming Schedule timeline derived from live appointments (excluding completed/cancelled)
+    const dotPalette = [
+      { dotColor: 'bg-emerald-600 ring-4 ring-emerald-100/90', badgeColor: 'bg-emerald-50 text-emerald-800 border-emerald-200/80' },
+      { dotColor: 'bg-teal-600 ring-4 ring-teal-100/90', badgeColor: 'bg-teal-50 text-teal-800 border-teal-200/80' },
+      { dotColor: 'bg-emerald-800 ring-4 ring-emerald-200/90', badgeColor: 'bg-emerald-100/80 text-emerald-950 border-emerald-300/80' },
+      { dotColor: 'bg-emerald-500 ring-4 ring-emerald-100/90', badgeColor: 'bg-emerald-50 text-emerald-800 border-emerald-200/80' },
     ];
+    const upcomingScheduleItems = activeAppointments
+      .filter((apt) => !['Cancelled', 'No-Show'].includes(apt.status))
+      .slice(0, 4)
+      .map((apt, idx) => {
+        const palette = dotPalette[idx % dotPalette.length];
+        return {
+          time: format30MinSlot(apt),
+          detail: `${apt.patientName || 'Patient'}${apt.chiefComplaints ? ` – ${apt.chiefComplaints}` : ''}`,
+          dotColor: palette.dotColor,
+          badge: apt.status || apt.type || 'Scheduled',
+          badgeColor: palette.badgeColor,
+          patientId: apt.patientId || apt.PatientId || apt.id,
+          apt,
+        };
+      });
 
     return (
       <div className="space-y-6 pb-12">
@@ -328,46 +339,48 @@ export const DoctorDashboard = () => {
               <AnimatedCounter value={todayAppointments.length} />
             </h3>
             <div className="flex items-center gap-1 text-xs font-semibold text-emerald-700 mt-2">
-              <ArrowUp className="w-3.5 h-3.5 stroke-[2.5]" />
-              <span>+2 vs. yesterday</span>
+              <Clock className="w-3.5 h-3.5 stroke-[2.2]" />
+              <span>{waitingOrInRoom.length} in queue • {completedCount} completed</span>
             </div>
           </div>
 
-          {/* Card 2: Total Patients */}
+          {/* Card 2: Prescriptions Issued */}
           <div
-            onClick={() => handleTabChange('ipd')}
+            onClick={() => handleTabChange('prescriptions')}
             className="bg-gradient-to-b from-emerald-50/25 via-white to-white rounded-2xl p-5 border border-slate-200/90 border-t-[3.5px] border-t-emerald-600 shadow-[0_4px_20px_-2px_rgba(5,150,105,0.05),0_2px_8px_-1px_rgba(0,0,0,0.04)] hover:shadow-[0_8px_25px_-4px_rgba(5,150,105,0.09)] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer group relative overflow-hidden"
           >
             <div className="absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r from-emerald-600 via-teal-500 to-emerald-400 opacity-90 pointer-events-none" />
             <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-100/90 flex items-center justify-center text-emerald-700 shrink-0 group-hover:scale-105 transition-transform shadow-2xs">
-              <Users className="w-5 h-5 text-emerald-700" />
+              <Pill className="w-5 h-5 text-emerald-700" />
             </div>
-            <p className="text-xs font-semibold text-slate-700 mt-3.5">Total Patients</p>
+            <p className="text-xs font-semibold text-slate-700 mt-3.5">Total Prescriptions</p>
             <h3 className="text-3xl font-bold text-slate-900 mt-1">
-              <AnimatedCounter value={clinicalStats.monthlyConsultations || 128} />
+              <AnimatedCounter value={prescriptionsMeta?.summary?.Total ?? prescriptions.length} />
             </h3>
             <div className="flex items-center gap-1 text-xs font-semibold text-emerald-700 mt-2">
-              <ArrowUp className="w-3.5 h-3.5 stroke-[2.5]" />
-              <span>+12% this month</span>
+              <CheckCircle2 className="w-3.5 h-3.5 stroke-[2.2]" />
+              <span>
+                {prescriptionsMeta?.summary?.Active ?? prescriptions.filter((p) => String(p.status || '').toLowerCase() === 'active').length} active prescriptions
+              </span>
             </div>
           </div>
 
-          {/* Card 3: Pending Reports / Emergency Alerts */}
+          {/* Card 3: Completed Consultations */}
           <div
-            onClick={() => handleTabChange('reports')}
+            onClick={() => handleTabChange('consultation')}
             className="bg-gradient-to-b from-emerald-50/25 via-white to-white rounded-2xl p-5 border border-slate-200/90 border-t-[3.5px] border-t-emerald-600 shadow-[0_4px_20px_-2px_rgba(5,150,105,0.05),0_2px_8px_-1px_rgba(0,0,0,0.04)] hover:shadow-[0_8px_25px_-4px_rgba(5,150,105,0.09)] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer group relative overflow-hidden"
           >
             <div className="absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r from-emerald-600 via-teal-500 to-emerald-400 opacity-90 pointer-events-none" />
             <div className="w-11 h-11 rounded-2xl bg-teal-50 border border-teal-100/90 flex items-center justify-center text-teal-700 shrink-0 group-hover:scale-105 transition-transform shadow-2xs">
               <FileText className="w-5 h-5 text-teal-700" />
             </div>
-            <p className="text-xs font-semibold text-slate-700 mt-3.5">Pending Reports</p>
+            <p className="text-xs font-semibold text-slate-700 mt-3.5">Completed Consultations</p>
             <h3 className="text-3xl font-bold text-slate-900 mt-1">
-              <AnimatedCounter value={criticalAlerts.length > 0 ? criticalAlerts.length + 6 : 7} />
+              <AnimatedCounter value={completedCount} />
             </h3>
             <div className="flex items-center gap-1 text-xs font-semibold text-emerald-700 mt-2">
-              <ArrowDown className="w-3.5 h-3.5 stroke-[2.5]" />
-              <span>-3 vs. last week</span>
+              <Activity className="w-3.5 h-3.5 stroke-[2.2]" />
+              <span>{activeAppointments.length} remaining · {criticalAlerts.length} critical alerts</span>
             </div>
           </div>
 
@@ -381,9 +394,12 @@ export const DoctorDashboard = () => {
               <Calendar className="w-5 h-5 text-emerald-700" />
             </div>
             <p className="text-xs font-semibold text-slate-700 mt-3.5">Available Slots</p>
-            <h3 className="text-3xl font-bold text-slate-900 mt-1">5</h3>
+            <h3 className="text-3xl font-bold text-slate-900 mt-1">
+              <AnimatedCounter value={todaySlots.filter((s) => s.available).length} />
+            </h3>
             <p className="text-xs text-slate-500 mt-2">
-              <span className="font-semibold text-emerald-800">Today</span> 9:00 AM – 4:00 PM
+              <span className="font-semibold text-emerald-800">Today</span>{' '}
+              {activeDoctor?.opdStartTime || '09:00'} – {activeDoctor?.opdEndTime || '17:00'}
             </p>
           </div>
         </div>
@@ -704,36 +720,44 @@ export const DoctorDashboard = () => {
                 </div>
 
                 <div className="space-y-2.5 mt-3.5">
-                  {upcomingScheduleItems.map((item, idx) => (
-                    <div
-                      key={idx}
-                      onClick={() => {
-                        if (item.patientId) startConsultationForPatient(item.patientId);
-                        else handleTabChange('schedule');
-                      }}
-                      className="flex items-center justify-between p-2.5 rounded-xl border border-transparent hover:border-emerald-200/70 hover:bg-emerald-50/30 transition-all duration-200 group cursor-pointer"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${item.dotColor}`} />
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-bold text-slate-800 whitespace-nowrap group-hover:text-emerald-950 transition-colors">
-                              {item.time}
-                            </span>
-                            {item.badge && (
-                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${item.badgeColor} whitespace-nowrap shrink-0`}>
-                                {item.badge}
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[11px] text-slate-500 truncate max-w-[260px] sm:max-w-xs mt-0.5">
-                            {item.detail}
-                          </p>
-                        </div>
-                      </div>
-                      <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-700 group-hover:translate-x-0.5 transition-all shrink-0 ml-2" />
+                  {upcomingScheduleItems.length === 0 ? (
+                    <div className="py-8 text-center text-xs text-slate-400">
+                      <CheckCircle2 className="w-6 h-6 text-emerald-400 mx-auto mb-1.5" />
+                      <p className="font-semibold text-slate-600">No upcoming active appointments</p>
+                      <p className="text-[11px] text-slate-400 mt-0.5">All queued slots for the selected date are attended</p>
                     </div>
-                  ))}
+                  ) : (
+                    upcomingScheduleItems.map((item, idx) => (
+                      <div
+                        key={item.apt?.id || idx}
+                        onClick={() => {
+                          if (item.apt) handleStartConsultation(item.apt);
+                          else handleTabChange('schedule');
+                        }}
+                        className="flex items-center justify-between p-2.5 rounded-xl border border-transparent hover:border-emerald-200/70 hover:bg-emerald-50/30 transition-all duration-200 group cursor-pointer"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${item.dotColor}`} />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-bold text-slate-800 whitespace-nowrap group-hover:text-emerald-950 transition-colors">
+                                {item.time}
+                              </span>
+                              {item.badge && (
+                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${item.badgeColor} whitespace-nowrap shrink-0`}>
+                                  {item.badge}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-slate-500 truncate max-w-[260px] sm:max-w-xs mt-0.5">
+                              {item.detail}
+                            </p>
+                          </div>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-700 group-hover:translate-x-0.5 transition-all shrink-0 ml-2" />
+                      </div>
+                    ))
+                  )}
                 </div>
               </div>
             </div>
@@ -1112,12 +1136,15 @@ export const DoctorDashboard = () => {
                   {!isAppointmentCompleted(selectedAppointment) ? (
                     <button
                       type="button"
-                      onClick={() => {
-                        if (updateAppointmentStatus) {
-                          updateAppointmentStatus(selectedAppointment.id, 'Completed');
+                      onClick={async () => {
+                        try {
+                          if (updateAppointmentStatus) {
+                            await updateAppointmentStatus(selectedAppointment.id, 'Completed');
+                          }
+                          setSelectedAppointment((prev) => ({ ...prev, status: 'Completed' }));
+                        } catch {
+                          // Error toast already displayed by store
                         }
-                        setSelectedAppointment((prev) => ({ ...prev, status: 'Completed' }));
-                        addToast(`Appointment marked as Completed.`, 'success');
                       }}
                       className="px-3 py-1.5 rounded-xl text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition-colors cursor-pointer flex items-center gap-1.5"
                     >

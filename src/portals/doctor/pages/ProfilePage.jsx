@@ -20,7 +20,13 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { convertTo24Hour } from '../../../services/doctorProfileService.js';
+import {
+  convertTo24Hour,
+  KNOWN_DEPARTMENTS,
+  DEPARTMENT_ID_TO_NAME,
+  resolveDepartmentId,
+} from '../../../services/doctorProfileService.js';
+import { fetchLandingDoctors } from '../../../services/specialityDoctorService.js';
 
 const parseQualifications = (input) => {
   const fallback = [
@@ -73,53 +79,97 @@ export const ProfilePage = () => {
   const [successMsg, setSuccessMsg] = useState(null);
   const [isErrorDismissed, setIsErrorDismissed] = useState(false);
 
-  const [profileData, setProfileData] = useState({
-    firstName: '',
-    lastName: '',
-    gender: 'Male',
-    specialization: 'Cardiology',
-    yearsOfExperience: 10,
-    qualificationDegree: 'MD (Internal Medicine), FACC',
-    phone: '',
-    email: '',
-    consultationFee: 700,
-    availableDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
-    opdStartTime: '09:00',
-    opdEndTime: '14:00',
-    opdCabin: 'OPD Suite 201',
-    dutyStatus: 'On Duty',
-    registrationNumber: '',
-  });
+  const [departmentsList, setDepartmentsList] = useState(KNOWN_DEPARTMENTS);
+
+  const buildProfileFormData = (doc) => {
+    if (!doc) {
+      return {
+        name: '',
+        avatar: '',
+        firstName: '',
+        lastName: '',
+        gender: 'Male',
+        departmentId: 7,
+        specialization: 'General Medicine',
+        yearsOfExperience: 10,
+        qualificationDegree: 'MD (Internal Medicine), FACC',
+        phone: '',
+        email: '',
+        consultationFee: 700,
+        availableDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+        opdStartTime: '09:00',
+        opdEndTime: '14:00',
+        opdCabin: 'OPD Suite 201',
+        dutyStatus: 'On Duty',
+        registrationNumber: '',
+      };
+    }
+    const rawDeptId = doc.departmentId ?? doc.DepartmentId ?? doc.departmentID ?? null;
+    const spec = doc.specialization || doc.specialty || doc.department || 'General Medicine';
+    const resolvedDeptId =
+      rawDeptId !== null && rawDeptId !== undefined && !isNaN(Number(rawDeptId))
+        ? Number(rawDeptId)
+        : resolveDepartmentId(spec, 7);
+    const fee = Number(doc.consultationFee ?? doc.ConsultationFee ?? 700);
+
+    return {
+      name: doc.name || '',
+      avatar: doc.avatar || doc.profileImageUrl || '',
+      firstName: doc.firstName || (doc.name ? doc.name.replace(/^Dr\.?\s*/i, '').split(' ')[0] : ''),
+      lastName: doc.lastName || (doc.name ? doc.name.replace(/^Dr\.?\s*/i, '').split(' ').slice(1).join(' ') : ''),
+      gender: doc.gender || 'Male',
+      departmentId: resolvedDeptId,
+      specialization: spec,
+      yearsOfExperience: Number(doc.yearsOfExperience ?? doc.experienceYears ?? 10),
+      qualificationDegree: doc.qualificationDegree || doc.qualification || 'MD (Internal Medicine), FACC',
+      phone: String(doc.phone || '').replace(/^\+91\s*/, ''),
+      email: doc.email || '',
+      consultationFee: fee === 1000 ? 700 : (!isNaN(fee) && fee >= 0 ? fee : 700),
+      availableDays: Array.isArray(doc.availableDays) && doc.availableDays.length > 0
+        ? doc.availableDays.filter((d) => !['Sun', 'Sunday'].includes(d))
+        : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+      opdStartTime: doc.opdStartTime || '09:00',
+      opdEndTime: doc.opdEndTime || '14:00',
+      opdCabin: doc.opdCabin || doc.roomNumber || 'OPD Suite 201',
+      dutyStatus: doc.dutyStatus || doc.status || 'On Duty',
+      registrationNumber: doc.registrationNumber || '',
+    };
+  };
+
+  const [profileData, setProfileData] = useState(() => buildProfileFormData(activeDoctor));
+
+  // Fetch departments dynamically to augment KNOWN_DEPARTMENTS
+  useEffect(() => {
+    fetchLandingDoctors()
+      .then((docs) => {
+        if (Array.isArray(docs) && docs.length > 0) {
+          const map = new Map();
+          KNOWN_DEPARTMENTS.forEach((d) => map.set(Number(d.id), d.name));
+          docs.forEach((doc) => {
+            const id = Number(doc.DepartmentId || doc.departmentId);
+            const name = doc.DepartmentName || doc.departmentName;
+            if (id && name) map.set(id, name);
+          });
+          const merged = Array.from(map.entries())
+            .map(([id, name]) => ({ id, name }))
+            .sort((a, b) => a.id - b.id);
+          setDepartmentsList(merged);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Sync profileData with activeDoctor from store
   useEffect(() => {
     if (activeDoctor) {
-      setProfileData({
-        firstName: activeDoctor.firstName || (activeDoctor.name ? activeDoctor.name.replace(/^Dr\.?\s*/i, '').split(' ')[0] : ''),
-        lastName: activeDoctor.lastName || (activeDoctor.name ? activeDoctor.name.replace(/^Dr\.?\s*/i, '').split(' ').slice(1).join(' ') : ''),
-        gender: activeDoctor.gender || 'Male',
-        specialization: activeDoctor.specialization || activeDoctor.specialty || 'Cardiology',
-        yearsOfExperience: Number(activeDoctor.yearsOfExperience ?? activeDoctor.experienceYears ?? 10),
-        qualificationDegree: activeDoctor.qualificationDegree || activeDoctor.qualification || 'MD (Internal Medicine), FACC',
-        phone: String(activeDoctor.phone || '').replace(/^\+91\s*/, ''),
-        email: activeDoctor.email || '',
-        consultationFee: (() => { const fee = Number(activeDoctor.consultationFee ?? activeDoctor.ConsultationFee ?? 700); return fee === 1000 ? 700 : (fee || 700); })(),
-        availableDays: Array.isArray(activeDoctor.availableDays) && activeDoctor.availableDays.length > 0
-          ? activeDoctor.availableDays.filter((d) => !['Sun', 'Sunday'].includes(d))
-          : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
-        opdStartTime: activeDoctor.opdStartTime || '09:00',
-        opdEndTime: activeDoctor.opdEndTime || '14:00',
-        opdCabin: activeDoctor.opdCabin || activeDoctor.roomNumber || 'OPD Suite 201',
-        dutyStatus: activeDoctor.dutyStatus || activeDoctor.status || 'On Duty',
-        registrationNumber: activeDoctor.registrationNumber || '',
-      });
+      setProfileData(buildProfileFormData(activeDoctor));
     }
   }, [activeDoctor]);
 
   // Load live doctor profile from GET /doctor-profile on mount
   useEffect(() => {
     if (fetchProfile) {
-      fetchProfile().catch(() => {});
+      fetchProfile().catch(() => { });
     }
   }, [fetchProfile]);
 
@@ -198,15 +248,22 @@ export const ProfilePage = () => {
 
     setIsSubmitting(true);
     try {
+      const rawDeptId = profileData.departmentId;
+      const resolvedDeptId =
+        rawDeptId !== null && rawDeptId !== undefined && !isNaN(Number(rawDeptId))
+          ? Number(rawDeptId)
+          : resolveDepartmentId(profileData.specialization, 7);
+
       const payload = {
         firstName: profileData.firstName.trim(),
         lastName: profileData.lastName ? profileData.lastName.trim() : null,
         gender: profileData.gender,
+        departmentId: Number(resolvedDeptId) || 7,
         specialization: profileData.specialization.trim(),
         yearsOfExperience: Math.floor(Number(profileData.yearsOfExperience)),
         qualificationDegree: profileData.qualificationDegree.trim(),
         phone: profileData.phone.replace(/[^0-9]/g, '').slice(-10),
-        email: profileData.email.trim(),
+        email: profileData.email.trim().toLowerCase(),
         consultationFee: Number(Number(profileData.consultationFee).toFixed(2)),
         availableDays: (profileData.availableDays || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']).filter((d) => !['Sun', 'Sunday'].includes(d)),
         opdStartTime: convertTo24Hour(profileData.opdStartTime) || '09:00',
@@ -235,11 +292,23 @@ export const ProfilePage = () => {
 
   const handleLeaveSubmit = (e) => {
     e.preventDefault();
+    if (!leaveStart || !leaveEnd) {
+      addToast('Please select both leave start and end dates.', 'error');
+      return;
+    }
+    if (new Date(leaveEnd) < new Date(leaveStart)) {
+      addToast('Leave end date cannot be earlier than start date.', 'error');
+      return;
+    }
+    if (!leaveReason.trim()) {
+      addToast('Please provide a reason for planned leave.', 'error');
+      return;
+    }
     addPlannedLeave({
       startDate: leaveStart,
       endDate: leaveEnd,
-      reason: leaveReason,
-      coveringDoctor,
+      reason: leaveReason.trim(),
+      coveringDoctor: coveringDoctor.trim(),
     });
     setIsLeaveModalOpen(false);
   };
@@ -363,6 +432,7 @@ export const ProfilePage = () => {
                 <button
                   type="button"
                   onClick={() => {
+                    setProfileData(buildProfileFormData(activeDoctor));
                     setIsEditingProfile(false);
                     setFieldErrors({});
                     setGeneralError(null);
@@ -400,9 +470,8 @@ export const ProfilePage = () => {
                     setProfileData({ ...profileData, firstName: e.target.value });
                     if (fieldErrors.firstName) setFieldErrors({ ...fieldErrors, firstName: null });
                   }}
-                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
-                    fieldErrors.firstName ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${fieldErrors.firstName ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
+                    }`}
                 />
                 {fieldErrors.firstName && (
                   <p className="text-[11px] text-rose-500 mt-1 font-medium">{fieldErrors.firstName}</p>
@@ -436,9 +505,8 @@ export const ProfilePage = () => {
                     setProfileData({ ...profileData, gender: e.target.value });
                     if (fieldErrors.gender) setFieldErrors({ ...fieldErrors, gender: null });
                   }}
-                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
-                    fieldErrors.gender ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${fieldErrors.gender ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
+                    }`}
                 >
                   <option value="Male">Male</option>
                   <option value="Female">Female</option>
@@ -454,22 +522,37 @@ export const ProfilePage = () => {
                 <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
                   Specialization <span className="text-rose-500">*</span>
                 </label>
-                <input
-                  type="text"
+                <select
                   required
-                  maxLength={100}
-                  placeholder="e.g. Cardiology"
-                  value={profileData.specialization}
+                  value={profileData.departmentId || ''}
                   onChange={(e) => {
-                    setProfileData({ ...profileData, specialization: e.target.value });
-                    if (fieldErrors.specialization) setFieldErrors({ ...fieldErrors, specialization: null });
+                    const chosenId = Number(e.target.value);
+                    const chosenDept = departmentsList.find((d) => Number(d.id) === chosenId);
+                    setProfileData({
+                      ...profileData,
+                      departmentId: chosenId,
+                      specialization: chosenDept?.name || profileData.specialization,
+                    });
+                    if (fieldErrors.specialization || fieldErrors.departmentId || fieldErrors.departmentID) {
+                      setFieldErrors({ ...fieldErrors, specialization: null, departmentId: null, departmentID: null });
+                    }
                   }}
-                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
-                    fieldErrors.specialization ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
-                  }`}
-                />
-                {fieldErrors.specialization && (
-                  <p className="text-[11px] text-rose-500 mt-1 font-medium">{fieldErrors.specialization}</p>
+                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none cursor-pointer ${fieldErrors.specialization || fieldErrors.departmentId || fieldErrors.departmentID ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
+                    }`}
+                >
+                  {departmentsList.map((dept) => (
+                    <option key={dept.id} value={dept.id}>
+                      {dept.name}
+                    </option>
+                  ))}
+                  {profileData.specialization && !departmentsList.some((d) => d.name.toLowerCase() === profileData.specialization.toLowerCase()) && (
+                    <option value={profileData.departmentId || resolveDepartmentId(profileData.specialization, 7)}>
+                      {profileData.specialization}
+                    </option>
+                  )}
+                </select>
+                {(fieldErrors.specialization || fieldErrors.departmentId || fieldErrors.departmentID) && (
+                  <p className="text-[11px] text-rose-500 mt-1 font-medium">{fieldErrors.specialization || fieldErrors.departmentId || fieldErrors.departmentID}</p>
                 )}
               </div>
 
@@ -483,14 +566,13 @@ export const ProfilePage = () => {
                   required
                   min={0}
                   max={70}
-                  value={profileData.yearsOfExperience}
+                  value={profileData?.yearsOfExperience}
                   onChange={(e) => {
                     setProfileData({ ...profileData, yearsOfExperience: e.target.value });
                     if (fieldErrors.yearsOfExperience) setFieldErrors({ ...fieldErrors, yearsOfExperience: null });
                   }}
-                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-mono font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
-                    fieldErrors.yearsOfExperience ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-mono font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${fieldErrors.yearsOfExperience ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
+                    }`}
                 />
                 {fieldErrors.yearsOfExperience && (
                   <p className="text-[11px] text-rose-500 mt-1 font-medium">{fieldErrors.yearsOfExperience}</p>
@@ -512,9 +594,8 @@ export const ProfilePage = () => {
                     setProfileData({ ...profileData, qualificationDegree: e.target.value });
                     if (fieldErrors.qualificationDegree) setFieldErrors({ ...fieldErrors, qualificationDegree: null });
                   }}
-                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
-                    fieldErrors.qualificationDegree ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${fieldErrors.qualificationDegree ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
+                    }`}
                 />
                 {fieldErrors.qualificationDegree && (
                   <p className="text-[11px] text-rose-500 mt-1 font-medium">{fieldErrors.qualificationDegree}</p>
@@ -536,9 +617,8 @@ export const ProfilePage = () => {
                     setProfileData({ ...profileData, phone: e.target.value });
                     if (fieldErrors.phone) setFieldErrors({ ...fieldErrors, phone: null });
                   }}
-                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-mono font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
-                    fieldErrors.phone ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-mono font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${fieldErrors.phone ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
+                    }`}
                 />
                 {fieldErrors.phone && (
                   <p className="text-[11px] text-rose-500 mt-1 font-medium">{fieldErrors.phone}</p>
@@ -560,9 +640,8 @@ export const ProfilePage = () => {
                     setProfileData({ ...profileData, email: e.target.value });
                     if (fieldErrors.email) setFieldErrors({ ...fieldErrors, email: null });
                   }}
-                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
-                    fieldErrors.email ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
-                  }`}
+                  className={`w-full px-3.5 py-2 border rounded-xl text-xs bg-white font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${fieldErrors.email ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
+                    }`}
                 />
                 {fieldErrors.email && (
                   <p className="text-[11px] text-rose-500 mt-1 font-medium">{fieldErrors.email}</p>
@@ -587,9 +666,8 @@ export const ProfilePage = () => {
                       setProfileData({ ...profileData, consultationFee: e.target.value });
                       if (fieldErrors.consultationFee) setFieldErrors({ ...fieldErrors, consultationFee: null });
                     }}
-                    className={`w-full pl-8 pr-3.5 py-2 border rounded-xl text-xs bg-white font-mono font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
-                      fieldErrors.consultationFee ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
-                    }`}
+                    className={`w-full pl-8 pr-3.5 py-2 border rounded-xl text-xs bg-white font-mono font-medium focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${fieldErrors.consultationFee ? 'border-rose-400 bg-rose-50/20 text-rose-900' : 'border-slate-300 focus:border-teal-600'
+                      }`}
                   />
                 </div>
                 {fieldErrors.consultationFee && (
@@ -638,9 +716,8 @@ export const ProfilePage = () => {
                       setProfileData({ ...profileData, opdEndTime: e.target.value });
                       if (fieldErrors.opdEndTime) setFieldErrors({ ...fieldErrors, opdEndTime: null });
                     }}
-                    className={`w-full px-3 py-2 border rounded-xl text-xs bg-white font-mono focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${
-                      fieldErrors.opdEndTime ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
-                    }`}
+                    className={`w-full px-3 py-2 border rounded-xl text-xs bg-white font-mono focus:ring-2 focus:ring-teal-500/20 focus:outline-none ${fieldErrors.opdEndTime ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300 focus:border-teal-600'
+                      }`}
                   />
                   {fieldErrors.opdEndTime && (
                     <p className="text-[10px] text-rose-500 mt-1 font-medium">{fieldErrors.opdEndTime}</p>
@@ -691,11 +768,10 @@ export const ProfilePage = () => {
                         type="button"
                         key={day}
                         onClick={() => toggleDay(day)}
-                        className={`px-3 py-1.5 text-xs font-bold rounded-xl border transition-all cursor-pointer ${
-                          isSelected
-                            ? 'bg-teal-600 text-white border-teal-600 shadow-2xs'
-                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                        }`}
+                        className={`px-3 py-1.5 text-xs font-bold rounded-xl border transition-all cursor-pointer ${isSelected
+                          ? 'bg-teal-600 text-white border-teal-600 shadow-2xs'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                          }`}
                       >
                         {day}
                       </button>
@@ -723,22 +799,20 @@ export const ProfilePage = () => {
                 />
                 <div className="absolute top-2.5 left-2.5">
                   <span
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold shadow-xs ${
-                      profileData.dutyStatus === 'On Duty'
-                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-300'
-                        : profileData.dutyStatus === 'On Leave'
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold shadow-xs ${profileData.dutyStatus === 'On Duty'
+                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-300'
+                      : profileData.dutyStatus === 'On Leave'
                         ? 'bg-rose-50 text-rose-800 border border-rose-300'
                         : 'bg-amber-50 text-amber-800 border border-amber-300'
-                    }`}
+                      }`}
                   >
                     <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        profileData.dutyStatus === 'On Duty'
-                          ? 'bg-emerald-600 animate-pulse'
-                          : profileData.dutyStatus === 'On Leave'
+                      className={`w-1.5 h-1.5 rounded-full ${profileData.dutyStatus === 'On Duty'
+                        ? 'bg-emerald-600 animate-pulse'
+                        : profileData.dutyStatus === 'On Leave'
                           ? 'bg-rose-600'
                           : 'bg-amber-600'
-                      }`}
+                        }`}
                     />
                     <span>{profileData.dutyStatus || 'On Duty'}</span>
                   </span>
@@ -774,7 +848,7 @@ export const ProfilePage = () => {
 
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-900 border border-emerald-200 text-[10px] font-bold uppercase tracking-wider shadow-2xs shrink-0">
                     <Award className="w-3 h-3 text-emerald-700" />
-                    <span>{profileData.specialization || 'Consultant Specialist'}</span>
+                    <span>{DEPARTMENT_ID_TO_NAME[profileData.departmentId] || profileData.specialization || 'Consultant Specialist'}</span>
                   </span>
 
                   {profileData.registrationNumber && (

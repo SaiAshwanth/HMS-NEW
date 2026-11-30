@@ -138,6 +138,20 @@ export const validateOpdTimings = (rangeStr) => {
 };
 
 /**
+ * Validates a human name string:
+ * - Rejects numbers/digits
+ * - Accepts only letters, spaces, hyphens, dots, and apostrophes
+ * - Must contain at least one letter
+ */
+export const isValidHumanName = (name) => {
+  if (!name || typeof name !== 'string') return false;
+  const trimmed = name.trim();
+  if (!trimmed) return false;
+  if (/\d/.test(trimmed)) return false;
+  return /^[a-zA-Z\s.'-]+$/.test(trimmed);
+};
+
+/**
  * Validates 10-digit Indian mobile number format (starts with 6-9)
  */
 export const validateIndianMobile = (phone) => {

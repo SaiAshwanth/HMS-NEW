@@ -28,6 +28,7 @@ import {
   formatOpdTimings12H,
   validateOpdTimings,
   validateIndianMobile,
+  isValidHumanName,
   formatDateInput,
   validateEmploymentDates,
   parseTime,
@@ -133,7 +134,10 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
       })
       .catch((err) => {
         if (isMounted) {
-          setSpecialitiesError(err.message || 'Failed to load specialities');
+          console.warn('DoctorRegistrationModal: fetchDepartments error, using fallback:', err?.message);
+          const fallback = ['Cardiology', 'Neurology', 'Orthopedics', 'Pediatrics', 'Oncology', 'General Internal Medicine'];
+          setSpecialities(fallback);
+          if (!specialty) setSpecialty('Cardiology');
         }
       })
       .finally(() => {
@@ -378,7 +382,15 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
 
   // Live client-side validation of the current values (order = visual order in the form)
   const clientErrors = {};
-  if (!firstName.trim()) clientErrors.firstName = 'First name is required';
+  if (!firstName.trim()) {
+    clientErrors.firstName = 'First name is required';
+  } else if (!isValidHumanName(firstName)) {
+    clientErrors.firstName = 'First name must contain only letters, hyphens, or apostrophes (no numbers allowed)';
+  }
+
+  if (lastName && lastName.trim() && !isValidHumanName(lastName)) {
+    clientErrors.lastName = 'Last name must contain only letters, hyphens, or apostrophes (no numbers allowed)';
+  }
   if (!gender) clientErrors.gender = 'Gender is required (Male, Female, or Other)';
   if (!specialty || !specialty.trim()) clientErrors.specialty = 'Medical department / speciality is required';
   if (experience === '' || experience === null || experience === undefined) clientErrors.experience = 'Experience is required';
@@ -521,6 +533,8 @@ export const DoctorRegistrationModal = ({ doctorToEdit: propDoctorToEdit } = {})
         if (result?.freshDoctor) {
           applyDoctorToForm(result.freshDoctor);
         }
+
+         handleClose();
       } else {
         await registerDoctor({
           name: `Dr. ${firstName.trim()}${lastName.trim() ? ` ${lastName.trim()}` : ''}`,

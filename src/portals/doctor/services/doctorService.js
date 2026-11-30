@@ -1,4 +1,10 @@
 import axiosInstance from '../../../axios/axios';
+import prescriptionService, {
+  DEFAULT_PRESCRIPTION_OPTIONS,
+  normalizePrescription,
+  buildPrescriptionPayload,
+  extractPrescriptionError,
+} from '../../../services/prescriptionService';
 
 /**
  * Converts any time string (e.g. "09:00 AM", "2:00 PM", "14:00") into 24-hour HH:mm format.
@@ -695,23 +701,26 @@ export const doctorService = {
    * PATCH /doctor-appointments/:id/status
    */
   updateAppointmentStatus: async (appointmentId, status) => {
-    try {
-      const response = await axiosInstance.patch(`/doctor-appointments/${encodeURIComponent(appointmentId)}/status`, {
-        status,
-      });
-      return response.data;
-    } catch (err) {
-      // Fallback: try alternative endpoint
-      try {
-        const altResponse = await axiosInstance.patch(`/superadmin/appointments/${encodeURIComponent(appointmentId)}/status`, {
-          status,
-        });
-        return altResponse.data;
-      } catch {
-        throw err;
-      }
-    }
+    const response = await axiosInstance.patch(
+      `/doctor-appointments/${encodeURIComponent(appointmentId)}/status`,
+      { status }
+    );
+    return response.data;
   },
+
+  /**
+   * 7. Doctor Prescriptions Endpoints
+   */
+  getPrescriptionOptions: () => prescriptionService.getOptions(),
+  getPrescriptions: (params) => prescriptionService.getPrescriptions(params),
+  getPrescriptionById: (id) => prescriptionService.getPrescriptionById(id),
+  createPrescription: (data, customIdempotencyKey) => prescriptionService.createPrescription(data, customIdempotencyKey),
+  updatePrescription: (id, data) => prescriptionService.updatePrescription(id, data),
+  refillPrescription: (id) => prescriptionService.refillPrescription(id),
+  cancelPrescription: (id, reason) => prescriptionService.cancelPrescription(id, reason),
+  deletePrescription: (id, reason) => prescriptionService.deletePrescription(id, reason),
+  getPresets: (category) => prescriptionService.getPresets(category),
+  searchMedicines: (query, limit, options) => prescriptionService.searchMedicines(query, limit, options),
 
   /**
    * Sign Out Doctor

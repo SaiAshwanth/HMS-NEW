@@ -4,7 +4,7 @@ import { formatPersonName, formatDoctorDisplayName } from '../utils/format.jsx';
 /**
  * Super Admin Appointment Management API Service
  * Integrates all 5 documented endpoints under /superadmin/appointments
- * Base URL: https://w827bccp-5000.inc1.devtunnels.ms/api/v1
+ * Base URL: https://4pcz775c-5000.inc1.devtunnels.ms/api/v1
  * Strict Role Requirement: SuperAdmin Bearer token
  */
 
@@ -184,11 +184,11 @@ export const superAdminAppointmentService = {
     if (filters.patientId !== undefined && filters.patientId !== null && filters.patientId !== '' && filters.patientId !== 'All') {
       queryParams.set('patientId', String(filters.patientId).trim());
     }
-    if (filters.status && filters.status !== 'All') {
+    if (filters.status && filters.status !== 'All' && filters.status !== 'All Statuses') {
       queryParams.set('status', String(filters.status).trim());
     }
 
-    const requestKey = queryParams.toString();
+    const requestKey = queryParams.toString().replace(/\+/g, '%20');
 
     // Prevent duplicate concurrent requests with identical filter parameters
     if (inFlightAppointmentRequests.has(requestKey) && !options?.force) {

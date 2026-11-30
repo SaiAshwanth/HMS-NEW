@@ -32,6 +32,7 @@ import {
 } from '../utils/doctorFormValidation.js';
 import { superAdminUserService } from '../../../services/superAdminUserService.js';
 import { superAdminPatientService } from '../../../services/superAdminPatientService.js';
+import { superAdminAppointmentService } from '../../../services/superAdminAppointmentService.js';
 
 export const HMSContext = createContext(undefined);
 
@@ -458,6 +459,16 @@ export const buildPatientRegistrationPayload = (patientData) => {
     `${fName}${lName ? ' ' + lName : ''}`
   ).trim();
 
+  const rawPhone = String(patientData.phone || patientData.Phone || '').trim();
+  const digitsPhone = rawPhone.replace(/\D/g, '').slice(-10);
+  const cleanPhone = digitsPhone ? (rawPhone.startsWith('+91') || digitsPhone.length === 10 ? digitsPhone : rawPhone) : '';
+
+  const relName = String(patientData.relative?.name || patientData.relativeName || patientData.RelativeName || '').trim();
+  const relRel = String(patientData.relative?.relationship || patientData.relativeRelation || patientData.relativeRelationship || patientData.RelativeRelationship || '').trim();
+  const rawRelPhone = String(patientData.relative?.phone || patientData.relativePhone || patientData.RelativePhone || '').trim();
+  const digitsRelPhone = rawRelPhone.replace(/\D/g, '').slice(-10);
+  const cleanRelPhone = digitsRelPhone ? (rawRelPhone.startsWith('+91') || digitsRelPhone.length === 10 ? digitsRelPhone : rawRelPhone) : '';
+
   const payload = {
     username: String(patientData.username || '').trim(),
     password: patientData.password,
@@ -470,11 +481,21 @@ export const buildPatientRegistrationPayload = (patientData) => {
     FullName: combinedFullName,
     gender: patientData.gender,
     dateOfBirth: patientData.dob || patientData.dateOfBirth,
-    phone: String(patientData.phone || '').trim(),
-    address: String(patientData.address || '').trim(),
-    relativeName: String(patientData.relative?.name || patientData.relativeName || '').trim(),
-    relativeRelationship: String(patientData.relative?.relationship || patientData.relativeRelation || patientData.relativeRelationship || '').trim(),
-    relativePhone: String(patientData.relative?.phone || patientData.relativePhone || '').trim(),
+    phone: cleanPhone || rawPhone,
+    Phone: cleanPhone || rawPhone,
+    address: String(patientData.address || patientData.Address || '').trim(),
+    Address: String(patientData.address || patientData.Address || '').trim(),
+    relativeName: relName || undefined,
+    RelativeName: relName || undefined,
+    relativeRelationship: relRel || undefined,
+    RelativeRelationship: relRel || undefined,
+    relativePhone: cleanRelPhone || rawRelPhone || undefined,
+    RelativePhone: cleanRelPhone || rawRelPhone || undefined,
+    relative: relName ? {
+      name: relName,
+      relationship: relRel,
+      phone: cleanRelPhone || rawRelPhone,
+    } : undefined,
   };
   if (patientData.bloodGroup && patientData.bloodGroup !== '-- Leave Optional / Not Tested --' && patientData.bloodGroup !== '-- Select Blood Group --' && patientData.bloodGroup !== 'Unknown / Not Tested') {
     payload.bloodGroup = patientData.bloodGroup;
@@ -1428,12 +1449,30 @@ export const HMSProvider = ({ children }) => {
     }
   }, []);
 
+  // Fetch Appointments from CareSphere HIMS (GET /superadmin/appointments)
+  const fetchAppointments = useCallback(async (filters = {}) => {
+    try {
+      const res = await superAdminAppointmentService.getAppointments({
+        pageSize: 100,
+        ...filters,
+      }, { force: true });
+      if (res && Array.isArray(res.appointments)) {
+        setAppointments(res.appointments);
+        return res.appointments;
+      }
+    } catch (e) {
+      console.warn('HMSContext: fetchAppointments error', e);
+    }
+    return [];
+  }, []);
+
   // Fetch initial rosters on mount
   useEffect(() => {
     fetchDoctors();
     fetchPharmacists();
     fetchPatients();
-  }, [fetchDoctors, fetchPharmacists, fetchPatients]);
+    fetchAppointments();
+  }, [fetchDoctors, fetchPharmacists, fetchPatients, fetchAppointments]);
 
   // Doctor Registration (CareSphere HIMS API):
   // Single call: POST /doctor-auth/register creates login account + profile in one request.
@@ -1872,8 +1911,12 @@ export const HMSProvider = ({ children }) => {
 
   // Ward & Bed Actions
   const allocateBed = (bedId, patientId) => {
-    const patient = patients.find((p) => p.id === patientId);
+    const list = (allPatients && allPatients.length > 0) ? allPatients : patients;
+    const patient = list.find((p) => String(p.id) === String(patientId) || String(p.PatientId) === String(patientId) || String(p.userId) === String(patientId));
     if (!patient) return;
+
+    const realPatientId = String(patient.id || patient.PatientId || patientId);
+    const patName = patient.name || patient.fullName || patient.FullName;
 
     setWardBeds((prev) =>
       prev.map((bed) => {
@@ -1881,8 +1924,8 @@ export const HMSProvider = ({ children }) => {
           return {
             ...bed,
             status: 'Occupied',
-            patientId,
-            patientName: patient.name,
+            patientId: realPatientId,
+            patientName: patName,
             admittedAt: new Date().toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
           };
         }
@@ -1893,12 +1936,17 @@ export const HMSProvider = ({ children }) => {
     const targetBed = wardBeds.find((b) => b.id === bedId);
     const bedLabel = targetBed ? `${targetBed.ward} - ${targetBed.bedNumber}` : 'Bed';
 
+    const matchPat = (p) => (String(p.id) === realPatientId || String(p.PatientId) === realPatientId || String(p.userId) === realPatientId);
+
     setPatients((prev) =>
-      prev.map((p) => (p.id === patientId ? { ...p, status: 'Admitted', wardBed: bedLabel } : p))
+      prev.map((p) => (matchPat(p) ? { ...p, status: 'Admitted', wardBed: bedLabel } : p))
+    );
+    setAllPatients((prev) =>
+      prev.map((p) => (matchPat(p) ? { ...p, status: 'Admitted', wardBed: bedLabel } : p))
     );
 
-    logAudit('Ward', 'Bed Allocated', `Allocated ${bedLabel} to patient ${patient.name} (${patient.mrn})`);
-    showToast('Bed Allocated', `${patient.name} assigned to ${bedLabel}.`, 'success');
+    logAudit('Ward', 'Bed Allocated', `Allocated ${bedLabel} to patient ${patName} (${patient.mrn || patient.PatientMRN || ''})`);
+    showToast('Bed Allocated', `${patName} assigned to ${bedLabel}.`, 'success');
   };
 
   const releaseBed = (bedId) => {
@@ -1906,8 +1954,13 @@ export const HMSProvider = ({ children }) => {
     if (!targetBed) return;
 
     if (targetBed.patientId) {
+      const targetPatId = String(targetBed.patientId);
+      const matchTarget = (p) => (String(p.id) === targetPatId || String(p.PatientId) === targetPatId || String(p.userId) === targetPatId);
       setPatients((prev) =>
-        prev.map((p) => (p.id === targetBed.patientId ? { ...p, wardBed: undefined } : p))
+        prev.map((p) => (matchTarget(p) ? { ...p, wardBed: undefined } : p))
+      );
+      setAllPatients((prev) =>
+        prev.map((p) => (matchTarget(p) ? { ...p, wardBed: undefined } : p))
       );
     }
 
@@ -2148,6 +2201,7 @@ export const HMSProvider = ({ children }) => {
       updateBedStatus,
       scheduleAppointment,
       updateAppointmentStatus,
+      fetchAppointments,
       createRole,
       updateRole,
       deleteRole,
@@ -2224,6 +2278,7 @@ export const HMSProvider = ({ children }) => {
       updateBedStatus,
       scheduleAppointment,
       updateAppointmentStatus,
+      fetchAppointments,
       createRole,
       updateRole,
       deleteRole,
