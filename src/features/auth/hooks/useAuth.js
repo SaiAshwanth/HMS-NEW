@@ -117,18 +117,23 @@ export const useAuth = () => {
   const logout = () => {
     setUser(null);
 
-    sessionStorage.removeItem('authToken');
-    sessionStorage.removeItem('refreshToken');
-    sessionStorage.removeItem('authUser');
-    sessionStorage.removeItem('doctorToken');
-    sessionStorage.removeItem('doctorUser');
-
-    sessionStorage.clear();
-    localStorage.removeItem('token');
-    localStorage.removeItem('role');
+    try {
+      sessionStorage.clear();
+      localStorage.removeItem('token');
+      localStorage.removeItem('authToken');
+      localStorage.removeItem('role');
+      localStorage.removeItem('authUser');
+      localStorage.removeItem('doctorUser');
+      localStorage.removeItem('user');
+      localStorage.removeItem('patient_profile');
+    } catch {}
 
     window.dispatchEvent(new Event('auth-change'));
     window.dispatchEvent(new Event('storage'));
+
+    if (typeof window !== 'undefined') {
+      window.location.replace('/login');
+    }
   };
 
   const isAuthenticated =

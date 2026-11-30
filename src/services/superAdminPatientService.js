@@ -156,19 +156,42 @@ export const superAdminPatientService = {
       queryParams.set('search', String(search).trim());
     }
 
+    const clientSideFilters = {};
     for (const [key, value] of Object.entries(combinedFilters)) {
       if (value !== undefined && value !== null && value !== '' && value !== 'All') {
-        const filterKey = key.startsWith('filter[') ? key : `filter[${key}]`;
-        queryParams.set(filterKey, String(value).trim());
+        const cleanKey = key.replace(/^filter\[/, '').replace(/\]$/, '');
+        if (cleanKey.toLowerCase() === 'status' || cleanKey.toLowerCase() === 'department') {
+          clientSideFilters[cleanKey.toLowerCase()] = String(value).trim().toLowerCase();
+        } else {
+          const filterKey = key.startsWith('filter[') ? key : `filter[${key}]`;
+          queryParams.set(filterKey, String(value).trim());
+        }
       }
     }
 
     const response = await axiosInstance.get(`/superadmin/patients?${queryParams.toString()}`);
     const data = response.data;
     const rawList = Array.isArray(data?.data) ? data.data : (Array.isArray(data) ? data : []);
-    const patients = rawList.map((p, idx) => normalizePatientRecord(p, idx));
+    let patients = rawList.map((p, idx) => normalizePatientRecord(p, idx));
 
-    const meta = data?.meta || {
+    if (clientSideFilters.status) {
+      patients = patients.filter((p) => {
+        const s = String(p.status || '').toLowerCase();
+        return s.includes(clientSideFilters.status) || clientSideFilters.status.includes(s);
+      });
+    }
+
+    if (clientSideFilters.department) {
+      patients = patients.filter((p) => {
+        const d = String(p.department || '').toLowerCase();
+        return d.includes(clientSideFilters.department) || clientSideFilters.department.includes(d);
+      });
+    }
+
+    const meta = data?.meta ? {
+      ...data.meta,
+      total: (clientSideFilters.status || clientSideFilters.department) ? patients.length : (data.meta.total ?? patients.length),
+    } : {
       total: patients.length,
       page: Number(page) || 1,
       pageSize: Number(pageSize) || 10,

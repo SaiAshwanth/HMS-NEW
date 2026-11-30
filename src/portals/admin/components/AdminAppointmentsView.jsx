@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { formatPersonName, formatDoctorDisplayName } from '../../../utils/format.jsx';
 import {
   Search,
@@ -26,6 +26,7 @@ import { AdminBookAppointmentModal } from './AdminBookAppointmentModal';
 import { usePagedList } from '../hooks/usePagedList';
 import { Pagination } from '../../superadmin/components/Pagination.jsx';
 import { extractApiError } from '../../superadmin/context/HMSContext.jsx';
+import { CancelAppointmentModal } from '../../../components/appointments/CancelAppointmentModal.jsx';
 
 // Status values, per the Booking APIs PDF (16 Nov)
 const STATUSES = ['Scheduled', 'Booked', 'Rescheduled', 'In Consultation', 'Completed', 'Cancelled', 'NoShow'];
@@ -298,14 +299,62 @@ export const AdminAppointmentsView = () => {
     setToDate('');
   };
 
+  // Cancel Appointment Confirmation Modal state
+  const [cancelAppointmentItem, setCancelAppointmentItem] = useState(null);
+  const [submittingCancel, setSubmittingCancel] = useState(false);
+  const [cancelError, setCancelError] = useState('');
+  const submittingCancelRef = useRef(false);
+
+  const handleOpenCancelModal = (apt) => {
+    setCancelAppointmentItem(apt);
+    setCancelError('');
+  };
+
+  const handleCloseCancelModal = () => {
+    if (submittingCancel) return;
+    setCancelAppointmentItem(null);
+    setCancelError('');
+  };
+
+  const handleConfirmCancelAppointment = async () => {
+    if (submittingCancelRef.current || submittingCancel || !cancelAppointmentItem) return;
+    submittingCancelRef.current = true;
+    setSubmittingCancel(true);
+    setCancelError('');
+
+    const aptId = cancelAppointmentItem.appointmentId ?? cancelAppointmentItem.id;
+    try {
+      const res = await adminService.updateAppointmentStatus(aptId, 'Cancelled');
+      showToast(
+        'Appointment Cancelled',
+        res?.message || `Appointment #${cancelAppointmentItem.tokenNumber || aptId} marked as Cancelled.`,
+        'success'
+      );
+      if (logAudit) {
+        logAudit(
+          'Appointment',
+          'Appointment Cancelled',
+          `Set appointment #${aptId} to Cancelled.`
+        );
+      }
+      setCancelAppointmentItem(null);
+      reload();
+    } catch (err) {
+      const parsed = extractApiError(err, 'Could not cancel the appointment.');
+      setCancelError(parsed.message);
+      showToast('Cancellation Failed', parsed.message, 'warning');
+    } finally {
+      submittingCancelRef.current = false;
+      setSubmittingCancel(false);
+    }
+  };
+
   // Complete / Cancel buttons (PATCH /admin/appointments/:id/status)
   const changeStatus = async (apt, newStatus) => {
-    // Cancelling can't be undone, so ask first
-    if (
-      newStatus === 'Cancelled' &&
-      !window.confirm(`Cancel appointment #${apt.appointmentId} for ${apt.patientName} with ${apt.doctorName}? This cannot be undone.`)
-    )
+    if (newStatus === 'Cancelled') {
+      handleOpenCancelModal(apt);
       return;
+    }
     try {
       const res = await adminService.updateAppointmentStatus(apt.appointmentId, newStatus);
       showToast('Status Updated', res?.message || res?.Message || res?.data?.Message || `Appointment #${apt.appointmentId} marked as ${newStatus}.`);
@@ -638,7 +687,7 @@ export const AdminAppointmentsView = () => {
 
                             {!isClosed && !isInConsultation && (
                               <button
-                                onClick={() => changeStatus(apt, 'Cancelled')}
+                                onClick={() => handleOpenCancelModal(apt)}
                                 className="px-2 py-1 text-[11px] font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-md transition-colors cursor-pointer"
                               >
                                 Cancel
@@ -680,6 +729,14 @@ export const AdminAppointmentsView = () => {
           onRescheduled={reload}
         />
       )}
+      <CancelAppointmentModal
+        isOpen={Boolean(cancelAppointmentItem)}
+        appointment={cancelAppointmentItem}
+        onClose={handleCloseCancelModal}
+        onConfirm={handleConfirmCancelAppointment}
+        isLoading={submittingCancel}
+        errorMessage={cancelError}
+      />
     </div>
   );
 };

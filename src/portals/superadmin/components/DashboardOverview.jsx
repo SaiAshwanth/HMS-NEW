@@ -63,13 +63,32 @@ export const DashboardOverview = () => {
 
   const totalBeds = wardBeds.length;
   const occupiedBeds = wardBeds.filter((b) => b.status === 'Occupied').length;
-  const bedOccupancyRate = Math.round((occupiedBeds / totalBeds) * 100);
+  const bedOccupancyRate = totalBeds > 0 ? Math.round((occupiedBeds / totalBeds) * 100) : 0;
 
   const icuBeds = wardBeds.filter((b) => b.ward === 'ICU');
   const icuOccupied = icuBeds.filter((b) => b.status === 'Occupied').length;
 
   const erBeds = wardBeds.filter((b) => b.ward === 'Emergency');
   const erOccupied = erBeds.filter((b) => b.status === 'Occupied').length;
+
+  // Active / Scheduled Appointments count (excludes Cancelled, Completed, and No-Show)
+  const scheduledAppointments = useMemo(() => {
+    return appointments.filter((a) => {
+      const status = String(a.status || a.Status || '').trim().toLowerCase();
+      if (!status) return true;
+      if (['cancelled', 'canceled', 'completed', 'no-show', 'noshow'].includes(status)) {
+        return false;
+      }
+      return true;
+    });
+  }, [appointments]);
+
+  const completedAppointments = useMemo(() => {
+    return appointments.filter((a) => {
+      const status = String(a.status || a.Status || '').trim().toLowerCase();
+      return status === 'completed';
+    });
+  }, [appointments]);
 
   return (
     <div className="space-y-6">
@@ -224,13 +243,13 @@ export const DashboardOverview = () => {
           </div>
           <div className="flex items-baseline gap-2">
             <span className="text-2xl font-bold font-mono text-slate-900 tabular-nums">
-              {appointments.length}
+              {scheduledAppointments.length}
             </span>
-            <span className="text-xs text-slate-500">scheduled today</span>
+            <span className="text-xs text-slate-500">active / scheduled</span>
           </div>
           <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-            <span className="text-teal-700 font-medium">Active Consultations</span>
-            <span>Live Tokens</span>
+            <span className="text-teal-700 font-medium">{completedAppointments.length} Completed</span>
+            <span>{appointments.length} Total Today</span>
           </div>
         </div>
       </div>
@@ -390,7 +409,7 @@ export const DashboardOverview = () => {
                 onClick={() => setActiveModule('doctors')}
                 className="text-xs font-semibold text-teal-700 hover:text-teal-800 flex items-center gap-1 shrink-0 self-start sm:self-auto cursor-pointer"
               >
-                <span>View Full Roster ({doctors.length})</span>
+                <span>View Full Roster ({totalDoctors})</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>

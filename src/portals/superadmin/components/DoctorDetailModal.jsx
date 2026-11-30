@@ -268,8 +268,11 @@ export const DoctorDetailModal = () => {
     setIsDoctorModalOpen(true);
   };
 
-  const cleanFirstName = doc.firstName || (doc.name ? doc.name.replace(/^Dr\.?\s*/i, '').split(' ')[0] : 'Doctor');
-  const cleanLastName = doc.lastName || (doc.name ? doc.name.replace(/^Dr\.?\s*/i, '').split(' ').slice(1).join(' ') : '');
+  const docFullName = doc.name || doc.DoctorName || `${doc.FirstName || doc.firstName || ''} ${doc.LastName || doc.lastName || ''}`.trim() || 'Doctor';
+  const cleanFirstName = doc.firstName || doc.FirstName || (docFullName ? docFullName.replace(/^Dr\.?\s*/i, '').split(' ')[0] : 'Doctor');
+  const cleanLastName = doc.lastName !== undefined && doc.lastName !== null
+    ? doc.lastName
+    : (doc.LastName !== undefined && doc.LastName !== null ? doc.LastName : (docFullName ? docFullName.replace(/^Dr\.?\s*/i, '').split(' ').slice(1).join(' ') : ''));
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
@@ -283,10 +286,10 @@ export const DoctorDetailModal = () => {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <h2 className="text-sm sm:text-base font-bold text-white truncate">
-                  {formatDoctorDisplayName(doc.name)}
+                  {formatDoctorDisplayName(docFullName)}
                 </h2>
                 <span className="font-mono text-[11px] text-teal-300 bg-teal-900/60 px-2 py-0.5 rounded border border-teal-700/60 shrink-0">
-                  {doc.doctorCode || `LH-DOC-${doc.DoctorId || doc.doctorId || doc.id}`}
+                  {doc.doctorCode || (doc.DoctorId ? `LH-DOC-${doc.DoctorId}` : (doc.id ? `LH-DOC-${doc.id}` : 'LH-DOC'))}
                 </span>
                 {doc.gender && (
                   <span className="text-[10px] font-semibold text-teal-100 bg-teal-800/80 px-2 py-0.5 rounded border border-teal-600/60 shrink-0">

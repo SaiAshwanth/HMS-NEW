@@ -16,6 +16,7 @@ export const WardBedManagementView = () => {
   const {
     wardBeds,
     patients,
+    allPatients,
     allocateBed,
     releaseBed,
     updateBedStatus
@@ -31,9 +32,16 @@ export const WardBedManagementView = () => {
     (b) => selectedWard === 'All' || b.ward === selectedWard
   );
 
-  const availablePatients = patients.filter(
+  const patientPool = (allPatients && allPatients.length > 0) ? allPatients : patients;
+  const availablePatients = patientPool.filter(
     (p) => p.status !== 'Discharged' && !p.wardBed
   );
+
+  const getPatientForBed = (bed) => {
+    if (!bed || !bed.patientId) return null;
+    const bid = String(bed.patientId);
+    return patientPool.find((p) => String(p.id) === bid || String(p.PatientId) === bid || String(p.userId) === bid);
+  };
 
   const totalBeds = wardBeds.length;
   const occupiedBeds = wardBeds.filter((b) => b.status === 'Occupied').length;
@@ -145,16 +153,32 @@ export const WardBedManagementView = () => {
               <div className="mt-4 pt-3 border-t border-slate-200/60 min-h-[56px] text-xs">
                 {isOccupied ? (
                   <div className="space-y-1">
-                    <div className="font-semibold text-slate-900 flex items-center gap-1.5">
-                      <User className="w-3.5 h-3.5 text-slate-400" />
-                      <span>{bed.patientName || 'Admitted Patient'}</span>
-                    </div>
-                    {bed.admittedAt && (
-                      <div className="text-[10px] text-slate-500 font-mono flex items-center gap-1">
-                        <Clock className="w-3 h-3 text-slate-400" />
-                        <span>Admitted: {bed.admittedAt}</span>
-                      </div>
-                    )}
+                    {(() => {
+                      const pRecord = getPatientForBed(bed);
+                      const pDisplayName = pRecord?.name || pRecord?.fullName || bed.patientName || 'Admitted Patient';
+                      const pDisplayId = pRecord?.mrn || pRecord?.PatientMRN || (bed.patientId ? `ID: #${bed.patientId}` : null);
+                      return (
+                        <>
+                          <div className="font-semibold text-slate-900 flex items-center justify-between gap-1.5">
+                            <span className="flex items-center gap-1.5 truncate">
+                              <User className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                              <span className="truncate">{pDisplayName}</span>
+                            </span>
+                            {pDisplayId && (
+                              <span className="font-mono text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded shrink-0">
+                                {pDisplayId}
+                              </span>
+                            )}
+                          </div>
+                          {bed.admittedAt && (
+                            <div className="text-[10px] text-slate-500 font-mono flex items-center gap-1">
+                              <Clock className="w-3 h-3 text-slate-400" />
+                              <span>Admitted: {bed.admittedAt}</span>
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
                 ) : isCleaning ? (
                   <div className="text-[11px] text-amber-800 flex items-center gap-1.5">

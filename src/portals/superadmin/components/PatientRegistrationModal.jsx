@@ -3489,9 +3489,7 @@ export const PatientRegistrationModal = () => {
       } catch (error) {
         console.warn('Could not load /doctors/departments, using fallback:', error.message);
         if (isMounted) {
-          setSpecialitiesError(
-            error.response?.data?.message || 'Unable to load specialities.'
-          );
+          setSpecialityOptions(HOSPITAL_DEPARTMENTS);
         }
       } finally {
         if (isMounted) setIsLoadingSpecialities(false);

@@ -4,10 +4,10 @@ import axios from 'axios';
 // Set VITE_API_BASE_URL in .env to point at a different backend.
 const rawBaseUrl =
   import.meta.env.VITE_API_BASE_URL ||
-    // "https://mwzfftvx-5000.inc1.devtunnels.ms/api/v1"
-  // 'https://c1sr9524-5000.inc1.devtunnels.ms/';
+// "https://mwzfftvx-5000.inc1.devtunnels.ms/api/v1"
+// 'https://c1sr9524-5000.inc1.devtunnels.ms/';
 // 'https://w827bccp-5000.inc1.devtunnels.ms/api/v1';
-'https://4pcz775c-5000.inc1.devtunnels.ms/api/v1';
+   'https://4pcz775c-5000.inc1.devtunnels.ms/api/v1';
 // 'http://localhost:5000/api/v1';
 
 const cleanBaseUrl = (rawBaseUrl || '').trim().replace(/\/+$/, '');
@@ -20,15 +20,17 @@ const axiosInstance = axios.create({
   baseURL: BASE_URL.replace(/\/+$/, ''),
   headers: {
     'ngrok-skip-browser-warning': 'true',
+    'Content-Type': 'application/json',
+    'X-Tunnel-Skip-Anti-Phishing-Page': 'true',
   },
 });
 
 // Request interceptor
 axiosInstance.interceptors.request.use(
   (config) => {
-    // Remove duplicate /api/v1 from endpoint
+    // Remove duplicate /api/v1 from endpoint (with or without leading slash)
     if (typeof config.url === 'string') {
-      config.url = config.url.replace(/^\/api\/v1(?=\/|$)/, '');
+      config.url = config.url.replace(/^\/?api\/v1(?=\/|$)/, '');
     }
     // Never force Content-Type for FormData so the browser sets multipart/form-data with boundary
     if (typeof FormData !== 'undefined' && config.data instanceof FormData) {

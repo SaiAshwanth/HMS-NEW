@@ -35,6 +35,7 @@ import {
 } from '../../../services/superAdminAppointmentService.js';
 import { formatPersonName, formatDoctorDisplayName } from '../../../utils/format.jsx';
 import { SuperAdminBookAppointmentModal } from './SuperAdminBookAppointmentModal.jsx';
+import { CancelAppointmentModal } from './CancelAppointmentModal.jsx';
 
 export const AppointmentsView = () => {
   const { user: authUser } = useAuth();
@@ -146,6 +147,12 @@ export const AppointmentsView = () => {
   const [statusFieldErrors, setStatusFieldErrors] = useState({});
   const [statusGeneralError, setStatusGeneralError] = useState('');
 
+  // Cancel Appointment Confirmation Modal state
+  const [cancelAppointmentItem, setCancelAppointmentItem] = useState(null);
+  const [submittingCancel, setSubmittingCancel] = useState(false);
+  const [cancelError, setCancelError] = useState('');
+  const submittingCancelRef = useRef(false);
+
   // Helper to extract strict backend DoctorId for registered doctors
   // NEVER falls back to UserId or regex digits from doc.id!
   const getDoctorDoctorId = useCallback((doctor) => {
@@ -215,7 +222,7 @@ export const AppointmentsView = () => {
         if (activeTo) filters.toDate = activeTo;
         if (activeDoc && activeDoc !== 'All') filters.doctorId = activeDoc;
         if (activePat && activePat !== 'All') filters.patientId = activePat;
-        if (activeStatus && activeStatus !== 'All') filters.status = activeStatus;
+        if (activeStatus && activeStatus !== 'All' && activeStatus !== 'All Statuses') filters.status = activeStatus;
 
         const res = await superAdminAppointmentService.getAppointments(filters);
         if (!isMountedRef.current || reqId !== latestRequestIdRef.current) {
@@ -228,7 +235,7 @@ export const AppointmentsView = () => {
         hasLoadedOnceRef.current = true;
 
         // Keep global HMSContext synchronized for sidebar badge & dashboard counter on default listing only
-        const isDefaultFetch = !activeSearch && !activeFrom && !activeTo && activeDoc === 'All' && activePat === 'All' && activeStatus === 'All' && activePage === 1;
+        const isDefaultFetch = !activeSearch && !activeFrom && !activeTo && activeDoc === 'All' && activePat === 'All' && (activeStatus === 'All' || activeStatus === 'All Statuses') && activePage === 1;
         if (isDefaultFetch && typeof setContextAppointmentsRef.current === 'function') {
           setContextAppointmentsRef.current(res.appointments);
         }
@@ -396,6 +403,12 @@ export const AppointmentsView = () => {
       return;
     }
 
+    if (newStatus === 'Cancelled') {
+      setStatusAppointmentItem(null);
+      handleOpenCancelModal(targetApt);
+      return;
+    }
+
     setSubmittingStatus(true);
     setStatusFieldErrors({});
     setStatusGeneralError('');
@@ -444,8 +457,80 @@ export const AppointmentsView = () => {
     }
   };
 
+  // Open Cancel Confirmation Modal
+  const handleOpenCancelModal = (apt) => {
+    setCancelAppointmentItem(apt);
+    setCancelError('');
+  };
+
+  // Close Cancel Confirmation Modal (Keep Appointment)
+  const handleCloseCancelModal = () => {
+    if (submittingCancel) return;
+    setCancelAppointmentItem(null);
+    setCancelError('');
+  };
+
+  // Confirm Cancel Appointment (PATCH /superadmin/appointments/:id/status with 'Cancelled')
+  const handleConfirmCancelAppointment = async () => {
+    if (submittingCancelRef.current || submittingCancel || !cancelAppointmentItem) return;
+    submittingCancelRef.current = true;
+    setSubmittingCancel(true);
+    setCancelError('');
+
+    try {
+      const res = await superAdminAppointmentService.updateAppointmentStatus(
+        cancelAppointmentItem.id,
+        'Cancelled'
+      );
+
+      if (showToast) {
+        showToast(
+          'Appointment Cancelled',
+          res?.message || `Appointment #${cancelAppointmentItem.tokenNumber || cancelAppointmentItem.id} has been cancelled.`,
+          'success'
+        );
+      }
+      if (logAudit) {
+        logAudit(
+          'Clinical',
+          'SuperAdmin Cancelled Appointment',
+          `Cancelled consultation token #${cancelAppointmentItem.tokenNumber || cancelAppointmentItem.id}`
+        );
+      }
+
+      const cancelledId = cancelAppointmentItem.id;
+      setCancelAppointmentItem(null);
+
+      // If detail modal is open for this appointment, update its status
+      if (detailAppointment && detailAppointment.id === cancelledId) {
+        setDetailAppointment((prev) => ({ ...prev, status: 'Cancelled', Status: 'Cancelled' }));
+      }
+
+      await fetchAppointments();
+    } catch (err) {
+      const parsed = extractApiError(err, 'Failed to cancel appointment.');
+      setCancelError(parsed.message);
+
+      if (parsed.status === 404) {
+        setCancelAppointmentItem(null);
+        await fetchAppointments();
+      }
+
+      if (showToast) {
+        showToast('Cancellation Failed', parsed.message, 'error');
+      }
+    } finally {
+      submittingCancelRef.current = false;
+      setSubmittingCancel(false);
+    }
+  };
+
   // Quick Status change inline button handler
   const handleQuickStatusChange = async (apt, newStatus) => {
+    if (newStatus === 'Cancelled') {
+      handleOpenCancelModal(apt);
+      return;
+    }
     try {
       const res = await superAdminAppointmentService.updateAppointmentStatus(apt.id, newStatus);
       if (showToast) {
@@ -468,12 +553,12 @@ export const AppointmentsView = () => {
 
   // Helper: Status badge style
   const getStatusBadge = (st) => {
-    const s = (st || '').toLowerCase();
+    const s = (st || '').toLowerCase().trim();
     if (s === 'in-consultation' || s === 'in consultation') {
       return (
         <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
           <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-          In-Consultation
+          In Consultation
         </span>
       );
     }
@@ -490,6 +575,30 @@ export const AppointmentsView = () => {
         <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200">
           <XCircle className="w-3 h-3 text-rose-600" />
           Cancelled
+        </span>
+      );
+    }
+    if (s === 'booked') {
+      return (
+        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200">
+          <Calendar className="w-3 h-3 text-blue-600" />
+          Booked
+        </span>
+      );
+    }
+    if (s === 'noshow' || s === 'no-show' || s === 'no show') {
+      return (
+        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+          <AlertCircle className="w-3 h-3 text-slate-500" />
+          NoShow
+        </span>
+      );
+    }
+    if (s === 'rescheduled') {
+      return (
+        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-800 border border-purple-200">
+          <Clock className="w-3 h-3 text-purple-600" />
+          Rescheduled
         </span>
       );
     }
@@ -589,7 +698,7 @@ export const AppointmentsView = () => {
           <div className="text-2xl font-black text-teal-700 mt-1">{metrics.scheduled}</div>
         </div>
         <div className="p-3.5 bg-white rounded-xl border border-amber-100 shadow-2xs bg-gradient-to-br from-amber-50/40 to-white">
-          <div className="text-[11px] font-semibold text-amber-700 uppercase tracking-wider">In-Consultation</div>
+          <div className="text-[11px] font-semibold text-amber-700 uppercase tracking-wider">In Consultation</div>
           <div className="text-2xl font-black text-amber-700 mt-1">{metrics.inConsultation}</div>
         </div>
         <div className="p-3.5 bg-white rounded-xl border border-emerald-100 shadow-2xs bg-gradient-to-br from-emerald-50/40 to-white">
@@ -611,7 +720,7 @@ export const AppointmentsView = () => {
             <span className="text-[11px] text-slate-400 font-mono">GET /superadmin/appointments</span>
           </div>
 
-          {(fromDate || toDate || selectedDoctorId !== 'All' || selectedPatientId !== 'All' || selectedStatus !== 'All' || searchQuery) && (
+          {(fromDate || toDate || selectedDoctorId !== 'All' || selectedPatientId !== 'All' || (selectedStatus !== 'All' && selectedStatus !== 'All Statuses') || searchQuery) && (
             <button
               onClick={handleResetFilters}
               className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-slate-800 transition-colors"
@@ -930,11 +1039,11 @@ export const AppointmentsView = () => {
                             </button>
                           )}
 
-                          {/* Quick Status: Cancel */}
+                          {/* Cancel Appointment Button -> opens confirmation modal */}
                           {!isCompleted && !isCancelled && (
                             <button
-                              onClick={() => handleQuickStatusChange(apt, 'Cancelled')}
-                              className="px-2 py-1 text-[11px] font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-md transition-colors"
+                              onClick={() => handleOpenCancelModal(apt)}
+                              className="px-2 py-1 text-[11px] font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-md transition-colors cursor-pointer"
                             >
                               Cancel
                             </button>
@@ -1209,6 +1318,18 @@ export const AppointmentsView = () => {
           </div>
         </div>
       )}
+
+      {/* =========================================================================
+          MODAL 5: Cancel Appointment Confirmation Modal
+      ========================================================================= */}
+      <CancelAppointmentModal
+        isOpen={Boolean(cancelAppointmentItem)}
+        appointment={cancelAppointmentItem}
+        onClose={handleCloseCancelModal}
+        onConfirm={handleConfirmCancelAppointment}
+        isLoading={submittingCancel}
+        errorMessage={cancelError}
+      />
     </div>
   );
 };
