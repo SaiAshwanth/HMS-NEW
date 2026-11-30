@@ -2,7 +2,7 @@ import axiosInstance from '../axios/axios.js';
 
 /**
  * Service for CareSphere HIMS Pharmacist APIs
- * Base URL: https://w827bccp-5000.inc1.devtunnels.ms/api/v1
+ * Base URL: https://4pcz775c-5000.inc1.devtunnels.ms/api/v1
  *
  * Implements:
  * 1. POST   /pharmacist-auth/register  (Super Admin: creates login account and profile in one call)
@@ -34,7 +34,7 @@ export const extractPharmacistApiError = (error, defaultMsg = 'An unexpected err
   if (!status) {
     if (error?.message === 'Network Error' || error?.code === 'ERR_NETWORK') {
       message =
-        'Network Error: Unable to reach backend server at https://w827bccp-5000.inc1.devtunnels.ms. Verify the backend server is running and reachable.';
+        'Network Error: Unable to reach backend server at https://4pcz775c-5000.inc1.devtunnels.ms. Verify the backend server is running and reachable.';
     } else {
       message = error?.message || defaultMsg;
     }
@@ -45,7 +45,15 @@ export const extractPharmacistApiError = (error, defaultMsg = 'An unexpected err
   } else if (status === 404) {
     message = data?.message || 'Pharmacist account or profile not found (HTTP 404).';
   } else if (status === 409) {
-    message = data?.message || 'A pharmacist with this username, email, or phone already exists (HTTP 409 conflict).';
+    message = data?.message || 'Conflict (HTTP 409): A user with these details already exists.';
+    const lower = (data?.message || data?.Message || '').toLowerCase();
+    if (lower.includes('username') && !fieldErrors.username) {
+      fieldErrors.username = data?.message || 'This username is already taken.';
+    } else if (lower.includes('email') && !fieldErrors.email) {
+      fieldErrors.email = data?.message || 'This email address is already registered.';
+    } else if (lower.includes('phone') && !fieldErrors.phone) {
+      fieldErrors.phone = data?.message || 'This phone number is already registered.';
+    }
   } else if (status === 422) {
     message = data?.message || 'Validation failed (HTTP 422). Please correct the highlighted form errors.';
   } else if (status === 423) {

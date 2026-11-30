@@ -163,16 +163,16 @@ export const PrescriptionPreviewModal = ({ prescription, onClose, onSubmit }) =>
                 {/* Doctor Info */}
                 <div className="text-right shrink-0">
                   <h3 className="text-sm font-black text-slate-900">
-                    {prescription.doctorName || activeDoctor?.name || 'Dr. Doctor'}
+                    {prescription.doctorDisplayName || prescription.doctorName || activeDoctor?.name || 'Dr. Doctor'}
                   </h3>
                   <p className="text-[11px] text-teal-800 font-bold">
-                    {prescription.speciality || activeDoctor?.specialization || 'Cardiology & Cardiac Sciences'}
+                    {prescription.speciality || activeDoctor?.specialization || 'General Medicine'}
                   </p>
                   <p className="text-[10px] text-slate-600 font-medium">
-                    {activeDoctor?.degrees || 'MBBS, MD (Med), DM (Cardiology), FACC'}
+                    {prescription.qualification || activeDoctor?.qualificationDegree || activeDoctor?.qualification || 'MBBS'}
                   </p>
                   <p className="text-[9px] text-slate-400 font-mono mt-0.5">
-                    Reg No: {activeDoctor?.registrationNumber || 'MCI-2012-48921'} • {activeDoctor?.opdCabin || 'OPD Suite 201'}
+                    Reg No: {prescription.registrationNumber || activeDoctor?.registrationNumber || '—'} • {prescription.opdCabin || activeDoctor?.opdCabin || activeDoctor?.roomNumber || 'OPD Suite'}
                   </p>
                 </div>
               </div>
@@ -214,10 +214,10 @@ export const PrescriptionPreviewModal = ({ prescription, onClose, onSubmit }) =>
                   <span className="font-bold text-slate-900 text-xs sm:text-sm block">
                     {prescription.date}
                   </span>
-                  <span className="text-[10px] text-slate-500">
-                    OPD Outpatient
-                  </span>
-                </div>
+                      <span className="text-[10px] text-slate-500">
+                        {prescription.patientBloodGroup ? `Blood: ${prescription.patientBloodGroup}` : 'OPD Outpatient'}
+                      </span>
+                    </div>
 
                 {prescription.rxNumber ? (
                   <div>
@@ -228,11 +228,25 @@ export const PrescriptionPreviewModal = ({ prescription, onClose, onSubmit }) =>
                       {prescription.rxNumber}
                     </span>
                     <span className="text-[9px] text-emerald-700 font-bold">
-                      ✓ Validated
+                      ✓ {prescription.status || 'Validated'}
                     </span>
                   </div>
                 ) : null}
               </div>
+
+              {(prescription.patientAllergies || prescription.chiefComplaints || prescription.clinicalObservations) && (
+                <div className="p-2.5 bg-slate-50 rounded-2xl border border-slate-200 text-[11px] text-slate-700 space-y-1">
+                  {prescription.patientAllergies && (
+                    <p><strong className="text-rose-700">Known Allergies:</strong> {prescription.patientAllergies}</p>
+                  )}
+                  {prescription.chiefComplaints && (
+                    <p><strong className="text-slate-800">Chief Complaints:</strong> {prescription.chiefComplaints}</p>
+                  )}
+                  {prescription.clinicalObservations && (
+                    <p><strong className="text-slate-800">Clinical Observations:</strong> {prescription.clinicalObservations}</p>
+                  )}
+                </div>
+              )}
 
               {/* Clinical Diagnosis Bar */}
               <div className="p-2.5 sm:p-3 bg-teal-50/70 rounded-2xl border border-teal-200/80 flex items-start sm:items-center justify-between gap-2 text-xs">
@@ -328,7 +342,7 @@ export const PrescriptionPreviewModal = ({ prescription, onClose, onSubmit }) =>
                             {med.duration}
                           </td>
                           <td className="py-2.5 px-3 text-teal-800 font-mono font-bold text-[11px]">
-                            {med.quantity || 1}
+                            {med.prescribedQuantity || med.quantity || 1}
                           </td>
                           <td className="py-2.5 px-3 text-slate-600 text-[11px] italic">
                             {med.instructions || 'Take as advised'}

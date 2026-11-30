@@ -50,13 +50,21 @@ export const superAdminUserService = {
     }
 
     const response = await axiosInstance.get(`/superadmin/users?${params.toString()}`);
-    const data = response.data;
-    const rawUsers = Array.isArray(data?.data) ? data.data : [];
-    const users = rawUsers.map((u) => ({
+    const data = response?.data;
+    const rawUsers = Array.isArray(data?.data)
+      ? data.data
+      : Array.isArray(data?.data?.users)
+      ? data.data.users
+      : Array.isArray(data?.users)
+      ? data.users
+      : Array.isArray(data)
+      ? data
+      : [];
+    const users = rawUsers.filter(Boolean).map((u) => ({
       ...u,
-      id: u.UserId ?? u.id,
-      UserId: u.UserId ?? u.id,
-      userId: u.UserId ?? u.id,
+      id: u.UserId ?? u.id ?? u.userId,
+      UserId: u.UserId ?? u.id ?? u.userId,
+      userId: u.UserId ?? u.id ?? u.userId,
       username: u.Username ?? u.username ?? '',
       Username: u.Username ?? u.username ?? '',
       email: u.Email ?? u.email ?? '',
@@ -75,12 +83,12 @@ export const superAdminUserService = {
       Phone: u.Phone ?? u.phone ?? null,
     }));
 
-    const meta = data?.meta || {
-      total: users.length,
+    const meta = data?.meta || data?.pagination || {
+      total: data?.total ?? users.length,
       page,
       pageSize,
-      totalPages: Math.max(1, Math.ceil(users.length / pageSize)),
-      overallTotal: users.length,
+      totalPages: Math.max(1, Math.ceil((data?.total ?? users.length) / pageSize)),
+      overallTotal: data?.total ?? users.length,
     };
 
     return {

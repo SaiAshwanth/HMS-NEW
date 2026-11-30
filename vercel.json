@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://calculate-gurgling-passport.ngrok-free.dev/api/:path*"
+      "destination": "https://4pcz775c-5000.inc1.devtunnels.ms/api/:path*"
     },
     {
       "source": "/(.*)",

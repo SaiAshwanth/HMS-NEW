@@ -3,10 +3,16 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { LAB_INVESTIGATIONS } from '../../data/medicalDictionary';
 import { TestTube2, Check, X, Search, Activity } from 'lucide-react';
 
-export const LabOrderModal = ({ currentOrders = [], onSave, onClose }) => {
+export const LabOrderModal = ({
+  currentOrders = [],
+  initialPriority = 'Routine',
+  initialNotes = '',
+  onSave,
+  onClose,
+}) => {
   const [selectedTests, setSelectedTests] = useState(currentOrders || []);
-  const [priority, setPriority] = useState('Routine');
-  const [clinicalNotes, setClinicalNotes] = useState('');
+  const [priority, setPriority] = useState(initialPriority || 'Routine');
+  const [clinicalNotes, setClinicalNotes] = useState(initialNotes || '');
   const [search, setSearch] = useState('');
 
   const filteredTests = LAB_INVESTIGATIONS.filter(
@@ -75,14 +81,14 @@ export const LabOrderModal = ({ currentOrders = [], onSave, onClose }) => {
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold text-gray-700 uppercase tracking-wider">Priority:</span>
-                {['Routine', 'Urgent', 'STAT / Emergency'].map((p) => (
+                {['Routine', 'Urgent', 'STAT'].map((p) => (
                   <button
                     type="button"
                     key={p}
                     onClick={() => setPriority(p)}
-                    className={`text-xs font-bold px-2.5 py-1 rounded-lg border transition-all ${
+                    className={`text-xs font-bold px-2.5 py-1 rounded-lg border transition-all cursor-pointer ${
                       priority === p
-                        ? p === 'STAT / Emergency'
+                        ? p === 'STAT'
                           ? 'bg-rose-600 text-white border-rose-600'
                           : 'bg-purple-700 text-white border-purple-700'
                         : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100'

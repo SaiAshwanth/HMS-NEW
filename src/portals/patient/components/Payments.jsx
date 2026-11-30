@@ -374,6 +374,20 @@ const Payments = () => {
                     <span className="text-slate-500 text-xs">Service</span>
                     <span className="font-bold text-slate-900 text-xs truncate max-w-[200px] text-right">{selectedInvoice.service}</span>
                   </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500 text-xs">Doctor</span>
+                    <span className="font-bold text-slate-900 text-xs truncate max-w-[200px] text-right">{selectedInvoice.doctor}</span>
+                  </div>
+                  {selectedInvoice.items && selectedInvoice.items.length > 0 && (
+                    <div className="my-2 pt-2 border-t border-slate-200 space-y-1 text-xs">
+                      {selectedInvoice.items.map((item, idx) => (
+                        <div key={idx} className="flex justify-between text-slate-600">
+                          <span className="truncate">{item.description}</span>
+                          <span className="font-mono font-semibold shrink-0">₹{item.cost.toFixed(2)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   <div className="flex justify-between pt-2 border-t border-slate-200">
                     <span className="font-bold text-slate-700 text-xs sm:text-sm">Amount Due</span>
                     <span className="text-lg sm:text-xl font-black text-slate-900">₹{selectedInvoice.amount.toFixed(2)}</span>

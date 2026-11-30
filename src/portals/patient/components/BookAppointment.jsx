@@ -47,7 +47,6 @@ const BookAppointment = () => {
   const [doctorsList, setDoctorsList] = useState([]);
   const [isLoadingDoctors, setIsLoadingDoctors] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
-  const [meta, setMeta] = useState({ total: 0, page: 1, pageSize: 10, totalPages: 1 });
   const [searchQuery, setSearchQuery] = useState('');
   const [doctorApiError, setDoctorApiError] = useState('');
 
@@ -120,13 +119,20 @@ const BookAppointment = () => {
           const shortDays = Array.from(new Set(rawDays.map((d) => daysMap[d] || d))).sort(
             (a, b) => WEEKDAY_ORDER.indexOf(a) - WEEKDAY_ORDER.indexOf(b)
           );
-          const fee = sched[0]?.ConsultationFee ?? sched[0]?.consultationFee;
+          const rawSchedFee = sched[0]?.ConsultationFee ?? sched[0]?.consultationFee;
+          const schedFee = rawSchedFee !== undefined && rawSchedFee !== null && !isNaN(Number(rawSchedFee))
+            ? Number(rawSchedFee)
+            : null;
           setSelectedDoctor((prev) => {
             if (!prev || (prev.DoctorId || prev.id) !== activeDoctorId) return prev;
+            const updatedFeeNum = schedFee !== null
+              ? schedFee
+              : (prev.consultationFee || parseFloat(String(prev.fee || '').replace(/[^0-9.]/g, '')) || 0);
             return {
               ...prev,
               availableDays: shortDays.length > 0 ? shortDays : prev.availableDays,
-              fee: fee ? `₹${fee}` : prev.fee,
+              consultationFee: updatedFeeNum,
+              fee: `₹${updatedFeeNum}`,
               dbSchedule: sched,
             };
           });
@@ -223,7 +229,10 @@ const BookAppointment = () => {
       try {
         const res = await patientService.getDoctorDepartments();
         if (!isMounted) return;
-        const list = Array.isArray(res?.data) ? res.data : [];
+        if (!Array.isArray(res?.data)) {
+          throw new Error('Invalid departments response received from server.');
+        }
+        const list = res.data;
         hasLoadedDepartmentsRef.current = true;
         if (list.length > 0) {
           setDepartmentsList(list);
@@ -240,27 +249,21 @@ const BookAppointment = () => {
     return () => { isMounted = false; };
   }, [step]);
 
-  // Screen flow 2: Call API 2 for all doctors (page=1), or with departmentId when a department is picked
-  // Screen flow 3: Page buttons use meta.totalPages
-  const loadDoctors = useCallback(async (deptId, page) => {
+  // Screen flow 2: Load all doctors for department (or all departments)
+  const loadDoctors = useCallback(async (deptId) => {
     setIsLoadingDoctors(true);
     setDoctorApiError('');
     try {
       const res = await patientService.getDoctors({
         departmentId: deptId,
-        page,
-        pageSize: 10
+        all: true
       });
-      const rawList = Array.isArray(res?.data) ? res.data : [];
+      if (!Array.isArray(res?.data)) {
+        throw new Error('Invalid doctors response received from server.');
+      }
+      const rawList = res.data;
       const normalized = rawList.map(normalizeDoctor);
-      const resMeta = res?.meta || {
-        total: normalized.length,
-        page,
-        pageSize: 10,
-        totalPages: Math.max(1, Math.ceil(normalized.length / 10))
-      };
       setDoctorsList(normalized);
-      setMeta(resMeta);
     } catch (err) {
       console.error('Failed to load doctors from API 2:', err);
       setDoctorApiError(err.message || 'Unable to fetch doctors.');
@@ -271,7 +274,6 @@ const BookAppointment = () => {
           ? fallbackDocs.filter(d => (d.DepartmentId === deptId || d.departmentId === deptId))
           : fallbackDocs;
         setDoctorsList(filtered);
-        setMeta({ total: filtered.length, page: 1, pageSize: 10, totalPages: 1 });
       }
     } finally {
       setIsLoadingDoctors(false);
@@ -280,18 +282,18 @@ const BookAppointment = () => {
 
   useEffect(() => {
     if (step !== 1) return;
-    loadDoctors(selectedDepartmentId, currentPage);
-  }, [step, selectedDepartmentId, currentPage, loadDoctors]);
+    loadDoctors(selectedDepartmentId);
+  }, [step, selectedDepartmentId, loadDoctors]);
 
   const handleSelectDepartment = (deptId) => {
     setSelectedDepartmentId(deptId);
     setCurrentPage(1); // Reset to page 1 on department switch per spec
+    setSearchQuery(''); // Reset search query when changing departments to show all department physicians
   };
 
-  const handlePageChange = (newPage) => {
-    if (newPage >= 1 && newPage <= (meta.totalPages || 1)) {
-      setCurrentPage(newPage);
-    }
+  const handleSearchChange = (val) => {
+    setSearchQuery(val);
+    setCurrentPage(1); // Always reset to page 1 when searching across doctors
   };
 
   const selectedDepartmentName = useMemo(() => {
@@ -300,26 +302,43 @@ const BookAppointment = () => {
     return found ? found.DepartmentName : `Department #${selectedDepartmentId}`;
   }, [selectedDepartmentId, departmentsList]);
 
-  const filteredDoctors = doctorsList.filter((doc) => {
-    // BUG_052: Filter out test/corrupted doctor profiles with digits or invalid names
-    if (!doc || !doc.name) return false;
-    const cleanDocName = String(doc.name).replace(/^Dr\.\s*/i, '').trim();
-    if (/\d/.test(cleanDocName)) return false;
-    if (!/^[a-zA-Z\s.,'-]+$/.test(cleanDocName)) return false;
+  const filteredDoctors = useMemo(() => {
+    return doctorsList.filter((doc) => {
+      if (!doc || !doc.name) return false;
+      const cleanDocName = String(doc.name).replace(/^Dr\.\s*/i, '').trim();
+      if (!cleanDocName || cleanDocName.length < 2) return false;
+      if (!/[a-zA-Z]/.test(cleanDocName)) return false;
 
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase().trim();
-    return (
-      (doc.name && doc.name.toLowerCase().includes(q)) ||
-      (doc.DepartmentName && doc.DepartmentName.toLowerCase().includes(q)) ||
-      (doc.departmentName && doc.departmentName.toLowerCase().includes(q)) ||
-      (doc.specialty && doc.specialty.toLowerCase().includes(q)) ||
-      (doc.specialization && doc.specialization.toLowerCase().includes(q)) ||
-      (doc.title && doc.title.toLowerCase().includes(q)) ||
-      (doc.qualification && doc.qualification.toLowerCase().includes(q)) ||
-      (doc.doctorCode && doc.doctorCode.toLowerCase().includes(q))
-    );
-  });
+      if (!searchQuery.trim()) return true;
+      const q = searchQuery.toLowerCase().trim();
+      return (
+        (doc.name && doc.name.toLowerCase().includes(q)) ||
+        (doc.DepartmentName && doc.DepartmentName.toLowerCase().includes(q)) ||
+        (doc.departmentName && doc.departmentName.toLowerCase().includes(q)) ||
+        (doc.specialty && doc.specialty.toLowerCase().includes(q)) ||
+        (doc.specialization && doc.specialization.toLowerCase().includes(q)) ||
+        (doc.title && doc.title.toLowerCase().includes(q)) ||
+        (doc.qualification && doc.qualification.toLowerCase().includes(q)) ||
+        (doc.doctorCode && doc.doctorCode.toLowerCase().includes(q))
+      );
+    });
+  }, [doctorsList, searchQuery]);
+
+  const PAGE_SIZE = 10;
+  const totalMatches = filteredDoctors.length;
+  const totalPages = Math.max(1, Math.ceil(totalMatches / PAGE_SIZE));
+  const validCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
+
+  const paginatedDoctors = useMemo(() => {
+    const startIndex = (validCurrentPage - 1) * PAGE_SIZE;
+    return filteredDoctors.slice(startIndex, startIndex + PAGE_SIZE);
+  }, [filteredDoctors, validCurrentPage]);
+
+  const handlePageChange = (newPage) => {
+    if (newPage >= 1 && newPage <= totalPages) {
+      setCurrentPage(newPage);
+    }
+  };
 
   const handleNextToSlots = (doc) => {
     setSelectedDoctor(doc);
@@ -386,9 +405,11 @@ const BookAppointment = () => {
     const resolvedMode = (VIDEO_CALL_ENABLED && appointmentMode === 'Video Call') ? 'Video Call' : 'In-Person';
     const appointmentType = resolvedMode === 'Video Call' ? 'Video Consultation' : 'OPD';
 
-    // BUG_026 & BUG_041: Accurate consultation fee and OPD location
-    const consultationFeeNum = selectedDoctor.consultationFee || parseFloat(String(selectedDoctor.fee).replace(/[^0-9.]/g, '')) || 300;
-    const consultationFeeDisplay = `₹${consultationFeeNum}`;
+    // Accurate consultation fee and OPD location
+    const consultationFeeNum = typeof selectedDoctor.consultationFee === 'number' && selectedDoctor.consultationFee > 0
+      ? selectedDoctor.consultationFee
+      : (parseFloat(String(selectedDoctor.fee || '').replace(/[^0-9.]/g, '')) || 500);
+    const consultationFeeDisplay = selectedDoctor.fee || `₹${consultationFeeNum}`;
     const opdLocation = selectedDoctor.opdCabin || selectedDoctor.location || 'OPD Suite 201';
 
     setIsSubmitting(true);
@@ -496,15 +517,15 @@ const BookAppointment = () => {
                 <input
                   type="text"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}
+                  onChange={(e) => handleSearchChange(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); setCurrentPage(1); } }}
                   placeholder="Search doctors by name or qualification (e.g. Radha, MBBS, Cardiology)..."
                   className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 text-slate-900 text-xs sm:text-sm placeholder:text-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 transition-all"
                 />
                 {searchQuery && (
                   <button
                     type="button"
-                    onClick={() => setSearchQuery('')}
+                    onClick={() => handleSearchChange('')}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 rounded-full cursor-pointer"
                     title="Clear search"
                   >
@@ -514,6 +535,7 @@ const BookAppointment = () => {
               </div>
               <button
                 type="button"
+                onClick={() => setCurrentPage(1)}
                 className="px-4 sm:px-5 py-2.5 rounded-xl text-white font-mono font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 sm:gap-2 shrink-0 transition-colors cursor-pointer shadow-2xs active:scale-[0.98]"
                 style={{ background: PRIMARY }}
                 onMouseEnter={e => e.currentTarget.style.background = PRIMARY_DARK}
@@ -599,7 +621,7 @@ const BookAppointment = () => {
             {(searchQuery.trim() || selectedDepartmentId !== null) && (
               <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
                 <span>
-                  Showing {filteredDoctors.length} {filteredDoctors.length === 1 ? 'physician' : 'physicians'}
+                  Showing {totalMatches} {totalMatches === 1 ? 'physician' : 'physicians'}
                   {searchQuery.trim() && (
                     <> matching &ldquo;<span className="font-semibold text-slate-800">{searchQuery}</span>&rdquo;</>
                   )}
@@ -609,7 +631,7 @@ const BookAppointment = () => {
                 </span>
                 <button
                   type="button"
-                  onClick={() => { setSearchQuery(''); handleSelectDepartment(null); }}
+                  onClick={() => { handleSearchChange(''); handleSelectDepartment(null); }}
                   className="text-teal-700 hover:text-teal-900 font-bold hover:underline cursor-pointer"
                 >
                   Reset Filters
@@ -638,21 +660,32 @@ const BookAppointment = () => {
                     : `No physicians available under ${selectedDepartmentName}.`}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchQuery('');
-                  handleSelectDepartment(null);
-                }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-mono font-bold text-teal-700 bg-teal-50 border border-teal-200 hover:bg-teal-100 transition-colors cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" /> Clear Filters
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => handleSearchChange('')}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-mono font-bold text-teal-700 bg-teal-50 border border-teal-200 hover:bg-teal-100 transition-colors cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" /> Clear Search
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleSearchChange('');
+                    handleSelectDepartment(null);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-mono font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 transition-colors cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5 text-slate-500" /> Reset All Filters
+                </button>
+              </div>
             </div>
           ) : (
             <div className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {filteredDoctors.map((doc) => (
+                {paginatedDoctors.map((doc) => (
                   <div
                     key={doc.id || doc.DoctorId}
                     className="p-4 sm:p-5 rounded-xl border border-slate-200/70 bg-slate-50/40 hover:border-slate-300 transition-all flex flex-col justify-between space-y-4"
@@ -724,25 +757,25 @@ const BookAppointment = () => {
                 ))}
               </div>
 
-              {/* Page buttons using meta.totalPages (Screen Flow Step 3) */}
-              {meta?.totalPages > 1 && (
+              {/* Page buttons using totalPages (Screen Flow Step 3) */}
+              {totalPages > 1 && (
                 <div className="pt-4 border-t border-slate-200/80 flex flex-col sm:flex-row items-center justify-between gap-3">
                   <div className="text-xs font-mono text-slate-500">
-                    Page <span className="font-bold text-slate-800">{currentPage}</span> of <span className="font-bold text-slate-800">{meta.totalPages}</span>
-                    {meta.total > 0 && <span className="ml-1 text-slate-400">({meta.total} total doctors)</span>}
+                    Page <span className="font-bold text-slate-800">{validCurrentPage}</span> of <span className="font-bold text-slate-800">{totalPages}</span>
+                    {totalMatches > 0 && <span className="ml-1 text-slate-400">({totalMatches} total doctors)</span>}
                   </div>
 
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      disabled={currentPage <= 1 || isLoadingDoctors}
-                      onClick={() => handlePageChange(currentPage - 1)}
+                      disabled={validCurrentPage <= 1 || isLoadingDoctors}
+                      onClick={() => handlePageChange(validCurrentPage - 1)}
                       className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-mono font-bold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
                     >
                       Previous
                     </button>
 
-                    {Array.from({ length: meta.totalPages }, (_, i) => i + 1).map((pageNum) => (
+                    {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
                       <button
                         key={pageNum}
                         type="button"
@@ -750,7 +783,7 @@ const BookAppointment = () => {
                         onClick={() => handlePageChange(pageNum)}
                         className="w-8 h-8 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer border"
                         style={
-                          currentPage === pageNum
+                          validCurrentPage === pageNum
                             ? { background: PRIMARY, color: 'white', borderColor: PRIMARY }
                             : { background: 'white', color: '#475569', borderColor: '#e2e8f0' }
                         }
@@ -761,8 +794,8 @@ const BookAppointment = () => {
 
                     <button
                       type="button"
-                      disabled={currentPage >= meta.totalPages || isLoadingDoctors}
-                      onClick={() => handlePageChange(currentPage + 1)}
+                      disabled={validCurrentPage >= totalPages || isLoadingDoctors}
+                      onClick={() => handlePageChange(validCurrentPage + 1)}
                       className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-mono font-bold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
                     >
                       Next
@@ -1203,7 +1236,7 @@ const BookAppointment = () => {
             <div className="p-4 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-1">
               <span className="text-[9.5px] font-mono font-bold text-slate-400 uppercase tracking-wider block">Consultation Fee</span>
               <span className="text-base font-extrabold text-slate-900 block">
-                {selectedDoctor.fee || `₹${selectedDoctor.consultationFee || 300}`}
+                {selectedDoctor.fee || (selectedDoctor.consultationFee ? `₹${selectedDoctor.consultationFee}` : '₹500')}
               </span>
             </div>
 
@@ -1285,7 +1318,7 @@ const BookAppointment = () => {
             {[
               { label: 'Doctor', value: createdBooking.doctorName },
               { label: 'Specialty', value: createdBooking.doctorSpecialty, accent: true },
-              { label: 'Date & Time', value: `${createdBooking.date} at ${createdBooking.time}` },
+              { label: 'Date & Time', value: `${createdBooking.date || selectedDate} at ${createdBooking.time || formatSlotTo12h(selectedSlot)}` },
               { label: 'Location / Mode', value: createdBooking.location },
               { label: 'Consultation Fee', value: createdBooking.fee },
             ].map(({ label, value, accent }) => (

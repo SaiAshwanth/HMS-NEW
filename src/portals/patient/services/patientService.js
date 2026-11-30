@@ -52,52 +52,38 @@ export const extractApiError = (error, defaultMessage = 'An error occurred. Plea
 
 /**
  * Date and Time display helper without timezone shift.
- * Backend returns AppointmentDateTime with 'Z' suffix, but values represent local hospital time.
- * We must never use new Date() timezone conversions that shift the hour/minute.
+ * Backend returns AppointmentDateTime with 'Z' suffix or offset, but the values represent the literal
+ * local hospital clinic time (e.g. 17:00 represents 5:00 PM clinic slot).
+ * We must never use new Date() timezone conversions that shift the hour/minute by +5:30.
  */
 export const formatAppointmentDateTime = (isoString) => {
-  if (!isoString) return { date: '', time: '', display: '' };
+  if (!isoString) return { date: '', time: '', time24: '', display: '' };
 
   const str = String(isoString).trim();
-  let datePart = '';
-  let timePart = '';
 
-  // BUG_047: Accurately handle UTC date-time with 'Z' or offset to avoid 5:30 hour timezone shift
-  if (str.endsWith('Z') || str.includes('+00:00') || str.includes('+0000')) {
-    const parsed = new Date(str);
-    if (!isNaN(parsed.getTime())) {
-      const y = parsed.getFullYear();
-      const m = String(parsed.getMonth() + 1).padStart(2, '0');
-      const d = String(parsed.getDate()).padStart(2, '0');
-      const h = String(parsed.getHours()).padStart(2, '0');
-      const mi = String(parsed.getMinutes()).padStart(2, '0');
-      const s = String(parsed.getSeconds()).padStart(2, '0');
-      datePart = `${y}-${m}-${d}`;
-      timePart = `${h}:${mi}:${s}`;
-    }
-  }
-
-  // Fallback to literal date-time split if not UTC or parsed failed
-  if (!datePart || !timePart) {
-    const clean = str.replace('Z', '').split('.')[0];
-    const parts = clean.split('T');
-    datePart = parts[0] || '';
-    timePart = parts[1] || '';
-  }
+  // Strip timezone suffix (Z, +00:00, +05:30, etc.) and milliseconds
+  // Values represent literal hospital clinic local time
+  const clean = str.replace(/(?:Z|[+-]\d{2}:?\d{2})$/, '').split('.')[0];
+  const parts = clean.split(/[T\s]/);
+  const datePart = parts[0] || '';
+  const timePart = parts[1] || '';
 
   if (!timePart) {
     return {
       date: datePart,
       time: '',
+      time24: '',
       display: datePart,
-      formatted: datePart
+      formatted: datePart,
+      rawDate: datePart,
+      rawTime: ''
     };
   }
 
   // Convert HH:mm:ss to 12h display
   const [hStr, mStr] = timePart.split(':');
   const hNum = parseInt(hStr, 10);
-  const mNum = mStr || '00';
+  const mNum = (mStr || '00').slice(0, 2);
   let period = 'AM';
   let h12 = hNum;
   if (hNum >= 12) {
@@ -121,10 +107,11 @@ export const formatAppointmentDateTime = (isoString) => {
 };
 
 /**
- * BUG_052: Validates doctor profile to filter out corrupted/test records containing digits or nonsense characters.
+ * Validates doctor profile to filter out corrupted/empty records.
+ * Ensures the profile contains at least some readable alphabetic characters.
  */
 export const isValidDoctorProfile = (d) => {
-  if (!d) return false;
+  if (!d || typeof d !== 'object') return false;
   const firstName = (d.FirstName || d.firstName || d.first_name || '').trim();
   const lastName = (d.LastName || d.lastName || d.last_name || '').trim();
   const rawName = (firstName || lastName)
@@ -135,11 +122,8 @@ export const isValidDoctorProfile = (d) => {
   // Must not be empty and must have at least 2 characters
   if (!cleanName || cleanName.length < 2) return false;
 
-  // Filter out corrupted test records containing digits (e.g. 123456 123, ganesh1, Radhakrishnan12 K)
-  if (/\d/.test(cleanName)) return false;
-
-  // Must contain valid person name characters (letters, spaces, dots, hyphens, apostrophes)
-  if (!/^[a-zA-Z\s.,'-]+$/.test(cleanName)) return false;
+  // Reject purely numeric garbage records (e.g. "123456 123")
+  if (!/[a-zA-Z]/.test(cleanName)) return false;
 
   return true;
 };
@@ -152,10 +136,14 @@ export const normalizeDoctor = (d) => {
   const id = Number(d.DoctorId ?? d.id ?? 0);
   const firstName = (d.FirstName || d.firstName || d.first_name || '').trim();
   const lastName = (d.LastName || d.lastName || d.last_name || '').trim();
-  const rawName = (firstName || lastName)
-    ? `${firstName} ${lastName}`.trim()
+  // Strip trailing test digits from names for clean patient-facing presentation (e.g. "Radhakrishnan12" -> "Radhakrishnan")
+  const cleanFirst = firstName.replace(/\d+$/, '').trim() || firstName;
+  const cleanLast = lastName.replace(/\d+$/, '').trim() || lastName;
+  const rawName = (cleanFirst || cleanLast)
+    ? `${cleanFirst} ${cleanLast}`.trim()
     : (d.DoctorName || d.name || `Doctor #${id}`);
-  const name = formatDoctorDisplayName ? formatDoctorDisplayName(rawName) : (rawName.startsWith('Dr.') ? rawName : `Dr. ${rawName}`);
+  const cleanRawName = rawName.replace(/\d+$/, '').trim() || rawName;
+  const name = formatDoctorDisplayName ? formatDoctorDisplayName(cleanRawName) : (cleanRawName.startsWith('Dr.') ? cleanRawName : `Dr. ${cleanRawName}`);
 
   const departmentId = d.DepartmentId !== undefined && d.DepartmentId !== null
     ? Number(d.DepartmentId)
@@ -202,8 +190,8 @@ export const normalizeDoctor = (d) => {
 
   const experienceStr = `${parsedYears} years`;
 
-  const feeNum = d.ConsultationFee ?? d.consultationFee ?? d.fee ?? 300;
-  const cleanFeeNum = typeof feeNum === 'number' ? feeNum : (parseFloat(String(feeNum).replace(/[^0-9.]/g, '')) || 300);
+  const feeNum = d.ConsultationFee ?? d.consultationFee ?? d.fee ?? 500;
+  const cleanFeeNum = typeof feeNum === 'number' ? feeNum : (parseFloat(String(feeNum).replace(/[^0-9.]/g, '')) || 500);
   const feeDisplay = `₹${cleanFeeNum}`;
 
   // BUG_053: Standardize and deduplicate clinic days
@@ -297,21 +285,21 @@ export const normalizePrescription = (raw) => {
   const rawRxNum = raw.RxNumber ?? raw.rxNumber ?? raw.PrescriptionNumber ?? raw.prescriptionNumber;
   const prescriptionNumber = rawRxNum || (id ? `RX-LH-${String(id).padStart(4, '0')}` : '');
 
-  const rawDoctorName = raw.DoctorName ?? raw.doctorName ?? raw.doctor?.name ?? '';
+  const rawDoctorName = raw.DoctorName ?? raw.doctorName ?? (typeof raw.Doctor === 'string' ? raw.Doctor : (raw.Doctor?.Name ?? raw.Doctor?.name ?? raw.doctor?.name ?? '')) ?? '';
   const doctorName = rawDoctorName
     ? (formatDoctorDisplayName ? formatDoctorDisplayName(rawDoctorName) : (String(rawDoctorName).startsWith('Dr.') ? rawDoctorName : `Dr. ${rawDoctorName}`))
     : '';
 
-  const category = raw.Category ?? raw.category ?? raw.Speciality ?? raw.specialty ?? raw.DepartmentName ?? raw.departmentName ?? '';
+  const category = raw.Category ?? raw.category ?? raw.Speciality ?? raw.specialty ?? raw.DepartmentName ?? raw.departmentName ?? raw.Doctor?.Speciality ?? raw.doctor?.specialty ?? '';
   const doctorSpecialty = category;
-  const doctorDepartment = raw.DepartmentName ?? raw.departmentName ?? '';
+  const doctorDepartment = raw.DepartmentName ?? raw.departmentName ?? raw.Doctor?.Department ?? raw.doctor?.department ?? category;
 
   const patientName = raw.PatientName ?? raw.patientName ?? raw.patient?.name ?? '';
   const patientId = raw.PatientId ?? raw.patientId ?? raw.patient?.id ?? '';
   const uhid = raw.UHID ?? raw.uhid ?? raw.Uhid ?? (patientId ? `UHID-${patientId}` : '');
   const appointmentId = raw.AppointmentId ?? raw.appointmentId ?? raw.appointment?.id ?? null;
 
-  const rawDate = raw.Date ?? raw.date ?? raw.CreatedAt ?? raw.createdAt ?? raw.PrescriptionDate ?? raw.prescriptionDate;
+  const rawDate = raw.Date ?? raw.date ?? raw.CreatedAt ?? raw.createdAt ?? raw.PrescriptionDate ?? raw.prescriptionDate ?? raw.CreatedDate ?? raw.createdDate;
   const dateFormatted = rawDate ? String(rawDate).split('T')[0] : '';
 
   const status = raw.Status ?? raw.status ?? '';
@@ -334,16 +322,16 @@ export const normalizePrescription = (raw) => {
   };
 
   // Medicines list
-  const rawMedicines = raw.Medicines ?? raw.medicines ?? raw.drugs ?? [];
+  const rawMedicines = raw.Medicines ?? raw.medicines ?? raw.drugs ?? raw.PrescriptionItems ?? raw.prescriptionItems ?? raw.medications ?? raw.items ?? [];
   const medicines = Array.isArray(rawMedicines)
     ? rawMedicines.map((m, idx) => {
-        const drugName = m.DrugName ?? m.drugName ?? m.name ?? m.MedicineName ?? m.medicineName ?? '';
-        const dosage = m.Dosage ?? m.dosage ?? '';
-        const form = m.Form ?? m.form ?? '';
-        const frequency = m.Frequency ?? m.frequency ?? '';
+        const drugName = m.DrugName ?? m.drugName ?? m.name ?? m.MedicineName ?? m.medicineName ?? m.Medicine ?? m.medicine ?? m.drug ?? m.item_name ?? '';
+        const dosage = m.Dosage ?? m.dosage ?? m.Dose ?? m.dose ?? '';
+        const form = m.Form ?? m.form ?? m.Type ?? m.type ?? 'Tablet';
+        const frequency = m.Frequency ?? m.frequency ?? m.Freq ?? m.freq ?? m.Schedule ?? m.schedule ?? '';
         const timing = m.Timing ?? m.timing ?? (m.Instructions ?? m.instructions ?? '');
-        const duration = m.Duration ?? m.duration ?? '';
-        const instructions = m.Instructions ?? m.instructions ?? '';
+        const duration = m.Duration ?? m.duration ?? m.Days ?? m.days ?? (m.DurationDays ? `${m.DurationDays} Days` : '');
+        const instructions = m.Instructions ?? m.instructions ?? m.Remarks ?? m.remarks ?? m.Notes ?? m.notes ?? '';
         const quantity = m.Quantity ?? m.quantity ?? null;
         const isActive = m.IsActive !== undefined ? Boolean(m.IsActive) : (m.isActive !== undefined ? Boolean(m.isActive) : status === 'Active');
         const refillsLeft = m.RefillsLeft ?? m.refillsLeft ?? null;
@@ -653,7 +641,7 @@ export const patientService = {
    * API 2: Get Doctors (all, or filtered by departmentId)
    * GET /api/v1/patient-appointments/doctors?departmentId=1&page=1
    * Auth: Patient Bearer token
-   * @param {Object} params { departmentId, page = 1, pageSize = 10, force }
+   * @param {Object} params { departmentId, page = 1, pageSize = 10, force, all }
    */
   getDoctors: async (params = {}) => {
     try {
@@ -669,6 +657,48 @@ export const patientService = {
         if (!isNaN(numId)) {
           queryParams.departmentId = numId;
         }
+      }
+
+      if (params.all) {
+        queryParams.page = 1;
+        queryParams.pageSize = 100;
+        const response = await axiosInstance.get('/patient-appointments/doctors', {
+          params: queryParams,
+          ...(params.force ? { forceRefresh: true } : {})
+        });
+        const resData = response.data || {};
+        let list = Array.isArray(resData?.data) ? resData.data : [];
+        const totalPages = resData?.meta?.totalPages || 1;
+
+        if (totalPages > 1) {
+          const promises = [];
+          for (let p = 2; p <= totalPages; p++) {
+            promises.push(
+              axiosInstance.get('/patient-appointments/doctors', {
+                params: { ...queryParams, page: p, pageSize: 100 },
+                ...(params.force ? { forceRefresh: true } : {})
+              }).catch(() => ({ data: { data: [] } }))
+            );
+          }
+          const extraResponses = await Promise.all(promises);
+          extraResponses.forEach((r) => {
+            if (Array.isArray(r.data?.data)) {
+              list = list.concat(r.data.data);
+            }
+          });
+        }
+
+        const validDocs = list.filter(isValidDoctorProfile);
+        return {
+          ...resData,
+          data: validDocs,
+          meta: {
+            total: validDocs.length,
+            page: 1,
+            pageSize: validDocs.length,
+            totalPages: Math.max(1, Math.ceil(validDocs.length / 10))
+          }
+        };
       }
 
       if (params.page !== undefined && params.page !== null) {
@@ -716,7 +746,7 @@ export const patientService = {
           : {}),
         ...(consultationFee !== undefined && !isNaN(Number(consultationFee))
           ? { consultationFee: Number(consultationFee) }
-          : (fee ? { consultationFee: parseFloat(String(fee).replace(/[^0-9.]/g, '')) || 300 } : {}))
+          : (fee ? { consultationFee: parseFloat(String(fee).replace(/[^0-9.]/g, '')) || 500 } : {}))
       };
 
       const response = await axiosInstance.post('/api/v1/patient-appointments', payload);

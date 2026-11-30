@@ -11,8 +11,9 @@ import {
   RefreshCw,
   AlertCircle
 } from 'lucide-react';
-import { useHMS } from '../context/HMSContext.jsx';
+import { useHMS, normalizeDoctorRecord } from '../context/HMSContext.jsx';
 import { superAdminSearchService } from '../../../services/superAdminSearchService.js';
+import { normalizePatientRecord } from '../../../services/superAdminPatientService.js';
 import { formatPersonName, formatDoctorDisplayName } from '../../../utils/format.jsx';
 
 const MAX_PER_GROUP = 5;
@@ -114,14 +115,30 @@ export const GlobalSearch = () => {
 
     // If live API returned data:
     if (liveResults) {
+      const filteredUsers = (liveResults.users?.data || []).filter((u) =>
+        matchesQuery(query, [u.FullName, u.fullName, u.Username, u.username, u.Email, u.email, u.RoleName, u.roleName])
+      );
+      const filteredPatients = (liveResults.patients?.data || []).filter((p) =>
+        matchesQuery(query, [p.FullName, p.fullName, p.FirstName, p.LastName, p.PatientMRN, p.mrn, p.Phone, p.phone, p.Email, p.email, p.Username, p.username])
+      );
+      const filteredDoctors = (liveResults.doctors?.data || []).filter((d) =>
+        matchesQuery(query, [d.DoctorName, d.name, d.FirstName, d.LastName, d.RegistrationNumber, d.doctorCode, d.Specialization, d.specialty, d.Phone, d.phone, d.Email, d.email, d.Username, d.username])
+      );
+      const filteredPharmacists = (liveResults.pharmacists?.data || []).filter((phm) =>
+        matchesQuery(query, [phm.FirstName, phm.LastName, phm.Username, phm.username, phm.Email, phm.email, phm.Phone, phm.phone])
+      );
+      const filteredAppointments = (liveResults.appointments?.data || []).filter((a) =>
+        matchesQuery(query, [a.PatientName, a.patientName, a.DoctorName, a.doctorName, a.TokenNumber, a.tokenNumber, a.AppointmentNumber, a.appointmentNumber, a.Reason, a.reason, a.Status, a.status, a.DepartmentName, a.department])
+      );
+
       const all = [
         {
           key: 'users',
           label: 'Users & Staff Accounts',
           moduleKey: 'users',
           Icon: UserCheck,
-          total: liveResults.users?.meta?.total ?? liveResults.users?.data?.length ?? 0,
-          items: (liveResults.users?.data || []).map((u) => ({
+          total: filteredUsers.length,
+          items: filteredUsers.map((u) => ({
             id: `usr-${u.UserId || u.userId || u.id}`,
             title: (u.FullName || u.fullName) ? formatPersonName(u.FullName || u.fullName) : (u.Username || u.username || 'System User'),
             subtitle: [
@@ -139,57 +156,53 @@ export const GlobalSearch = () => {
           label: 'Patients',
           moduleKey: 'patients',
           Icon: Users,
-          total: liveResults.patients?.meta?.total ?? liveResults.patients?.data?.length ?? 0,
-          items: (liveResults.patients?.data || []).map((p) => ({
-            id: `pat-${p.PatientId || p.patientId || p.id}`,
-            title: formatPersonName(
-              p.FullName ||
-              p.fullName ||
-              (p.FirstName ? `${p.FirstName} ${p.LastName || ''}`.trim() : p.name) ||
-              'Patient'
-            ),
-            subtitle: [
-              p.PatientMRN || p.mrn,
-              p.Phone || p.phone,
-              p.BloodGroup || p.bloodGroup,
-              p.Gender || p.gender,
-            ]
-              .filter(Boolean)
-              .join(' · '),
-            onSelect: () => setSelectedPatientForDetail(p),
-          })),
+          total: filteredPatients.length,
+          items: filteredPatients.map((p) => {
+            const normP = normalizePatientRecord(p);
+            return {
+              id: `pat-${normP.id || normP.PatientId}`,
+              title: formatPersonName(normP.name || normP.fullName || 'Patient'),
+              subtitle: [
+                normP.mrn,
+                normP.phone,
+                normP.bloodGroup,
+                normP.gender,
+              ]
+                .filter(Boolean)
+                .join(' · '),
+              onSelect: () => setSelectedPatientForDetail(normP),
+            };
+          }),
         },
         {
           key: 'doctors',
           label: 'Doctors',
           moduleKey: 'doctors',
           Icon: Stethoscope,
-          total: liveResults.doctors?.meta?.total ?? liveResults.doctors?.data?.length ?? 0,
-          items: (liveResults.doctors?.data || []).map((d) => ({
-            id: `doc-${d.DoctorId || d.doctorId || d.id}`,
-            title: formatDoctorDisplayName(
-              d.DoctorName ||
-              d.name ||
-              `${d.FirstName || ''} ${d.LastName || ''}`.trim() ||
-              'Physician'
-            ),
-            subtitle: [
-              d.RegistrationNumber || d.doctorCode,
-              d.Specialization || d.specialty,
-              d.Phone || d.phone,
-            ]
-              .filter(Boolean)
-              .join(' · '),
-            onSelect: () => setSelectedDoctorForDetail(d),
-          })),
+          total: filteredDoctors.length,
+          items: filteredDoctors.map((d) => {
+            const normD = normalizeDoctorRecord(d);
+            return {
+              id: `doc-${normD.id || normD.DoctorId}`,
+              title: formatDoctorDisplayName(normD.name || 'Physician'),
+              subtitle: [
+                normD.doctorCode,
+                normD.specialty,
+                normD.phone,
+              ]
+                .filter(Boolean)
+                .join(' · '),
+              onSelect: () => setSelectedDoctorForDetail(normD),
+            };
+          }),
         },
         {
           key: 'pharmacists',
           label: 'Pharmacists',
           moduleKey: 'pharmacy',
           Icon: Pill,
-          total: liveResults.pharmacists?.meta?.total ?? liveResults.pharmacists?.data?.length ?? 0,
-          items: (liveResults.pharmacists?.data || []).map((phm) => ({
+          total: filteredPharmacists.length,
+          items: filteredPharmacists.map((phm) => ({
             id: `phm-${phm.PharmacistId || phm.pharmacistId || phm.id}`,
             title:
               formatPersonName(`${phm.FirstName || ''} ${phm.LastName || ''}`.trim()) ||
@@ -211,8 +224,8 @@ export const GlobalSearch = () => {
           label: 'Appointments',
           moduleKey: 'appointments',
           Icon: CalendarClock,
-          total: liveResults.appointments?.meta?.total ?? liveResults.appointments?.data?.length ?? 0,
-          items: (liveResults.appointments?.data || []).map((a) => ({
+          total: filteredAppointments.length,
+          items: filteredAppointments.map((a) => ({
             id: `apt-${a.AppointmentId || a.appointmentId || a.id}`,
             title: `${formatPersonName(a.PatientName || 'Patient')} → ${formatDoctorDisplayName(a.DoctorName || 'Doctor')}`,
             subtitle: [
