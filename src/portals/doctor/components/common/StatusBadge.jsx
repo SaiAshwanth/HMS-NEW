@@ -5,6 +5,18 @@ const STATUS_CONFIGS = {
     bg: 'bg-amber-50 text-amber-800 border-amber-200',
     dot: 'bg-amber-500 animate-pulse',
   },
+  'Scheduled': {
+    bg: 'bg-sky-50 text-sky-800 border-sky-200',
+    dot: 'bg-sky-500',
+  },
+  'Booked': {
+    bg: 'bg-sky-50 text-sky-800 border-sky-200',
+    dot: 'bg-sky-500',
+  },
+  'In Consultation': {
+    bg: 'bg-teal-50 text-teal-800 border-teal-200',
+    dot: 'bg-teal-600 animate-pulse',
+  },
   'In-Room': {
     bg: 'bg-teal-50 text-teal-800 border-teal-200',
     dot: 'bg-teal-600 animate-pulse',
@@ -24,6 +36,10 @@ const STATUS_CONFIGS = {
   'Cancelled': {
     bg: 'bg-rose-50 text-rose-800 border-rose-200',
     dot: 'bg-rose-500',
+  },
+  'NoShow': {
+    bg: 'bg-slate-100 text-slate-700 border-slate-300',
+    dot: 'bg-slate-500',
   },
   'Urgent': {
     bg: 'bg-rose-100 text-rose-900 border-rose-300 font-bold',

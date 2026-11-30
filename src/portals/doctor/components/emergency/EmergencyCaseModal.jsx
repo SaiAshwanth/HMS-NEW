@@ -50,8 +50,10 @@ export const EmergencyCaseModal = () => {
   if (!isEmergencyModalOpen || !activeEmergencyCase) return null;
 
   const isAttended = activeEmergencyCase.status === 'Attended';
-  const waitingPatients = appointments.filter(
-    (a) => a.status === 'Waiting' || a.status === 'In-Room' || a.status === 'Confirmed'
+  const waitingPatients = appointments.filter((a) =>
+    ['Waiting', 'In-Room', 'In Consultation', 'Confirmed', 'Scheduled', 'Booked', 'Rescheduled'].includes(
+      a.status
+    )
   );
 
   const handleAttend = () => {
@@ -394,12 +396,14 @@ export const EmergencyCaseModal = () => {
                           <td className="py-2.5 px-3">
                             <span
                               className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                                apt.status === 'In-Room'
+                                apt.status === 'In Consultation' || apt.status === 'In-Room'
                                   ? 'bg-teal-50 text-teal-800 border-teal-200'
                                   : 'bg-amber-50 text-amber-800 border-amber-200'
                               }`}
                             >
-                              {apt.status === 'In-Room' ? 'In Room' : 'Waiting'}
+                              {apt.status === 'In Consultation' || apt.status === 'In-Room'
+                                ? 'In Consultation'
+                                : apt.status || 'Waiting'}
                             </span>
                           </td>
                           <td className="py-2.5 px-3 text-center">
