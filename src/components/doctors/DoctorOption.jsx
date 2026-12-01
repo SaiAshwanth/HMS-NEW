@@ -13,10 +13,19 @@ export const workingDayList = (days) =>
 const readDoctor = (doc = {}) => {
   const raw = doc.raw || {};
   const pick = (...keys) => keys.map((k) => doc[k] ?? raw[k]).find((v) => v != null && v !== '');
-  const fee = pick('ConsultationFee', 'consultationFee', 'consultation_fee', 'fee');
+  const rawFee =
+    doc.ConsultationFee !== undefined
+      ? doc.ConsultationFee
+      : raw.ConsultationFee !== undefined
+        ? raw.ConsultationFee
+        : pick('consultationFee', 'consultation_fee', 'fee');
+  const fee =
+    rawFee !== null && rawFee !== undefined && String(rawFee).trim() !== '' && !Number.isNaN(Number(rawFee))
+      ? Number(rawFee)
+      : null;
   return {
     name: pick('DoctorName', 'name', 'fullName', 'doctorName') || 'Doctor',
-    fee: fee != null && !Number.isNaN(Number(fee)) ? Number(fee) : null,
+    fee,
     qualification: pick('QualificationDegree', 'qualificationDegree', 'Qualification', 'qualification'),
     experience: pick('YearsOfExperience', 'yearsOfExperience', 'experience'),
     // Specialization was renamed Department in the DB; read either
@@ -56,9 +65,8 @@ export const DoctorOption = ({ doc, isSelected }) => {
             {WEEK.map((w) => (
               <span
                 key={w}
-                className={`text-[9px] font-mono font-bold px-1.5 py-px rounded ${
-                  d.days.includes(w) ? 'bg-teal-100 text-teal-800' : 'bg-slate-100 text-slate-300'
-                }`}
+                className={`text-[9px] font-mono font-bold px-1.5 py-px rounded ${d.days.includes(w) ? 'bg-teal-100 text-teal-800' : 'bg-slate-100 text-slate-300'
+                  }`}
               >
                 {w}
               </span>

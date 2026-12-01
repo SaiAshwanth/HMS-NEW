@@ -579,6 +579,7 @@ export const PatientRegisterModal = () => {
     if (gender === 'Female') backendGender = 'Female';
     else if (gender === 'Other') backendGender = 'Other';
 
+    const validBloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Unknown / Not Tested'];
     const backendBloodGroup = validBloodGroups.includes(bloodGroup) && bloodGroup !== 'Unknown / Not Tested' ? bloodGroup : 'O+';
 
     let backendAdmissionType = 'Outpatient (OPD)';
