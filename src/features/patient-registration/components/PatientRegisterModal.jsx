@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { useUIStore } from '../../../stores/uiStore';
 import { useLandingStore } from '../../../stores/landingStore';
-import axiosInstance from '../../../axios/axios';
+import axiosInstance, { clearInFlightRequests } from '../../../axios/axios';
 import { HOSPITAL_DEPARTMENTS, initialDoctors, initialWardBeds } from '../../../portals/superadmin/data/mockData';
 import { PhoneInput } from '../../../portals/superadmin/components/PhoneInput';
 import { Autocomplete } from '../../../portals/superadmin/components/Autocomplete';
@@ -755,12 +755,18 @@ export const PatientRegisterModal = () => {
     setSubmitError('');
 
     try {
-      // Clear any previous session / token to avoid cross-patient session leakage (BUG_044)
+      // Clear any previous session / token / cached patient state to avoid cross-patient session leakage (BUG_044)
+      clearInFlightRequests();
       sessionStorage.removeItem('authToken');
+      sessionStorage.removeItem('refreshToken');
       sessionStorage.removeItem('authUser');
       sessionStorage.removeItem('patient_profile');
       localStorage.removeItem('token');
       localStorage.removeItem('user');
+      localStorage.removeItem('care_local_booked_appointments');
+      localStorage.removeItem('care_paid_invoices');
+      localStorage.removeItem('care_patient_notifications');
+      localStorage.removeItem('care_patient_read_reminders');
       delete axiosInstance.defaults.headers.common['Authorization'];
 
       // 1. Pure public registration without sending any stale authentication headers (Matches bookAppointmentFromLanding)

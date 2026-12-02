@@ -153,7 +153,7 @@ export const normalizeDoctor = (d) => {
 
   // BUG_025: Calculate actual years of experience from profile data
   let rawYears = d.YearsOfExperience ?? d.yearsOfExperience ?? d.ExperienceYears ?? d.experienceYears ?? d.Experience ?? d.experience ?? d.TotalExperience ?? d.totalExperience;
-  
+
   let parsedYears = 0;
   if (typeof rawYears === 'number' && !isNaN(rawYears) && rawYears > 0) {
     parsedYears = rawYears;
@@ -325,61 +325,61 @@ export const normalizePrescription = (raw) => {
   const rawMedicines = raw.Medicines ?? raw.medicines ?? raw.drugs ?? raw.PrescriptionItems ?? raw.prescriptionItems ?? raw.medications ?? raw.items ?? [];
   const medicines = Array.isArray(rawMedicines)
     ? rawMedicines.map((m, idx) => {
-        const drugName = m.DrugName ?? m.drugName ?? m.name ?? m.MedicineName ?? m.medicineName ?? m.Medicine ?? m.medicine ?? m.drug ?? m.item_name ?? '';
-        const dosage = m.Dosage ?? m.dosage ?? m.Dose ?? m.dose ?? '';
-        const form = m.Form ?? m.form ?? m.Type ?? m.type ?? 'Tablet';
-        const frequency = m.Frequency ?? m.frequency ?? m.Freq ?? m.freq ?? m.Schedule ?? m.schedule ?? '';
-        const timing = m.Timing ?? m.timing ?? (m.Instructions ?? m.instructions ?? '');
-        const duration = m.Duration ?? m.duration ?? m.Days ?? m.days ?? (m.DurationDays ? `${m.DurationDays} Days` : '');
-        const instructions = m.Instructions ?? m.instructions ?? m.Remarks ?? m.remarks ?? m.Notes ?? m.notes ?? '';
-        const quantity = m.Quantity ?? m.quantity ?? null;
-        const isActive = m.IsActive !== undefined ? Boolean(m.IsActive) : (m.isActive !== undefined ? Boolean(m.isActive) : status === 'Active');
-        const refillsLeft = m.RefillsLeft ?? m.refillsLeft ?? null;
+      const drugName = m.DrugName ?? m.drugName ?? m.name ?? m.MedicineName ?? m.medicineName ?? m.Medicine ?? m.medicine ?? m.drug ?? m.item_name ?? '';
+      const dosage = m.Dosage ?? m.dosage ?? m.Dose ?? m.dose ?? '';
+      const form = m.Form ?? m.form ?? m.Type ?? m.type ?? 'Tablet';
+      const frequency = m.Frequency ?? m.frequency ?? m.Freq ?? m.freq ?? m.Schedule ?? m.schedule ?? '';
+      const timing = m.Timing ?? m.timing ?? (m.Instructions ?? m.instructions ?? '');
+      const duration = m.Duration ?? m.duration ?? m.Days ?? m.days ?? (m.DurationDays ? `${m.DurationDays} Days` : '');
+      const instructions = m.Instructions ?? m.instructions ?? m.Remarks ?? m.remarks ?? m.Notes ?? m.notes ?? '';
+      const quantity = m.Quantity ?? m.quantity ?? null;
+      const isActive = m.IsActive !== undefined ? Boolean(m.IsActive) : (m.isActive !== undefined ? Boolean(m.isActive) : status === 'Active');
+      const refillsLeft = m.RefillsLeft ?? m.refillsLeft ?? null;
 
-        return {
-          id: m.MedicineId ?? m.medicineId ?? m.id ?? `med-${id}-${idx}`,
-          drugName,
-          name: drugName,
-          dosage,
-          form,
-          frequency,
-          timing,
-          duration,
-          instructions,
-          quantity,
-          isActive,
-          refillsLeft
-        };
-      })
+      return {
+        id: m.MedicineId ?? m.medicineId ?? m.id ?? `med-${id}-${idx}`,
+        drugName,
+        name: drugName,
+        dosage,
+        form,
+        frequency,
+        timing,
+        duration,
+        instructions,
+        quantity,
+        isActive,
+        refillsLeft
+      };
+    })
     : [];
 
   // Labs list
   const rawLabs = raw.Labs ?? raw.labs ?? raw.orderedLabs ?? [];
   const labs = Array.isArray(rawLabs)
     ? rawLabs.map((l, idx) => {
-        if (typeof l === 'string') {
-          return { id: `lab-${id}-${idx}`, labName: l, priority: '' };
-        }
-        return {
-          id: l.LabId ?? l.labId ?? l.id ?? `lab-${id}-${idx}`,
-          labName: l.LabName ?? l.labName ?? l.name ?? '',
-          priority: l.Priority ?? l.priority ?? ''
-        };
-      })
+      if (typeof l === 'string') {
+        return { id: `lab-${id}-${idx}`, labName: l, priority: '' };
+      }
+      return {
+        id: l.LabId ?? l.labId ?? l.id ?? `lab-${id}-${idx}`,
+        labName: l.LabName ?? l.labName ?? l.name ?? '',
+        priority: l.Priority ?? l.priority ?? ''
+      };
+    })
     : [];
 
   // Diagnoses list
   const rawDiagnoses = raw.Diagnoses ?? raw.diagnoses ?? [];
   const diagnoses = Array.isArray(rawDiagnoses)
     ? rawDiagnoses.map((d, idx) => {
-        if (typeof d === 'string') {
-          return { id: `diag-${id}-${idx}`, diagnosisName: d };
-        }
-        return {
-          id: d.DiagnosisId ?? d.diagnosisId ?? d.id ?? `diag-${id}-${idx}`,
-          diagnosisName: d.DiagnosisName ?? d.diagnosisName ?? d.name ?? diagnosis
-        };
-      })
+      if (typeof d === 'string') {
+        return { id: `diag-${id}-${idx}`, diagnosisName: d };
+      }
+      return {
+        id: d.DiagnosisId ?? d.diagnosisId ?? d.id ?? `diag-${id}-${idx}`,
+        diagnosisName: d.DiagnosisName ?? d.diagnosisName ?? d.name ?? diagnosis
+      };
+    })
     : [];
 
   const doctorAvatar = raw.DoctorAvatar ?? raw.doctorAvatar ?? '';
@@ -796,9 +796,9 @@ export const patientService = {
       const cleanId = String(appointmentId).replace(/^APT-/i, '');
       const payload = typeof rescheduleData === 'object' && rescheduleData !== null
         ? {
-            newAppointmentDateTime: rescheduleData.newAppointmentDateTime || rescheduleData.appointmentDateTime,
-            ...(rescheduleData.slotId ? { slotId: rescheduleData.slotId } : {})
-          }
+          newAppointmentDateTime: rescheduleData.newAppointmentDateTime || rescheduleData.appointmentDateTime,
+          ...(rescheduleData.slotId ? { slotId: rescheduleData.slotId } : {})
+        }
         : { newAppointmentDateTime: rescheduleData };
 
       const response = await axiosInstance.patch(`/api/v1/patient-appointments/${cleanId}/reschedule`, payload);

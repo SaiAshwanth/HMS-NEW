@@ -30,8 +30,9 @@ const BookAppointment = () => {
     hasProfile
   } = usePatient();
 
-  const [step, setStep] = useState(() => selectedDoctorForBooking ? 2 : 1);
-  const [selectedDoctor, setSelectedDoctor] = useState(() => selectedDoctorForBooking || null);
+  const hasPresetDoctor = Boolean(selectedDoctorForBooking && (selectedDoctorForBooking.DoctorId || selectedDoctorForBooking.id));
+  const [step, setStep] = useState(() => (hasPresetDoctor ? 2 : 1));
+  const [selectedDoctor, setSelectedDoctor] = useState(() => (hasPresetDoctor ? selectedDoctorForBooking : null));
   const [selectedDate, setSelectedDate] = useState('');
   const [selectedSlot, setSelectedSlot] = useState('');
   const [liveSlots, setLiveSlots] = useState([]);
@@ -80,15 +81,17 @@ const BookAppointment = () => {
 
   useEffect(() => {
     if (selectedDoctorForBooking) {
-      setSelectedDoctor(selectedDoctorForBooking);
-      setSelectedDate('');
-      setSelectedSlot('');
-      setLiveSlots([]);
-      setNoSlotsMessage('');
       if (selectedDoctorForBooking.initialReason) {
         setReason(selectedDoctorForBooking.initialReason);
       }
-      setStep(2);
+      if (selectedDoctorForBooking.DoctorId || selectedDoctorForBooking.id) {
+        setSelectedDoctor(selectedDoctorForBooking);
+        setSelectedDate('');
+        setSelectedSlot('');
+        setLiveSlots([]);
+        setNoSlotsMessage('');
+        setStep(2);
+      }
     }
   }, [selectedDoctorForBooking]);
 
