@@ -19,17 +19,10 @@ export const AdminReportsView = () => {
     patientsTotal,
     doctors,
     appointmentCounts,
-    billingRecords,
     auditLogs,
-    formatINR,
   } = useAdmin();
 
   const [activeReportTab, setActiveReportTab] = useState('summary');
-
-  const totalBilled = billingRecords.reduce((sum, item) => sum + item.amount, 0);
-  const totalPaid = billingRecords
-    .filter((b) => b.status === 'Paid')
-    .reduce((sum, item) => sum + item.paidAmount, 0);
 
   // Doctors per specialization, from the backend roster
   const specialtyCounts = Object.entries(
@@ -48,8 +41,9 @@ export const AdminReportsView = () => {
         ['Total Registered Patients', patientsTotal],
         ['Total Attending Physicians', doctors.length],
         ['Total OPD Appointments', appointmentCounts.total],
-        ['Total Revenue Billed (INR)', totalBilled],
-        ['Total Collections Settled (INR)', totalPaid],
+        // ponytail: no billing API yet, so revenue isn't exported as a misleading 0
+        ['Total Revenue Billed (INR)', 'API pending'],
+        ['Total Collections Settled (INR)', 'API pending'],
         ['Export Date', new Date().toISOString()],
       ]
         .map((e) => e.join(','))
@@ -138,13 +132,13 @@ export const AdminReportsView = () => {
             </div>
             <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs">
               <div className="text-xs font-semibold text-slate-500">Billed Tariffs</div>
-              <div className="text-2xl font-bold font-mono text-slate-900 mt-1">{formatINR(totalBilled)}</div>
-              <div className="text-[11px] text-slate-400 mt-1">Total revenue generated</div>
+              <div className="text-base font-bold text-amber-600 mt-2">API pending</div>
+              <div className="text-[11px] text-slate-400 mt-1">Available once the billing API exists</div>
             </div>
             <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs">
               <div className="text-xs font-semibold text-slate-500">Collected Revenue</div>
-              <div className="text-2xl font-bold font-mono text-emerald-700 mt-1">{formatINR(totalPaid)}</div>
-              <div className="text-[11px] text-emerald-600 mt-1">Settled cash/card/UPI</div>
+              <div className="text-base font-bold text-amber-600 mt-2">API pending</div>
+              <div className="text-[11px] text-slate-400 mt-1">Available once the billing API exists</div>
             </div>
           </div>
 

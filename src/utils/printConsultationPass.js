@@ -18,10 +18,20 @@ export const generatePassHTML = (data) => {
     doctorName = 'Dr. Arjun Mehra',
     doctorTitle = 'Chief Cardiologist & Chair of Heart Institute',
     doctorSpecialty = 'Cardiology & Cardiac Sciences',
+    consultationFee = null,
     appointmentDate = new Date().toISOString().split('T')[0],
     timeSlot = '10:00 AM',
     venue = 'Outpatient Pavilion • Floor 2 • Suite 204',
   } = data;
+
+  const parsedFee =
+    consultationFee !== null &&
+    consultationFee !== undefined &&
+    String(consultationFee).trim() !== '' &&
+    Number.isFinite(Number(consultationFee)) &&
+    Number(consultationFee) >= 0
+      ? Number(consultationFee)
+      : null;
 
   const formattedGender =
     gender === 'male' ? 'Male' : gender === 'female' ? 'Female' : 'Other';
@@ -370,6 +380,11 @@ export const generatePassHTML = (data) => {
         <div class="doctor-highlight">${doctorName}</div>
         <div class="specialty-highlight">${doctorSpecialty}</div>
         <div style="font-size: 11px; color: #64748b; margin-top: 2px;">${doctorTitle}</div>
+        ${parsedFee !== null ? `
+        <div class="info-row" style="margin-top: 8px; padding-top: 6px; border-top: 1px dashed #e2e8f0;">
+          <span class="info-label">Consultation Fee:</span>
+          <span class="info-value" style="color: #047857; font-family: ui-monospace, monospace;">₹${parsedFee.toLocaleString('en-IN')}</span>
+        </div>` : ''}
 
         <div class="schedule-badge-box">
           <div>

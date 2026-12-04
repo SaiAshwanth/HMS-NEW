@@ -43,9 +43,9 @@ export const Header = () => {
 
             {/* Search, Book Appointment & Register Patient */}
             <div className="flex items-center gap-2 xl:gap-2.5">
-              <button onClick={toggleCommandPalette} onMouseEnter={() => setCursorMode('explore')} onMouseLeave={() => setCursorMode('default')} className="p-1.5 text-slate-600 hover:text-teal-700 hover:bg-slate-100 rounded-full transition-colors cursor-pointer" aria-label="Search">
+              {/* <button onClick={toggleCommandPalette} onMouseEnter={() => setCursorMode('explore')} onMouseLeave={() => setCursorMode('default')} className="p-1.5 text-slate-600 hover:text-teal-700 hover:bg-slate-100 rounded-full transition-colors cursor-pointer" aria-label="Search">
                 <Search className="w-4 h-4" />
-              </button>
+              </button> */}
 
               <button onClick={() => openAppointmentModal()} onMouseEnter={() => setCursorMode('book')} onMouseLeave={() => setCursorMode('default')} className="inline-flex items-center gap-2 px-3.5 xl:px-4 py-2 text-xs font-mono tracking-wider xl:tracking-widest font-semibold text-slate-800 border border-slate-300 rounded-full hover:border-teal-700 hover:text-teal-800 hover:bg-teal-50/50 transition-all cursor-pointer shadow-xs whitespace-nowrap">
                 <span>BOOK APPOINTMENT</span>
@@ -67,17 +67,17 @@ export const Header = () => {
 
           {/* Right Action Controls: Login */}
           <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-            <Link 
-              to="/login" 
+            <Link
+              to="/login"
               className="hidden sm:inline-flex items-center justify-center px-4 py-2 text-xs font-semibold text-white bg-teal-800 hover:bg-teal-900 border border-teal-800 rounded-full transition-all cursor-pointer shadow-xs whitespace-nowrap"
             >
               Login
             </Link>
 
             {/* Mobile Search Trigger */}
-            <button onClick={toggleCommandPalette} className="lg:hidden p-2 text-slate-600 hover:text-teal-700 transition-colors" aria-label="Search">
+            {/* <button onClick={toggleCommandPalette} className="lg:hidden p-2 text-slate-600 hover:text-teal-700 transition-colors" aria-label="Search">
               <Search className="w-4 h-4" />
-            </button>
+            </button> */}
 
             {/* Mobile Menu Trigger */}
             <button onClick={toggleMobileNav} className="lg:hidden p-2 text-slate-700 hover:text-teal-700" aria-label="Open navigation drawer">

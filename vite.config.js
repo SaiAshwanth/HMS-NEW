@@ -9,7 +9,7 @@ export default defineConfig({
         port: 5173,
         proxy: {
             '/api': {
-                target: 'http://10.10.10.142:5000',
+                target: 'https://mwzfftvx-5000.inc1.devtunnels.ms',
                 changeOrigin: true,
                 secure: false,
             },

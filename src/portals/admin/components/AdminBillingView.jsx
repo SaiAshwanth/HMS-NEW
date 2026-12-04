@@ -13,6 +13,10 @@ import {
   ArrowDownToLine,
 } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
+import { ApiPendingNotice } from './ApiPendingNotice';
+
+// ponytail: no billing / invoice API on the backend yet; set to false once it exists and wire the data in AdminContext
+const BILLING_API_PENDING = true;
 
 export const AdminBillingView = () => {
   const { billingRecords, formatINR } = useAdmin();
@@ -56,7 +60,7 @@ export const AdminBillingView = () => {
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900">Hospital Billing & Invoices</h1>
             <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
-              {billingRecords.length} Ledger Invoices
+              {BILLING_API_PENDING ? 'API integration pending' : <>{billingRecords.length} Ledger Invoices</>}
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
@@ -65,6 +69,10 @@ export const AdminBillingView = () => {
         </div>
       </div>
 
+      {BILLING_API_PENDING ? (
+        <ApiPendingNotice title="Billing & Invoices: API Integration Pending">Invoices, collections and outstanding amounts will appear here as soon as the backend provides the billing API.</ApiPendingNotice>
+      ) : (
+      <>
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs">
@@ -185,6 +193,8 @@ export const AdminBillingView = () => {
           </table>
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 };

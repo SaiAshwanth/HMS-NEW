@@ -2,9 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
   Users,
   Search,
-  Filter,
   RefreshCw,
-  Eye,
   Edit2,
   Trash2,
   Lock,
@@ -14,15 +12,12 @@ import {
   XCircle,
   AlertTriangle,
   AlertCircle,
-  Shield,
   ShieldCheck,
   UserCheck,
   UserX,
   Mail,
   User,
   X,
-  ChevronRight,
-  ShieldAlert,
   Download
 } from 'lucide-react';
 import { useAuth } from '../../../features/auth/hooks/useAuth';
@@ -443,6 +438,73 @@ export const UserManagementView = () => {
     }
   };
 
+  const openUserDossierFromRow = (user) => {
+    if (window.getSelection()?.toString()) return;
+    handleOpenDetail(user);
+  };
+
+  const renderUserIdentity = (u, selfUser) => (
+    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+      <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center shrink-0 border border-slate-200 overflow-hidden group-hover:border-teal-500 transition-colors">
+        {u.avatar || u.profileImage ? (
+          <img src={u.avatar || u.profileImage} alt={u.Username} className="w-full h-full object-cover" />
+        ) : (
+          <User className="w-4 h-4 text-slate-500 group-hover:text-teal-600 transition-colors" />
+        )}
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="font-bold text-xs text-slate-900 group-hover:text-teal-700 transition-colors flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
+          <span className="truncate" title={u.Username}>{u.Username}</span>
+          {selfUser && (
+            <span
+              className="text-[10px] bg-teal-100 text-teal-800 font-semibold px-1.5 py-0.5 rounded border border-teal-200 whitespace-nowrap shrink-0"
+              title="Your authenticated Super Admin session"
+            >
+              Current User
+            </span>
+          )}
+        </div>
+        <div className="text-[11px] font-mono text-slate-400 truncate">ID #{u.UserId}</div>
+      </div>
+    </div>
+  );
+
+  const renderRoleBadge = (roleName) => (
+    <span
+      className={`inline-flex items-center text-[11px] font-semibold px-2.5 py-0.5 rounded-md border whitespace-nowrap shrink-0 ${getRoleBadge(
+        roleName
+      )}`}
+    >
+      {roleName}
+    </span>
+  );
+
+  const renderStatusBadge = (isActive) =>
+    isActive ? (
+      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200 whitespace-nowrap">
+        <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+        Active
+      </span>
+    ) : (
+      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-800 bg-rose-50 px-2.5 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">
+        <XCircle className="w-3 h-3 text-rose-600 shrink-0" />
+        Inactive
+      </span>
+    );
+
+  const renderSecurityBadge = (isLocked) =>
+    isLocked ? (
+      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200 whitespace-nowrap">
+        <Lock className="w-3 h-3 text-amber-600 shrink-0" />
+        Locked
+      </span>
+    ) : (
+      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 bg-slate-50 px-2.5 py-0.5 rounded-full border border-slate-200 whitespace-nowrap">
+        <Unlock className="w-3 h-3 text-slate-400 shrink-0" />
+        Unlocked
+      </span>
+    );
+
   const exportUsersCSV = () => {
     const headers = 'UserId,Username,Email,Role,IsActive,IsLocked\n';
     const rows = (Array.isArray(paginatedUsers) ? paginatedUsers : []).map((u) => {
@@ -464,84 +526,86 @@ export const UserManagementView = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6">
       {/* Top Banner Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold text-slate-900">Super Admin User Management</h1>
-            <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 sm:gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-lg sm:text-xl font-bold text-slate-900">Super Admin User Management</h1>
+            <span className="text-[11px] sm:text-xs font-mono font-semibold px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200 whitespace-nowrap">
               Live API · /superadmin/users
             </span>
           </div>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-500 mt-1 leading-relaxed">
             System identities, role governance, account activation, credential reset, and security status across Lunar Hospitals.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
           <button
+            type="button"
             onClick={exportUsersCSV}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors shadow-2xs cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 flex-1 sm:flex-none h-9 px-3.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors shadow-2xs cursor-pointer whitespace-nowrap"
           >
-            <Download className="w-3.5 h-3.5 text-slate-500" />
+            <Download className="w-3.5 h-3.5 text-slate-500 shrink-0" />
             <span>Export CSV</span>
           </button>
           <button
+            type="button"
             onClick={() => fetchUsers(currentPage, pageSize)}
             disabled={loading}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-2 flex-1 sm:flex-none h-9 px-3.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors shadow-2xs cursor-pointer disabled:opacity-50 whitespace-nowrap"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-teal-600' : 'text-slate-500'}`} />
+            <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${loading ? 'animate-spin text-teal-600' : 'text-slate-500'}`} />
             <span>Refresh Users</span>
           </button>
         </div>
       </div>
 
       {/* Metrics Row */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4">
-        <div className="p-3.5 sm:p-4 bg-white rounded-xl border border-slate-200 shadow-2xs">
-          <div className="flex items-center justify-between text-slate-500 text-xs">
-            <span>Total Accounts</span>
-            <Users className="w-4 h-4 text-teal-600" />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="p-3.5 sm:p-4 bg-white rounded-xl border border-slate-200 shadow-2xs flex flex-col justify-between min-w-0">
+          <div className="flex items-center justify-between gap-2 text-slate-500 text-xs">
+            <span className="truncate font-medium">Total Accounts</span>
+            <Users className="w-4 h-4 text-teal-600 shrink-0" />
           </div>
-          <div className="text-xl sm:text-2xl font-bold text-slate-900 mt-1 font-mono">{metrics.total}</div>
+          <div className="text-xl sm:text-2xl font-bold text-slate-900 mt-1.5 font-mono">{metrics.total}</div>
           <div className="text-[10px] sm:text-[11px] text-slate-400 mt-0.5 truncate">Across all system roles</div>
         </div>
 
-        <div className="p-3.5 sm:p-4 bg-white rounded-xl border border-slate-200 shadow-2xs">
-          <div className="flex items-center justify-between text-slate-500 text-xs">
-            <span>Active Users</span>
-            <UserCheck className="w-4 h-4 text-emerald-600" />
+        <div className="p-3.5 sm:p-4 bg-white rounded-xl border border-slate-200 shadow-2xs flex flex-col justify-between min-w-0">
+          <div className="flex items-center justify-between gap-2 text-slate-500 text-xs">
+            <span className="truncate font-medium">Active Users</span>
+            <UserCheck className="w-4 h-4 text-emerald-600 shrink-0" />
           </div>
-          <div className="text-xl sm:text-2xl font-bold text-emerald-700 mt-1 font-mono">{metrics.active}</div>
+          <div className="text-xl sm:text-2xl font-bold text-emerald-700 mt-1.5 font-mono">{metrics.active}</div>
           <div className="text-[10px] sm:text-[11px] text-slate-400 mt-0.5 truncate">Authorized for portal login</div>
         </div>
 
-        <div className="p-3.5 sm:p-4 bg-white rounded-xl border border-slate-200 shadow-2xs">
-          <div className="flex items-center justify-between text-slate-500 text-xs">
-            <span>Deactivated</span>
-            <UserX className="w-4 h-4 text-rose-600" />
+        <div className="p-3.5 sm:p-4 bg-white rounded-xl border border-slate-200 shadow-2xs flex flex-col justify-between min-w-0">
+          <div className="flex items-center justify-between gap-2 text-slate-500 text-xs">
+            <span className="truncate font-medium">Deactivated</span>
+            <UserX className="w-4 h-4 text-rose-600 shrink-0" />
           </div>
-          <div className="text-xl sm:text-2xl font-bold text-rose-700 mt-1 font-mono">{metrics.inactive}</div>
+          <div className="text-xl sm:text-2xl font-bold text-rose-700 mt-1.5 font-mono">{metrics.inactive}</div>
           <div className="text-[10px] sm:text-[11px] text-slate-400 mt-0.5 truncate">Blocked with 403 inactive</div>
         </div>
 
-        <div className="p-3.5 sm:p-4 bg-white rounded-xl border border-slate-200 shadow-2xs">
-          <div className="flex items-center justify-between text-slate-500 text-xs">
-            <span>Locked Accounts</span>
-            <Lock className="w-4 h-4 text-amber-600" />
+        <div className="p-3.5 sm:p-4 bg-white rounded-xl border border-slate-200 shadow-2xs flex flex-col justify-between min-w-0">
+          <div className="flex items-center justify-between gap-2 text-slate-500 text-xs">
+            <span className="truncate font-medium">Locked Accounts</span>
+            <Lock className="w-4 h-4 text-amber-600 shrink-0" />
           </div>
-          <div className="text-xl sm:text-2xl font-bold text-amber-700 mt-1 font-mono">{metrics.locked}</div>
+          <div className="text-xl sm:text-2xl font-bold text-amber-700 mt-1.5 font-mono">{metrics.locked}</div>
           <div className="text-[10px] sm:text-[11px] text-slate-400 mt-0.5 truncate">Security lockout (423)</div>
         </div>
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="p-3.5 sm:p-4 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-3">
-        <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
-          <div className="relative w-full md:max-w-md min-w-0">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+      <div className="p-3.5 sm:p-4 bg-white rounded-xl border border-slate-200 shadow-2xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:flex xl:items-center gap-2.5 sm:gap-3">
+          <div className="relative lg:col-span-3 xl:flex-1 min-w-0">
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input
               type="text"
               value={searchQuery}
@@ -550,14 +614,17 @@ export const UserManagementView = () => {
                 setCurrentPage(1);
               }}
               placeholder="Global search across name, phone, email, username, role..."
-              className="w-full pl-9 pr-8 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+              aria-label="Search users"
+              className="w-full h-9 pl-9 pr-8 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 transition-colors"
             />
             {searchQuery && (
               <button
+                type="button"
                 onClick={() => {
                   setSearchQuery('');
                   setCurrentPage(1);
                 }}
+                aria-label="Clear search"
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
@@ -565,79 +632,87 @@ export const UserManagementView = () => {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
-            {/* Role Filter (Backend Query) */}
-            <div className="flex items-center gap-1.5 flex-1 sm:flex-none">
-              <span className="text-[11px] text-slate-500 font-medium hidden sm:inline">Role:</span>
-              <select
-                value={roleFilter}
-                onChange={(e) => {
-                  setRoleFilter(e.target.value);
-                  setCurrentPage(1);
-                }}
-                className="w-full sm:w-auto px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 cursor-pointer"
-              >
-                <option value="All">All Roles</option>
-                <option value="SuperAdmin">SuperAdmin</option>
-                <option value="Admin">Admin</option>
-                <option value="Doctor">Doctor</option>
-                <option value="Pharmacist">Pharmacist</option>
-                <option value="Patient">Patient</option>
-              </select>
-            </div>
+          {/* Role Filter (Backend Query) */}
+          <label className="flex items-center gap-2 min-w-0 xl:shrink-0">
+            <span className="text-[11px] text-slate-500 font-semibold w-11 sm:w-12 xl:w-auto shrink-0">
+              Role:
+            </span>
+            <select
+              value={roleFilter}
+              onChange={(e) => {
+                setRoleFilter(e.target.value);
+                setCurrentPage(1);
+              }}
+              aria-label="Filter by role"
+              className="flex-1 min-w-0 xl:w-36 h-9 px-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 cursor-pointer transition-colors"
+            >
+              <option value="All">All Roles</option>
+              <option value="SuperAdmin">SuperAdmin</option>
+              <option value="Admin">Admin</option>
+              <option value="Doctor">Doctor</option>
+              <option value="Pharmacist">Pharmacist</option>
+              <option value="Patient">Patient</option>
+            </select>
+          </label>
 
-            {/* Status Filter (Backend Query) */}
-            <div className="flex items-center gap-1.5 flex-1 sm:flex-none">
-              <span className="text-[11px] text-slate-500 font-medium hidden sm:inline">Status:</span>
-              <select
-                value={activeFilter}
-                onChange={(e) => {
-                  setActiveFilter(e.target.value);
-                  setCurrentPage(1);
-                }}
-                className="w-full sm:w-auto px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 cursor-pointer"
-              >
-                <option value="All">All Statuses</option>
-                <option value="true">Active Only</option>
-                <option value="false">Deactivated Only</option>
-              </select>
-            </div>
+          {/* Status Filter (Backend Query) */}
+          <label className="flex items-center gap-2 min-w-0 xl:shrink-0">
+            <span className="text-[11px] text-slate-500 font-semibold w-11 sm:w-12 xl:w-auto shrink-0">
+              Status:
+            </span>
+            <select
+              value={activeFilter}
+              onChange={(e) => {
+                setActiveFilter(e.target.value);
+                setCurrentPage(1);
+              }}
+              aria-label="Filter by status"
+              className="flex-1 min-w-0 xl:w-40 h-9 px-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 cursor-pointer transition-colors"
+            >
+              <option value="All">All Statuses</option>
+              <option value="true">Active Only</option>
+              <option value="false">Deactivated Only</option>
+            </select>
+          </label>
 
-            {/* Lock Filter */}
-            <div className="flex items-center gap-1.5 flex-1 sm:flex-none">
-              <span className="text-[11px] text-slate-500 font-medium hidden sm:inline">Lock:</span>
-              <select
-                value={lockFilter}
-                onChange={(e) => {
-                  setLockFilter(e.target.value);
-                  setCurrentPage(1);
-                }}
-                className="w-full sm:w-auto px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 cursor-pointer"
-              >
-                <option value="All">All Lock States</option>
-                <option value="Unlocked">Unlocked</option>
-                <option value="Locked">Locked</option>
-              </select>
-            </div>
-          </div>
+          {/* Lock Filter */}
+          <label className="flex items-center gap-2 min-w-0 xl:shrink-0">
+            <span className="text-[11px] text-slate-500 font-semibold w-11 sm:w-12 xl:w-auto shrink-0">
+              Lock:
+            </span>
+            <select
+              value={lockFilter}
+              onChange={(e) => {
+                setLockFilter(e.target.value);
+                setCurrentPage(1);
+              }}
+              aria-label="Filter by lock state"
+              className="flex-1 min-w-0 xl:w-36 h-9 px-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 cursor-pointer transition-colors"
+            >
+              <option value="All">All Lock States</option>
+              <option value="Unlocked">Unlocked</option>
+              <option value="Locked">Locked</option>
+            </select>
+          </label>
         </div>
       </div>
 
       {/* Main Table / Data View */}
       {loading ? (
-        <div className="bg-white rounded-xl border border-slate-200 p-12 text-center shadow-2xs">
+        <div className="bg-white rounded-xl border border-slate-200 p-10 sm:p-12 text-center shadow-2xs">
           <RefreshCw className="w-8 h-8 text-teal-600 animate-spin mx-auto mb-3" />
           <h3 className="text-sm font-bold text-slate-800">Loading User Accounts...</h3>
           <p className="text-xs text-slate-500 mt-1">Retrieving verified personnel records from Lunar Hospitals database.</p>
         </div>
       ) : error ? (
-        <div className="bg-white rounded-xl border border-rose-200 p-8 text-center shadow-2xs">
+        <div className="bg-white rounded-xl border border-rose-200 p-6 sm:p-8 text-center shadow-2xs">
           <AlertCircle className="w-8 h-8 text-rose-500 mx-auto mb-2" />
           <h3 className="text-sm font-bold text-slate-900">
             {error.status ? `Failed to Load User Accounts (HTTP ${error.status})` : 'Failed to Load User Accounts'}
           </h3>
           <p className="text-xs text-slate-600 mt-1 max-w-md mx-auto">{error.message}</p>
           <button
+            type="button"
             onClick={() => fetchUsers(currentPage, pageSize)}
             className="mt-4 px-4 py-2 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors cursor-pointer"
           >
@@ -645,7 +720,7 @@ export const UserManagementView = () => {
           </button>
         </div>
       ) : paginatedUsers.length === 0 ? (
-        <div className="bg-white rounded-xl border border-slate-200 p-12 text-center shadow-2xs">
+        <div className="bg-white rounded-xl border border-slate-200 p-10 sm:p-12 text-center shadow-2xs">
           <Users className="w-10 h-10 text-slate-300 mx-auto mb-2" />
           <h3 className="text-sm font-bold text-slate-800">No User Accounts Found</h3>
           <p className="text-xs text-slate-500 mt-1">
@@ -653,13 +728,15 @@ export const UserManagementView = () => {
           </p>
           {(roleFilter !== 'All' || activeFilter !== 'All' || lockFilter !== 'All' || searchQuery) && (
             <button
+              type="button"
               onClick={() => {
                 setRoleFilter('All');
                 setActiveFilter('All');
                 setLockFilter('All');
                 setSearchQuery('');
+                setCurrentPage(1);
               }}
-              className="mt-3 px-3 py-1.5 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 rounded-lg transition-colors"
+              className="mt-3 px-3 py-1.5 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 rounded-lg transition-colors cursor-pointer"
             >
               Reset All Filters
             </button>
@@ -667,16 +744,61 @@ export const UserManagementView = () => {
         </div>
       ) : (
         <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
-          <div className="overflow-x-auto min-w-0">
-            <table className="w-full text-left border-collapse">
+          {/* Mobile & Narrow Tablet Card Layout (< 1024px) */}
+          <div className="lg:hidden divide-y divide-slate-100">
+            {paginatedUsers.map((u) => {
+              if (!u) return null;
+              const selfUser = isSelf(u);
+              return (
+                <div
+                  key={u.UserId}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => openUserDossierFromRow(u)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleOpenDetail(u);
+                    }
+                  }}
+                  title="Click to view User Dossier"
+                  className={`p-3.5 sm:p-4 hover:bg-slate-50/80 transition-colors cursor-pointer group focus:outline-none focus-visible:bg-teal-50/40 ${
+                    selfUser ? 'bg-teal-50/20' : ''
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    {renderUserIdentity(u, selfUser)}
+                    {renderRoleBadge(u.RoleName)}
+                  </div>
+
+                  <div className="mt-2.5 sm:pl-[42px] flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-slate-700 min-w-0 max-w-full">
+                      <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span className="font-mono text-[11px] truncate" title={u.Email}>
+                        {u.Email}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {renderStatusBadge(u.IsActive)}
+                      {renderSecurityBadge(u.IsLocked)}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Desktop Table View (>= 1024px) */}
+          <div className="hidden lg:block overflow-x-auto min-w-0">
+            <table className="w-full table-fixed text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
-                  <th className="py-3.5 px-6 w-[28%] sm:w-[30%]">User / ID</th>
-                  <th className="py-3.5 px-6 w-[24%] sm:w-[22%]">Email</th>
-                  <th className="py-3.5 px-4 w-[14%]">Role</th>
-                  <th className="py-3.5 px-4 w-[12%]">Status</th>
-                  <th className="py-3.5 px-4 w-[10%]">Security</th>
-                  <th className="py-3.5 px-6 text-right w-[12%]">Actions</th>
+                  <th className="py-3.5 px-4 xl:px-5 w-[28%] xl:w-[30%]">User / ID</th>
+                  <th className="py-3.5 px-4 xl:px-5 w-[25%] xl:w-[31%]">Email</th>
+                  <th className="py-3.5 px-3 xl:px-4 w-[16%] xl:w-[14%]">Role</th>
+                  <th className="py-3.5 px-3 xl:px-4 w-[15%] xl:w-[12%]">Status</th>
+                  <th className="py-3.5 px-3 xl:px-4 w-[16%] xl:w-[13%]">Security</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
@@ -684,162 +806,49 @@ export const UserManagementView = () => {
                   if (!u) return null;
                   const selfUser = isSelf(u);
                   return (
-                    <tr key={u.UserId} className={`hover:bg-slate-50/80 transition-colors ${selfUser ? 'bg-teal-50/20' : ''}`}>
+                    <tr
+                      key={u.UserId}
+                      tabIndex={0}
+                      onClick={() => openUserDossierFromRow(u)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleOpenDetail(u);
+                        }
+                      }}
+                      title="Click to view User Dossier"
+                      className={`hover:bg-slate-50/80 transition-colors cursor-pointer group focus:outline-none focus-visible:bg-teal-50/40 ${
+                        selfUser ? 'bg-teal-50/20' : ''
+                      }`}
+                    >
                       {/* Username & ID */}
-                      <td className="py-3.5 px-6">
-                        <div
-                          className="flex items-center gap-2 cursor-pointer group"
-                          onClick={() => handleOpenDetail(u)}
-                          title="Click to view User Dossier"
-                        >
-                          <div className="w-7 h-7 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center shrink-0 border border-slate-200 overflow-hidden group-hover:border-teal-500 transition-colors">
-                            {u.avatar || u.profileImage ? (
-                              <img src={u.avatar || u.profileImage} alt={u.Username} className="w-full h-full object-cover" />
-                            ) : (
-                              <User className="w-3.5 h-3.5 text-slate-500 group-hover:text-teal-600 transition-colors" />
-                            )}
-                          </div>
-                          <div>
-                            <div className="font-bold text-slate-900 group-hover:text-teal-700 transition-colors flex items-center gap-1.5">
-                              <span>{u.Username}</span>
-                              {selfUser && (
-                                <span className="text-[10px] bg-teal-100 text-teal-800 font-semibold px-1.5 py-0.2 rounded border border-teal-200" title="Your authenticated Super Admin session">
-                                  Current User
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[11px] font-mono text-slate-400">ID #{u.UserId}</div>
-                          </div>
-                        </div>
+                      <td className="py-3.5 px-4 xl:px-5 align-middle">
+                        {renderUserIdentity(u, selfUser)}
                       </td>
 
                       {/* Email */}
-                      <td className="py-3.5 px-6">
-                        <div className="flex items-center gap-1.5 text-slate-700">
+                      <td className="py-3.5 px-4 xl:px-5 align-middle">
+                        <div className="flex items-center gap-1.5 text-slate-700 min-w-0">
                           <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span className="font-mono text-[11px] truncate max-w-[220px]">{u.Email}</span>
+                          <span className="font-mono text-[11px] truncate" title={u.Email}>
+                            {u.Email}
+                          </span>
                         </div>
                       </td>
 
                       {/* Role */}
-                      <td className="py-3.5 px-4">
-                        <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-md border ${getRoleBadge(u.RoleName)}`}>
-                          {u.RoleName}
-                        </span>
+                      <td className="py-3.5 px-3 xl:px-4 align-middle">
+                        {renderRoleBadge(u.RoleName)}
                       </td>
 
                       {/* Active Status */}
-                      <td className="py-3.5 px-4">
-                        {u.IsActive ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                            <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                            Active
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-800 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200">
-                            <XCircle className="w-3 h-3 text-rose-600" />
-                            Inactive
-                          </span>
-                        )}
+                      <td className="py-3.5 px-3 xl:px-4 align-middle">
+                        {renderStatusBadge(u.IsActive)}
                       </td>
 
                       {/* Lock Status */}
-                      <td className="py-3.5 px-4">
-                        {u.IsLocked ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
-                            <Lock className="w-3 h-3 text-amber-600" />
-                            Locked
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 bg-slate-50 px-2 py-0.5 rounded-full border border-slate-200">
-                            <Unlock className="w-3 h-3 text-slate-400" />
-                            Unlocked
-                          </span>
-                        )}
-                      </td>
-
-                      {/* Actions Column */}
-                      <td className="py-3.5 px-6 text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          {/* View Detail */}
-                          <button
-                            type="button"
-                            onClick={() => handleOpenDetail(u)}
-                            title="View User Dossier"
-                            className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                          </button>
-
-                          {/* Edit Username/Email */}
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEdit(u)}
-                            title="Edit User Profile"
-                            className="p-1.5 text-teal-600 hover:text-teal-800 hover:bg-teal-50 rounded-md transition-colors cursor-pointer"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
-                          </button>
-
-                          {/* Activate / Deactivate Toggle */}
-                          <button
-                            type="button"
-                            onClick={() => setStatusConfirmUser(u)}
-                            disabled={selfUser}
-                            title={selfUser ? 'Cannot deactivate your own account' : u.IsActive ? 'Deactivate User' : 'Activate User'}
-                            className={`p-1.5 rounded-md transition-colors cursor-pointer ${
-                              selfUser
-                                ? 'text-slate-300 cursor-not-allowed'
-                                : u.IsActive
-                                ? 'text-amber-600 hover:text-amber-800 hover:bg-amber-50'
-                                : 'text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50'
-                            }`}
-                          >
-                            {u.IsActive ? <UserX className="w-3.5 h-3.5" /> : <UserCheck className="w-3.5 h-3.5" />}
-                          </button>
-
-                          {/* Lock / Unlock Toggle */}
-                          <button
-                            type="button"
-                            onClick={() => setLockConfirmUser(u)}
-                            disabled={selfUser}
-                            title={selfUser ? 'Cannot lock your own account' : u.IsLocked ? 'Unlock User' : 'Lock User'}
-                            className={`p-1.5 rounded-md transition-colors cursor-pointer ${
-                              selfUser
-                                ? 'text-slate-300 cursor-not-allowed'
-                                : u.IsLocked
-                                ? 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                                : 'text-amber-600 hover:text-amber-800 hover:bg-amber-50'
-                            }`}
-                          >
-                            {u.IsLocked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-                          </button>
-
-                          {/* Reset Password */}
-                          <button
-                            type="button"
-                            onClick={() => handleOpenPassword(u)}
-                            title="Reset User Password"
-                            className="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-md transition-colors cursor-pointer"
-                          >
-                            <KeyRound className="w-3.5 h-3.5" />
-                          </button>
-
-                          {/* Delete */}
-                          <button
-                            type="button"
-                            onClick={() => setDeleteConfirmUser(u)}
-                            disabled={selfUser}
-                            title={selfUser ? 'Cannot delete your own account' : 'Delete User'}
-                            className={`p-1.5 rounded-md transition-colors cursor-pointer ${
-                              selfUser
-                                ? 'text-slate-300 cursor-not-allowed'
-                                : 'text-rose-500 hover:text-rose-700 hover:bg-rose-50'
-                            }`}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                      <td className="py-3.5 px-3 xl:px-4 align-middle">
+                        {renderSecurityBadge(u.IsLocked)}
                       </td>
                     </tr>
                   );
@@ -897,30 +906,30 @@ export const UserManagementView = () => {
             ) : (
               <div className="space-y-3 text-xs overflow-y-auto flex-1 min-h-0">
                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
-                  <div className="flex justify-between items-center">
-                    <span className="text-slate-500 text-[11px]">System User ID</span>
-                    <span className="font-mono font-bold text-slate-900">#{selectedUserForDetail.UserId}</span>
+                  <div className="flex justify-between items-center gap-3">
+                    <span className="text-slate-500 text-[11px] shrink-0">System User ID</span>
+                    <span className="font-mono font-bold text-slate-900 text-right">#{selectedUserForDetail.UserId}</span>
                   </div>
                   {selectedUserForDetail.FullName && (
-                    <div className="flex justify-between items-center">
-                      <span className="text-slate-500 text-[11px]">Full Name</span>
-                      <span className="font-bold text-slate-900">{formatPersonName(selectedUserForDetail.FullName)}</span>
+                    <div className="flex justify-between items-center gap-3">
+                      <span className="text-slate-500 text-[11px] shrink-0">Full Name</span>
+                      <span className="font-bold text-slate-900 text-right truncate">{formatPersonName(selectedUserForDetail.FullName)}</span>
                     </div>
                   )}
-                  <div className="flex justify-between items-center">
-                    <span className="text-slate-500 text-[11px]">Username</span>
-                    <span className="font-bold text-slate-900 font-mono">@{selectedUserForDetail.Username}</span>
+                  <div className="flex justify-between items-center gap-3">
+                    <span className="text-slate-500 text-[11px] shrink-0">Username</span>
+                    <span className="font-bold text-slate-900 font-mono text-right truncate">@{selectedUserForDetail.Username}</span>
                   </div>
                   {selectedUserForDetail.Phone && (
-                    <div className="flex justify-between items-center">
-                      <span className="text-slate-500 text-[11px]">Phone Number</span>
-                      <span className="font-mono text-slate-800">{selectedUserForDetail.Phone}</span>
+                    <div className="flex justify-between items-center gap-3">
+                      <span className="text-slate-500 text-[11px] shrink-0">Phone Number</span>
+                      <span className="font-mono text-slate-800 text-right">{selectedUserForDetail.Phone}</span>
                     </div>
                   )}
                   {selectedUserForDetail.CreatedAt && (
-                    <div className="flex justify-between items-center">
-                      <span className="text-slate-500 text-[11px]">Registered Date</span>
-                      <span className="font-mono text-slate-600 text-[11px]">
+                    <div className="flex justify-between items-center gap-3">
+                      <span className="text-slate-500 text-[11px] shrink-0">Registered Date</span>
+                      <span className="font-mono text-slate-600 text-[11px] text-right">
                         {(() => {
                           try {
                             const d = new Date(selectedUserForDetail.CreatedAt);
@@ -940,13 +949,13 @@ export const UserManagementView = () => {
                       </span>
                     </div>
                   )}
-                  <div className="flex justify-between items-center">
-                    <span className="text-slate-500 text-[11px]">Registered Email</span>
-                    <span className="font-mono text-slate-700">{selectedUserForDetail.Email}</span>
+                  <div className="flex justify-between items-center gap-3">
+                    <span className="text-slate-500 text-[11px] shrink-0">Registered Email</span>
+                    <span className="font-mono text-slate-700 text-right truncate" title={selectedUserForDetail.Email}>{selectedUserForDetail.Email}</span>
                   </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-slate-500 text-[11px]">Assigned Role</span>
-                    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${getRoleBadge(selectedUserForDetail.RoleName)}`}>
+                  <div className="flex justify-between items-center gap-3">
+                    <span className="text-slate-500 text-[11px] shrink-0">Assigned Role</span>
+                    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded border whitespace-nowrap ${getRoleBadge(selectedUserForDetail.RoleName)}`}>
                       {selectedUserForDetail.RoleName}
                     </span>
                   </div>
