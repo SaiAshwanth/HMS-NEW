@@ -6,12 +6,11 @@ import { BedDouble, HeartPulse, Check, X, Stethoscope, AlertCircle } from 'lucid
 export const WardRoundModal = ({ patient, onClose }) => {
   const { recordWardRoundNote } = useDoctorStore();
 
-  const [roundNote, setRoundNote] = useState(
-    'Patient conscious, oriented, afebrile. Hemodynamically stable. Wound site clean and dry. Tolerating oral intake well.'
-  );
-  const [updatedHr, setUpdatedHr] = useState(patient?.vitals?.hr || '76 bpm');
-  const [updatedBp, setUpdatedBp] = useState(patient?.vitals?.bp || '120/80 mmHg');
-  const [updatedSpo2, setUpdatedSpo2] = useState(patient?.vitals?.spo2 || '98%');
+  // The doctor writes the note and records today's vitals — nothing is pre-filled with made-up values.
+  const [roundNote, setRoundNote] = useState('');
+  const [updatedHr, setUpdatedHr] = useState(patient?.vitals?.hr || '');
+  const [updatedBp, setUpdatedBp] = useState(patient?.vitals?.bp || '');
+  const [updatedSpo2, setUpdatedSpo2] = useState(patient?.vitals?.spo2 || '');
   const [cmoGrade, setCmoGrade] = useState(patient?.vitals?.cmoGrade || 'Stable');
   const [dischargeStatus, setDischargeStatus] = useState('Continue Inpatient Monitoring');
 

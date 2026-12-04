@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
-import { Menu, Search, Bell, HelpCircle, ChevronDown, LogOut, User, Settings, Pill, FileText, RotateCcw, Edit3, Save, AlertCircle } from 'lucide-react';
+import { Menu, Search, Bell, HelpCircle, ChevronDown, LogOut, User, Settings, Pill, FileText, Edit3, Save, AlertCircle } from 'lucide-react';
 import { usePharmacyStore } from '../store/pharmacyStore';
 import { useClickOutside } from '../hooks/useClickOutside';
 import { timeAgo } from '../utils/date';
 import { StatusBadge, Button } from '../components/PharmacyUI';
-import { Modal, ConfirmDialog } from '../components/Overlay';
+import { Modal } from '../components/Overlay';
 import { useToast } from '../components/Toast';
 import { useLiveNotifications } from '../utils/notifications';
 import { pharmacyService } from '../services/pharmacyService';
@@ -25,10 +25,8 @@ export const PharmacyHeader = ({ onOpenMenu }) => {
   // Inventory has its own (server) search under the page title, so the header search is hidden there.
   const hideSearch = useLocation().pathname.startsWith('/portal/pharmacist/inventory');
   const navigate = useNavigate();
-  const prescriptions = usePharmacyStore((s) => s.prescriptions);
   const markAllNotificationsRead = usePharmacyStore((s) => s.markAllNotificationsRead);
   const markNotificationRead = usePharmacyStore((s) => s.markNotificationRead);
-  const resetDemoData = usePharmacyStore((s) => s.resetDemoData);
   const toast = useToast();
   const { user, logout } = useAuth();
   // Real profile (name, phone, shift) from the backend, loaded once when the portal opens.
@@ -47,7 +45,6 @@ export const PharmacyHeader = ({ onOpenMenu }) => {
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [confirmReset, setConfirmReset] = useState(false);
 
   // Edit profile state
   const [isEditing, setIsEditing] = useState(false);
@@ -118,34 +115,32 @@ export const PharmacyHeader = ({ onOpenMenu }) => {
   useClickOutside(notifRef, () => setNotifOpen(false), notifOpen);
   useClickOutside(profileRef, () => setProfileOpen(false), profileOpen);
 
-  // Medicines come from the real Inventory API (debounced; only the latest answer is used).
-  // Prescriptions still come from the store, like the Prescriptions page, until their API exists.
-  const [medHits, setMedHits] = useState({ q: '', rows: [], loading: false });
+  // Medicines and prescriptions come from their APIs (debounced; only the latest answer is used).
+  const [medHits, setMedHits] = useState({ q: '', rows: [], rx: [], loading: false });
   useEffect(() => {
     const q = query.trim();
-    if (!q) { setMedHits({ q: '', rows: [], loading: false }); return undefined; }
+    if (!q) { setMedHits({ q: '', rows: [], rx: [], loading: false }); return undefined; }
     setMedHits((h) => ({ ...h, loading: true }));
     let stale = false;
     const t = setTimeout(() => {
-      pharmacyService.inventory.medicines({ search: q, pageNumber: 1, pageSize: 4 })
-        .then(({ rows }) => { if (!stale) setMedHits({ q, rows: rows.map((r) => ({ id: r.id, name: r.medicine_name })), loading: false }); })
-        .catch(() => { if (!stale) setMedHits({ q, rows: [], loading: false }); });
+      Promise.all([
+        pharmacyService.inventory.medicines({ search: q, pageNumber: 1, pageSize: 4 })
+          .then(({ rows }) => rows.map((r) => ({ id: r.id, name: r.medicine_name }))).catch(() => []),
+        pharmacyService.prescriptions.list({ search: q, pageNumber: 1, pageSize: 4 })
+          .then(({ rows }) => rows.slice(0, 4)).catch(() => []),
+      ]).then(([rows, rx]) => { if (!stale) setMedHits({ q, rows, rx, loading: false }); });
     }, 250);
     return () => { stale = true; clearTimeout(t); };
   }, [query]);
   const results = useMemo(() => {
     if (!query.trim()) return { medicines: [], prescriptions: [] };
-    const q = query.toLowerCase();
-    return {
-      medicines: medHits.rows,
-      prescriptions: prescriptions.filter((p) => p.id.toLowerCase().includes(q) || p.patientName.toLowerCase().includes(q)).slice(0, 4),
-    };
-  }, [query, medHits.rows, prescriptions]);
+    return { medicines: medHits.rows, prescriptions: medHits.rx };
+  }, [query, medHits.rows, medHits.rx]);
 
   // Results in on-screen order, for arrow-key navigation.
   const flatResults = useMemo(() => [
     ...results.medicines.map((m) => ({ key: m.id, to: '/portal/pharmacist/inventory', state: { focusId: m.id } })),
-    ...results.prescriptions.map((p) => ({ key: p.id, to: '/portal/pharmacist/prescriptions', state: { focusId: p.id } })),
+    ...results.prescriptions.map((p) => ({ key: `rx-${p.key}`, to: '/portal/pharmacist/prescriptions', state: { focusId: p.key } })),
   ], [results]);
   const go = (r) => { navigate(r.to, { state: r.state }); setQuery(''); inputRef.current?.blur(); };
   const onSearchKey = (e) => {
@@ -219,7 +214,7 @@ export const PharmacyHeader = ({ onOpenMenu }) => {
                   {results.prescriptions.map((p, j) => {
                     const i = results.medicines.length + j;
                     return (
-                    <button key={p.id} onClick={() => go(flatResults[i])} onMouseEnter={() => setActiveIdx(i)} className={cn('w-full flex items-center gap-2.5 px-4 py-2 text-sm text-left hover:bg-slate-50', activeIdx === i && 'bg-slate-50')}>
+                    <button key={p.key} onClick={() => go(flatResults[i])} onMouseEnter={() => setActiveIdx(i)} className={cn('w-full flex items-center gap-2.5 px-4 py-2 text-sm text-left hover:bg-slate-50', activeIdx === i && 'bg-slate-50')}>
                       <FileText className="w-3.5 h-3.5 text-teal-600 shrink-0" />
                       <span className="text-slate-700">{p.id} — {p.patientName}</span>
                     </button>
@@ -311,14 +306,6 @@ export const PharmacyHeader = ({ onOpenMenu }) => {
             </>
           ) : (
             <>
-              <Button
-                variant="ghost"
-                icon={RotateCcw}
-                onClick={() => setConfirmReset(true)}
-                className="mr-auto text-rose-700 hover:bg-rose-50"
-              >
-                Reset demo data
-              </Button>
               <Button variant="outline" icon={Edit3} onClick={() => setIsEditing(true)}>
                 Edit Profile
               </Button>
@@ -445,15 +432,6 @@ export const PharmacyHeader = ({ onOpenMenu }) => {
           )}
         </div>
       </Modal>
-      <ConfirmDialog
-        open={confirmReset}
-        onClose={() => setConfirmReset(false)}
-        onConfirm={() => { resetDemoData(); setConfirmReset(false); setSettingsOpen(false); toast('Demo data restored.', 'info'); }}
-        title="Reset demo data?"
-        description="All medicines, stock, prescriptions, orders and activity you added or changed in this browser will be replaced with the original demo data."
-        confirmLabel="Reset data"
-        tone="danger"
-      />
     </header>
   );
 };

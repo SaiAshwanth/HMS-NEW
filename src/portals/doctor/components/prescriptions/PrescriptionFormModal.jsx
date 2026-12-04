@@ -28,6 +28,9 @@ import {
   Search,
 } from 'lucide-react';
 
+// Appointment statuses that still have to move to "In Consultation" before a prescription is saved.
+const WAITING_STATUSES = ['Scheduled', 'Booked', 'Rescheduled', 'Confirmed', 'Waiting'];
+
 export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescription }) => {
   const {
     createPrescription,
@@ -37,6 +40,7 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
     activeDoctor,
     prescriptionOptions,
     fetchPrescriptionOptions,
+    updateAppointmentStatus,
   } = useDoctorStore();
 
   const isEdit = Boolean(editPrescription);
@@ -103,11 +107,12 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
   });
 
   const handleSelectQueueAppointment = (apt) => {
-    setPatientId(apt.patientId || apt.id || '');
+    // apt.id is the appointment id, never the patient id.
+    setPatientId(apt.patientId || '');
     setAppointmentId(apt.id || '');
     setPatientName(apt.patientName || '');
     setPatientSearchQuery(apt.patientName || '');
-    setUhid(apt.uhid || `LH-2026-${Math.floor(1000 + Math.random() * 9000)}`);
+    setUhid(apt.uhid || ''); // the real UHID, or empty (the database fills it from the patient record)
     setAge(apt.age || '');
     setGender(apt.gender || '');
     setPhone(apt.phone || '');
@@ -267,7 +272,7 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
     if (apt) {
       setAppointmentId(apt.id || '');
       setPatientName(apt.patientName || '');
-      setUhid(apt.uhid || `LH-2026-${Math.floor(1000 + Math.random() * 9000)}`);
+      setUhid(apt.uhid || ''); // the real UHID, or empty (the database fills it from the patient record)
       setAge(apt.age || '');
       setGender(apt.gender || '');
       setPhone(apt.phone || '+91 98450 12345');
@@ -347,6 +352,14 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
       return;
     }
 
+    // The database saves a prescription only for a registered patient (it needs the patient id).
+    // A name typed by hand has no id, so stop here with a clear message instead of a server error.
+    const regPatId = Number(patientId);
+    if (!isEdit && !(Number.isInteger(regPatId) && regPatId > 0)) {
+      setErrorMessage('Select the patient from the queue. A walk-in patient must be registered first.');
+      return;
+    }
+
     setErrorMessage('');
     setAllergyAlert(null);
     setIsSubmitting(true);
@@ -423,6 +436,14 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
         if (overrideAllergy) {
           keyToSend = generateIdempotencyKey();
           setIdempotencyKey(keyToSend);
+        }
+        // Same as the Consultation page: writing a prescription starts the consultation.
+        // The database saves a prescription only for an appointment that is In Consultation or Completed.
+        if (hasNumericAptId) {
+          const apt = appointments.find((a) => String(a.appointmentId ?? a.id) === String(numericAptId));
+          if (apt && WAITING_STATUSES.includes(apt.status)) {
+            await updateAppointmentStatus(numericAptId, 'In Consultation');
+          }
         }
         await createPrescription(payload, keyToSend);
       }

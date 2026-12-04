@@ -127,6 +127,27 @@ export const RxQuickAdd = ({ medicines = [], onChange, category = 'Cardiology', 
     setIsSearching(true);
     setSearchError('');
     try {
+      // The whole formulary in one call (GET /doctor-prescriptions/medicines with no q).
+      // Until the backend/SP accept a blank search this fails or comes back empty, and the
+      // list falls back to the old seed-term searches below (which can miss medicines).
+      const all = await searchMedicines('', 500, {
+        browse: true,
+        ...(forceInStock ? { inStockOnly: true } : {}),
+        throwOnError: true,
+        signal,
+      }).catch((err) => {
+        if (isAbortError(err)) throw err;
+        return [];
+      });
+      if (reqId !== requestIdRef.current) return [];
+      // Use it only when it carries real stock; a list without stock figures would show "Stock: 0" for everything.
+      if (all.length > 0 && all.every((m) => m.stockKnown)) {
+        const sorted = [...all].sort((a, b) => String(a.drugName || '').localeCompare(String(b.drugName || '')));
+        setBrowseResults(sorted);
+        setHasSearched(true);
+        return sorted;
+      }
+
       const settled = await Promise.allSettled(
         BROWSE_SEED_TERMS.map((term) =>
           searchMedicines(term, 50, {

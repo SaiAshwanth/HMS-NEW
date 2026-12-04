@@ -974,13 +974,14 @@ export const prescriptionService = {
    * 10. GET /doctor-prescriptions/medicines?q=para&limit=20&category=&inStockOnly=true
    * For the drug-name autocomplete. Returns database medicines with real MedicineId.
    */
+  // options.browse = the whole active formulary (no search text, up to 500, alphabetical).
   searchMedicines: async (query = '', limit = 15, options = {}) => {
     const q = String(query || '').trim();
-    if (!q || q.length < 2) return [];
+    if (!options?.browse && q.length < 2) return [];
     try {
       const params = {
-        q,
-        limit: Math.min(Math.max(Number(limit) || 15, 1), 50),
+        ...(q ? { q } : {}),
+        limit: Math.min(Math.max(Number(limit) || 15, 1), options?.browse ? 500 : 50),
       };
       if (options?.category) params.category = options.category;
       if (options?.inStockOnly) params.inStockOnly = true;
@@ -1021,6 +1022,8 @@ export const prescriptionService = {
               unit: item.Unit ?? item.unit ?? '',
               categoryName: item.CategoryName ?? item.categoryName ?? '',
               availableStock: Number(item.AvailableStock ?? item.availableStock ?? 0),
+              // false when the API sent no stock figure at all (then "0" would be a guess)
+              stockKnown: (item.AvailableStock ?? item.availableStock) != null,
               isActive: item.IsActive !== undefined ? Boolean(item.IsActive) : true,
             };
           })

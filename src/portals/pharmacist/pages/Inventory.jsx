@@ -82,7 +82,7 @@ export const toMedicineDetail = (d) => ({
 // "Low Stock" = the server's Low Stock + Critical rows (sp_GetMedicines still splits them).
 // Deduped by id in case the server's Low Stock filter already includes Critical.
 // ponytail: loads both lists in full (small); drop once the SP returns only Low Stock.
-const fetchLowStock = (params) =>
+export const fetchLowStock = (params) =>
   Promise.all(['Low Stock', 'Critical'].map((s) => invApi.medicines({ ...params, status: s, pageNumber: 1, pageSize: 0 })))
     .then((parts) => {
       const seen = new Set();

@@ -253,7 +253,7 @@ export const normalizeDoctorAppointment = (apt) => {
     apt.uhid ??
     apt.PatientUHID ??
     apt.patientUhid ??
-    (patientId ? `PAT-${patientId}` : 'PAT-0001');
+    ''; // never invent one — the database fills the UHID from the patient record
 
   // Status mapping (aligns with backend: Scheduled, Booked, In Consultation, Completed, Cancelled, NoShow, Rescheduled)
   const rawStatus = String(apt.Status ?? apt.status ?? 'Scheduled').trim();
@@ -289,7 +289,7 @@ export const normalizeDoctorAppointment = (apt) => {
     apt.Purpose ??
     apt.purpose ??
     apt.notes ??
-    'General Clinical Consultation';
+    ''; // empty unless the appointment has a reason (it pre-fills the prescription)
 
   const tokenNumber =
     apt.TokenNumber ??
@@ -301,14 +301,15 @@ export const normalizeDoctorAppointment = (apt) => {
   // Vitals
   const rawVitals = apt.Vitals ?? apt.vitals ?? {};
   const vitals = {
-    bp: rawVitals.bp || rawVitals.bloodPressure || apt.BloodPressure || apt.bp || '120/80 mmHg',
-    pulse: rawVitals.pulse || (apt.Pulse ? `${apt.Pulse} bpm` : '72 bpm'),
-    spo2: rawVitals.spo2 || (apt.Spo2 ? `${apt.Spo2}%` : '98%'),
-    temp: rawVitals.temp || (apt.Temperature ? `${apt.Temperature} °F` : '98.6 °F'),
-    weight: rawVitals.weight || (apt.Weight ? `${apt.Weight} kg` : '70 kg'),
-    height: rawVitals.height || (apt.Height ? `${apt.Height} cm` : '170 cm'),
-    bmi: rawVitals.bmi || apt.Bmi || '24.2',
-    rbs: rawVitals.rbs || (apt.Rbs ? `${apt.Rbs} mg/dL` : '110 mg/dL'),
+    // Only vitals actually recorded for this appointment — a missing one stays empty, never a made-up value.
+    bp: rawVitals.bp || rawVitals.bloodPressure || apt.BloodPressure || apt.bp || '',
+    pulse: rawVitals.pulse || (apt.Pulse ? `${apt.Pulse} bpm` : ''),
+    spo2: rawVitals.spo2 || (apt.Spo2 ? `${apt.Spo2}%` : ''),
+    temp: rawVitals.temp || (apt.Temperature ? `${apt.Temperature} °F` : ''),
+    weight: rawVitals.weight || (apt.Weight ? `${apt.Weight} kg` : ''),
+    height: rawVitals.height || (apt.Height ? `${apt.Height} cm` : ''),
+    bmi: rawVitals.bmi || apt.Bmi || '',
+    rbs: rawVitals.rbs || (apt.Rbs ? `${apt.Rbs} mg/dL` : ''),
   };
 
   // Checkup / Medical Documents attached to appointment
@@ -322,9 +323,10 @@ export const normalizeDoctorAppointment = (apt) => {
     patientId: String(patientId),
     patientName,
     uhid,
-    age: Number(apt.Age ?? apt.age ?? 35),
-    gender: apt.Gender ?? apt.gender ?? 'Male',
-    bloodGroup: apt.BloodGroup ?? apt.bloodGroup ?? 'B+',
+    // Real patient details only; missing ones stay empty instead of a made-up value.
+    age: (apt.Age ?? apt.age) != null && (apt.Age ?? apt.age) !== '' ? Number(apt.Age ?? apt.age) : null,
+    gender: apt.Gender ?? apt.gender ?? '',
+    bloodGroup: apt.BloodGroup ?? apt.bloodGroup ?? '',
     phone: apt.Phone ?? apt.phone ?? '',
     email: apt.Email ?? apt.email ?? '',
     appointmentDate: isoDate || appointmentDate,

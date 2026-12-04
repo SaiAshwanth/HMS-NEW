@@ -18,20 +18,6 @@ export function getLatestPurchasePrice(medicine) {
   return (mv ? medicine.batches.find((b) => b.batchNumber === mv.batch) : medicine.batches[0])?.purchasePrice || 0;
 }
 
-// Quantity still to arrive on open purchase orders, and which orders. Shared by Inventory and
-// Purchase Orders so both show the same number. Matched by name: sample orders carry no medicine id.
-const OPEN_PO_STATUSES = ['Draft', 'Pending Approval', 'Approved', 'Ordered', 'Partially Received'];
-export function getOnOrder(medicine, purchaseOrders) {
-  let qty = 0;
-  const ids = [];
-  purchaseOrders.forEach((po) => {
-    if (!OPEN_PO_STATUSES.includes(po.status)) return;
-    const due = po.items.filter((i) => i.medicineName === medicine.name).reduce((sum, i) => sum + Math.max(0, i.quantity - (i.receivedQty || 0)), 0);
-    if (due > 0) { qty += due; ids.push(po.id); }
-  });
-  return { qty, ids };
-}
-
 export function getTotalStock(medicine) {
   return medicine.batches.reduce((sum, b) => sum + (getBatchStatus(b) === 'Expired' ? 0 : b.quantity), 0);
 }
@@ -55,14 +41,6 @@ export function getMedicineStatus(medicine) {
 
 export function formatCurrency(amount) {
   return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(amount || 0);
-}
-
-export function getInventoryBreakdown(medicines) {
-  const counts = { 'In Stock': 0, 'Low Stock': 0, 'Out of Stock': 0, 'Expiring Soon': 0, Expired: 0 };
-  medicines.forEach((m) => {
-    counts[getMedicineStatus(m)] = (counts[getMedicineStatus(m)] || 0) + 1;
-  });
-  return counts;
 }
 
 // ---- Prescription & dispensing activity (shared by Dashboard and Reports) ----

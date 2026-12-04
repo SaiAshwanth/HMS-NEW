@@ -1,13 +1,11 @@
 // Data-access layer for the pharmacist portal.
-// - get*() functions: demo data for the screens not yet on the API (used by pharmacyStore).
+// - get*() functions: demo data for Reports, Audit and the Dashboard chart / Recent activity
+//   (used by pharmacyStore) until their APIs exist.
 // - profile, inventory, purchaseOrders, expiry: the real backend APIs.
 import { medicines } from '../data/medicines';
 import { prescriptions } from '../data/prescriptions';
-import { suppliers } from '../data/suppliers';
-import { purchaseOrders } from '../data/purchaseOrders';
 import { pharmacyActivity } from '../data/pharmacyActivity';
 import { patients } from '../data/patients';
-import { returns } from '../data/returns';
 import axiosInstance from '../../../axios/axios';
 
 // Pharmacy APIs (inventory + profile) use the SAME backend as login (axios.js baseURL): the token's user id
@@ -31,16 +29,92 @@ export const apiErrorMessage = (error, fallback = 'Something went wrong. Please 
   return fallback;
 };
 
+// ---- Prescription field mapping --------------------------------------------
+// The API passes the stored-procedure columns through unchanged and their names are not confirmed
+// yet, so each field reads the expected name first and then the alternatives from the API document.
+const pick = (row, ...keys) => {
+  for (const k of keys) if (row?.[k] !== undefined && row[k] !== null) return row[k];
+  return undefined;
+};
+const day = (iso) => (iso ? String(iso).slice(0, 10) : null);
+
+// One prescription (list row or detail header) -> the fields the pages render.
+// key = database id (API calls and URLs); id = Rx number (shown on screen).
+const toRx = (r) => {
+  const key = pick(r, 'PrescriptionId', 'prescriptionId');
+  return {
+    key: key != null ? String(key) : '',
+    id: pick(r, 'RxNumber', 'rxNumber') || String(key ?? ''),
+    date: pick(r, 'PrescriptionDate', 'PrescribedOn', 'prescriptionDate', 'prescribedOn'),
+    patientKey: pick(r, 'PatientId', 'patientId'),
+    patientId: pick(r, 'PatientCode', 'UHID', 'patientCode', 'uhid') ?? pick(r, 'PatientId', 'patientId'),
+    patientName: pick(r, 'PatientName', 'patientName') || '',
+    doctorName: pick(r, 'DoctorName', 'doctorName') || '',
+    department: pick(r, 'DepartmentName', 'Department', 'departmentName', 'department') || '',
+    priority: pick(r, 'Priority', 'priority') || 'Normal',
+    status: pick(r, 'Status', 'status') || 'New',
+    itemCount: Number(pick(r, 'ItemCount', 'MedicineCount', 'itemCount', 'medicineCount') ?? 0),
+    firstMedicine: pick(r, 'FirstMedicineName', 'firstMedicineName') || '',
+    allergyWarning: pick(r, 'AllergyWarning', 'allergyWarning') || '',
+    diagnosis: pick(r, 'Diagnosis', 'diagnosis') || '',
+    notes: pick(r, 'Notes', 'DoctorNotes', 'notes') || '',
+  };
+};
+
+const toBatch = (b) => ({
+  batchId: pick(b, 'BatchId', 'batchId'),
+  medicineId: pick(b, 'MedicineId', 'medicineId'),
+  batchNumber: pick(b, 'BatchNumber', 'batchNumber') || '',
+  expiryDate: day(pick(b, 'ExpiryDate', 'expiryDate')),
+  quantity: Number(pick(b, 'Quantity', 'QuantityAvailable', 'quantity') ?? 0),
+});
+
+// GET /pharmacy-prescriptions/:id -> header + medicine lines, each with the batches it can be dispensed from.
+const toRxDetail = (d) => {
+  const header = d.header || d;
+  const flat = (d.batches || []).map(toBatch);
+  const medicines = (d.medicines || []).map((m) => {
+    const medicineId = pick(m, 'MedicineId', 'medicineId') ?? null;
+    const rule = String(pick(m, 'DispensingRule', 'dispensingRule') ?? '').toLowerCase();
+    const packOnly = rule === 'pack' || pick(m, 'IsPackOnly', 'isPackOnly') === true || pick(m, 'IsPackOnly', 'isPackOnly') === 1;
+    return {
+      detailId: pick(m, 'PrescriptionDetailId', 'prescriptionDetailId'),
+      medicineId,
+      name: pick(m, 'MedicineName', 'medicineName') || '',
+      dosage: pick(m, 'Dosage', 'dosage') || '',
+      frequency: pick(m, 'Frequency', 'frequency') || '',
+      duration: pick(m, 'Duration', 'duration') || '',
+      instructions: pick(m, 'Instructions', 'instructions') || '',
+      quantity: Number(pick(m, 'Quantity', 'PrescribedQty', 'PrescribedQuantity', 'prescribedQty') ?? 0),
+      dispensed: Number(pick(m, 'DispensedQty', 'dispensedQty') ?? 0),
+      unit: pick(m, 'Unit', 'unit') || '',
+      unitPrice: Number(pick(m, 'SellingPrice', 'UnitPrice', 'unitPrice') ?? 0),
+      packSize: Number(pick(m, 'PackSize', 'packSize') ?? 0) || null,
+      dispensingRule: packOnly ? 'Pack' : 'Unit',
+      reorderLevel: Number(pick(m, 'ReorderLevel', 'reorderLevel') ?? 0),
+      expiredStock: Number(pick(m, 'ExpiredStock', 'expiredStock') ?? 0),
+      batches: m.batches ? m.batches.map(toBatch) : flat.filter((b) => medicineId != null && String(b.medicineId) === String(medicineId)),
+    };
+  });
+  const allergies = pick(header, 'PatientAllergies', 'patientAllergies');
+  return {
+    ...toRx(header),
+    phone: pick(header, 'Phone', 'phone') || '',
+    age: pick(header, 'Age', 'age'),
+    gender: pick(header, 'Gender', 'gender') || '',
+    allergies: allergies ? String(allergies).split(/\s*,\s*/).filter(Boolean) : [],
+    itemCount: medicines.length,
+    medicines,
+  };
+};
+
 const clone = (value) => (typeof structuredClone === 'function' ? structuredClone(value) : JSON.parse(JSON.stringify(value)));
 
 export const pharmacyService = {
   getMedicines: () => clone(medicines),
   getPrescriptions: () => clone(prescriptions),
-  getSuppliers: () => clone(suppliers),
-  getPurchaseOrders: () => clone(purchaseOrders),
   getActivity: () => clone(pharmacyActivity),
   getPatients: () => clone(patients),
-  getReturns: () => clone(returns),
 
   // ---- Real backend --------------------------------------------------------
   // The logged-in pharmacist's own profile: GET /pharmacist-profile, PUT /pharmacist-profile
@@ -126,6 +200,42 @@ export const pharmacyService = {
     list: (params = {}) => api({ url: '/pharmacy-stock-alerts', params: clean(params) }).then((j) => ({ rows: j.data || [], meta: j.meta || {} })),
     // { alertType, medicineId } or { alertType: 'PURCHASE_ORDER', purchaseOrderId }, reviewed: true = Mark Reviewed, false = Undo.
     setReview: (body) => api({ method: 'put', url: '/pharmacy-stock-alerts/review', data: body }),
+  },
+
+  // ---- Prescriptions + Dispensing (/pharmacy-prescriptions/...) -------------
+  // Rows are mapped to the fields the Prescriptions and Dispensing pages render (see toRx / toRxDetail).
+  prescriptions: {
+    // params: search, status, priority, doctorId, departmentId, dateRange, queueOnly, pageNumber, pageSize (0 = all rows)
+    // Only real prescriptions (with a PrescriptionId) are listed — e.g. a count row merged into `data` is skipped.
+    list: (params = {}) => api({ url: '/pharmacy-prescriptions', params: clean(params) }).then((j) => {
+      const rows = (j.data || []).filter((r) => pick(r, 'PrescriptionId', 'prescriptionId') != null).map(toRx);
+      return { rows, total: j.meta?.totalRows ?? rows.length };
+    }),
+    filters: () => api({ url: '/pharmacy-prescriptions/filters' }).then((j) => ({
+      doctors: (j.data?.doctors || []).map((d) => ({ id: String(pick(d, 'DoctorId', 'doctorId')), name: pick(d, 'DoctorName', 'doctorName') || '' })),
+      departments: (j.data?.departments || []).map((d) => ({ id: String(pick(d, 'DepartmentId', 'departmentId')), name: pick(d, 'DepartmentName', 'departmentName') || '' })),
+    })),
+    summary: () => api({ url: '/pharmacy-prescriptions/summary' }).then((j) => (Array.isArray(j.data) ? j.data[0] : j.data) || {}),
+    get: (id) => api({ url: `/pharmacy-prescriptions/${id}` }).then((j) => toRxDetail(j.data || {})),
+    // Cancelled needs a reason.
+    setStatus: (id, status, reason) => api({ method: 'patch', url: `/pharmacy-prescriptions/${id}/status`, data: reason ? { status, reason } : { status } }),
+    setPriority: (id, priority) => api({ method: 'patch', url: `/pharmacy-prescriptions/${id}/priority`, data: { priority } }),
+    // items: [{ prescriptionDetailId, batchId, quantity }] — quantity always in units (packs x pack size).
+    dispense: (id, items, allowOverPrescribed = false) =>
+      api({ method: 'post', url: `/pharmacy-prescriptions/${id}/dispense`, data: { items, allowOverPrescribed } }).then((j) => {
+        const d = j.data || {};
+        return {
+          message: j.message || d.message,
+          status: pick(d, 'NewStatus', 'newStatus'),
+          receipt: (d.receipt || []).map((r) => ({
+            name: pick(r, 'MedicineName', 'medicineName') || '',
+            qty: Number(pick(r, 'Quantity', 'quantity') ?? 0),
+            batch: pick(r, 'BatchNumber', 'batchNumber') || '—',
+            expiry: day(pick(r, 'ExpiryDate', 'expiryDate')),
+            unitPrice: Number(pick(r, 'UnitPrice', 'unitPrice') ?? 0),
+          })),
+        };
+      }),
   },
 
   // ---- Expiry Tracking (/pharmacy-expiry/...) --------------------------------

@@ -188,7 +188,7 @@ export const PrescriptionPreviewModal = ({ prescription, onClose, onSubmit }) =>
                   </span>
                   {prescription.age && (
                     <span className="text-[10px] text-slate-500 font-medium">
-                      {prescription.age} Y / {prescription.gender || 'Male'}
+                      {prescription.age} Y{prescription.gender ? ` / ${prescription.gender}` : ''}
                     </span>
                   )}
                 </div>
