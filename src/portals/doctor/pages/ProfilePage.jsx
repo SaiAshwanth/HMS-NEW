@@ -820,9 +820,9 @@ export const ProfilePage = () => {
               </div>
               <div className="p-3 bg-slate-50 border-t border-slate-100 text-center">
                 <div className="text-[10px] font-mono text-slate-400 uppercase tracking-wider">Doctor Identity</div>
-                <div className="font-mono text-xs font-bold text-slate-800">
+                {/* <div className="font-mono text-xs font-bold text-slate-800">
                   Doctor ID #{activeDoctor?.DoctorId || activeDoctor?.id || '—'}
-                </div>
+                </div> */}
                 {activeDoctor?.UserId && (
                   <div className="text-[10px] font-mono text-slate-500">
                     User Account #{activeDoctor.UserId}
@@ -995,29 +995,37 @@ export const ProfilePage = () => {
         )}
       </motion.div>
 
-      {/* Planned Leaves & Emergency Cover */}
-      <div className="w-full">
+      {/* Planned Leaves & Emergency Cover (Inactive) */}
+      <div className="w-full opacity-60 select-none">
         <motion.div
           initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, ease: 'easeOut' }}
+          aria-disabled="true"
           className="bg-white rounded-3xl p-6 sm:p-7 border border-gray-100 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col justify-between space-y-4 relative overflow-hidden"
         >
           <div className="relative z-10">
-            <div className="flex items-center gap-3 mb-3">
-              <div className="w-10 h-10 rounded-full bg-amber-50/80 border border-amber-100 flex items-center justify-center text-amber-600 shrink-0 shadow-2xs">
-                <Calendar className="w-5 h-5" />
+            <div className="flex items-center justify-between gap-3 mb-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0 shadow-2xs">
+                  <Calendar className="w-5 h-5" />
+                </div>
+                <h3 className="text-base font-extrabold text-slate-500 tracking-tight leading-snug">
+                  Planned Leaves &amp; Emergency Cover
+                </h3>
               </div>
-              <h3 className="text-base font-extrabold text-gray-900 tracking-tight leading-snug">
-                Planned Leaves &amp; Emergency Cover
-              </h3>
+              <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200">
+                Inactive
+              </span>
             </div>
 
             <div className="mb-3">
               <button
                 type="button"
-                onClick={() => setIsLeaveModalOpen(true)}
-                className="px-4 py-1.5 bg-amber-50/60 hover:bg-amber-100/70 text-amber-900 text-xs font-bold rounded-full border border-amber-200/90 inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+                disabled
+                aria-disabled="true"
+                title="Planned Leaves & Emergency Cover is currently inactive"
+                className="px-4 py-1.5 bg-slate-100 text-slate-400 text-xs font-bold rounded-full border border-slate-200 inline-flex items-center gap-1.5 cursor-not-allowed shadow-2xs"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add Planned Leave</span>
@@ -1026,36 +1034,34 @@ export const ProfilePage = () => {
 
             <div className="border-t border-gray-100/80 pt-3">
               {(!availability?.plannedLeaves || availability.plannedLeaves.length === 0) ? (
-                <div className="p-4 text-center text-xs text-gray-400 italic bg-amber-50/20 rounded-2xl border border-dashed border-amber-200/50">
-                  No planned leaves scheduled. Click "+ Add Planned Leave" to schedule.
+                <div className="p-4 text-center text-xs text-gray-400 italic bg-slate-50/40 rounded-2xl border border-dashed border-slate-200">
+                  No planned leaves scheduled.
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {availability.plannedLeaves.map((leave) => (
                     <div
                       key={leave.id}
-                      className="p-3.5 bg-amber-50/35 hover:bg-amber-50/65 rounded-2xl border border-amber-200/80 flex items-center justify-between text-xs gap-3 transition-all shadow-2xs"
+                      className="p-3.5 bg-slate-50/60 rounded-2xl border border-slate-200/80 flex items-center justify-between text-xs gap-3 shadow-2xs"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 mb-1">
-                          <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
-                          <p className="font-bold text-gray-900 truncate text-xs leading-snug">
+                          <span className="w-2 h-2 rounded-full bg-slate-400 shrink-0" />
+                          <p className="font-bold text-slate-600 truncate text-xs leading-snug">
                             {leave.reason}
                           </p>
                         </div>
-                        <p className="text-[11px] text-amber-950 font-normal leading-relaxed pl-4">
-                          Dates: <span className="font-semibold text-amber-900">{leave.startDate} to {leave.endDate}</span> • Covering Consultant:{' '}
-                          <span className="font-bold text-amber-950">{leave.coveringDoctor}</span>
+                        <p className="text-[11px] text-slate-500 font-normal leading-relaxed pl-4">
+                          Dates: <span className="font-semibold text-slate-600">{leave.startDate} to {leave.endDate}</span> • Covering Consultant:{' '}
+                          <span className="font-bold text-slate-600">{leave.coveringDoctor}</span>
                         </p>
                       </div>
                       <button
                         type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          removePlannedLeave(leave.id);
-                        }}
-                        className="p-2 text-gray-400 hover:text-rose-600 rounded-xl hover:bg-rose-50 transition-colors shrink-0 cursor-pointer ml-2"
-                        title="Remove leave"
+                        disabled
+                        aria-disabled="true"
+                        className="p-2 text-slate-300 rounded-xl shrink-0 cursor-not-allowed ml-2"
+                        title="Planned Leaves & Emergency Cover is currently inactive"
                       >
                         <Trash2 className="w-4 h-4 stroke-[1.5]" />
                       </button>

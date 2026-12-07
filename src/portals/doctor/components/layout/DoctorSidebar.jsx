@@ -55,6 +55,7 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
       id: 'emergency',
       label: 'Emergency Cases',
       icon: AlertOctagon,
+      disabled: true,
       badge: activeEmergencyCase?.status === 'Attended' ? 'Active' : '1',
       badgeColor:
         activeEmergencyCase?.status === 'Attended'
@@ -65,6 +66,7 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
       id: 'ipd',
       label: 'Admitted (IPD)',
       icon: BedDouble,
+      disabled: true,
       badge: admittedPatients.length,
       badgeColor: 'bg-sky-50 text-sky-800 border-sky-200',
     },
@@ -85,6 +87,7 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
       id: 'reports',
       label: 'Reports & Analytics',
       icon: BarChart3,
+      disabled: true,
       badge: null,
     },
     {
@@ -95,9 +98,10 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
     },
   ];
 
-  const handleNavClick = (id) => {
-    setActiveTab(id);
-    setSearchParams({ tab: id });
+  const handleNavClick = (item) => {
+    if (item?.disabled) return;
+    setActiveTab(item.id);
+    setSearchParams({ tab: item.id });
     window.scrollTo({ top: 0, behavior: 'smooth' });
     if (setIsMobileOpen) setIsMobileOpen(false);
   };
@@ -160,21 +164,32 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
         <nav className="p-3 space-y-1 mt-2">
           {navItems.map((item) => {
             const Icon = item.icon;
-            const isActive = activeTab === item.id;
+            const isDisabled = Boolean(item.disabled);
+            const isActive = !isDisabled && activeTab === item.id;
             return (
               <button
                 key={item.id}
-                onClick={() => handleNavClick(item.id)}
-                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer ${
-                  isActive
-                    ? 'bg-teal-800 text-white shadow-sm shadow-teal-900/10'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
+                type="button"
+                disabled={isDisabled}
+                aria-disabled={isDisabled}
+                title={isDisabled ? `${item.label} is currently inactive` : undefined}
+                onClick={() => handleNavClick(item)}
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 ${
+                  isDisabled
+                    ? 'text-slate-400 opacity-50 cursor-not-allowed'
+                    : isActive
+                    ? 'bg-teal-800 text-white shadow-sm shadow-teal-900/10 cursor-pointer'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70 cursor-pointer'
                 }`}
               >
                 <div className="flex items-center gap-3">
                   <Icon
                     className={`w-4 h-4 ${
-                      isActive ? 'text-teal-200' : 'text-slate-400'
+                      isDisabled
+                        ? 'text-slate-300'
+                        : isActive
+                        ? 'text-teal-200'
+                        : 'text-slate-400'
                     }`}
                   />
                   <span>{item.label}</span>
@@ -183,7 +198,9 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
                 {item.badge && (
                   <span
                     className={`text-[10px] px-2 py-0.5 rounded-full border font-bold ${
-                      isActive
+                      isDisabled
+                        ? 'bg-slate-100 text-slate-400 border-slate-200'
+                        : isActive
                         ? 'bg-teal-700/80 text-white border-teal-600'
                         : item.badgeColor
                     }`}
