@@ -776,6 +776,7 @@ export const HMSProvider = ({ children }) => {
   const latestPatientRequestIdRef = useRef(0);
   const latestDoctorRequestIdRef = useRef(0);
   const latestPharmacistRequestIdRef = useRef(0);
+  const lastPharmacistQueryRef = useRef({});
 
   const resetPatientSearch = useCallback(() => {
     latestPatientRequestIdRef.current++;
@@ -891,6 +892,7 @@ export const HMSProvider = ({ children }) => {
   const [selectedDoctorForDetail, setSelectedDoctorForDetail] = useState(null);
   const [doctorToEdit, setDoctorToEdit] = useState(null);
   const [patientToEdit, setPatientToEdit] = useState(null);
+  const [pharmacistToEdit, setPharmacistToEdit] = useState(null);
 
   const [toast, setToast] = useState(null);
 
@@ -1346,6 +1348,7 @@ export const HMSProvider = ({ children }) => {
 
   // Fetch Pharmacists from CareSphere HIMS (GET /superadmin/pharmacists)
   const fetchPharmacists = useCallback(async (options = {}) => {
+    lastPharmacistQueryRef.current = options || {};
     const isDefaultFetch = !options?.search && (!options?.page || options.page === 1);
     const reqId = ++latestPharmacistRequestIdRef.current;
     setLoadingPharmacists(true);
@@ -1897,8 +1900,58 @@ export const HMSProvider = ({ children }) => {
         });
       }
 
-      await fetchPharmacists();
+      let freshPharmacist = null;
+      try {
+        const res = await pharmacistService.getPharmacistById(pharmacistId);
+        freshPharmacist = res?.pharmacist || null;
+      } catch {
+        // Non-blocking detail reload; fall back to merged payload below
+      }
+
+      const matchesPharmacist = (p) =>
+        p &&
+        (String(p.PharmacistId ?? p.pharmacistId ?? p.id) === String(pharmacistId) ||
+          (updateData.userId && String(p.UserId ?? p.userId) === String(updateData.userId)));
+
+      const mergePharmacist = (existing = {}) => ({
+        ...existing,
+        ...(freshPharmacist || {}),
+        FirstName: freshPharmacist?.FirstName ?? updateData.firstName ?? existing.FirstName,
+        firstName: freshPharmacist?.firstName ?? updateData.firstName ?? existing.firstName,
+        LastName: freshPharmacist?.LastName ?? updateData.lastName ?? existing.LastName,
+        lastName: freshPharmacist?.lastName ?? updateData.lastName ?? existing.lastName,
+        Phone: freshPharmacist?.Phone ?? updateData.phone ?? existing.Phone,
+        phone: freshPharmacist?.phone ?? updateData.phone ?? existing.phone,
+        Email: freshPharmacist?.Email ?? updateData.email ?? existing.Email,
+        email: freshPharmacist?.email ?? updateData.email ?? existing.email,
+        ShiftStartTime: freshPharmacist?.ShiftStartTime ?? updateData.shiftStartTime ?? existing.ShiftStartTime,
+        shiftStartTime: freshPharmacist?.shiftStartTime ?? updateData.shiftStartTime ?? existing.shiftStartTime,
+        ShiftEndTime: freshPharmacist?.ShiftEndTime ?? updateData.shiftEndTime ?? existing.ShiftEndTime,
+        shiftEndTime: freshPharmacist?.shiftEndTime ?? updateData.shiftEndTime ?? existing.shiftEndTime,
+      });
+
+      setPharmacists((prev) => prev.map((p) => (matchesPharmacist(p) ? mergePharmacist(p) : p)));
+      if (Array.isArray(defaultPharmacistsRef.current)) {
+        defaultPharmacistsRef.current = defaultPharmacistsRef.current.map((p) =>
+          matchesPharmacist(p) ? mergePharmacist(p) : p
+        );
+      }
+      setPharmacistToEdit((prev) => (matchesPharmacist(prev) ? mergePharmacist(prev) : prev));
+      setSelectedPharmacistForDetail((prev) => (matchesPharmacist(prev) ? mergePharmacist(prev) : prev));
+
+      const fullName = `${updateData.firstName || ''} ${updateData.lastName || ''}`.trim() || `#${pharmacistId}`;
+      logAudit(
+        'Pharmacist',
+        'Pharmacist Profile Updated',
+        `Updated profile and shift details for ${fullName} (Pharmacist ID #${pharmacistId})`
+      );
       showToast('Pharmacist Updated', 'Pharmacist details saved successfully.', 'success');
+
+      try {
+        await fetchPharmacists(lastPharmacistQueryRef.current);
+      } catch { }
+
+      return { success: true, freshPharmacist: freshPharmacist || mergePharmacist() };
     } catch (err) {
       const parsed = extractPharmacistApiError(err, 'Failed to update pharmacist record.');
       showToast('Update Failed', parsed.message, 'error');
@@ -2121,6 +2174,8 @@ export const HMSProvider = ({ children }) => {
       setDoctorToEdit,
       patientToEdit,
       setPatientToEdit,
+      pharmacistToEdit,
+      setPharmacistToEdit,
       toast,
       showToast,
       dismissToast,
@@ -2201,6 +2256,8 @@ export const HMSProvider = ({ children }) => {
       setDoctorToEdit,
       patientToEdit,
       setPatientToEdit,
+      pharmacistToEdit,
+      setPharmacistToEdit,
       toast,
       showToast,
       dismissToast,

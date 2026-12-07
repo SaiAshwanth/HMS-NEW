@@ -532,9 +532,6 @@ export const UserManagementView = () => {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-lg sm:text-xl font-bold text-slate-900">Super Admin User Management</h1>
-            <span className="text-[11px] sm:text-xs font-mono font-semibold px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200 whitespace-nowrap">
-              Live API · /superadmin/users
-            </span>
           </div>
           <p className="text-xs text-slate-500 mt-1 leading-relaxed">
             System identities, role governance, account activation, credential reset, and security status across Lunar Hospitals.
