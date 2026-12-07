@@ -5,11 +5,23 @@ import { getUserDisplayName, formatRoleLabel } from '../../../utils/format.jsx';
 
 const AdminContext = createContext(undefined);
 
+// Modules whose backend API isn't built yet: they can't be opened, a popup says so instead.
+// ponytail: remove an entry here once its API is integrated
+export const PENDING_MODULES = {
+  billing: 'Billing & Invoices',
+  inventory: 'Medical Inventory',
+};
+
 export const AdminProvider = ({ children }) => {
   const { user, logout } = useAuth();
 
   // Active module navigation
-  const [activeModule, setActiveModule] = useState('dashboard');
+  const [activeModule, setActiveModuleState] = useState('dashboard');
+  const [pendingModule, setPendingModule] = useState(null);
+  const setActiveModule = useCallback((id) => {
+    if (PENDING_MODULES[id]) setPendingModule(id);
+    else setActiveModuleState(id);
+  }, []);
   const [searchQuery, setSearchQuery] = useState('');
 
   // Primary API-driven states
@@ -215,6 +227,8 @@ export const AdminProvider = ({ children }) => {
     logout,
     activeModule,
     setActiveModule,
+    pendingModule,
+    setPendingModule,
     searchQuery,
     setSearchQuery,
 
