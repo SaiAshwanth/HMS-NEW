@@ -888,7 +888,8 @@ export const patientService = {
    */
   getDocumentDetails: async (documentId) => {
     try {
-      const response = await axiosInstance.get(`/api/v1/patient-documents/${documentId}`);
+      const cleanId = String(documentId).replace(/^DOC-/i, '').trim();
+      const response = await axiosInstance.get(`/api/v1/patient-documents/${encodeURIComponent(cleanId)}`);
       return response.data;
     } catch (error) {
       throw extractApiError(error, 'Failed to fetch document details.');
@@ -903,13 +904,93 @@ export const patientService = {
    */
   downloadDocument: async (documentId, fileName = 'document') => {
     try {
-      const response = await axiosInstance.get(`/api/v1/patient-documents/${documentId}/download`, {
+      const cleanId = String(documentId).replace(/^DOC-/i, '').trim();
+      const response = await axiosInstance.get(`/api/v1/patient-documents/${encodeURIComponent(cleanId)}/download`, {
         responseType: 'blob'
       });
-      const blob = new Blob([response.data], { type: response.headers['content-type'] || 'application/octet-stream' });
-      const objectUrl = window.URL.createObjectURL(blob);
-      return { blob, objectUrl };
+
+      const rawBlob = response.data instanceof Blob ? response.data : new Blob([response.data]);
+      const headerType = String(response.headers?.['content-type'] || '').split(';')[0].trim().toLowerCase();
+      const disposition = String(response.headers?.['content-disposition'] || '');
+
+      let serverFileName = '';
+      const utf8Match = disposition.match(/filename\*\s*=\s*UTF-8''([^;]+)/i);
+      const basicMatch = disposition.match(/filename\s*=\s*["']?([^"';]+)["']?/i);
+      if (utf8Match?.[1]) {
+        try {
+          serverFileName = decodeURIComponent(utf8Match[1].trim());
+        } catch {
+          serverFileName = utf8Match[1].trim();
+        }
+      } else if (basicMatch?.[1]) {
+        serverFileName = basicMatch[1].trim();
+      }
+
+      const candidateName = (serverFileName || fileName || `document-${cleanId}`).trim();
+
+      // Detect accurate MIME type so inline PDF/image preview works even if server sends application/octet-stream
+      let detectedType = headerType && headerType !== 'application/octet-stream' && headerType !== 'binary/octet-stream'
+        ? headerType
+        : '';
+
+      if (!detectedType) {
+        try {
+          const buf = new Uint8Array(await rawBlob.slice(0, 12).arrayBuffer());
+          if (buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46) {
+            detectedType = 'application/pdf';
+          } else if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+            detectedType = 'image/png';
+          } else if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+            detectedType = 'image/jpeg';
+          } else if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) {
+            detectedType = 'image/gif';
+          } else if (
+            buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46 &&
+            buf[8] === 0x57 && buf[9] === 0x45 && buf[10] === 0x42 && buf[11] === 0x50
+          ) {
+            detectedType = 'image/webp';
+          }
+        } catch {
+          // Ignore magic-byte read errors and fall back to extension
+        }
+      }
+
+      if (!detectedType) {
+        const lower = candidateName.toLowerCase();
+        if (lower.endsWith('.pdf')) detectedType = 'application/pdf';
+        else if (lower.endsWith('.png')) detectedType = 'image/png';
+        else if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) detectedType = 'image/jpeg';
+        else if (lower.endsWith('.gif')) detectedType = 'image/gif';
+        else if (lower.endsWith('.webp')) detectedType = 'image/webp';
+      }
+
+      const finalMimeType = detectedType || headerType || 'application/octet-stream';
+      const typedBlob = rawBlob.type === finalMimeType ? rawBlob : new Blob([rawBlob], { type: finalMimeType });
+      const objectUrl = window.URL.createObjectURL(typedBlob);
+
+      const extMap = {
+        'application/pdf': '.pdf',
+        'image/png': '.png',
+        'image/jpeg': '.jpg',
+        'image/gif': '.gif',
+        'image/webp': '.webp'
+      };
+      const hasExt = /\.[a-z0-9]{2,5}$/i.test(candidateName);
+      const resolvedFileName = !hasExt && extMap[finalMimeType]
+        ? `${candidateName}${extMap[finalMimeType]}`
+        : candidateName;
+
+      return { blob: typedBlob, objectUrl, mimeType: finalMimeType, fileName: resolvedFileName };
     } catch (error) {
+      if (error.response?.data instanceof Blob) {
+        try {
+          const text = await error.response.data.text();
+          const parsed = JSON.parse(text);
+          error.response.data = parsed;
+        } catch {
+          // Keep original error if blob is not JSON
+        }
+      }
       throw extractApiError(error, 'Failed to download document file.');
     }
   },
@@ -921,7 +1002,7 @@ export const patientService = {
    */
   deleteDocument: async (documentId) => {
     try {
-      const cleanId = String(documentId).replace(/^DOC-/i, '');
+      const cleanId = String(documentId).replace(/^DOC-/i, '').trim();
       const response = await axiosInstance.delete(`/api/v1/patient-documents/${encodeURIComponent(cleanId)}`);
       return response.data;
     } catch (error) {
