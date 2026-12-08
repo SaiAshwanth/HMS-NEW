@@ -153,7 +153,7 @@ export const DoctorManagementView = () => {
             title="Fetch real-time records from GET /api/v1/doctor-profiles"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loadingDoctors ? 'animate-spin' : ''}`} />
-            <span>Refresh API</span>
+            <span>Refresh</span>
           </button>
 
           <button
@@ -299,7 +299,7 @@ export const DoctorManagementView = () => {
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loadingDoctors ? 'animate-spin' : ''}`} />
-                <span>Refresh API</span>
+                <span>Refresh</span>
               </button>
               <button
                 onClick={() => {

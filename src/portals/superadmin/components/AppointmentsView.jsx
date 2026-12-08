@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
   CalendarCheck,
   Plus,
-  ArrowRight,
   Clock,
   User,
   Stethoscope,
@@ -13,16 +12,12 @@ import {
   Search,
   Filter,
   RefreshCw,
-  Eye,
   Calendar,
   CalendarClock,
   Activity,
   X,
-  ChevronRight,
   ShieldAlert,
-  FileText,
   RotateCcw,
-  Sparkles,
   Check,
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
@@ -610,7 +605,7 @@ export const AppointmentsView = () => {
     );
   };
 
-  // Helper: Format display date-time
+  // Helper: Format display date-time in local timezone
   const formatDisplayDateTime = (dtStr) => {
     if (!dtStr) return { date: '—', time: '—' };
     try {
@@ -621,17 +616,24 @@ export const AppointmentsView = () => {
       const datePart = d.toLocaleDateString('en-IN', {
         year: 'numeric',
         month: 'short',
-        day: 'numeric',
+        day: '2-digit',
       });
-      const timePart = d.toLocaleTimeString('en-IN', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true,
-      });
+      const timePart = d
+        .toLocaleTimeString('en-IN', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true,
+        })
+        .toUpperCase();
       return { date: datePart, time: timePart };
     } catch {
       return { date: String(dtStr), time: '' };
     }
+  };
+
+  const formatCreatedAtDisplay = (dtStr) => {
+    const { date, time } = formatDisplayDateTime(dtStr);
+    return time && time !== '—' ? `${date}, ${time}` : date;
   };
 
   // If unauthorized user somehow accessed:
@@ -649,13 +651,65 @@ export const AppointmentsView = () => {
     );
   }
 
+  const kpiCards = [
+    {
+      label: 'Total Consultations',
+      value: metrics.total,
+      cardClass: 'border-slate-200 bg-white',
+      labelClass: 'text-slate-500',
+      valueClass: 'text-slate-900',
+    },
+    {
+      label: 'Scheduled',
+      value: metrics.scheduled,
+      cardClass: 'border-teal-100 bg-gradient-to-br from-teal-50/40 to-white',
+      labelClass: 'text-teal-700',
+      valueClass: 'text-teal-700',
+    },
+    {
+      label: 'In Consultation',
+      value: metrics.inConsultation,
+      cardClass: 'border-amber-100 bg-gradient-to-br from-amber-50/40 to-white',
+      labelClass: 'text-amber-700',
+      valueClass: 'text-amber-700',
+    },
+    {
+      label: 'Completed',
+      value: metrics.completed,
+      cardClass: 'border-emerald-100 bg-gradient-to-br from-emerald-50/40 to-white',
+      labelClass: 'text-emerald-700',
+      valueClass: 'text-emerald-700',
+    },
+    {
+      label: 'Cancelled',
+      value: metrics.cancelled,
+      cardClass: 'border-rose-100 bg-gradient-to-br from-rose-50/40 to-white',
+      labelClass: 'text-rose-700',
+      valueClass: 'text-rose-700',
+    },
+  ];
+
+  const hasActiveFilters = Boolean(
+    fromDate ||
+      toDate ||
+      selectedDoctorId !== 'All' ||
+      selectedPatientId !== 'All' ||
+      (selectedStatus !== 'All' && selectedStatus !== 'All Statuses') ||
+      searchQuery
+  );
+
+  const filterControlClass =
+    'w-full h-9 px-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 transition-colors';
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-5">
       {/* 1. Header Section */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-lg sm:text-xl font-bold text-slate-900 break-words">OPD & Specialist Consultation Tokens</h1>
+            <h1 className="text-lg sm:text-xl font-bold text-slate-900 break-words">
+              OPD & Specialist Consultation Tokens
+            </h1>
             <span className="text-[11px] sm:text-xs font-mono font-semibold px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200 shrink-0">
               {totalRecords} Consultations · Lunar Hospitals
             </span>
@@ -665,65 +719,56 @@ export const AppointmentsView = () => {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto w-full sm:w-auto shrink-0">
           <button
+            type="button"
             onClick={() => fetchAppointments()}
             disabled={loading}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors shadow-2xs disabled:opacity-50 flex-1 sm:flex-none cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 h-9 px-3 text-xs font-semibold rounded-lg bg-white border border-teal-200 text-teal-700 hover:bg-teal-50 transition-colors shadow-2xs disabled:opacity-50 flex-1 sm:flex-none cursor-pointer whitespace-nowrap"
             title="Refresh from API"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-teal-600' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
           </button>
 
-          {/* Same Book Appointment button as the Admin portal */}
           <button
+            type="button"
             onClick={() => setIsBookModalOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-mono tracking-widest font-semibold text-slate-800 bg-white border border-slate-300 rounded-full hover:border-teal-700 hover:text-teal-800 hover:bg-teal-50/50 transition-all cursor-pointer shadow-xs whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm cursor-pointer flex-1 sm:flex-none whitespace-nowrap"
           >
-            <span>BOOK APPOINTMENT</span>
-            <ArrowRight className="w-3.5 h-3.5 text-slate-700" />
+            <Plus className="w-4 h-4" />
+            <span>Book Appointment</span>
           </button>
         </div>
       </div>
 
       {/* 2. Metrics KPI Summary Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
-        <div className="p-3.5 bg-white rounded-xl border border-slate-200 shadow-2xs">
-          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total Consultations</div>
-          <div className="text-2xl font-black text-slate-900 mt-1">{metrics.total}</div>
-        </div>
-        <div className="p-3.5 bg-white rounded-xl border border-teal-100 shadow-2xs bg-gradient-to-br from-teal-50/40 to-white">
-          <div className="text-[11px] font-semibold text-teal-700 uppercase tracking-wider">Scheduled</div>
-          <div className="text-2xl font-black text-teal-700 mt-1">{metrics.scheduled}</div>
-        </div>
-        <div className="p-3.5 bg-white rounded-xl border border-amber-100 shadow-2xs bg-gradient-to-br from-amber-50/40 to-white">
-          <div className="text-[11px] font-semibold text-amber-700 uppercase tracking-wider">In Consultation</div>
-          <div className="text-2xl font-black text-amber-700 mt-1">{metrics.inConsultation}</div>
-        </div>
-        <div className="p-3.5 bg-white rounded-xl border border-emerald-100 shadow-2xs bg-gradient-to-br from-emerald-50/40 to-white">
-          <div className="text-[11px] font-semibold text-emerald-700 uppercase tracking-wider">Completed</div>
-          <div className="text-2xl font-black text-emerald-700 mt-1">{metrics.completed}</div>
-        </div>
-        <div className="p-3.5 bg-white rounded-xl border border-rose-100 shadow-2xs bg-gradient-to-br from-rose-50/40 to-white">
-          <div className="text-[11px] font-semibold text-rose-700 uppercase tracking-wider">Cancelled</div>
-          <div className="text-2xl font-black text-rose-700 mt-1">{metrics.cancelled}</div>
-        </div>
+        {kpiCards.map((card) => (
+          <div key={card.label} className={`p-3 rounded-xl border shadow-2xs ${card.cardClass}`}>
+            <div className={`text-[11px] font-semibold uppercase tracking-wider truncate ${card.labelClass}`}>
+              {card.label}
+            </div>
+            <div className={`text-lg sm:text-xl font-bold font-mono tabular-nums mt-0.5 ${card.valueClass}`}>
+              {card.value}
+            </div>
+          </div>
+        ))}
       </div>
 
       {/* 3. API Filter Controls Bar */}
-      <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-3">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-          <div className="flex items-center gap-2">
-            <Filter className="w-4 h-4 text-teal-600" />
+      <div className="p-3.5 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Filter className="w-3.5 h-3.5 text-teal-600 shrink-0" />
             <span className="text-xs font-bold text-slate-800">Filter Appointments</span>
-            <span className="text-[11px] text-slate-400 font-mono">GET /superadmin/appointments</span>
           </div>
 
-          {(fromDate || toDate || selectedDoctorId !== 'All' || selectedPatientId !== 'All' || (selectedStatus !== 'All' && selectedStatus !== 'All Statuses') || searchQuery) && (
+          {hasActiveFilters && (
             <button
+              type="button"
               onClick={handleResetFilters}
-              className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-slate-800 transition-colors"
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
               <span>Reset Filters</span>
@@ -731,46 +776,48 @@ export const AppointmentsView = () => {
           )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 text-xs">
           {/* From Date */}
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-              From Date <span className="text-slate-400 font-normal">(YYYY-MM-DD)</span>
+          <div className="min-w-0">
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1 truncate">
+              From Date
             </label>
             <input
               type="date"
               value={fromDate}
               max={toDate || undefined}
               onChange={(e) => handleFromDateChange(e.target.value)}
-              className={`w-full p-2 bg-slate-50 border rounded-lg font-mono text-xs focus:bg-white focus:outline-teal-600 ${
-                filterDateError ? 'border-rose-400 bg-rose-50/30' : 'border-slate-200'
+              className={`${filterControlClass} font-mono ${
+                filterDateError ? 'border-rose-400 bg-rose-50/30' : ''
               }`}
             />
           </div>
 
           {/* To Date */}
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-              To Date <span className="text-slate-400 font-normal">(YYYY-MM-DD)</span>
+          <div className="min-w-0">
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1 truncate">
+              To Date
             </label>
             <input
               type="date"
               value={toDate}
               min={fromDate || undefined}
               onChange={(e) => handleToDateChange(e.target.value)}
-              className={`w-full p-2 bg-slate-50 border rounded-lg font-mono text-xs focus:bg-white focus:outline-teal-600 ${
-                filterDateError ? 'border-rose-400 bg-rose-50/30' : 'border-slate-200'
+              className={`${filterControlClass} font-mono ${
+                filterDateError ? 'border-rose-400 bg-rose-50/30' : ''
               }`}
             />
           </div>
 
           {/* Attending Doctor */}
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Attending Doctor</label>
+          <div className="min-w-0">
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1 truncate">
+              Attending Doctor
+            </label>
             <select
               value={selectedDoctorId}
               onChange={(e) => handleDoctorChange(e.target.value)}
-              className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:bg-white focus:outline-teal-600"
+              className={`${filterControlClass} cursor-pointer`}
             >
               <option value="All">All Doctors</option>
               {doctors.map((d) => {
@@ -785,12 +832,14 @@ export const AppointmentsView = () => {
           </div>
 
           {/* Patient */}
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Patient</label>
+          <div className="min-w-0">
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1 truncate">
+              Patient
+            </label>
             <select
               value={selectedPatientId}
               onChange={(e) => handlePatientChange(e.target.value)}
-              className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:bg-white focus:outline-teal-600"
+              className={`${filterControlClass} cursor-pointer`}
             >
               <option value="All">All Patients</option>
               {patients.map((p) => {
@@ -805,12 +854,14 @@ export const AppointmentsView = () => {
           </div>
 
           {/* Status */}
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Status</label>
+          <div className="min-w-0">
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1 truncate">
+              Status
+            </label>
             <select
               value={selectedStatus}
               onChange={(e) => handleStatusChange(e.target.value)}
-              className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:bg-white focus:outline-teal-600"
+              className={`${filterControlClass} cursor-pointer`}
             >
               <option value="All">All Statuses</option>
               {/* The API's status values (Booking APIs PDF, 16 Nov) */}
@@ -832,22 +883,23 @@ export const AppointmentsView = () => {
         )}
 
         {/* Search & Apply Action Bar */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
-          <div className="relative w-full sm:max-w-md">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 pt-0.5">
+          <div className="relative flex-1 min-w-0 sm:max-w-md">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               placeholder="Search by patient, doctor, token #, reason..."
               value={searchQuery}
               onChange={(e) => handleSearchChange(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:bg-white focus:outline-teal-600"
+              className="w-full h-9 pl-9 pr-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 transition-colors"
             />
           </div>
 
           <button
+            type="button"
             onClick={() => fetchAppointments()}
             disabled={loading || Boolean(filterDateError)}
-            className="w-full sm:w-auto px-4 py-1.5 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-2xs disabled:opacity-50 flex items-center justify-center gap-1.5"
+            className="w-full sm:w-auto h-9 px-4 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-2xs disabled:opacity-50 inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Apply Filters</span>
@@ -875,8 +927,9 @@ export const AppointmentsView = () => {
             </div>
           </div>
           <button
+            type="button"
             onClick={() => fetchAppointments()}
-            className="px-3 py-1 text-xs font-bold text-rose-700 bg-white border border-rose-300 rounded-lg hover:bg-rose-100 transition-colors shrink-0"
+            className="px-3 py-1 text-xs font-bold text-rose-700 bg-white border border-rose-300 rounded-lg hover:bg-rose-100 transition-colors shrink-0 cursor-pointer"
           >
             Retry
           </button>
@@ -886,15 +939,15 @@ export const AppointmentsView = () => {
       {/* 5. Appointments Table / Empty / Loading State */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
         {initialLoading ? (
-          <div className="p-12 text-center space-y-3">
-            <RefreshCw className="w-8 h-8 text-teal-600 animate-spin mx-auto" />
-            <div className="text-sm font-semibold text-slate-700">Loading appointments...</div>
+          <div className="p-10 text-center space-y-2.5">
+            <RefreshCw className="w-7 h-7 text-teal-600 animate-spin mx-auto" />
+            <div className="text-xs sm:text-sm font-semibold text-slate-700">Loading appointments...</div>
             <p className="text-xs text-slate-400">Fetching live tokens from Lunar Super Admin API</p>
           </div>
         ) : filteredAppointments.length === 0 ? (
-          <div className="p-12 text-center space-y-4">
-            <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mx-auto text-slate-400">
-              <CalendarCheck className="w-6 h-6" />
+          <div className="p-10 text-center space-y-3">
+            <div className="w-11 h-11 rounded-full bg-slate-100 flex items-center justify-center mx-auto text-slate-400">
+              <CalendarCheck className="w-5 h-5" />
             </div>
             <div>
               <h3 className="text-sm font-bold text-slate-800">No Appointments Found</h3>
@@ -902,16 +955,18 @@ export const AppointmentsView = () => {
                 There are no consultation tokens matching the current filter criteria or date range.
               </p>
             </div>
-            <div className="flex items-center justify-center gap-2 pt-2">
+            <div className="flex items-center justify-center gap-2 pt-1">
               <button
+                type="button"
                 onClick={handleResetFilters}
-                className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
               >
                 Clear Filters
               </button>
               <button
+                type="button"
                 onClick={() => setIsBookModalOpen(true)}
-                className="px-3 py-1.5 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-2xs"
+                className="px-3 py-1.5 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-2xs cursor-pointer"
               >
                 Book Appointment
               </button>
@@ -923,15 +978,15 @@ export const AppointmentsView = () => {
             {loading && (
               <div className="absolute top-0 left-0 right-0 h-0.5 bg-teal-600 animate-pulse z-10" />
             )}
-            <table className={`w-full min-w-[850px] text-left border-collapse transition-opacity ${loading ? 'opacity-75' : 'opacity-100'}`}>
+            <table className={`w-full min-w-[860px] text-left border-collapse transition-opacity ${loading ? 'opacity-75' : 'opacity-100'}`}>
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
-                  <th className="py-3.5 px-4 w-[25%]">Patient</th>
-                  <th className="py-3.5 px-4 w-[25%]">Attending Doctor</th>
-                  <th className="py-3.5 px-3 w-[14%]">Date & Time</th>
-                  <th className="py-3.5 px-3 w-[15%]">Reason</th>
-                  <th className="py-3.5 px-3 w-[10%]">Status</th>
-                  <th className="py-3.5 px-4 text-right w-[11%]">Actions</th>
+                  <th className="py-3 px-4 min-w-[170px]">Patient</th>
+                  <th className="py-3 px-4 min-w-[190px]">Attending Doctor</th>
+                  <th className="py-3 px-3 min-w-[130px]">Date & Time</th>
+                  <th className="py-3 px-3 min-w-[140px]">Reason</th>
+                  <th className="py-3 px-3 min-w-[125px]">Status</th>
+                  <th className="py-3 px-4 text-right min-w-[180px]">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
@@ -944,41 +999,40 @@ export const AppointmentsView = () => {
                   const isCancelled = (apt.status || '').toLowerCase() === 'cancelled';
 
                   return (
-                    <tr key={apt.id} className="hover:bg-slate-50/80 transition-colors">
+                    <tr
+                      key={apt.id}
+                      onClick={() => handleOpenDetailModal(apt)}
+                      className="hover:bg-slate-50/80 transition-colors cursor-pointer"
+                    >
                       {/* Patient Info */}
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-200/70">
-                            <User className="w-3.5 h-3.5 text-emerald-600" />
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 border border-emerald-200/70">
+                            <User className="w-3.5 h-3.5" />
                           </div>
                           <div className="min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-bold text-slate-900 truncate">
-                                {formatPersonName(apt.patientName)}
+                            <span className="font-bold text-slate-900 hover:text-teal-700 truncate block">
+                              {formatPersonName(apt.patientName)}
+                            </span>
+                            {apt.tokenNumber && (
+                              <span className="text-[10px] text-slate-400 font-mono block">
+                                Token #{apt.tokenNumber}
                               </span>
-                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md border bg-emerald-50 text-emerald-800 border-emerald-200 shrink-0">
-                                Patient
-                              </span>
-                            </div>
+                            )}
                           </div>
                         </div>
                       </td>
 
                       {/* Doctor Info */}
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-7 h-7 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center shrink-0 border border-teal-200/70">
-                            <Stethoscope className="w-3.5 h-3.5 text-teal-600" />
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-7 h-7 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center shrink-0 border border-teal-200/70">
+                            <Stethoscope className="w-3.5 h-3.5" />
                           </div>
                           <div className="min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-semibold text-slate-800 truncate">
-                                {formatDoctorDisplayName(apt.doctorName)}
-                              </span>
-                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md border bg-teal-50 text-teal-800 border-teal-200 shrink-0">
-                                Doctor
-                              </span>
-                            </div>
+                            <span className="font-semibold text-slate-800 truncate block">
+                              {formatDoctorDisplayName(apt.doctorName)}
+                            </span>
                             {apt.department && (
                               <div className="text-[11px] text-slate-500 font-medium truncate mt-0.5">
                                 {apt.department}
@@ -989,40 +1043,42 @@ export const AppointmentsView = () => {
                       </td>
 
                       {/* Date & Time */}
-                      <td className="py-3.5 px-3">
+                      <td className="py-3 px-3 whitespace-nowrap">
                         <div className="font-mono text-slate-800 font-medium">{date}</div>
                         <div className="text-[10px] text-slate-500 font-mono">{time}</div>
                       </td>
 
                       {/* Reason */}
-                      <td className="py-3.5 px-3 max-w-[160px]">
-                        <span className="text-[11px] text-slate-700 truncate block" title={apt.reason || 'None specified'}>
+                      <td className="py-3 px-3 max-w-[180px]">
+                        <span className="text-xs text-slate-700 truncate block" title={apt.reason || 'None specified'}>
                           {apt.reason || '—'}
                         </span>
                       </td>
 
                       {/* Status */}
-                      <td className="py-3.5 px-3 whitespace-nowrap">
+                      <td className="py-3 px-3 whitespace-nowrap">
                         {getStatusBadge(apt.status)}
                       </td>
 
-                      {/* Actions */}
-                      <td className="py-3.5 px-4 text-right">
+                      {/* Actions (Row click opens details; stopPropagation prevents double trigger) */}
+                      <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1.5">
-                          {/* View Detail button */}
+                          {/* View Detail button (consistent with Doctor Management Details button) */}
                           <button
+                            type="button"
                             onClick={() => handleOpenDetailModal(apt)}
-                            className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-md transition-colors"
+                            className="px-2.5 py-1 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors cursor-pointer whitespace-nowrap"
                             title="View appointment details"
                           >
-                            <Eye className="w-3.5 h-3.5" />
+                            View
                           </button>
 
                           {/* Reschedule button */}
                           {!isCompleted && !isCancelled && (
                             <button
+                              type="button"
                               onClick={() => handleOpenRescheduleModal(apt)}
-                              className="p-1.5 text-teal-700 hover:text-teal-900 hover:bg-teal-50 rounded-md transition-colors"
+                              className="p-1.5 text-teal-700 bg-teal-50 hover:bg-teal-100 rounded-md transition-colors cursor-pointer shrink-0"
                               title="Reschedule appointment"
                             >
                               <CalendarClock className="w-3.5 h-3.5" />
@@ -1032,8 +1088,9 @@ export const AppointmentsView = () => {
                           {/* Quick Status: Complete */}
                           {isInConsultation && (
                             <button
+                              type="button"
                               onClick={() => handleQuickStatusChange(apt, 'Completed')}
-                              className="px-2 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-md transition-colors"
+                              className="px-2.5 py-1 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-md transition-colors cursor-pointer whitespace-nowrap"
                             >
                               Complete
                             </button>
@@ -1042,8 +1099,9 @@ export const AppointmentsView = () => {
                           {/* Cancel Appointment Button -> opens confirmation modal */}
                           {!isCompleted && !isCancelled && (
                             <button
+                              type="button"
                               onClick={() => handleOpenCancelModal(apt)}
-                              className="px-2 py-1 text-[11px] font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-md transition-colors cursor-pointer"
+                              className="px-2.5 py-1 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-md transition-colors cursor-pointer whitespace-nowrap"
                             >
                               Cancel
                             </button>
@@ -1105,9 +1163,6 @@ export const AppointmentsView = () => {
                   </h3>
                   {getStatusBadge(detailAppointment.status)}
                 </div>
-                <span className="text-[10px] text-slate-500 font-mono">
-                  GET /superadmin/appointments/{detailAppointment.id}
-                </span>
               </div>
               <button
                 onClick={() => setDetailAppointment(null)}
@@ -1156,9 +1211,6 @@ export const AppointmentsView = () => {
                       {formatDisplayDateTime(detailAppointment.appointmentDateTime).date} at{' '}
                       {formatDisplayDateTime(detailAppointment.appointmentDateTime).time}
                     </div>
-                    <div className="text-[10px] font-mono text-slate-400 break-all">
-                      Raw ISO: {detailAppointment.appointmentDateTime}
-                    </div>
                   </div>
                   <div className="sm:col-span-2">
                     <span className="text-[10px] uppercase font-bold text-slate-400">Consultation Reason</span>
@@ -1169,7 +1221,7 @@ export const AppointmentsView = () => {
                 {/* Additional timestamps if returned */}
                 {(detailAppointment.createdAt || detailAppointment.CreatedAt) && (
                   <div className="text-[11px] text-slate-400 font-mono">
-                    Created at: {String(detailAppointment.createdAt || detailAppointment.CreatedAt)}
+                    Created At: {formatCreatedAtDisplay(detailAppointment.createdAt || detailAppointment.CreatedAt)}
                   </div>
                 )}
 

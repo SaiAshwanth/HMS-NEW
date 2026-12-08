@@ -188,7 +188,7 @@ export const PatientManagementView = () => {
             title="Fetch real-time records from GET /api/v1/superadmin/patients"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loadingPatients ? 'animate-spin' : ''}`} />
-            <span>Refresh API</span>
+            <span>Refresh</span>
           </button>
 
           <button
