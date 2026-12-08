@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useDoctorStore } from '../../stores/useDoctorStore';
+import doctorService from '../../services/doctorService';
 import {
   generateIdempotencyKey,
   resolvePrescriptionCategory,
@@ -35,25 +36,48 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
   const {
     createPrescription,
     updatePrescription,
+    updateAppointmentStatus,
     appointments,
+    prescriptions,
     fetchAppointments,
     activeDoctor,
     prescriptionOptions,
     fetchPrescriptionOptions,
-    updateAppointmentStatus,
   } = useDoctorStore();
 
   const isEdit = Boolean(editPrescription);
   const [idempotencyKey, setIdempotencyKey] = useState(() => generateIdempotencyKey());
   const [allergyAlert, setAllergyAlert] = useState(null);
+  const [modalAppointments, setModalAppointments] = useState([]);
+  const [searchedAppointments, setSearchedAppointments] = useState(null);
+  const [loadingQueue, setLoadingQueue] = useState(false);
 
-  // Fetch prescription options and queue appointments if not loaded
+  // Fetch prescription options and doctor appointments across dates (not just today)
   useEffect(() => {
     fetchPrescriptionOptions();
     if (!appointments || appointments.length === 0) {
-      fetchAppointments().catch(() => {});
+      fetchAppointments().catch(() => { });
     }
-  }, [fetchPrescriptionOptions, fetchAppointments]);
+    if (!isEdit) {
+      let active = true;
+      setLoadingQueue(true);
+      doctorService
+        .getDoctorAppointments({ date: 'all', pageSize: 50, sort: 'desc' })
+        .then((res) => {
+          if (active && res?.success && Array.isArray(res.appointments)) {
+            setModalAppointments(res.appointments);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (active) setLoadingQueue(false);
+        });
+      return () => {
+        active = false;
+      };
+    }
+    return undefined;
+  }, [fetchPrescriptionOptions, fetchAppointments, isEdit]);
 
   // Patient Fields
   const [patientId, setPatientId] = useState(
@@ -61,6 +85,9 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
   );
   const [appointmentId, setAppointmentId] = useState(
     editPrescription?.appointmentId || defaultPatient?.appointmentId || defaultPatient?.id || ''
+  );
+  const [selectedAptStatus, setSelectedAptStatus] = useState(
+    defaultPatient?.status || ''
   );
   const [patientName, setPatientName] = useState(
     editPrescription?.patientName || defaultPatient?.patientName || ''
@@ -78,7 +105,7 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
     editPrescription?.phone || defaultPatient?.phone || ''
   );
 
-  // Patient Queue Search & Manual Selection State
+  // Patient Queue Search & Selection State
   const [patientSearchQuery, setPatientSearchQuery] = useState(
     editPrescription?.patientName || defaultPatient?.patientName || ''
   );
@@ -96,61 +123,165 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  // Debounced server-side appointment search when typing a query
+  useEffect(() => {
+    if (isEdit || !showPatientDropdown) return undefined;
+    const q = patientSearchQuery.trim();
+    if (q.length < 2) {
+      setSearchedAppointments(null);
+      return undefined;
+    }
+    let active = true;
+    const timer = setTimeout(() => {
+      doctorService
+        .getDoctorAppointments({ date: 'all', search: q, pageSize: 25, sort: 'desc' })
+        .then((res) => {
+          if (active && res?.success && Array.isArray(res.appointments)) {
+            setSearchedAppointments(res.appointments);
+          }
+        })
+        .catch(() => {});
+    }, 250);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [patientSearchQuery, showPatientDropdown, isEdit]);
+
+  // Merge store appointments (live statuses), modal appointments, and live search results
+  const mergedAppointments = useMemo(() => {
+    const map = new Map();
+    const addList = (list) => {
+      if (!Array.isArray(list)) return;
+      list.forEach((apt) => {
+        if (!apt) return;
+        const key = String(apt.appointmentId || apt.id || '');
+        if (!key) return;
+        const existing = map.get(key);
+        map.set(key, existing ? { ...existing, ...apt } : apt);
+      });
+    };
+    addList(modalAppointments);
+    addList(searchedAppointments);
+    addList(appointments);
+    return Array.from(map.values());
+  }, [appointments, modalAppointments, searchedAppointments]);
+
   // Filter appointments by search query
-  const filteredAppointments = appointments.filter((apt) => {
-    if (!patientSearchQuery.trim()) return true;
-    const q = patientSearchQuery.toLowerCase();
-    const name = (apt.patientName || '').toLowerCase();
-    const u = (apt.uhid || '').toLowerCase();
-    const p = (apt.phone || '').toLowerCase();
-    return name.includes(q) || u.includes(q) || p.includes(q);
-  });
+  const filteredAppointments = useMemo(() => {
+    const q = patientSearchQuery.trim().toLowerCase();
+    if (!q) return mergedAppointments;
+    return mergedAppointments.filter((apt) => {
+      const name = (apt.patientName || '').toLowerCase();
+      const u = (apt.uhid || '').toLowerCase();
+      const p = (apt.phone || '').toLowerCase();
+      return name.includes(q) || u.includes(q) || p.includes(q);
+    });
+  }, [mergedAppointments, patientSearchQuery]);
+
+  // Fallback list of registered patients from existing prescriptions (when no appointment row is matched)
+  const knownPatientsFromRx = useMemo(() => {
+    const aptPatientIds = new Set(
+      mergedAppointments
+        .map((a) => Number(a.patientId ?? a.PatientId))
+        .filter((n) => Number.isInteger(n) && n > 0)
+    );
+    const seen = new Map();
+    (prescriptions || []).forEach((rx) => {
+      const numId = Number(rx?.patientId);
+      if (!Number.isInteger(numId) || numId <= 0 || aptPatientIds.has(numId) || seen.has(numId)) {
+        return;
+      }
+      seen.set(numId, {
+        patientId: String(numId),
+        patientName: rx.patientName || `Patient #${numId}`,
+        uhid: rx.uhid || '',
+        age: rx.age || 45,
+        gender: rx.gender || 'Male',
+        phone: rx.phone || '',
+      });
+    });
+    const q = patientSearchQuery.trim().toLowerCase();
+    const list = Array.from(seen.values());
+    if (!q) return list.slice(0, 10);
+    return list.filter(
+      (p) =>
+        p.patientName.toLowerCase().includes(q) ||
+        p.uhid.toLowerCase().includes(q) ||
+        p.phone.toLowerCase().includes(q)
+    );
+  }, [prescriptions, mergedAppointments, patientSearchQuery]);
+
+  const parseNumericVital = (val) => {
+    if (val === undefined || val === null || val === '') return '';
+    const match = String(val).match(/[\d.]+/);
+    return match ? match[0] : '';
+  };
 
   const handleSelectQueueAppointment = (apt) => {
-    // apt.id is the appointment id, never the patient id.
-    setPatientId(apt.patientId || '');
-    setAppointmentId(apt.id || '');
+    const rawPatId = apt.patientId ?? apt.PatientId;
+    const numPatId = Number(rawPatId);
+    setPatientId(Number.isInteger(numPatId) && numPatId > 0 ? String(numPatId) : '');
+    setAppointmentId(apt.appointmentId || apt.id || '');
+    setSelectedAptStatus(apt.status || '');
     setPatientName(apt.patientName || '');
     setPatientSearchQuery(apt.patientName || '');
-    setUhid(apt.uhid || ''); // the real UHID, or empty (the database fills it from the patient record)
-    setAge(apt.age || '');
-    setGender(apt.gender || '');
+    setUhid(apt.uhid || '');
+    setAge(apt.age || 45);
+    setGender(apt.gender || 'Male');
     setPhone(apt.phone || '');
+    setErrorMessage('');
     if (apt.chiefComplaints) {
       setDiagnosis(apt.chiefComplaints);
       setChiefComplaints(apt.chiefComplaints);
     }
     if (apt.vitals) {
       if (apt.vitals.bp) setVitalsBp(apt.vitals.bp);
-      if (apt.vitals.pulse) setVitalsPulse(apt.vitals.pulse);
-      if (apt.vitals.spo2) setVitalsSpo2(apt.vitals.spo2);
-      if (apt.vitals.temp) setVitalsTemp(apt.vitals.temp);
-      if (apt.vitals.weight) setVitalsWeight(apt.vitals.weight);
-      if (apt.vitals.height) setVitalsHeight(apt.vitals.height);
-      if (apt.vitals.bmi) setVitalsBmi(apt.vitals.bmi);
-      if (apt.vitals.rbs) setVitalsRbs(apt.vitals.rbs);
+      if (apt.vitals.pulse) setVitalsPulse(parseNumericVital(apt.vitals.pulse));
+      if (apt.vitals.spo2) setVitalsSpo2(parseNumericVital(apt.vitals.spo2));
+      if (apt.vitals.temp) setVitalsTemp(parseNumericVital(apt.vitals.temp));
+      if (apt.vitals.weight) setVitalsWeight(parseNumericVital(apt.vitals.weight));
+      if (apt.vitals.height) setVitalsHeight(parseNumericVital(apt.vitals.height));
+      if (apt.vitals.bmi) setVitalsBmi(parseNumericVital(apt.vitals.bmi));
+      if (apt.vitals.rbs) setVitalsRbs(parseNumericVital(apt.vitals.rbs));
       setShowVitals(true);
     }
     setShowPatientDropdown(false);
   };
 
-  const handleSelectManualPatient = (name = '') => {
-    const finalName = (name || patientSearchQuery).trim();
+  const handleSelectKnownPatient = (pat) => {
+    setPatientId(String(pat.patientId));
+    setAppointmentId('');
+    setSelectedAptStatus('');
+    setPatientName(pat.patientName || '');
+    setPatientSearchQuery(pat.patientName || '');
+    setUhid(pat.uhid || '');
+    setAge(pat.age || 45);
+    setGender(pat.gender || 'Male');
+    setPhone(pat.phone || '');
+    setErrorMessage('');
+    setShowPatientDropdown(false);
+  };
+
+  const handleClearSelectedPatient = () => {
     setPatientId('');
     setAppointmentId('');
-    setPatientName(finalName);
-    setPatientSearchQuery(finalName);
-    setShowPatientDropdown(false);
+    setSelectedAptStatus('');
+    setPatientName('');
+    setPatientSearchQuery('');
+    setUhid('');
+    setPhone('');
+    setErrorMessage('');
+    setShowPatientDropdown(true);
   };
 
   const handlePatientSearchChange = (e) => {
     const val = e.target.value;
     setPatientSearchQuery(val);
     setPatientName(val);
-    if (patientId) {
-      setPatientId('');
+    if (!isEdit) {
+      setShowPatientDropdown(true);
     }
-    setShowPatientDropdown(true);
   };
 
   // Clinical Fields
@@ -262,38 +393,6 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
   // Follow-up durations
   const followUpPills = ['3 Days', '1 Week', '15 Days', '30 Days', '60 Days', 'SOS / As Needed'];
 
-  // Handle selecting an appointment from queue
-  const handleSelectPatient = (e) => {
-    const pId = e.target.value;
-    setPatientId(pId);
-    if (!pId) return;
-
-    const apt = appointments.find((a) => a.patientId === pId || a.id === pId);
-    if (apt) {
-      setAppointmentId(apt.id || '');
-      setPatientName(apt.patientName || '');
-      setUhid(apt.uhid || ''); // the real UHID, or empty (the database fills it from the patient record)
-      setAge(apt.age || '');
-      setGender(apt.gender || '');
-      setPhone(apt.phone || '+91 98450 12345');
-      if (apt.chiefComplaints) {
-        setDiagnosis(apt.chiefComplaints);
-        setChiefComplaints(apt.chiefComplaints);
-      }
-      if (apt.vitals) {
-        if (apt.vitals.bp) setVitalsBp(apt.vitals.bp);
-        if (apt.vitals.pulse) setVitalsPulse(apt.vitals.pulse);
-        if (apt.vitals.spo2) setVitalsSpo2(apt.vitals.spo2);
-        if (apt.vitals.temp) setVitalsTemp(apt.vitals.temp);
-        if (apt.vitals.weight) setVitalsWeight(apt.vitals.weight);
-        if (apt.vitals.height) setVitalsHeight(apt.vitals.height);
-        if (apt.vitals.bmi) setVitalsBmi(apt.vitals.bmi);
-        if (apt.vitals.rbs) setVitalsRbs(apt.vitals.rbs);
-        setShowVitals(true);
-      }
-    }
-  };
-
   const handleGenerateUhid = () => {
     setUhid(`LH-2026-${Math.floor(1000 + Math.random() * 9000)}`);
   };
@@ -362,13 +461,88 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
 
     setErrorMessage('');
     setAllergyAlert(null);
+
+    const numericAptId = Number(appointmentId);
+    const hasNumericAptId = Number.isInteger(numericAptId) && numericAptId > 0;
+    const numericPatId = Number(patientId);
+    const hasNumericPatId = Number.isInteger(numericPatId) && numericPatId > 0;
+
+    if (!isEdit && !hasNumericPatId) {
+      setErrorMessage(
+        'Please select a registered patient from the queue. Walk-in patients must be registered first before issuing a prescription.'
+      );
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
-      const numericAptId = Number(appointmentId);
-      const hasNumericAptId = Number.isInteger(numericAptId) && numericAptId > 0;
-      const numericPatId = Number(patientId);
-      const hasNumericPatId = Number.isInteger(numericPatId) && numericPatId > 0;
+      // Ensure linked appointment is In Consultation or Completed before creating prescription
+      if (!isEdit && hasNumericAptId) {
+        let linkedApt =
+          mergedAppointments.find(
+            (a) => Number(a.appointmentId || a.id) === numericAptId
+          ) || null;
+
+        if (!linkedApt) {
+          try {
+            const aptRes = await doctorService.getDoctorAppointmentById(numericAptId);
+            linkedApt = aptRes?.data || null;
+          } catch {
+            // If lookup fails, let backend validate appointment ownership/existence
+          }
+        }
+
+        const aptStatus = linkedApt?.status || selectedAptStatus || '';
+        const statusLower = String(aptStatus).trim().toLowerCase();
+
+        if (['cancelled', 'canceled', 'noshow', 'no-show', 'no show'].includes(statusLower)) {
+          setErrorMessage(
+            `Cannot issue prescription: Appointment #${numericAptId} is ${aptStatus}. Select an active appointment instead.`
+          );
+          setIsSubmitting(false);
+          return;
+        }
+
+        if (
+          linkedApt &&
+          statusLower !== 'in consultation' &&
+          statusLower !== 'in-consultation' &&
+          statusLower !== 'completed'
+        ) {
+          try {
+            await updateAppointmentStatus(numericAptId, 'In Consultation');
+            setSelectedAptStatus('In Consultation');
+            setModalAppointments((prev) =>
+              prev.map((a) =>
+                Number(a.appointmentId || a.id) === numericAptId
+                  ? { ...a, status: 'In Consultation' }
+                  : a
+              )
+            );
+          } catch (statusErr) {
+            // Re-verify in case server status was already In Consultation or Completed
+            let resolvedOk = false;
+            try {
+              const fresh = await doctorService.getDoctorAppointmentById(numericAptId);
+              const freshStatus = String(fresh?.data?.status || '').trim().toLowerCase();
+              if (
+                freshStatus === 'in consultation' ||
+                freshStatus === 'in-consultation' ||
+                freshStatus === 'completed'
+              ) {
+                resolvedOk = true;
+                setSelectedAptStatus(fresh.data.status);
+              }
+            } catch {
+              // ignore lookup failure
+            }
+            if (!resolvedOk) {
+              throw statusErr;
+            }
+          }
+        }
+      }
 
       // Build structured labs list, preserving metadata from editPrescription.labs when available
       const existingLabsMap = new Map(
@@ -395,10 +569,10 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
         ...(isEdit
           ? {}
           : {
-              patientId: hasNumericPatId ? numericPatId : undefined,
-              appointmentId: hasNumericAptId ? numericAptId : undefined,
-              overrideAllergyWarning: Boolean(overrideAllergy),
-            }),
+            patientId: hasNumericPatId ? numericPatId : undefined,
+            appointmentId: hasNumericAptId ? numericAptId : undefined,
+            overrideAllergyWarning: Boolean(overrideAllergy),
+          }),
         patientName: patientName.trim(),
         uhid: uhid.trim() || undefined,
         age: age !== '' && age !== null && age !== undefined ? Number(age) : undefined,
@@ -424,8 +598,9 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
         followUpDate: followUpDate.trim() || '15 Days',
         ...(isEdit
           ? {
-              amendmentNote: amendmentNote.trim() || 'Prescription modified by doctor',
-            }
+            status: status || 'Active',
+            amendmentNote: amendmentNote.trim() || 'Prescription modified by doctor',
+          }
           : {}),
       };
 
@@ -597,19 +772,23 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-                {/* Patient Full Name with Live Queue Search & Manual Entry */}
+                {/* Patient Full Name with Live Queue Search */}
                 <div className="col-span-full relative" ref={patientDropdownRef}>
                   <div className="flex items-center justify-between mb-1">
                     <label className="block text-[10px] font-bold text-slate-600 uppercase">
                       Patient Full Name *
                     </label>
-                    {appointments.length > 0 && (
+                    {!isEdit && (
                       <button
                         type="button"
                         onClick={() => setShowPatientDropdown((prev) => !prev)}
                         className="text-[9px] text-teal-700 hover:text-teal-900 font-bold flex items-center gap-1 cursor-pointer"
                       >
-                        <span>Queue: {appointments.length} patients</span>
+                        <span>
+                          {loadingQueue
+                            ? 'Loading queue...'
+                            : `Queue: ${mergedAppointments.length} appointment${mergedAppointments.length === 1 ? '' : 's'}`}
+                        </span>
                         <ChevronDown className={`w-3 h-3 transition-transform ${showPatientDropdown ? 'rotate-180' : ''}`} />
                       </button>
                     )}
@@ -621,69 +800,149 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
                       required
                       value={patientSearchQuery}
                       onChange={handlePatientSearchChange}
-                      onFocus={() => setShowPatientDropdown(true)}
+                      onFocus={() => {
+                        if (!isEdit) setShowPatientDropdown(true);
+                      }}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault();
-                          handleSelectManualPatient(patientSearchQuery);
+                          if (!isEdit && showPatientDropdown && filteredAppointments.length > 0) {
+                            handleSelectQueueAppointment(filteredAppointments[0]);
+                          }
                         }
                       }}
-                      placeholder="e.g. Ramesh Chandra Verma (or search from patient queue)..."
+                      placeholder="Search registered patient by name, UHID (e.g. PAT000028), or phone..."
                       className="w-full pl-3.5 pr-9 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:ring-2 focus:ring-teal-700 focus:outline-none"
                     />
                     <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
 
-                  {/* Dropdown for Queue Search Results & Manual Entry */}
-                  {showPatientDropdown && (
-                    <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl z-40 max-h-56 overflow-y-auto divide-y divide-slate-100">
-                      {/* Manual Entry Option */}
-                      <button
-                        type="button"
-                        onClick={() => handleSelectManualPatient(patientSearchQuery || 'Walk-in Patient')}
-                        className="w-full text-left px-3.5 py-2 text-xs bg-slate-50 hover:bg-teal-50 text-slate-700 flex items-center justify-between transition-colors cursor-pointer"
-                      >
-                        <span className="font-semibold text-teal-800">
-                          {patientSearchQuery.trim()
-                            ? `Use "${patientSearchQuery.trim()}" as Manual / Walk-in Patient`
-                            : '-- Manual Entry / Walk-in Patient --'}
+                  {/* Selected Registered Patient / Appointment Indicator */}
+                  {!isEdit && (
+                    <div className="mt-1.5 flex items-center justify-between gap-2 flex-wrap">
+                      {Number.isInteger(Number(patientId)) && Number(patientId) > 0 ? (
+                        <div className="flex items-center gap-2 flex-wrap text-[10px]">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 font-bold">
+                            Linked Patient #{patientId}
+                            {uhid ? ` • ${uhid}` : ''}
+                          </span>
+                          {Number.isInteger(Number(appointmentId)) && Number(appointmentId) > 0 && (
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-bold ${
+                                ['cancelled', 'canceled', 'noshow', 'no-show', 'no show'].includes(
+                                  String(selectedAptStatus || '').toLowerCase()
+                                )
+                                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                  : 'bg-slate-100 text-slate-700 border-slate-200'
+                              }`}
+                            >
+                              Appt #{appointmentId}
+                              {selectedAptStatus ? ` (${selectedAptStatus})` : ''}
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-[10px] font-medium text-amber-700">
+                          Select a registered patient from the queue dropdown above (walk-in patients must be registered first).
                         </span>
-                        <span className="text-[9px] font-bold text-slate-500 bg-slate-200/80 px-1.5 py-0.5 rounded">
-                          Manual Entry
-                        </span>
-                      </button>
+                      )}
+                      {(patientId || appointmentId) && (
+                        <button
+                          type="button"
+                          onClick={handleClearSelectedPatient}
+                          className="text-[10px] font-bold text-slate-500 hover:text-rose-600 transition-colors cursor-pointer"
+                        >
+                          Change patient
+                        </button>
+                      )}
+                    </div>
+                  )}
 
-                      {/* Filtered Appointments from Queue */}
+                  {/* Dropdown for Queue Search Results & Registered Patients */}
+                  {!isEdit && showPatientDropdown && (
+                    <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl z-40 max-h-60 overflow-y-auto divide-y divide-slate-100">
                       {filteredAppointments.length > 0 ? (
                         filteredAppointments.map((apt) => {
-                          const isSelected = patientId === (apt.patientId || apt.id);
+                          const aptKey = String(apt.appointmentId || apt.id);
+                          const isSelected = Boolean(appointmentId) && String(appointmentId) === aptKey;
+                          const isCancelled = ['cancelled', 'canceled', 'noshow', 'no-show', 'no show'].includes(
+                            String(apt.status || '').toLowerCase()
+                          );
                           return (
                             <button
-                              key={apt.id}
+                              key={aptKey}
                               type="button"
                               onClick={() => handleSelectQueueAppointment(apt)}
-                              className={`w-full text-left px-3.5 py-2.5 text-xs hover:bg-teal-50 flex items-center justify-between transition-colors cursor-pointer ${
+                              className={`w-full text-left px-3.5 py-2.5 text-xs hover:bg-teal-50 flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                                 isSelected ? 'bg-teal-50/80' : ''
                               }`}
                             >
-                              <div>
-                                <span className="font-bold text-slate-900 block">
+                              <div className="min-w-0">
+                                <span className="font-bold text-slate-900 block truncate">
                                   {apt.patientName}
                                 </span>
-                                <span className="text-[10px] text-slate-500 font-mono">
-                                  UHID: {apt.uhid || 'LH-2026-N/A'} • {apt.slotTime || apt.appointmentTime || apt.date || 'Today'}
+                                <span className="text-[10px] text-slate-500 font-mono block truncate">
+                                  UHID: {apt.uhid || 'N/A'} • {apt.appointmentDate || 'Today'} • {apt.slotTime || apt.appointmentTime || ''}
                                 </span>
                               </div>
-                              <span className="text-[9px] font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
-                                {isSelected ? 'Selected' : 'Select'}
-                              </span>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {apt.status && (
+                                  <span
+                                    className={`text-[9px] font-bold px-2 py-0.5 rounded border ${
+                                      isCancelled
+                                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                        : apt.status === 'In Consultation' || apt.status === 'Completed'
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                        : 'bg-amber-50 text-amber-800 border-amber-200'
+                                    }`}
+                                  >
+                                    {apt.status}
+                                  </span>
+                                )}
+                                <span className="text-[9px] font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
+                                  {isSelected ? 'Selected' : 'Select'}
+                                </span>
+                              </div>
                             </button>
                           );
                         })
-                      ) : (
-                        <div className="p-3 text-center text-xs text-slate-400">
-                          No queue appointments matched "{patientSearchQuery}". You can enter any name manually.
+                      ) : knownPatientsFromRx.length === 0 ? (
+                        <div className="p-3 text-center text-xs text-slate-500">
+                          No registered appointment or patient matched "{patientSearchQuery}". Walk-in patients must be registered at Reception/Admin first.
                         </div>
+                      ) : null}
+
+                      {knownPatientsFromRx.length > 0 && (
+                        <>
+                          <div className="px-3.5 py-1.5 bg-slate-50 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                            Registered Patients (From Recent Prescriptions)
+                          </div>
+                          {knownPatientsFromRx.map((pat) => {
+                            const isSelected = !appointmentId && String(patientId) === String(pat.patientId);
+                            return (
+                              <button
+                                key={`rx-pat-${pat.patientId}`}
+                                type="button"
+                                onClick={() => handleSelectKnownPatient(pat)}
+                                className={`w-full text-left px-3.5 py-2.5 text-xs hover:bg-teal-50 flex items-center justify-between transition-colors cursor-pointer ${
+                                  isSelected ? 'bg-teal-50/80' : ''
+                                }`}
+                              >
+                                <div>
+                                  <span className="font-bold text-slate-900 block">
+                                    {pat.patientName}
+                                  </span>
+                                  <span className="text-[10px] text-slate-500 font-mono">
+                                    Patient #{pat.patientId} {pat.uhid ? `• UHID: ${pat.uhid}` : ''}
+                                  </span>
+                                </div>
+                                <span className="text-[9px] font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
+                                  {isSelected ? 'Selected' : 'Select'}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </>
                       )}
                     </div>
                   )}
@@ -1056,11 +1315,10 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
                       key={idx}
                       type="button"
                       onClick={() => handleToggleInvestigation(test)}
-                      className={`text-[10px] px-2 py-1 rounded-lg border transition-all cursor-pointer font-medium ${
-                        isSelected
-                          ? 'bg-teal-700 text-white border-teal-800 shadow-2xs'
-                          : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
-                      }`}
+                      className={`text-[10px] px-2 py-1 rounded-lg border transition-all cursor-pointer font-medium ${isSelected
+                        ? 'bg-teal-700 text-white border-teal-800 shadow-2xs'
+                        : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
+                        }`}
                     >
                       {isSelected ? '✓ ' : '+ '}
                       {test}
@@ -1133,8 +1391,8 @@ export const PrescriptionFormModal = ({ onClose, defaultPatient, editPrescriptio
                   {isSubmitting
                     ? 'Saving...'
                     : isEdit
-                    ? 'Save Changes'
-                    : 'Issue Official Prescription'}
+                      ? 'Save Changes'
+                      : 'Issue Official Prescription'}
                 </span>
               </motion.button>
             </div>
