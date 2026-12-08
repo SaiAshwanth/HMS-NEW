@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useDoctorStore } from '../stores/useDoctorStore';
 import { PrescriptionPreviewModal } from '../components/prescriptions/PrescriptionPreviewModal';
 import { PrescriptionFormModal } from '../components/prescriptions/PrescriptionFormModal';
+import { OPEN_STATUSES } from '../../../services/prescriptionService';
 import {
   Pill,
   Search,
@@ -71,7 +72,7 @@ export const PrescriptionsPage = () => {
   const statusFilterValues = useMemo(() => {
     const fromApi = Array.isArray(prescriptionOptions?.statuses) && prescriptionOptions.statuses.length > 0
       ? prescriptionOptions.statuses
-      : ['New', 'Active', 'Refill Due', 'Completed', 'Dispensed', 'Partially Dispensed', 'Cancelled'];
+      : ['New', 'Pending Review', 'On Hold', 'Partially Dispensed', 'Dispensed', 'Cancelled'];
     return fromApi;
   }, [prescriptionOptions?.statuses]);
 
@@ -142,12 +143,7 @@ export const PrescriptionsPage = () => {
       ...statusFilterValues.map((st) => ({
         id: st,
         label: st,
-        count:
-          st === 'Active' && prescriptionsMeta?.summary?.Active !== undefined && selectedFilter === 'All' && !search && !fromDate && !toDate
-            ? prescriptionsMeta.summary.Active
-            : st === 'Refill Due' && prescriptionsMeta?.summary?.RefillDue !== undefined && selectedFilter === 'All' && !search && !fromDate && !toDate
-            ? prescriptionsMeta.summary.RefillDue
-            : prescriptions.filter((r) => r.status === st).length,
+        count: prescriptions.filter((r) => r.status === st).length,
       })),
     ];
 
@@ -158,7 +154,7 @@ export const PrescriptionsPage = () => {
     }));
 
     return [...baseFilters, ...catFilters];
-  }, [prescriptions, prescriptionOptions, prescriptionsMeta, statusFilterValues, selectedFilter, search, fromDate, toDate]);
+  }, [prescriptions, prescriptionOptions, prescriptionsMeta, statusFilterValues]);
 
   // KPI Metrics Calculation from Meta or List
   const stats = useMemo(() => {
@@ -166,21 +162,21 @@ export const PrescriptionsPage = () => {
       const s = prescriptionsMeta.summary;
       return {
         total: s.Total ?? s.total ?? prescriptions.length,
-        active: s.Active ?? s.active ?? prescriptions.filter((r) => r.status === 'Active' || !r.status).length,
-        refillDue: s.RefillDue ?? s.refillDue ?? prescriptions.filter((r) => r.status === 'Refill Due').length,
+        active: s.Active ?? s.active ?? prescriptions.filter((r) => OPEN_STATUSES.includes(r.status)).length,
+        dispensed: s.Dispensed ?? s.dispensed ?? prescriptions.filter((r) => r.status === 'Dispensed').length,
         todayCount: s.TodayCount ?? s.todayCount ?? 0,
         totalMeds: s.TotalMeds ?? s.totalMeds ?? prescriptions.reduce((acc, curr) => acc + (curr.medicines?.length || 0), 0),
       };
     }
 
     const total = prescriptions.length;
-    const active = prescriptions.filter((r) => r.status === 'Active' || !r.status).length;
-    const refillDue = prescriptions.filter((r) => r.status === 'Refill Due').length;
+    const active = prescriptions.filter((r) => OPEN_STATUSES.includes(r.status)).length;
+    const dispensed = prescriptions.filter((r) => r.status === 'Dispensed').length;
     const todayStr = new Date().toISOString().split('T')[0];
     const todayCount = prescriptions.filter((r) => r.date === todayStr).length;
     const totalMeds = prescriptions.reduce((acc, curr) => acc + (curr.medicines?.length || 0), 0);
 
-    return { total, active, refillDue, todayCount, totalMeds };
+    return { total, active, dispensed, todayCount, totalMeds };
   }, [prescriptions, prescriptionsMeta]);
 
   // Filtered List (Client-side fast filter alongside server query)
@@ -361,20 +357,20 @@ export const PrescriptionsPage = () => {
           </div>
         </div>
 
-        {/* Refill Due */}
+        {/* Dispensed by pharmacy */}
         <div className="bg-white p-4 rounded-3xl border border-slate-100 shadow-xs flex items-center gap-3.5">
           <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-700 flex items-center justify-center">
             <Clock className="w-6 h-6" />
           </div>
           <div>
             <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-              Refill Due
+              Dispensed
             </span>
             <div className="text-2xl font-black text-amber-700 leading-none mt-1">
-              {stats.refillDue}
+              {stats.dispensed}
             </div>
             <span className="text-[10px] text-amber-700 font-medium">
-              Require review / renewal
+              Given by pharmacy
             </span>
           </div>
         </div>
@@ -569,8 +565,8 @@ export const PrescriptionsPage = () => {
         /* Prescriptions Grid View */
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredPrescriptions.map((rx) => {
-            const isRefill = rx.status === 'Refill Due';
-            const isCompleted = rx.status === 'Completed' || rx.status === 'Dispensed';
+            const isOnHold = rx.status === 'On Hold' || rx.status === 'Pending Review';
+            const isCompleted = rx.status === 'Dispensed';
             const isCancelled = rx.status === 'Cancelled';
             const isDispensed = rx.status === 'Dispensed' || rx.status === 'Partially Dispensed';
 
@@ -600,14 +596,14 @@ export const PrescriptionsPage = () => {
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
                             isCancelled
                               ? 'bg-rose-50 text-rose-800 border-rose-200'
-                              : isRefill
+                              : isOnHold
                               ? 'bg-amber-50 text-amber-800 border-amber-200'
                               : isCompleted
                               ? 'bg-slate-100 text-slate-600 border-slate-200'
                               : 'bg-emerald-50 text-emerald-800 border-emerald-200'
                           }`}
                         >
-                          {rx.status || 'Active'}
+                          {rx.status || 'New'}
                         </span>
                       </div>
 
@@ -791,8 +787,8 @@ export const PrescriptionsPage = () => {
               </thead>
               <tbody className="divide-y divide-slate-100 font-medium">
                 {filteredPrescriptions.map((rx) => {
-                  const isRefill = rx.status === 'Refill Due';
-                  const isCompleted = rx.status === 'Completed' || rx.status === 'Dispensed';
+                  const isOnHold = rx.status === 'On Hold' || rx.status === 'Pending Review';
+                  const isCompleted = rx.status === 'Dispensed';
                   const isCancelled = rx.status === 'Cancelled';
                   const isDispensed = rx.status === 'Dispensed' || rx.status === 'Partially Dispensed';
 
@@ -867,14 +863,14 @@ export const PrescriptionsPage = () => {
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
                             isCancelled
                               ? 'bg-rose-50 text-rose-800 border-rose-200'
-                              : isRefill
+                              : isOnHold
                               ? 'bg-amber-50 text-amber-800 border-amber-200'
                               : isCompleted
                               ? 'bg-slate-100 text-slate-600 border-slate-200'
                               : 'bg-emerald-50 text-emerald-800 border-emerald-200'
                           }`}
                         >
-                          {rx.status || 'Active'}
+                          {rx.status || 'New'}
                         </span>
                       </td>
 

@@ -1,22 +1,26 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { formatPersonName, formatDoctorDisplayName } from '../../../utils/format.jsx';
 import { createPortal } from 'react-dom';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   ClipboardCheck, PackageCheck, PauseCircle, PlayCircle, Printer, MoreHorizontal, Ban, AlertTriangle,
-  FileText, User, Stethoscope, Pill, History as HistoryIcon,
+  User, Stethoscope, Pill,
 } from 'lucide-react';
-import { usePharmacyStore } from '../store/pharmacyStore';
+import { pharmacyService, apiErrorMessage } from '../services/pharmacyService';
 import { useToast } from '../components/Toast';
 import { Drawer, ConfirmDialog } from '../components/Overlay';
-import { PatientReports, countPatientReports } from '../components/PatientReports';
 import { PageHeader, SearchInput, Select, Table, THead, Th, Tr, Td, StatusBadge, EmptyState, Button, FilterChip, PackOnlyBadge } from '../components/PharmacyUI';
-import { formatDate, daysUntil } from '../utils/date';
+import { formatDate } from '../utils/date';
 import { cn } from '../../../utils/cn';
 import { printPrescription } from '../utils/print';
+import { unitPlural } from './Inventory';
+
+const rxApi = pharmacyService.prescriptions;
 
 const STATUSES = ['New', 'Pending Review', 'Partially Dispensed', 'Dispensed', 'Cancelled', 'On Hold'];
-const PRIORITIES = ['Emergency', 'Urgent', 'Normal', 'Low'];
+const PRIORITIES = ['Emergency', 'Normal', 'Low'];
+// A prescription without a priority (e.g. from the doctor) counts as Normal until the pharmacist changes it.
+const priorityOf = (rx) => rx.priority || 'Normal';
 const DATE_RANGES = ['All', 'Today', '7 Days', '30 Days'];
 const NOT_DISPENSABLE = ['Dispensed', 'Cancelled', 'On Hold'];
 
@@ -24,12 +28,32 @@ const NOT_DISPENSABLE = ['Dispensed', 'Cancelled', 'On Hold'];
 // Small presentational pieces
 // ---------------------------------------------------------------------------
 
-// Normal / Low priority read as plain text so Emergency / Urgent stand out.
+// Normal / Low priority read as plain text so Emergency stands out.
 const Priority = ({ priority }) =>
-  ['Emergency', 'Urgent'].includes(priority) ? (
+  priority === 'Emergency' ? (
     <StatusBadge status={priority} />
   ) : (
     <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 whitespace-nowrap">{priority} priority</span>
+  );
+
+// Priority dropdown while the prescription is still waiting (Emergency in red);
+// finished ones (Dispensed / Cancelled) just show it, since priority no longer matters.
+const PriorityPicker = ({ rx, onChange }) =>
+  ['Dispensed', 'Cancelled'].includes(rx.status) ? (
+    <Priority priority={priorityOf(rx)} />
+  ) : (
+    <select
+      value={priorityOf(rx)}
+      onChange={(e) => onChange(rx, e.target.value)}
+      onClick={(e) => e.stopPropagation()}
+      aria-label={`Priority of ${rx.id}`}
+      className={cn(
+        'text-[11px] font-semibold uppercase tracking-wide rounded-md border px-1.5 py-1 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/50',
+        priorityOf(rx) === 'Emergency' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-slate-200 bg-white text-slate-600'
+      )}
+    >
+      {PRIORITIES.map((p) => <option key={p} value={p}>{p} priority</option>)}
+    </select>
   );
 
 const SectionLabel = ({ icon: Icon, children, right }) => (
@@ -155,34 +179,25 @@ const RowActions = ({ rx, onView, onDispense, menu }) => {
 };
 
 // ---------------------------------------------------------------------------
-// Detail drawer tabs
+// Detail drawer (phase 1: important fields only)
 // ---------------------------------------------------------------------------
 
-const PatientCard = ({ rx, patient }) => (
+const PatientCard = ({ rx }) => (
   <div className="rounded-xl border border-slate-200 p-4">
     <SectionLabel icon={User}>Patient</SectionLabel>
-    <div className="flex items-start justify-between gap-3">
-      <div>
-        <div className="text-base font-semibold text-slate-900">{formatPersonName(rx.patientName)}</div>
-        <div className="text-xs text-slate-500 mt-0.5">
-          <span className="font-mono font-semibold text-slate-700">{rx.patientId}</span>
-          {patient && <> · {patient.age} yrs · {patient.gender}</>}
-        </div>
-      </div>
+    <div className="text-base font-semibold text-slate-900">{formatPersonName(rx.patientName)}</div>
+    <div className="text-xs text-slate-500 mt-0.5">
+      <span className="font-mono font-semibold text-slate-700">{rx.patientId}</span>
     </div>
-    {patient?.notes && <p className="text-xs text-slate-600 mt-3 leading-relaxed"><span className="font-semibold text-slate-500">Patient note: </span>{patient.notes}</p>}
   </div>
 );
 
-// Pack-only dispensing prototype: shows the sealed-pack rule for a prescribed medicine (renders nothing otherwise).
-const PackHint = ({ medicineId }) => {
-  const medicine = usePharmacyStore((s) => s.medicines.find((m) => m.id === medicineId));
-  return <PackOnlyBadge medicine={medicine} showSize className="mt-1" />;
-};
+// Sealed-pack rule for a prescribed medicine (renders nothing for loose units).
+const PackHint = ({ line }) => <PackOnlyBadge medicine={{ ...line, packUnit: unitPlural(line.unit) }} showSize className="mt-1" />;
 
-const PrescriptionTab = ({ rx, patient }) => (
+const PrescriptionTab = ({ rx }) => (
   <div className="space-y-5">
-    <PatientCard rx={rx} patient={patient} />
+    <PatientCard rx={rx} />
 
     <div className="rounded-xl border border-slate-200 p-4">
       <SectionLabel icon={Stethoscope}>Prescription</SectionLabel>
@@ -191,22 +206,23 @@ const PrescriptionTab = ({ rx, patient }) => (
         <KV label="Date">{formatDate(rx.date)}</KV>
         <KV label="Doctor">{rx.doctorName}</KV>
         <KV label="Department">{rx.department}</KV>
-        {rx.diagnosis && <div className="col-span-2 sm:col-span-3"><KV label="Diagnosis / Reason">{rx.diagnosis}</KV></div>}
-        {rx.notes && <div className="col-span-2 sm:col-span-3"><KV label="Doctor's notes"><span className="text-slate-700">{rx.notes}</span></KV></div>}
       </dl>
     </div>
 
     <div>
-      <SectionLabel icon={Pill} right={<span className="text-xs text-slate-500">{rx.medicines.length} item{rx.medicines.length === 1 ? '' : 's'}</span>}>
+      <SectionLabel icon={Pill} right={<span className="text-xs text-slate-500">{rx.itemCount} item{rx.itemCount === 1 ? '' : 's'}</span>}>
         Medicines
       </SectionLabel>
+      {!rx.medicines ? (
+        <div className="rounded-xl border border-slate-200 p-4 text-sm text-slate-500" aria-busy="true">Loading medicines…</div>
+      ) : (
       <ol className="rounded-xl border border-slate-200 divide-y divide-slate-100">
         {rx.medicines.map((m, i) => (
           <li key={i} className="p-4">
             <div className="flex items-baseline justify-between gap-3">
               <div className="font-semibold text-sm text-slate-900">
                 <span className="text-slate-400 font-medium mr-1.5">{i + 1}.</span>{m.name}
-                <div><PackHint medicineId={m.medicineId} /></div>
+                <div><PackHint line={m} /></div>
               </div>
               <div className="text-xs text-slate-500 whitespace-nowrap">Qty <span className="font-semibold text-slate-800">{m.quantity}</span></div>
             </div>
@@ -215,82 +231,13 @@ const PrescriptionTab = ({ rx, patient }) => (
               <KV label="Frequency">{m.frequency}</KV>
               <KV label="Duration">{m.duration}</KV>
             </dl>
-            {m.instructions && (
-              <div className="mt-2.5 text-xs text-slate-700 bg-slate-50 rounded-md px-2.5 py-1.5">
-                <span className="font-semibold text-slate-500">Instructions: </span>{m.instructions}
-              </div>
-            )}
           </li>
         ))}
       </ol>
+      )}
     </div>
   </div>
 );
-
-const HistoryTab = ({ rx, patient, prescriptions, onOpen }) => {
-  const patientRx = useMemo(
-    () => prescriptions.filter((p) => p.patientId === rx.patientId).sort((a, b) => new Date(b.date) - new Date(a.date)),
-    [prescriptions, rx.patientId]
-  );
-  const dispensed = patient?.dispensingHistory || [];
-
-  return (
-    <div className="space-y-6">
-      <div>
-        <SectionLabel icon={FileText}>Prescriptions for this patient</SectionLabel>
-        <ul className="rounded-xl border border-slate-200 divide-y divide-slate-100">
-          {patientRx.map((p) => {
-            const current = p.id === rx.id;
-            return (
-              <li key={p.id}>
-                <button
-                  type="button"
-                  disabled={current}
-                  onClick={() => onOpen(p.id)}
-                  className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50 disabled:hover:bg-transparent disabled:cursor-default"
-                >
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold text-slate-900">
-                      <span className="font-mono">{p.id}</span>
-                      {current && <span className="ml-2 text-[10px] font-bold uppercase tracking-wide text-teal-700 bg-teal-50 border border-teal-200 rounded px-1.5 py-0.5 align-middle">Viewing</span>}
-                    </div>
-                    <div className="text-xs text-slate-500 mt-0.5 truncate">{formatDate(p.date)} · {p.doctorName} · {p.medicines.length} item{p.medicines.length === 1 ? '' : 's'}</div>
-                  </div>
-                  <StatusBadge status={p.status} />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-
-      <div>
-        <SectionLabel icon={HistoryIcon}>Dispensing history</SectionLabel>
-        {dispensed.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-xs text-slate-500">No medicines have been dispensed to this patient yet.</div>
-        ) : (
-          <ul className="rounded-xl border border-slate-200 divide-y divide-slate-100">
-            {dispensed.map((h, i) => (
-              <li key={i} className="flex items-center justify-between gap-3 px-4 py-3">
-                <div className="min-w-0">
-                  <div className="text-sm font-medium text-slate-900">{h.medicine}</div>
-                  <div className="text-xs text-slate-500 mt-0.5">{h.note ? h.note : `Quantity ${h.qty}`}{h.rxId ? <> · <span className="font-mono">{h.rxId}</span></> : null}</div>
-                </div>
-                <span className="text-xs text-slate-500 whitespace-nowrap">{formatDate(h.date)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
-  );
-};
-
-const DETAIL_TABS = [
-  { id: 'prescription', label: 'Prescription' },
-  { id: 'reports', label: 'Patient Reports' },
-  { id: 'history', label: 'History' },
-];
 
 // ---------------------------------------------------------------------------
 // Page
@@ -300,80 +247,137 @@ export const Prescriptions = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const toast = useToast();
-  const prescriptions = usePharmacyStore((s) => s.prescriptions);
-  const patients = usePharmacyStore((s) => s.patients);
-  const setPrescriptionStatus = usePharmacyStore((s) => s.setPrescriptionStatus);
+  // Links from other screens pass the prescription's database id; anything else (e.g. an Rx number) is searched for.
+  const focus = location.state?.focusId;
+  const focusKey = /^\d+$/.test(String(focus ?? '')) ? String(focus) : null;
 
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(focus && !focusKey ? String(focus) : '');
+  const [query, setQuery] = useState(search.trim()); // search text sent to the API, 300 ms after typing stops
   const [status, setStatus] = useState(location.state?.status || 'All');
   const [priority, setPriority] = useState('All');
-  const [doctor, setDoctor] = useState('All');
-  const [department, setDepartment] = useState('All');
+  const [doctor, setDoctor] = useState('All'); // doctor id from the filters API
+  const [department, setDepartment] = useState('All'); // department id from the filters API
   const [dateRange, setDateRange] = useState(location.state?.dateRange || 'All');
-  const [activeId, setActiveId] = useState(location.state?.focusId || null);
-  const [detailTab, setDetailTab] = useState('prescription');
-  const [cancelId, setCancelId] = useState(null);
+  const [activeId, setActiveId] = useState(focusKey); // database id of the prescription open in the drawer
+  const [detail, setDetail] = useState(null); // that prescription with its medicines
+  const [cancelRx, setCancelRx] = useState(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelError, setCancelError] = useState('');
+  const [list, setList] = useState({ rows: [], total: 0, loading: true, error: '' });
+  const [allCount, setAllCount] = useState(null); // prescriptions with no filter applied
+  const [options, setOptions] = useState({ doctors: [], departments: [] });
+  const [reload, setReload] = useState(0);
+  const refresh = () => setReload((n) => n + 1);
 
-  const doctors = useMemo(() => ['All', ...new Set(prescriptions.map((p) => p.doctorName))], [prescriptions]);
-  const departments = useMemo(() => ['All', ...new Set(prescriptions.map((p) => p.department))], [prescriptions]);
+  // A link opened while this page is already showing (e.g. from the header search).
+  useEffect(() => {
+    if (focusKey) setActiveId(focusKey);
+    else if (focus) setSearch(String(focus));
+  }, [location.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const filtered = useMemo(() => {
-    const q = search.toLowerCase();
-    return prescriptions.filter((p) => {
-      if (q && !`${p.id} ${p.patientName} ${p.patientId}`.toLowerCase().includes(q)) return false;
-      if (status !== 'All' && p.status !== status) return false;
-      if (priority !== 'All' && p.priority !== priority) return false;
-      if (doctor !== 'All' && p.doctorName !== doctor) return false;
-      if (department !== 'All' && p.department !== department) return false;
-      if (dateRange !== 'All') {
-        // Compare calendar days, so "Today" means today's date (not "since this exact moment").
-        const days = { Today: 0, '7 Days': 7, '30 Days': 30 }[dateRange];
-        if (-daysUntil(p.date) > days) return false;
-      }
-      return true;
-    });
-  }, [prescriptions, search, status, priority, doctor, department, dateRange]);
+  useEffect(() => {
+    const t = setTimeout(() => setQuery(search.trim()), 300);
+    return () => clearTimeout(t);
+  }, [search]);
 
-  const active = prescriptions.find((p) => p.id === activeId) || null;
-  const activePatient = active ? patients.find((p) => p.id === active.patientId) : null;
-  const reportCount = active ? countPatientReports(active.patientId) : 0;
-  const hasAllergy = !!(active && (active.allergyWarning || activePatient?.allergies?.length > 0));
+  useEffect(() => {
+    rxApi.filters().then(setOptions).catch(() => {}); // without them the dropdowns just list "All"
+  }, []);
 
+  useEffect(() => {
+    let stale = false;
+    const unfiltered = !query && [status, priority, doctor, department, dateRange].every((v) => v === 'All');
+    setList((l) => ({ ...l, loading: true, error: '' }));
+    // ponytail: every matching row in one call (pageSize 0); add the shared Pagination if the list grows large.
+    rxApi.list({ search: query, status, priority, doctorId: doctor, departmentId: department, dateRange, pageSize: 0 })
+      .then(({ rows, total }) => {
+        if (stale) return;
+        setList({ rows, total, loading: false, error: '' });
+        if (unfiltered) setAllCount(total);
+      })
+      .catch((e) => { if (!stale) setList({ rows: [], total: 0, loading: false, error: apiErrorMessage(e, 'Could not load prescriptions.') }); });
+    return () => { stale = true; };
+  }, [query, status, priority, doctor, department, dateRange, reload]);
+
+  useEffect(() => {
+    if (!activeId) { setDetail(null); return undefined; }
+    let stale = false;
+    rxApi.get(activeId)
+      .then((d) => { if (!stale) setDetail(d); })
+      .catch((e) => {
+        if (stale) return;
+        toast(apiErrorMessage(e, 'Could not load the prescription.'), 'error');
+        setActiveId(null);
+      });
+    return () => { stale = true; };
+  }, [activeId, reload]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const prescriptions = list.rows;
+  const filtered = prescriptions; // the API applies search and filters
+  // The drawer opens at once with the list row; medicines appear when the details arrive.
+  const active = activeId ? (detail?.key === activeId ? detail : prescriptions.find((p) => p.key === activeId) || null) : null;
+  const hasAllergy = !!(active && (active.allergyWarning || active.allergies?.length > 0));
+
+  const nameOf = (items, id) => items.find((o) => o.id === id)?.name || id;
   const activeFilters = [
     status !== 'All' && { key: 'status', label: `Status: ${status}`, clear: () => setStatus('All') },
     priority !== 'All' && { key: 'priority', label: `Priority: ${priority}`, clear: () => setPriority('All') },
-    doctor !== 'All' && { key: 'doctor', label: `Doctor: ${doctor}`, clear: () => setDoctor('All') },
-    department !== 'All' && { key: 'department', label: `Dept: ${department}`, clear: () => setDepartment('All') },
+    doctor !== 'All' && { key: 'doctor', label: `Doctor: ${nameOf(options.doctors, doctor)}`, clear: () => setDoctor('All') },
+    department !== 'All' && { key: 'department', label: `Dept: ${nameOf(options.departments, department)}`, clear: () => setDepartment('All') },
     dateRange !== 'All' && { key: 'date', label: dateRange, clear: () => setDateRange('All') },
   ].filter(Boolean);
 
-  const openDetails = (id) => { setActiveId(id); setDetailTab('prescription'); };
-  const dispense = (id) => navigate(`/portal/pharmacist/dispensing/${id}`);
+  const openDetails = (rx) => setActiveId(rx.key);
+  const dispense = (rx) => navigate(`/portal/pharmacist/dispensing/${rx.key}`);
 
-  // Status changes offer Undo, which restores whatever status the prescription had before.
-  const changeStatus = (id, status, message, type = 'info') => {
-    const previous = prescriptions.find((p) => p.id === id)?.status;
-    setPrescriptionStatus(id, status);
-    toast(message, type, previous && { label: 'Undo', onClick: () => setPrescriptionStatus(id, previous) });
+  // Every change is saved by the API, then the list (and open drawer) reload. Undo sends the old value back.
+  const save = async (call, message, type = 'info', undo) => {
+    try {
+      await call();
+      if (message) toast(message, type, undo);
+    } catch (e) {
+      toast(apiErrorMessage(e, 'Could not save the change.'), 'error');
+    }
+    refresh();
   };
-  const handleReview = (id) => changeStatus(id, 'Pending Review', `Prescription ${id} marked for review.`);
-  const handleHold = (id) => changeStatus(id, 'On Hold', `Prescription ${id} placed on hold.`);
-  const handleResume = (id) => changeStatus(id, 'Pending Review', `Prescription ${id} resumed and returned to the queue.`, 'success');
-  const handlePrint = (id) => {
-    const rx = prescriptions.find((p) => p.id === id);
-    if (rx) printPrescription(rx, patients.find((p) => p.id === rx.patientId));
+  const changeStatus = (rx, next, message, type = 'info', reason) => {
+    const previous = rx.status;
+    save(() => rxApi.setStatus(rx.key, next, reason), message, type, { label: 'Undo', onClick: () => save(() => rxApi.setStatus(rx.key, previous)) });
   };
-  const confirmCancel = () => { changeStatus(cancelId, 'Cancelled', `Prescription ${cancelId} cancelled.`, 'error'); setCancelId(null); };
+  const changePriority = (rx, next) => {
+    const previous = priorityOf(rx);
+    if (previous === next) return;
+    // Show the new priority straight away; the reload confirms it (or puts it back if the save failed).
+    setList((l) => ({ ...l, rows: l.rows.map((p) => (p.key === rx.key ? { ...p, priority: next } : p)) }));
+    setDetail((d) => (d?.key === rx.key ? { ...d, priority: next } : d));
+    save(() => rxApi.setPriority(rx.key, next), `Prescription ${rx.id} priority set to ${next}.`, 'info', { label: 'Undo', onClick: () => save(() => rxApi.setPriority(rx.key, previous)) });
+  };
+  const handleReview = (rx) => changeStatus(rx, 'Pending Review', `Prescription ${rx.id} marked for review.`);
+  const handleHold = (rx) => changeStatus(rx, 'On Hold', `Prescription ${rx.id} placed on hold.`);
+  const handleResume = (rx) => changeStatus(rx, 'Pending Review', `Prescription ${rx.id} resumed and returned to the queue.`, 'success');
+  const handlePrint = async (rx) => {
+    try {
+      const d = detail?.key === rx.key ? detail : await rxApi.get(rx.key);
+      printPrescription(d, d.age || d.gender ? { age: d.age, gender: d.gender, allergies: d.allergies } : null);
+    } catch (e) {
+      toast(apiErrorMessage(e, 'Could not load the prescription to print.'), 'error');
+    }
+  };
+  const openCancel = (rx) => { setCancelRx(rx); setCancelReason(''); setCancelError(''); };
+  const closeCancel = () => setCancelRx(null);
+  const confirmCancel = () => {
+    const reason = cancelReason.trim();
+    if (!reason) { setCancelError('Enter a reason for cancelling.'); return; }
+    changeStatus(cancelRx, 'Cancelled', `Prescription ${cancelRx.id} cancelled.`, 'error', reason);
+    closeCancel();
+  };
 
   const menuFor = (rx) => (
-    <RowMenu rx={rx} onReview={() => handleReview(rx.id)} onHold={() => handleHold(rx.id)} onResume={() => handleResume(rx.id)} onPrint={() => handlePrint(rx.id)} onCancel={() => setCancelId(rx.id)} />
+    <RowMenu rx={rx} onReview={() => handleReview(rx)} onHold={() => handleHold(rx)} onResume={() => handleResume(rx)} onPrint={() => handlePrint(rx)} onCancel={() => openCancel(rx)} />
   );
 
-  const medicineSummary = (rx) => {
-    const first = rx.medicines[0]?.name || '';
-    const more = rx.medicines.length - 1;
-    return { first, more };
-  };
+  // The list has the first medicine's name and the item count; the drawer loads every medicine.
+  const medicineSummary = (rx) => ({ first: rx.firstMedicine, more: rx.itemCount - 1 });
 
   return (
     <div>
@@ -401,11 +405,11 @@ export const Prescriptions = () => {
           <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 w-full sm:w-auto">
             <Select value={status} onChange={setStatus} className="sm:w-44" label="Status" options={[{ value: 'All', label: 'All Statuses' }, ...STATUSES.map((s) => ({ value: s, label: s }))]} />
             <Select value={priority} onChange={setPriority} className="sm:w-40" label="Priority" options={[{ value: 'All', label: 'All Priorities' }, ...PRIORITIES.map((s) => ({ value: s, label: s }))]} />
-            <Select value={doctor} onChange={setDoctor} className="sm:w-48" label="Doctor" options={doctors.map((d) => ({ value: d, label: d === 'All' ? 'All Doctors' : d }))} />
-            <Select value={department} onChange={setDepartment} className="sm:w-48" label="Department" options={departments.map((d) => ({ value: d, label: d === 'All' ? 'All Departments' : d }))} />
+            <Select value={doctor} onChange={setDoctor} className="sm:w-48" label="Doctor" options={[{ value: 'All', label: 'All Doctors' }, ...options.doctors.map((d) => ({ value: d.id, label: d.name }))]} />
+            <Select value={department} onChange={setDepartment} className="sm:w-48" label="Department" options={[{ value: 'All', label: 'All Departments' }, ...options.departments.map((d) => ({ value: d.id, label: d.name }))]} />
           </div>
           <div className="text-xs text-slate-500" aria-live="polite">
-            Showing <span className="font-semibold text-slate-700">{filtered.length}</span> of {prescriptions.length} prescriptions
+            Showing <span className="font-semibold text-slate-700">{filtered.length}</span> of {allCount ?? list.total} prescriptions
           </div>
         </div>
       </div>
@@ -416,7 +420,11 @@ export const Prescriptions = () => {
         </div>
       )}
 
-      {filtered.length === 0 ? (
+      {list.error ? (
+        <EmptyState icon={AlertTriangle} title="Could not load prescriptions" subtitle={list.error} action={<Button onClick={refresh}>Try again</Button>} />
+      ) : list.loading && filtered.length === 0 ? (
+        <div className="py-12 text-center text-sm text-slate-500" aria-busy="true">Loading prescriptions…</div>
+      ) : filtered.length === 0 ? (
         <EmptyState icon={AlertTriangle} title="No prescriptions match your filters" subtitle="Try adjusting search or filter criteria." />
       ) : (
         <>
@@ -434,9 +442,9 @@ export const Prescriptions = () => {
               {filtered.map((rx) => {
                 const { first, more } = medicineSummary(rx);
                 return (
-                  <Tr key={rx.id} className={cn(activeId === rx.id && 'bg-teal-50/40')}>
+                  <Tr key={rx.key} className={cn(activeId === rx.key && 'bg-teal-50/40')}>
                     <Td className="px-3 align-top">
-                      <button type="button" onClick={() => openDetails(rx.id)} className="font-mono font-semibold text-slate-900 hover:text-teal-700 whitespace-nowrap">{rx.id}</button>
+                      <button type="button" onClick={() => openDetails(rx)} className="font-mono font-semibold text-slate-900 hover:text-teal-700 whitespace-nowrap">{rx.id}</button>
                       <div className="text-xs text-slate-500 whitespace-nowrap">{formatDate(rx.date)}</div>
                     </Td>
                     <Td className="px-3 align-top">
@@ -448,16 +456,16 @@ export const Prescriptions = () => {
                       <div className="text-xs text-slate-500">{rx.department}</div>
                     </Td>
                     <Td className="px-3 align-top max-w-[165px]">
-                      <div className="text-slate-800 truncate" title={rx.medicines.map((m) => m.name).join(', ')}>{first}</div>
-                      <div className="text-xs text-slate-500">{more > 0 ? `+${more} more · ` : ''}{rx.medicines.length} item{rx.medicines.length === 1 ? '' : 's'}</div>
+                      <div className="text-slate-800 truncate" title={first}>{first}</div>
+                      <div className="text-xs text-slate-500">{more > 0 ? `+${more} more · ` : ''}{rx.itemCount} item{rx.itemCount === 1 ? '' : 's'}</div>
                     </Td>
                     <Td className="px-3 align-top">
                       <div className="flex flex-col items-start gap-1.5">
                         <StatusBadge status={rx.status} />
-                        <Priority priority={rx.priority} />
+                        <PriorityPicker rx={rx} onChange={changePriority} />
                       </div>
                     </Td>
-                    <Td className="px-3 align-top"><RowActions rx={rx} onView={() => openDetails(rx.id)} onDispense={() => dispense(rx.id)} menu={menuFor(rx)} /></Td>
+                    <Td className="px-3 align-top"><RowActions rx={rx} onView={() => openDetails(rx)} onDispense={() => dispense(rx)} menu={menuFor(rx)} /></Td>
                   </Tr>
                 );
               })}
@@ -469,9 +477,9 @@ export const Prescriptions = () => {
             {filtered.map((rx) => {
               const { first, more } = medicineSummary(rx);
               return (
-                <div key={rx.id} className="rounded-xl border border-slate-200 bg-white p-4">
+                <div key={rx.key} className="rounded-xl border border-slate-200 bg-white p-4">
                   <div className="flex items-start justify-between gap-3">
-                    <button type="button" onClick={() => openDetails(rx.id)} className="text-left min-w-0">
+                    <button type="button" onClick={() => openDetails(rx)} className="text-left min-w-0">
                       <div className="text-[11px] font-mono font-semibold text-slate-500">{rx.id} · {formatDate(rx.date)}</div>
                       <div className="font-semibold text-slate-900 mt-0.5">{formatPersonName(rx.patientName)} <span className="text-xs font-mono font-normal text-slate-500 whitespace-nowrap">{rx.patientId}</span></div>
                     </button>
@@ -479,11 +487,11 @@ export const Prescriptions = () => {
                   </div>
                   <dl className="grid grid-cols-2 gap-x-4 gap-y-3 mt-3">
                     <KV label="Doctor"><div className="truncate">{formatDoctorDisplayName(rx.doctorName)}</div><div className="text-xs text-slate-500">{rx.department}</div></KV>
-                    <KV label="Priority"><Priority priority={rx.priority} /></KV>
+                    <KV label="Priority"><PriorityPicker rx={rx} onChange={changePriority} /></KV>
                     <div className="col-span-2"><KV label="Medicines"><span className="truncate">{first}</span>{more > 0 && <span className="text-xs text-slate-500"> +{more} more</span>}</KV></div>
                   </dl>
                   <div className="mt-3 pt-3 border-t border-slate-100">
-                    <RowActions rx={rx} onView={() => openDetails(rx.id)} onDispense={() => dispense(rx.id)} menu={menuFor(rx)} />
+                    <RowActions rx={rx} onView={() => openDetails(rx)} onDispense={() => dispense(rx)} menu={menuFor(rx)} />
                   </div>
                 </div>
               );
@@ -502,14 +510,14 @@ export const Prescriptions = () => {
           active && (
             <>
               <Button variant="ghost" onClick={() => setActiveId(null)}>Close</Button>
-              <Button variant="ghost" icon={Printer} onClick={() => handlePrint(active.id)} className="mr-auto order-first">Print</Button>
+              <Button variant="ghost" icon={Printer} onClick={() => handlePrint(active)} className="mr-auto order-first">Print</Button>
               {active.status === 'On Hold' ? (
-                <Button icon={PlayCircle} onClick={() => handleResume(active.id)}>Resume</Button>
+                <Button icon={PlayCircle} onClick={() => handleResume(active)}>Resume</Button>
               ) : (
                 !['Dispensed', 'Cancelled'].includes(active.status) && (
                   <>
-                    <Button variant="secondary" icon={PauseCircle} onClick={() => handleHold(active.id)}>Hold</Button>
-                    <Button icon={PackageCheck} onClick={() => dispense(active.id)}>Dispense</Button>
+                    <Button variant="secondary" icon={PauseCircle} onClick={() => handleHold(active)}>Hold</Button>
+                    <Button icon={PackageCheck} onClick={() => dispense(active)}>Dispense</Button>
                   </>
                 )
               )}
@@ -521,7 +529,7 @@ export const Prescriptions = () => {
           <div>
             <div className="flex flex-wrap items-center gap-2 mb-4">
               <StatusBadge status={active.status} />
-              <Priority priority={active.priority} />
+              <PriorityPicker rx={active} onChange={changePriority} />
             </div>
 
             {hasAllergy && (
@@ -529,45 +537,39 @@ export const Prescriptions = () => {
                 <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                 <div>
                   <div className="text-xs font-bold uppercase tracking-wide text-rose-700">Allergy warning</div>
-                  <div className="text-sm text-rose-700 mt-0.5">{active.allergyWarning || `Known allergies: ${activePatient.allergies.join(', ')}`}</div>
+                  <div className="text-sm text-rose-700 mt-0.5">{active.allergyWarning || `Known allergies: ${active.allergies.join(', ')}`}</div>
                 </div>
               </div>
             )}
 
-            <div role="tablist" aria-label="Prescription details" className="grid grid-cols-3 sm:flex sm:gap-1 border-b border-slate-200 mb-5">
-              {DETAIL_TABS.map((t) => (
-                <button
-                  key={t.id}
-                  role="tab"
-                  type="button"
-                  aria-selected={detailTab === t.id}
-                  onClick={() => setDetailTab(t.id)}
-                  className={cn('px-1.5 sm:px-3.5 py-2.5 text-[13px] sm:text-sm font-semibold text-center border-b-2 -mb-px whitespace-nowrap', detailTab === t.id ? 'border-teal-700 text-teal-800' : 'border-transparent text-slate-500 hover:text-slate-800')}
-                >
-                  {t.label}
-                  {t.id === 'reports' && reportCount > 0 && <span className="hidden sm:inline ml-1.5 text-[11px] font-bold text-slate-500 bg-slate-100 rounded px-1.5 py-0.5">{reportCount}</span>}
-                </button>
-              ))}
-            </div>
-
-            <div role="tabpanel">
-              {detailTab === 'prescription' && <PrescriptionTab rx={active} patient={activePatient} />}
-              {detailTab === 'reports' && <PatientReports rx={active} patient={activePatient} />}
-              {detailTab === 'history' && <HistoryTab rx={active} patient={activePatient} prescriptions={prescriptions} onOpen={openDetails} />}
-            </div>
+            <PrescriptionTab rx={active} />
           </div>
         )}
       </Drawer>
 
       <ConfirmDialog
-        open={!!cancelId}
-        onClose={() => setCancelId(null)}
+        open={!!cancelRx}
+        onClose={closeCancel}
         onConfirm={confirmCancel}
         title="Cancel prescription?"
-        description={`This will mark ${cancelId} as Cancelled. This action can be reviewed later but the prescription will no longer be dispensable.`}
+        description={`This will mark ${cancelRx?.id} as Cancelled. This action can be reviewed later but the prescription will no longer be dispensable.`}
         confirmLabel="Cancel Prescription"
         tone="danger"
-      />
+      >
+        <label htmlFor="cancel-reason" className="block text-xs font-semibold text-slate-600 mt-4 mb-1.5">Reason <span className="text-rose-600">*</span></label>
+        <textarea
+          id="cancel-reason"
+          rows={2}
+          maxLength={500}
+          value={cancelReason}
+          onChange={(e) => { setCancelReason(e.target.value); setCancelError(''); }}
+          placeholder="e.g. Duplicate prescription"
+          aria-invalid={!!cancelError}
+          aria-describedby={cancelError ? 'cancel-reason-error' : undefined}
+          className={cn('w-full px-3 py-2 text-sm text-slate-900 bg-white border rounded-lg placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40', cancelError ? 'border-rose-400' : 'border-slate-300')}
+        />
+        {cancelError && <p id="cancel-reason-error" className="mt-1 text-xs font-medium text-rose-700">{cancelError}</p>}
+      </ConfirmDialog>
     </div>
   );
 };

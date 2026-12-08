@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   FileText, PackageCheck, CalendarClock, ChevronRight, CheckCircle2, PackagePlus,
@@ -8,53 +8,53 @@ import {
 // Every dashboard block is its own card, separated by whitespace.
 const CARD = 'bg-white rounded-xl border border-slate-200 shadow-sm';
 import { usePharmacyStore } from '../store/pharmacyStore';
+import { pharmacyService } from '../services/pharmacyService';
 import { Skeleton } from '../components/PharmacyUI';
 import { DispensingChart, ChartLegend } from '../components/DispensingChart';
-import {
-  getMedicineStatus, getInventoryBreakdown, getTotalStock, getNearestExpiry, getBatchStatus,
-  dayKey, getDispensedByDay, buildDailySeries, lastNDays,
-} from '../utils/pharmacyHelpers';
+import { fetchLowStock } from './Inventory';
+import { getDispensedByDay, buildDailySeries, lastNDays } from '../utils/pharmacyHelpers';
 import { daysUntil } from '../utils/date';
 import { cn } from '../../../utils/cn';
 import { useAuth } from '../../../features/auth/hooks/useAuth';
 import { getUserDisplayName } from '../../../utils/format.jsx';
 
-// Everything on this page is derived from the pharmacy store (medicines,
-// prescriptions, patients' dispensing history, activity log), so it follows
-// the API automatically once the store is backed by it.
+// Data sources:
+// - Overview cards, Inventory health and Needs attention: the real APIs (Prescriptions,
+//   Inventory, Stock Alerts) — counted the same way as those pages, so the numbers match.
+// - The Prescription & Dispensing chart and Recent activity still use the demo store
+//   until a dispensing-by-day API and an activity-log API exist.
 
 const BASE = '/portal/pharmacist';
-const PENDING = ['New', 'Pending Review', 'Partially Dispensed'];
 const NAVY = 'text-[#0F2A44]';
 const MAX_ATTENTION = 5;
 
-// Actionable issues only, most urgent first. A medicine with two problems is
-// listed once, with both mentioned.
-function buildAttention(medicines, prescriptions) {
+// Actionable issues only, most urgent first. Stock problems are the Stock Alerts API rows
+// (GET /pharmacy-stock-alerts); one row per medicine and problem (the soonest-expiring batch).
+function buildAttention(alerts, prescriptions) {
   const items = [];
-  medicines.forEach((m) => {
-    const status = getMedicineStatus(m);
-    const stock = getTotalStock(m);
-    const below = stock > 0 && stock <= m.reorderLevel;
-    const expiredQty = m.batches.filter((b) => b.quantity > 0 && getBatchStatus(b) === 'Expired').reduce((s, b) => s + b.quantity, 0);
-    const stockLink = { to: `${BASE}/inventory`, state: { focusId: m.id }, cta: 'View inventory' };
-    if (status === 'Out of Stock') items.push({ id: `oos-${m.id}`, rank: 0, tone: 'critical', label: 'Out of stock', title: m.name, detail: `0 ${m.unit} available · Reorder level ${m.reorderLevel}`, ...stockLink });
-    if (expiredQty > 0) items.push({ id: `exp-${m.id}`, rank: 1, tone: 'critical', label: 'Expired stock', title: m.name, detail: `${expiredQty} ${m.unit} expired — remove from stock`, ...stockLink });
-    if (status === 'Low Stock') items.push({ id: `low-${m.id}`, rank: 3, tone: 'warning', label: 'Low stock', title: m.name, detail: `${stock} ${m.unit} remaining · Reorder at ${m.reorderLevel}`, ...stockLink });
-    if (status === 'Expiring Soon') {
-      const days = daysUntil(getNearestExpiry(m));
-      items.push({ id: `soon-${m.id}`, rank: 4, sort: days, tone: 'warning', label: 'Expiring soon', title: m.name, detail: `Expires in ${days} day${days === 1 ? '' : 's'}${below ? ` · also below reorder level (${stock}/${m.reorderLevel})` : ''}`, ...stockLink });
+  const seen = new Set();
+  [...alerts].sort((a, b) => Number(a.DaysToExpiry ?? 0) - Number(b.DaysToExpiry ?? 0)).forEach((a) => {
+    const unit = a.Unit || 'units';
+    const stockLink = { to: `${BASE}/inventory`, state: { focusId: a.MedicineId }, cta: 'View inventory' };
+    const add = (item) => { if (!seen.has(item.id)) { seen.add(item.id); items.push({ title: a.MedicineName, ...stockLink, ...item }); } };
+    if (a.AlertType === 'OUT_OF_STOCK') add({ id: `oos-${a.MedicineId}`, rank: 0, tone: 'critical', label: 'Out of stock', detail: `0 ${unit} available · Reorder level ${a.ReorderLevel}` });
+    if (a.AlertType === 'EXPIRED') add({ id: `exp-${a.MedicineId}`, rank: 1, tone: 'critical', label: 'Expired stock', detail: `${a.ExpiredQuantity != null ? `${a.ExpiredQuantity} ${unit} ` : ''}expired — remove from stock` });
+    if (a.AlertType === 'LOW_STOCK') add({ id: `low-${a.MedicineId}`, rank: 3, tone: 'warning', label: 'Low stock', detail: `${a.AvailableQuantity} ${unit} remaining · Reorder at ${a.ReorderLevel}` });
+    if (a.AlertType === 'EXPIRING_SOON') {
+      const days = Number(a.DaysToExpiry);
+      add({ id: `soon-${a.MedicineId}`, rank: 4, sort: days, tone: 'warning', label: 'Expiring soon', detail: days === 0 ? 'Expires today' : `Expires in ${days} day${days === 1 ? '' : 's'}` });
     }
   });
-  prescriptions.filter((p) => PENDING.includes(p.status)).forEach((p) => {
-    const urgent = ['Emergency', 'Urgent'].includes(p.priority);
+  // `prescriptions` is the dispensing queue from the API (already only the pending ones).
+  prescriptions.forEach((p) => {
+    const urgent = p.priority === 'Emergency';
     const age = -daysUntil(p.date);
     items.push({
       id: `rx-${p.id}`, rank: urgent ? 2 : 5, sort: -age, tone: urgent ? 'warning' : 'info',
       label: urgent ? `${p.priority} · pending` : 'Pending dispensing',
       title: `${p.id} · ${p.patientName}`,
-      detail: `${p.status === 'Partially Dispensed' ? 'Balance pending' : 'Waiting for dispensing'} · ${p.medicines.length} medicine${p.medicines.length === 1 ? '' : 's'} · ${age === 0 ? 'today' : `${age}d ago`}`,
-      to: `${BASE}/prescriptions`, state: { focusId: p.id }, cta: 'Open prescription',
+      detail: `${p.status === 'Partially Dispensed' ? 'Balance pending' : 'Waiting for dispensing'} · ${p.itemCount} medicine${p.itemCount === 1 ? '' : 's'} · ${age === 0 ? 'today' : `${age}d ago`}`,
+      to: `${BASE}/prescriptions`, state: { focusId: p.key }, cta: 'Open prescription',
     });
   });
   return items.sort((a, b) => a.rank - b.rank || (a.sort ?? 0) - (b.sort ?? 0));
@@ -139,9 +139,30 @@ export const Dashboard = () => {
   const profile = usePharmacyStore((s) => s.profile);
   const { user } = useAuth();
   const firstName = (profile?.firstName || getUserDisplayName(user)).split(/[\s.@_]/)[0];
-  const medicines = usePharmacyStore((s) => s.medicines);
   const prescriptions = usePharmacyStore((s) => s.prescriptions);
   const patients = usePharmacyStore((s) => s.patients);
+  // Prescription counts and the pending queue: Prescriptions API.
+  // Inventory health: Inventory API, counted exactly like the Inventory page cards.
+  // Stock problems in Needs attention: Stock Alerts API.
+  // ponytail: the chart below still uses the demo history until a dispensing-by-day API exists.
+  const [rxSummary, setRxSummary] = useState({});
+  const [queue, setQueue] = useState([]);
+  const [health, setHealth] = useState({ total: 0 });
+  const [alerts, setAlerts] = useState([]);
+  useEffect(() => {
+    let stale = false;
+    pharmacyService.prescriptions.summary().then((s) => { if (!stale) setRxSummary(s); }).catch(() => {});
+    pharmacyService.prescriptions.list({ queueOnly: true, pageSize: 0 }).then(({ rows }) => { if (!stale) setQueue(rows); }).catch(() => {});
+    const countOf = (status) => pharmacyService.inventory.medicines({ status, pageNumber: 1, pageSize: 1 }).then((r) => r.total);
+    Promise.all([countOf(), countOf('In Stock'), fetchLowStock({}).then((rows) => rows.length), countOf('Expiring Soon'), countOf('Out of Stock'), countOf('Expired')])
+      .then(([total, inStock, low, expiring, out, expired]) => {
+        if (!stale) setHealth({ total, 'In Stock': inStock, 'Low Stock': low, 'Expiring Soon': expiring, 'Out of Stock': out, Expired: expired });
+      })
+      .catch(() => {});
+    pharmacyService.stockAlerts.list().then(({ rows }) => { if (!stale) setAlerts(rows); }).catch(() => {});
+    return () => { stale = true; };
+  }, []);
+  const count = (...keys) => keys.map((k) => rxSummary[k]).find((v) => v != null);
   const activity = usePharmacyStore((s) => s.activity);
   const isLoading = usePharmacyStore((s) => s.isLoading);
   const [range, setRange] = useState(7);
@@ -151,20 +172,19 @@ export const Dashboard = () => {
   const series = useMemo(() => buildDailySeries(...lastNDays(range), prescriptions, dispensedByDay), [range, prescriptions, dispensedByDay]);
   const totals = series.reduce((t, d) => ({ received: t.received + d.received, dispensed: t.dispensed + d.dispensed }), { received: 0, dispensed: 0 });
 
-  // Same status rule as the Inventory page filters, so every count matches the page it opens.
-  const health = useMemo(() => getInventoryBreakdown(medicines), [medicines]);
-  const today = dayKey(new Date());
   const overview = [
-    { value: prescriptions.filter((p) => dayKey(p.date) === today).length, label: 'Prescriptions', sub: 'received today', icon: FileText, tint: 'bg-sky-50 text-sky-700', onClick: () => go(`${BASE}/prescriptions`, { dateRange: 'Today' }) },
-    { value: prescriptions.filter((p) => PENDING.includes(p.status)).length, label: 'Pending', sub: 'to dispense', icon: Clock, tint: 'bg-indigo-50 text-indigo-700', onClick: () => go(`${BASE}/dispensing`) },
-    { value: dispensedByDay[today] || 0, label: 'Dispensed', sub: 'today', icon: PackageCheck, tint: 'bg-teal-50 text-teal-700', onClick: () => go(`${BASE}/prescriptions`, { status: 'Dispensed' }) },
+    { value: Number(count('ReceivedToday', 'receivedToday') ?? 0), label: 'Prescriptions', sub: 'received today', icon: FileText, tint: 'bg-sky-50 text-sky-700', onClick: () => go(`${BASE}/prescriptions`, { dateRange: 'Today' }) },
+    { value: Number(count('PendingCount', 'pendingCount') ?? queue.length), label: 'Pending', sub: 'to dispense', icon: Clock, tint: 'bg-indigo-50 text-indigo-700', onClick: () => go(`${BASE}/dispensing`) },
+    { value: Number(count('DispensedToday', 'dispensedToday') ?? 0), label: 'Dispensed', sub: 'today', icon: PackageCheck, tint: 'bg-teal-50 text-teal-700', onClick: () => go(`${BASE}/prescriptions`, { status: 'Dispensed' }) },
     { value: health['Low Stock'] || 0, label: 'Low stock', sub: 'below reorder level', warn: true, icon: AlertTriangle, tint: 'bg-amber-50 text-amber-700', onClick: () => go(`${BASE}/inventory`, { status: 'Low Stock' }) },
     { value: health['Expiring Soon'] || 0, label: 'Expiring', sub: 'within 30 days', warn: true, icon: CalendarClock, tint: 'bg-amber-50 text-amber-700', onClick: () => go(`${BASE}/inventory`, { status: 'Expiring Soon' }) },
   ];
 
-  const attention = useMemo(() => buildAttention(medicines, prescriptions), [medicines, prescriptions]);
+  const attention = useMemo(() => buildAttention(alerts, queue), [alerts, queue]);
   const critical = attention.filter((a) => a.tone === 'critical').length;
   const toReview = attention.length - critical;
+  const scrollToAttention = () => document.getElementById('needs-attention')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const indicatorCls = 'inline-flex items-center gap-1.5 rounded px-1 -mx-1 hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/50';
   const recent = useMemo(() => [...activity].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp)).slice(0, 5), [activity]);
 
   if (isLoading) {
@@ -192,14 +212,18 @@ export const Dashboard = () => {
           {attention.length === 0 ? (
             <span className="inline-flex items-center gap-1.5 text-emerald-700"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />All clear</span>
           ) : (
-            <button
-              type="button"
-              onClick={() => document.getElementById('needs-attention')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-              className="inline-flex items-center gap-1.5 rounded hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/50"
-            >
-              {critical > 0 && <><span className="w-1.5 h-1.5 rounded-full bg-rose-600" aria-hidden="true" /><span className="text-rose-700 font-medium">{critical} critical</span><span className="text-slate-300" aria-hidden="true">·</span></>}
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" aria-hidden="true" />{toReview} to review
-            </button>
+            // Two separate buttons, so hovering one highlights only that one.
+            <span className="inline-flex items-center gap-1.5">
+              {critical > 0 && <>
+                <button type="button" onClick={scrollToAttention} className={indicatorCls}>
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-600" aria-hidden="true" /><span className="text-rose-700 font-medium">{critical} critical</span>
+                </button>
+                <span className="text-slate-300" aria-hidden="true">·</span>
+              </>}
+              <button type="button" onClick={scrollToAttention} className={indicatorCls}>
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500" aria-hidden="true" />{toReview} to review
+              </button>
+            </span>
           )}
         </div>
       </div>
@@ -263,7 +287,7 @@ export const Dashboard = () => {
         <div className={cn(CARD, 'p-4 sm:p-5')}>
           <SectionTitle>Inventory health</SectionTitle>
           <div className="flex items-center gap-5">
-            <Donut counts={health} total={medicines.length} />
+            <Donut counts={health} total={health.total} />
             <ul className="flex-1 min-w-0 -my-1">
               {HEALTH.map((h) => (
                 <li key={h.status}>

@@ -99,7 +99,7 @@ export const Drawer = ({ open, onClose, title, subtitle, children, footer, width
   );
 };
 
-export const ConfirmDialog = ({ open, onClose, onConfirm, title = 'Are you sure?', description, confirmLabel = 'Confirm', tone = 'primary', loading }) => (
+export const ConfirmDialog = ({ open, onClose, onConfirm, title = 'Are you sure?', description, confirmLabel = 'Confirm', tone = 'primary', loading, children }) => (
   <Modal open={open} onClose={onClose} title={title} size="sm" footer={
     <>
       <Button variant="ghost" onClick={onClose}>Cancel</Button>
@@ -112,5 +112,6 @@ export const ConfirmDialog = ({ open, onClose, onConfirm, title = 'Are you sure?
       </span>
       <p className="text-sm text-slate-600 leading-relaxed pt-1.5">{description}</p>
     </div>
+    {children}
   </Modal>
 );

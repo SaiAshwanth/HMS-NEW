@@ -5,11 +5,8 @@ import { PageHeader, Select, SearchInput, Table, THead, Th, Tr, Td, EmptyState, 
 import { downloadCsv } from '../utils/csv';
 import { formatDateTime, daysUntil } from '../utils/date';
 
-// Audit & Compliance reads the same activity log the dashboard and other
-// modules already write to via logActivity() — every dispense, stock
-// adjustment, purchase order, receipt, return and transfer already lands
-// here with a timestamp, so this page is a filtered, attributed view of
-// real state rather than a second parallel data source.
+// Audit & Compliance shows the demo activity log (same as the Dashboard's Recent activity)
+// until the activity-log API (sp_Pharmacy_GetActivityLog) exists.
 const CATEGORY_META = {
   prescription_received: { category: 'Prescription', icon: FileText, tone: 'bg-sky-50 text-sky-700' },
   prescription_status: { category: 'Prescription', icon: FileText, tone: 'bg-sky-50 text-sky-700' },

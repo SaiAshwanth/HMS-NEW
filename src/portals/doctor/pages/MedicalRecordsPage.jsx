@@ -676,7 +676,7 @@ export const MedicalRecordsPage = () => {
                           <div className="flex items-center gap-2 text-[11px] text-slate-500">
                             <span>{rx.date || rx.dateIssued || '—'}</span>
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              {rx.status || 'Active'}
+                              {rx.status || 'New'}
                             </span>
                           </div>
                         </div>

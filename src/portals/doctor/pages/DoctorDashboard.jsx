@@ -629,7 +629,7 @@ export const DoctorDashboard = () => {
                                   {apt.patientName}
                                 </span>
                                 <span className="text-[10px] text-slate-400 font-mono block truncate">
-                                  {apt.uhid} • {apt.age}y/{apt.gender?.[0] || 'M'}
+                                  {apt.uhid || '—'} • {[apt.age && `${apt.age}y`, apt.gender?.[0]].filter(Boolean).join('/') || '—'}
                                 </span>
                               </td>
 
