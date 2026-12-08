@@ -16,6 +16,9 @@ import {
 const TEAL = '#0D9488';
 const CYAN = '#0891B2';
 
+// Toggle to temporarily mark the Hospital Website link inactive
+const IS_HOSPITAL_WEBSITE_ACTIVE = false;
+
 const navItems = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, accent: TEAL },
   { id: 'book', label: 'Book Appointment', icon: CalendarPlus, accent: CYAN },
@@ -397,26 +400,44 @@ const SidebarContent = ({ onClose, isMobile = false }) => {
           gap: 2,
         }}
       >
-        <Link
-          to="/"
-          onClick={() => { if (onClose) onClose(); }}
-          style={{
-            display: 'flex', alignItems: 'center', gap: 10, padding: '9px 14px',
-            borderRadius: 10, fontSize: 12.5, fontWeight: 600, color: '#64748B',
-            textDecoration: 'none', transition: 'all 0.15s ease',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.color = '#0F172A';
-            e.currentTarget.style.background = '#F8FAFC';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.color = '#64748B';
-            e.currentTarget.style.background = 'transparent';
-          }}
-        >
-          <Home size={15} />
-          <span>Hospital Website</span>
-        </Link>
+        {IS_HOSPITAL_WEBSITE_ACTIVE ? (
+          <Link
+            to="/"
+            onClick={() => { if (onClose) onClose(); }}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 10, padding: '9px 14px',
+              borderRadius: 10, fontSize: 12.5, fontWeight: 600, color: '#64748B',
+              textDecoration: 'none', transition: 'all 0.15s ease',
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.color = '#0F172A';
+              e.currentTarget.style.background = '#F8FAFC';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.color = '#64748B';
+              e.currentTarget.style.background = 'transparent';
+            }}
+          >
+            <Home size={15} />
+            <span>Hospital Website</span>
+          </Link>
+        ) : (
+          <button
+            type="button"
+            disabled
+            aria-disabled="true"
+            title="Temporarily inactive"
+            style={{
+              display: 'flex', alignItems: 'center', gap: 10, padding: '9px 14px',
+              borderRadius: 10, fontSize: 12.5, fontWeight: 600, color: '#94A3B8',
+              background: 'transparent', border: 'none', width: '100%', textAlign: 'left',
+              opacity: 0.55, cursor: 'not-allowed', userSelect: 'none',
+            }}
+          >
+            <Home size={15} />
+            <span>Hospital Website</span>
+          </button>
+        )}
         <button
           type="button"
           onClick={() => {

@@ -1,6 +1,7 @@
 
 import { useState, useEffect } from 'react';
 import { authService } from '../services/authService';
+import { clearInFlightRequests } from '../../../axios/axios';
 
 export const useAuth = () => {
   const [isLoading, setIsLoading] = useState(false);
@@ -67,8 +68,13 @@ export const useAuth = () => {
 
       setUser(userData);
 
-      // Store authentication token (clear any cached profile from a prior session)
+      // Store authentication token (clear any cached profile/state from a prior session)
+      clearInFlightRequests();
       sessionStorage.removeItem('patient_profile');
+      localStorage.removeItem('care_local_booked_appointments');
+      localStorage.removeItem('care_paid_invoices');
+      localStorage.removeItem('care_patient_notifications');
+      localStorage.removeItem('care_patient_read_reminders');
       sessionStorage.setItem('authToken', response.token);
       localStorage.setItem('token', response.token);
 
@@ -116,6 +122,7 @@ export const useAuth = () => {
 
   const logout = () => {
     setUser(null);
+    clearInFlightRequests();
 
     try {
       sessionStorage.clear();
@@ -126,6 +133,10 @@ export const useAuth = () => {
       localStorage.removeItem('doctorUser');
       localStorage.removeItem('user');
       localStorage.removeItem('patient_profile');
+      localStorage.removeItem('care_local_booked_appointments');
+      localStorage.removeItem('care_paid_invoices');
+      localStorage.removeItem('care_patient_notifications');
+      localStorage.removeItem('care_patient_read_reminders');
     } catch {}
 
     window.dispatchEvent(new Event('auth-change'));

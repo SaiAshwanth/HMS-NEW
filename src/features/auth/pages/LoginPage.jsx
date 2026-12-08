@@ -20,13 +20,13 @@ const LoginPage = () => {
   const sessionUser =
     typeof window !== 'undefined'
       ? (() => {
-          try {
-            const u = sessionStorage.getItem('authUser');
-            return u ? JSON.parse(u) : null;
-          } catch {
-            return null;
-          }
-        })()
+        try {
+          const u = sessionStorage.getItem('authUser');
+          return u ? JSON.parse(u) : null;
+        } catch {
+          return null;
+        }
+      })()
       : null;
 
   const storedRole =
