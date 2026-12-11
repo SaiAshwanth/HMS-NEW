@@ -180,6 +180,9 @@ const MyAppointments = () => {
         res?.message || `Appointment successfully rescheduled to ${newRescheduleDate} at ${formatSlotTo12h(slotTimeClean)}.`
       );
 
+      // Reload API 1
+      await fetchAppointments({ force: true });
+
       setTimeout(() => {
         setRescheduleModalAppt(null);
         setRescheduleSuccessMsg('');
@@ -316,6 +319,7 @@ const MyAppointments = () => {
     setCancellingId(idToCancel);
     try {
       await cancelAppointment(idToCancel);
+      await fetchAppointments({ force: true });
       setCancelModalAppt(null);
       setCancelStep(1);
     } catch (err) {

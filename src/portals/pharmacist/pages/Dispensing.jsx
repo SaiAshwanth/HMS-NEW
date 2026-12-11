@@ -1,20 +1,17 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import { ScanLine, Printer, UserCheck, FileText, PackageSearch, ClipboardCheck, ChevronRight, ChevronLeft, AlertTriangle, CheckCircle2, PackageCheck, PauseCircle, Package, Info, PackageX, ArrowRight } from 'lucide-react';
 import { usePharmacyStore } from '../store/pharmacyStore';
-import { pharmacyService, apiErrorMessage } from '../services/pharmacyService';
 import { useToast } from '../components/Toast';
 import { PageHeader, Card, Button, StatusBadge, EmptyState, Table, THead, Th, Tr, Td, PackOnlyBadge, isPackOnly } from '../components/PharmacyUI';
 import { getBatchStatus, getTotalStock } from '../utils/pharmacyHelpers';
-import { stockLevelFor, TONE, unitPlural } from './Inventory';
+import { stockLevelFor, TONE } from './Inventory';
 import { formatDate } from '../utils/date';
 import { cn } from '../../../utils/cn';
 import { printDispensingSlip } from '../utils/print';
 import { useAuth } from '../../../features/auth/hooks/useAuth';
 import { getUserDisplayName } from '../../../utils/format.jsx';
-
-const rxApi = pharmacyService.prescriptions;
 
 const STEPS = [
   { key: 'patient', label: 'Verify Patient', icon: UserCheck },
@@ -120,8 +117,10 @@ const PackSummary = ({ line, onChange, onConfirm }) => {
   );
 };
 
+const norm = (v) => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
 // Before → dispense → after for the selected batch. A live preview only: stock
-// actually moves when the prescription is dispensed (POST /pharmacy-prescriptions/:id/dispense).
+// actually moves when the prescription is dispensed (store.dispensePrescription).
 const StockCalc = ({ line }) => {
   const reduceMotion = useReducedMotion();
   const unit = line.pack ? line.pack.unitLabel : line.medicine.unit;
@@ -192,36 +191,19 @@ const UnavailableNotice = ({ line, onViewInventory }) => {
 
 const PrescriptionPicker = () => {
   const navigate = useNavigate();
-  // The dispensing queue: New, Pending Review and Partially Dispensed. On Hold prescriptions must be
-  // resumed from Prescriptions first — keeps "on hold" a real pause rather than a state that can be
+  const prescriptions = usePharmacyStore((s) => s.prescriptions);
+  // On Hold prescriptions must be resumed from Prescriptions first — keeps
+  // "on hold" a real pause in the workflow rather than a state that can be
   // silently skipped straight into dispensing.
-  const [queue, setQueue] = useState({ rows: [], loading: true, error: '' });
-  const [reload, setReload] = useState(0);
-  useEffect(() => {
-    let stale = false;
-    rxApi.list({ queueOnly: true, pageSize: 0 })
-      .then(({ rows }) => { if (!stale) setQueue({ rows, loading: false, error: '' }); })
-      .catch((e) => { if (!stale) setQueue({ rows: [], loading: false, error: apiErrorMessage(e, 'Could not load the dispensing queue.') }); });
-    return () => { stale = true; };
-  }, [reload]);
-  const pending = queue.rows;
+  const pending = prescriptions.filter((p) => !['Dispensed', 'Cancelled', 'On Hold'].includes(p.status));
   // Barcode scanners type the code and press Enter, so a plain input handles them.
   const [code, setCode] = useState('');
   const [scanError, setScanError] = useState('');
-  const [scanning, setScanning] = useState(false);
-  const scan = async (e) => {
+  const scan = (e) => {
     e.preventDefault();
-    const q = code.trim();
-    setScanning(true);
-    try {
-      const { rows } = await rxApi.list({ search: q, pageSize: 0 });
-      const rx = rows.find((p) => p.id.toLowerCase() === q.toLowerCase());
-      if (rx) navigate(`/portal/pharmacist/dispensing/${rx.key}`);
-      else setScanError(`No prescription found for "${q}".`);
-    } catch (err) {
-      setScanError(apiErrorMessage(err, 'Could not look up the prescription.'));
-    }
-    setScanning(false);
+    const rx = prescriptions.find((p) => p.id.toLowerCase() === code.trim().toLowerCase());
+    if (rx) navigate(`/portal/pharmacist/dispensing/${rx.id}`);
+    else setScanError(`No prescription found for "${code.trim()}".`);
   };
 
   return (
@@ -235,20 +217,16 @@ const PrescriptionPicker = () => {
             <input id="rx-scan" value={code} onChange={(e) => { setCode(e.target.value); setScanError(''); }} placeholder="e.g. RX-2042" autoComplete="off"
               className="w-full pl-9 pr-3 py-2.5 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500" aria-invalid={!!scanError} aria-describedby={scanError ? 'rx-scan-error' : undefined} />
           </div>
-          <Button type="submit" disabled={!code.trim()} loading={scanning}>Open</Button>
+          <Button type="submit" disabled={!code.trim()}>Open</Button>
         </div>
         {scanError && <p id="rx-scan-error" className="mt-1 text-xs font-medium text-rose-700">{scanError}</p>}
       </form>
-      {queue.error ? (
-        <EmptyState icon={AlertTriangle} title="Could not load the dispensing queue" subtitle={queue.error} action={<Button onClick={() => setReload((n) => n + 1)}>Try again</Button>} />
-      ) : queue.loading ? (
-        <div className="py-12 text-center text-sm text-slate-500" aria-busy="true">Loading the dispensing queue…</div>
-      ) : pending.length === 0 ? (
+      {pending.length === 0 ? (
         <EmptyState icon={PackageCheck} title="Nothing pending" subtitle="All prescriptions have been dispensed or cancelled." />
       ) : (
         <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
           {pending.map((rx) => (
-            <button key={rx.key} onClick={() => navigate(`/portal/pharmacist/dispensing/${rx.key}`)} className="text-left">
+            <button key={rx.id} onClick={() => navigate(`/portal/pharmacist/dispensing/${rx.id}`)} className="text-left">
               <Card className="p-4 h-full pp-hover-card hover:border-teal-300">
                 <div className="flex items-center justify-between mb-2">
                   <span className="font-bold text-slate-900 text-sm">{rx.id}</span>
@@ -256,7 +234,7 @@ const PrescriptionPicker = () => {
                 </div>
                 <div className="text-sm text-slate-700">{rx.patientName}</div>
                 <div className="text-xs text-slate-400 mt-0.5">{rx.doctorName} · {rx.department}</div>
-                <div className="text-xs text-slate-500 mt-2">{rx.itemCount} medicine{rx.itemCount === 1 ? '' : 's'} · {formatDate(rx.date)}</div>
+                <div className="text-xs text-slate-500 mt-2">{rx.medicines.length} medicine{rx.medicines.length > 1 ? 's' : ''} · {formatDate(rx.date)}</div>
               </Card>
             </button>
           ))}
@@ -266,15 +244,14 @@ const PrescriptionPicker = () => {
   );
 };
 
-// Keyed by the prescription id, so opening another prescription always starts at step 1 with fresh choices.
 export const Dispensing = () => {
   const { prescriptionId } = useParams();
-  return <DispensingFlow key={prescriptionId || 'queue'} prescriptionId={prescriptionId} />;
-};
-
-const DispensingFlow = ({ prescriptionId }) => {
   const navigate = useNavigate();
   const toast = useToast();
+  const prescriptions = usePharmacyStore((s) => s.prescriptions);
+  const medicines = usePharmacyStore((s) => s.medicines);
+  const patients = usePharmacyStore((s) => s.patients);
+  const dispensePrescription = usePharmacyStore((s) => s.dispensePrescription);
 
   const [stepIndex, setStepIndex] = useState(0);
   const [patientVerified, setPatientVerified] = useState(false);
@@ -285,41 +262,25 @@ const DispensingFlow = ({ prescriptionId }) => {
   const { user } = useAuth();
   const pharmacist = (profile && `${profile.firstName} ${profile.lastName}`.trim()) || getUserDisplayName(user);
 
-  // GET /pharmacy-prescriptions/:id — header, medicine lines and each line's usable batches.
-  const [loaded, setLoaded] = useState({ rx: null, loading: !!prescriptionId, error: '', notFound: false });
-  useEffect(() => {
-    if (!prescriptionId) return undefined;
-    let stale = false;
-    rxApi.get(prescriptionId)
-      .then((d) => { if (!stale) setLoaded({ rx: d, loading: false, error: '', notFound: false }); })
-      .catch((e) => {
-        if (stale) return;
-        const notFound = e.response?.status === 404 && !/^Route not found/i.test(e.response?.data?.message || '');
-        setLoaded({ rx: null, loading: false, error: notFound ? '' : apiErrorMessage(e, 'Could not load the prescription.'), notFound });
-      });
-    return () => { stale = true; };
-  }, [prescriptionId]);
-  const { rx } = loaded;
-  const patient = rx && (rx.age || rx.gender || rx.phone || rx.allergies.length) ? { age: rx.age, gender: rx.gender, phone: rx.phone, allergies: rx.allergies } : null;
+  const rx = prescriptions.find((p) => p.id === prescriptionId);
+  const patient = patients.find((p) => p.id === rx?.patientId);
 
   const lines = useMemo(() => {
     if (!rx) return [];
+    const history = (patient?.dispensingHistory || []).filter((h) => h.rxId === rx.id && h.qty > 0);
     return rx.medicines.map((m, i) => {
-      // No medicine id = the hospital doesn't stock it. Batches come from the API (usable ones, earliest expiry first).
-      const medicine = m.medicineId == null ? null : {
-        id: m.medicineId, name: m.name, unit: m.unit, unitPrice: m.unitPrice, packSize: m.packSize, packUnit: unitPlural(m.unit),
-        dispensingRule: m.dispensingRule, reorderLevel: m.reorderLevel, batches: m.batches,
-      };
+      // Same store data as Inventory. Match by id, then by name — so a medicine
+      // added to Inventory after the prescription was written is picked up.
+      const medicine = medicines.find((med) => med.id === m.medicineId) || medicines.find((med) => norm(med.name) === norm(m.name)) || null;
       const usable = (medicine?.batches || []).some((b) => b.quantity > 0 && getBatchStatus(b) !== 'Expired');
-      const availability = !medicine ? 'not-stocked' : usable ? 'available' : m.expiredStock > 0 ? 'expired' : 'out';
+      const availability = !medicine ? 'not-stocked' : usable ? 'available' : medicine.batches.some((b) => b.quantity > 0) ? 'expired' : 'out';
       const batch = pickDefaultBatch(medicine);
       const available = batch?.quantity || 0;
-      // Remaining balance = prescribed minus anything already dispensed for this line.
-      const already = m.dispensed;
+      // Remaining balance = prescribed minus anything already dispensed for this prescription.
+      const already = history.filter((h) => h.medicine === m.name).reduce((sum, h) => sum + h.qty, 0);
       const required = Math.max(0, m.quantity - already);
       return {
-        medicineId: String(m.detailId ?? `line-${i}`), // unique per line: React keys and the per-line choices below
-        detailId: m.detailId,
+        medicineId: medicine?.id || m.medicineId || `missing-${i}`,
         availability,
         name: m.name,
         prescribed: m.quantity,
@@ -331,7 +292,7 @@ const DispensingFlow = ({ prescriptionId }) => {
         qty: Math.min(required, available),
       };
     });
-  }, [rx]);
+  }, [rx, medicines, patient]);
 
   const [qtyOverrides, setQtyOverrides] = useState({});
   const [batchOverrides, setBatchOverrides] = useState({});
@@ -342,10 +303,6 @@ const DispensingFlow = ({ prescriptionId }) => {
   const [qtyConfirmed, setQtyConfirmed] = useState({});
 
   if (!prescriptionId) return <PrescriptionPicker />;
-  if (loaded.loading) return <div className="py-12 text-center text-sm text-slate-500" aria-busy="true">Loading prescription…</div>;
-  if (loaded.error) {
-    return <EmptyState icon={AlertTriangle} title="Could not load the prescription" subtitle={loaded.error} action={<Button onClick={() => navigate('/portal/pharmacist/dispensing')}>Back to Dispensing</Button>} />;
-  }
   if (!rx) {
     return <EmptyState icon={AlertTriangle} title="Prescription not found" subtitle="It may have been removed." action={<Button onClick={() => navigate('/portal/pharmacist/dispensing')}>Back to Dispensing</Button>} />;
   }
@@ -358,7 +315,7 @@ const DispensingFlow = ({ prescriptionId }) => {
         icon={PauseCircle}
         title={`${rx.id} is on hold`}
         subtitle="Resume it from Prescriptions before dispensing."
-        action={<Button onClick={() => navigate('/portal/pharmacist/prescriptions', { state: { focusId: rx.key } })}>Open in Prescriptions</Button>}
+        action={<Button onClick={() => navigate('/portal/pharmacist/prescriptions', { state: { focusId: rx.id } })}>Open in Prescriptions</Button>}
       />
     );
   }
@@ -417,30 +374,24 @@ const DispensingFlow = ({ prescriptionId }) => {
   const goNext = () => setStepIndex((i) => Math.min(STEPS.length - 1, i + 1));
   const goBack = () => setStepIndex((i) => Math.max(0, i - 1));
 
-  const handleConfirm = async () => {
+  const handleConfirm = () => {
     if (confirming) return;
     setConfirming(true);
-    const toDispense = resolvedLines.filter((l) => l.qty > 0);
-    try {
-      const result = await rxApi.dispense(
-        rx.key,
-        toDispense.map((l) => ({ prescriptionDetailId: l.detailId, batchId: l.batch.batchId, quantity: l.qty })),
-        // Quantities above the prescription were confirmed by the pharmacist on step 3.
-        toDispense.some((l) => l.qty > l.required),
-      );
-      toast(result.message || `Prescription ${rx.id} dispensed.`, 'success');
+    const result = dispensePrescription(
+      rx.id,
+      resolvedLines.filter((l) => l.qty > 0).map((l) => ({ medicineId: l.medicineId, batchNumber: l.batch?.batchNumber, quantity: l.qty, name: l.name }))
+    );
+    toast(result.message, result.ok ? 'success' : 'error');
+    if (result.ok) {
       setSlip({
         status: result.status,
-        // The receipt from the server; the chosen lines if it sends none.
-        lines: result.receipt.length
-          ? result.receipt
-          : toDispense.map((l) => ({ name: l.name, qty: l.qty, batch: l.batch?.batchNumber || '—', expiry: l.batch?.expiryDate, unitPrice: l.medicine?.unitPrice || 0 })),
+        lines: result.dispensed.map((d) => {
+          const l = resolvedLines.find((x) => x.name === d.name);
+          return { name: d.name, qty: d.qty, batch: l?.batch?.batchNumber || '—', expiry: l?.batch?.expiryDate, unitPrice: l?.medicine?.unitPrice || 0 };
+        }),
       });
       setDispensed(true);
-    } catch (e) {
-      toast(apiErrorMessage(e, 'Could not dispense this prescription.'), 'error');
-      setConfirming(false);
-    }
+    } else setConfirming(false);
   };
 
 
@@ -486,7 +437,7 @@ const DispensingFlow = ({ prescriptionId }) => {
               <div className="grid sm:grid-cols-2 gap-4 text-sm mb-5">
                 <div><div className="text-[11px] uppercase text-slate-400 font-semibold mb-0.5">Name</div><div className="font-medium text-slate-800">{rx.patientName}</div></div>
                 <div><div className="text-[11px] uppercase text-slate-400 font-semibold mb-0.5">Patient ID</div><div className="font-medium text-slate-800">{rx.patientId}</div></div>
-                <div><div className="text-[11px] uppercase text-slate-400 font-semibold mb-0.5">Age / Gender</div><div className="font-medium text-slate-800">{[patient?.age, patient?.gender].filter(Boolean).join(' · ') || '—'}</div></div>
+                <div><div className="text-[11px] uppercase text-slate-400 font-semibold mb-0.5">Age / Gender</div><div className="font-medium text-slate-800">{patient ? `${patient.age} · ${patient.gender}` : '—'}</div></div>
                 <div><div className="text-[11px] uppercase text-slate-400 font-semibold mb-0.5">Phone</div><div className="font-medium text-slate-800">{patient?.phone || '—'}</div></div>
               </div>
               {patient?.allergies?.length > 0 && (

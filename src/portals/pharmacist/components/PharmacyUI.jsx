@@ -189,8 +189,6 @@ export const Pagination = ({ label, page, pageSize, total, onPage, onPageSize, l
   const last = Math.min(current * pageSize, total);
   const start = Math.max(1, Math.min(current - 2, pageCount - 4));
   const numbers = Array.from({ length: Math.min(5, pageCount) }, (_, i) => start + i);
-  // Every page change starts at the top of the list (Pharma-014), not wherever the old page was scrolled.
-  const go = (n) => { onPage(n); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const btn = 'h-8 px-2.5 rounded-md text-xs font-semibold border focus:outline-none focus:ring-2 focus:ring-teal-500/40 disabled:opacity-40 disabled:cursor-not-allowed';
   return (
     <nav aria-label={label} className="flex flex-wrap items-center justify-between gap-3 mt-4 text-xs text-slate-500">
@@ -205,14 +203,14 @@ export const Pagination = ({ label, page, pageSize, total, onPage, onPageSize, l
       </div>
       {pageCount > 1 && (
         <div className="flex items-center gap-1">
-          <button type="button" className={cn(btn, 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50')} disabled={current === 1 || loading} onClick={() => go(current - 1)}>Prev</button>
+          <button type="button" className={cn(btn, 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50')} disabled={current === 1 || loading} onClick={() => onPage(current - 1)}>Prev</button>
           {numbers.map((n) => (
-            <button key={n} type="button" onClick={() => go(n)} disabled={loading} aria-current={n === current ? 'page' : undefined} aria-label={`Page ${n}`}
+            <button key={n} type="button" onClick={() => onPage(n)} disabled={loading} aria-current={n === current ? 'page' : undefined} aria-label={`Page ${n}`}
               className={cn(btn, 'min-w-[2rem]', n === current ? 'bg-teal-700 border-teal-700 text-white' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50')}>
               {n}
             </button>
           ))}
-          <button type="button" className={cn(btn, 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50')} disabled={current === pageCount || loading} onClick={() => go(current + 1)}>Next</button>
+          <button type="button" className={cn(btn, 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50')} disabled={current === pageCount || loading} onClick={() => onPage(current + 1)}>Next</button>
           <span className="ml-2">Page {current} of {pageCount}</span>
         </div>
       )}
@@ -269,7 +267,7 @@ export const Th = ({ children, className }) => <th className={cn('text-left font
 export const Td = ({ children, className }) => <td className={cn('px-4 py-3.5 align-middle text-slate-700', className)}>{children}</td>;
 
 export const Tr = ({ children, className, ...props }) => (
-  <tr className={cn('border-b border-slate-100 last:border-0 hover:bg-slate-100 transition-colors', className)} {...props}>
+  <tr className={cn('border-b border-slate-100 last:border-0 hover:bg-slate-50/80 transition-colors', className)} {...props}>
     {children}
   </tr>
 );

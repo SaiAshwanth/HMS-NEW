@@ -1,3 +1,4 @@
+import { useReduxPageState } from '../../../redux/moduleState.js';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { usePatient } from '../context/PatientContext';
@@ -30,26 +31,25 @@ const BookAppointment = () => {
     hasProfile
   } = usePatient();
 
-  const hasPresetDoctor = Boolean(selectedDoctorForBooking && (selectedDoctorForBooking.DoctorId || selectedDoctorForBooking.id));
-  const [step, setStep] = useState(() => (hasPresetDoctor ? 2 : 1));
-  const [selectedDoctor, setSelectedDoctor] = useState(() => (hasPresetDoctor ? selectedDoctorForBooking : null));
+  const [step, setStep] = useState(() => selectedDoctorForBooking ? 2 : 1);
+  const [selectedDoctor, setSelectedDoctor] = useState(() => selectedDoctorForBooking || null);
   const [selectedDate, setSelectedDate] = useState('');
   const [selectedSlot, setSelectedSlot] = useState('');
-  const [liveSlots, setLiveSlots] = useState([]);
-  const [isLoadingSlots, setIsLoadingSlots] = useState(false);
-  const [noSlotsMessage, setNoSlotsMessage] = useState('');
+  const [liveSlots, setLiveSlots] = useReduxPageState('patient', 'BookAppointment.liveSlots', []);
+  const [isLoadingSlots, setIsLoadingSlots] = useReduxPageState('patient', 'BookAppointment.isLoadingSlots', false);
+  const [noSlotsMessage, setNoSlotsMessage] = useReduxPageState('patient', 'BookAppointment.noSlotsMessage', '');
   const [appointmentMode, setAppointmentMode] = useState('In-Person');
   const [reason, setReason] = useState('');
 
   // Department & Doctor list state (API 1 & API 2 integration)
-  const [departmentsList, setDepartmentsList] = useState(() => departments || []);
-  const [isLoadingDepartments, setIsLoadingDepartments] = useState(false);
+  const [departmentsList, setDepartmentsList] = useReduxPageState('patient', 'BookAppointment.departmentsList', () => departments || []);
+  const [isLoadingDepartments, setIsLoadingDepartments] = useReduxPageState('patient', 'BookAppointment.isLoadingDepartments', false);
   const [selectedDepartmentId, setSelectedDepartmentId] = useState(null); // null means All departments
-  const [doctorsList, setDoctorsList] = useState([]);
-  const [isLoadingDoctors, setIsLoadingDoctors] = useState(false);
+  const [doctorsList, setDoctorsList] = useReduxPageState('patient', 'BookAppointment.doctorsList', []);
+  const [isLoadingDoctors, setIsLoadingDoctors] = useReduxPageState('patient', 'BookAppointment.isLoadingDoctors', false);
   const [currentPage, setCurrentPage] = useState(1);
   const [searchQuery, setSearchQuery] = useState('');
-  const [doctorApiError, setDoctorApiError] = useState('');
+  const [doctorApiError, setDoctorApiError] = useReduxPageState('patient', 'BookAppointment.doctorApiError', '');
 
   const [createdBooking, setCreatedBooking] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -81,17 +81,15 @@ const BookAppointment = () => {
 
   useEffect(() => {
     if (selectedDoctorForBooking) {
+      setSelectedDoctor(selectedDoctorForBooking);
+      setSelectedDate('');
+      setSelectedSlot('');
+      setLiveSlots([]);
+      setNoSlotsMessage('');
       if (selectedDoctorForBooking.initialReason) {
         setReason(selectedDoctorForBooking.initialReason);
       }
-      if (selectedDoctorForBooking.DoctorId || selectedDoctorForBooking.id) {
-        setSelectedDoctor(selectedDoctorForBooking);
-        setSelectedDate('');
-        setSelectedSlot('');
-        setLiveSlots([]);
-        setNoSlotsMessage('');
-        setStep(2);
-      }
+      setStep(2);
     }
   }, [selectedDoctorForBooking]);
 

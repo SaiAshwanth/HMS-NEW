@@ -1,3 +1,4 @@
+import { useReduxPageState } from '../../../redux/moduleState.js';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Users,
@@ -34,9 +35,9 @@ export const UserManagementView = () => {
   const { showToast } = useHMS();
 
   // Primary API state
-  const [users, setUsers] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [users, setUsers] = useReduxPageState('superAdmin', 'UserManagementView.users', []);
+  const [loading, setLoading] = useReduxPageState('superAdmin', 'UserManagementView.loading', true);
+  const [error, setError] = useReduxPageState('superAdmin', 'UserManagementView.error', null);
 
   // Filter controls
   const [roleFilter, setRoleFilter] = useState('All');
@@ -47,7 +48,7 @@ export const UserManagementView = () => {
   // Pagination state (10 records per page by default)
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [paginationMeta, setPaginationMeta] = useState({
+  const [paginationMeta, setPaginationMeta] = useReduxPageState('superAdmin', 'UserManagementView.paginationMeta', {
     total: 0,
     page: 1,
     pageSize: 10,
@@ -55,8 +56,8 @@ export const UserManagementView = () => {
   });
 
   // Selected user actions & modals state
-  const [selectedUserForDetail, setSelectedUserForDetail] = useState(null);
-  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [selectedUserForDetail, setSelectedUserForDetail] = useReduxPageState('superAdmin', 'UserManagementView.selectedUserForDetail', null);
+  const [loadingDetail, setLoadingDetail] = useReduxPageState('superAdmin', 'UserManagementView.loadingDetail', false);
 
   const [editModalUser, setEditModalUser] = useState(null);
   const [editForm, setEditForm] = useState({ username: '', email: '' });
@@ -532,6 +533,9 @@ export const UserManagementView = () => {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-lg sm:text-xl font-bold text-slate-900">Super Admin User Management</h1>
+            <span className="text-[11px] sm:text-xs font-mono font-semibold px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200 whitespace-nowrap">
+              Live API · /superadmin/users
+            </span>
           </div>
           <p className="text-xs text-slate-500 mt-1 leading-relaxed">
             System identities, role governance, account activation, credential reset, and security status across Lunar Hospitals.

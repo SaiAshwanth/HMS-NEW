@@ -1,6 +1,7 @@
+import { useReduxPageState } from '../../../redux/moduleState.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { Plus, Eye, Trash2, ClipboardList, CheckCircle2, PackageCheck } from 'lucide-react';
+import { Plus, Eye, Trash2, ClipboardList, CheckCircle2, PackageCheck, ChevronDown } from 'lucide-react';
 import { useToast } from '../components/Toast';
 import { MoreMenu, unitPlural } from './Inventory';
 import { Modal, Drawer, ConfirmDialog } from '../components/Overlay';
@@ -90,43 +91,10 @@ const LineStock = ({ medicine, supplierId }) => {
 };
 
 // ── Create PO Modal ────────────────────────────────────────────────────────
-// One order's details (View). Shared with Stock Alerts; `po` is null while it loads.
-export const PODetailDrawer = ({ open, po, onClose }) => (
-  <Drawer open={open} onClose={onClose} title={po?.poNumber || 'Purchase order'} subtitle={po ? `${po.supplierName} · ${po.status}` : ''}>
-    {!po ? (
-      <p className="py-10 text-center text-sm text-slate-500">Loading order…</p>
-    ) : (
-      <div className="space-y-5">
-        <div className="grid grid-cols-2 gap-4 text-sm">
-          <div><div className="text-[11px] uppercase text-slate-400 font-semibold mb-0.5">Order Date</div><div className="text-slate-800 font-medium">{formatDate(po.orderDate)}</div></div>
-          <div><div className="text-[11px] uppercase text-slate-400 font-semibold mb-0.5">Priority</div><StatusBadge status={po.priority} /></div>
-          <div><div className="text-[11px] uppercase text-slate-400 font-semibold mb-0.5">Status</div><StatusBadge status={po.status} /></div>
-        </div>
-        <Table>
-          <THead><Th>Medicine</Th><Th>Ordered</Th><Th>Received</Th><Th>Price each</Th><Th className="text-right">Subtotal</Th></THead>
-          <tbody>
-            {po.items.map((i) => (
-              <Tr key={i.id}>
-                <Td className="font-medium text-slate-800">{i.medicineName}</Td>
-                <Td className="whitespace-nowrap">{i.quantity} <span className="text-xs text-slate-500">{unitPlural(i.unit)}</span></Td>
-                <Td className="whitespace-nowrap">{i.receivedQty} <span className="text-xs text-slate-500">of {i.quantity}</span></Td>
-                <Td>{formatCurrency(i.unitCost)}</Td>
-                <Td className="text-right font-semibold">{formatCurrency(i.quantity * i.unitCost)}</Td>
-              </Tr>
-            ))}
-          </tbody>
-        </Table>
-        <div className="flex justify-end text-sm font-bold text-slate-800">Total: {formatCurrency(po.totalAmount)}</div>
-        {po.notes && <div><div className="text-[11px] uppercase text-slate-400 font-semibold mb-0.5">Notes</div><p className="text-sm text-slate-600">{po.notes}</p></div>}
-      </div>
-    )}
-  </Drawer>
-);
-
-export const CreatePOModal = ({ open, onClose, prefillMedicineId, onCreated }) => {
+const CreatePOModal = ({ open, onClose, prefillMedicineId, onCreated }) => {
   const toast = useToast();
-  const [medicines, setMedicines] = useState([]);
-  const [suppliers, setSuppliers] = useState([]);
+  const [medicines, setMedicines] = useReduxPageState('pharmacist', 'PurchaseOrders.medicines', []);
+  const [suppliers, setSuppliers] = useReduxPageState('pharmacist', 'PurchaseOrders.suppliers', []);
   const [newSupplierName, setNewSupplierName] = useState(null); // open "Add New Supplier" with this name
   // New supplier saved: reload the supplier list and select it for this order.
   const supplierList = suppliers.map((s) => ({ value: String(s.SupplierId), label: s.SupplierName }));
@@ -141,7 +109,7 @@ export const CreatePOModal = ({ open, onClose, prefillMedicineId, onCreated }) =
       toast(apiErrorMessage(e, 'Supplier added, but the list could not be reloaded.'), 'error');
     }
   };
-  const [loadState, setLoadState] = useState({ loading: false, error: '' });
+  const [loadState, setLoadState] = useReduxPageState('pharmacist', 'PurchaseOrders.loadState', { loading: false, error: '' });
 
   const [supplierId, setSupplierId] = useState('');
   const [priority, setPriority] = useState('Normal');
@@ -319,17 +287,22 @@ export const CreatePOModal = ({ open, onClose, prefillMedicineId, onCreated }) =
           const priceBad = attempted && !isMoney(item.unitCost);
           return (
           <div key={item.id} className="grid grid-cols-[1fr_80px] sm:grid-cols-[1fr_80px_100px_90px_32px] gap-2 items-center">
-            {/* Medicine dropdown: searchable app list (like Supplier), so it opens inside the form, not over it. */}
-            <SearchSelect
-              id={`po-medicine-${item.id}`}
-              aria-label="Medicine"
-              value={item.medicineId}
-              onChange={(v) => handleMedicineChange(item.id, v)}
-              options={medicineOptions(item.medicineId)}
-              noun="medicine"
-              placeholder="Search medicine"
-              className="w-full pl-3 py-2.5 text-sm bg-white border border-slate-200 rounded-lg text-slate-700 placeholder:text-slate-500 cursor-pointer focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-400"
-            />
+            {/* Medicine dropdown */}
+            <div className="relative">
+              <select
+                aria-label="Medicine"
+                value={item.medicineId}
+                onChange={(e) => handleMedicineChange(item.id, e.target.value)}
+                className="appearance-none w-full pl-3 pr-8 py-2.5 text-sm bg-white border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-400 cursor-pointer"
+              >
+                {medicineOptions(item.medicineId).map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
 
             {/* Quantity */}
             <input
@@ -407,7 +380,7 @@ export const CreatePOModal = ({ open, onClose, prefillMedicineId, onCreated }) =
 const RowMenu = ({ po, onApprove, onReceive, onCancel }) => {
   const items = [
     // Approved = half-way (the second save failed): Approve again finishes it.
-    ['Pending Approval', 'Approved'].includes(po.dbStatus) && { label: 'Approve Order', icon: CheckCircle2, onClick: onApprove, primary: true },
+    ['Pending Approval', 'Approved'].includes(po.dbStatus) && { label: 'Approve Order', icon: CheckCircle2, onClick: onApprove },
     RECEIVABLE.includes(po.dbStatus) && { label: 'Receive goods', icon: PackageCheck, onClick: onReceive },
     !['Received', 'Cancelled'].includes(po.status) && { label: 'Cancel order', icon: Trash2, onClick: onCancel, danger: true },
   ].filter(Boolean);
@@ -428,7 +401,7 @@ export const PurchaseOrders = () => {
   const [createOpen, setCreateOpen] = useState(!!location.state?.createFor);
   const [prefillId, setPrefillId] = useState(location.state?.createFor || null);
   const [activeId, setActiveId] = useState(isDbId(location.state?.focusId) ? Number(location.state.focusId) : null);
-  const [list, setList] = useState({ rows: [], loading: true, error: '', totalRows: null });
+  const [list, setList] = useReduxPageState('pharmacist', 'PurchaseOrders.list', { rows: [], loading: true, error: '', totalRows: null });
   // Server-side paging: used only once the API returns meta.totalRows. Until then the API sends
   // every order and no page bar is shown (no fake paging on the browser).
   const [pageSize, setPageSize] = useState(25);
@@ -437,8 +410,8 @@ export const PurchaseOrders = () => {
   const page = pager.key === pageKey ? pager.page : 1; // new search / status / size → page 1, same request
   const setPage = (n) => setPager({ key: pageKey, page: n });
   const totalOrders = useRef(0); // last known "all POs" count (the API sends null when a filter finds nothing)
-  const [detail, setDetail] = useState(null);
-  const [version, setVersion] = useState(0);
+  const [detail, setDetail] = useReduxPageState('pharmacist', 'PurchaseOrders.detail', null);
+  const [version, setVersion] = useReduxPageState('pharmacist', 'PurchaseOrders.version', 0);
   const refresh = () => setVersion((v) => v + 1);
 
   useEffect(() => {
@@ -578,7 +551,35 @@ export const PurchaseOrders = () => {
 
       <CreatePOModal open={createOpen} prefillMedicineId={prefillId} onClose={() => { setCreateOpen(false); setPrefillId(null); }} onCreated={refresh} />
 
-      <PODetailDrawer open={activeId != null} po={active} onClose={() => setActiveId(null)} />
+      <Drawer open={activeId != null} onClose={() => setActiveId(null)} title={active?.poNumber || 'Purchase order'} subtitle={active ? `${active.supplierName} · ${active.status}` : ''}>
+        {!active ? (
+          <p className="py-10 text-center text-sm text-slate-500">Loading order…</p>
+        ) : (
+          <div className="space-y-5">
+            <div className="grid grid-cols-2 gap-4 text-sm">
+              <div><div className="text-[11px] uppercase text-slate-400 font-semibold mb-0.5">Order Date</div><div className="text-slate-800 font-medium">{formatDate(active.orderDate)}</div></div>
+              <div><div className="text-[11px] uppercase text-slate-400 font-semibold mb-0.5">Priority</div><StatusBadge status={active.priority} /></div>
+              <div><div className="text-[11px] uppercase text-slate-400 font-semibold mb-0.5">Status</div><StatusBadge status={active.status} /></div>
+            </div>
+            <Table>
+              <THead><Th>Medicine</Th><Th>Ordered</Th><Th>Received</Th><Th>Price each</Th><Th className="text-right">Subtotal</Th></THead>
+              <tbody>
+                {active.items.map((i) => (
+                  <Tr key={i.id}>
+                    <Td className="font-medium text-slate-800">{i.medicineName}</Td>
+                    <Td className="whitespace-nowrap">{i.quantity} <span className="text-xs text-slate-500">{unitPlural(i.unit)}</span></Td>
+                    <Td className="whitespace-nowrap">{i.receivedQty} <span className="text-xs text-slate-500">of {i.quantity}</span></Td>
+                    <Td>{formatCurrency(i.unitCost)}</Td>
+                    <Td className="text-right font-semibold">{formatCurrency(i.quantity * i.unitCost)}</Td>
+                  </Tr>
+                ))}
+              </tbody>
+            </Table>
+            <div className="flex justify-end text-sm font-bold text-slate-800">Total: {formatCurrency(active.totalAmount)}</div>
+            {active.notes && <div><div className="text-[11px] uppercase text-slate-400 font-semibold mb-0.5">Notes</div><p className="text-sm text-slate-600">{active.notes}</p></div>}
+          </div>
+        )}
+      </Drawer>
 
       <ConfirmDialog
         open={!!cancelPo}

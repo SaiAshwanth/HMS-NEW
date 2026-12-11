@@ -1,4 +1,4 @@
-import { create } from 'zustand';
+import { createReduxModule } from '../../../redux/moduleState.js';
 import {
   DEFAULT_DOCTOR,
   INITIAL_ADMITTED_PATIENTS,
@@ -220,9 +220,9 @@ export const normalizeDoctorProfileResponse = (raw) => {
   };
 };
 
-export const useDoctorStore = create((set, get) => ({
-  // Authentication State
-  isAuthenticated: typeof window !== 'undefined' && Boolean(sessionStorage.getItem('authToken')) && (() => {
+export const useDoctorStore = createReduxModule('doctor',
+  () => ({
+    isAuthenticated: typeof window !== 'undefined' && Boolean(sessionStorage.getItem('authToken')) && (() => {
     try {
       const u = JSON.parse(sessionStorage.getItem('authUser') || '{}');
       return u?.role === 'doctor';
@@ -230,7 +230,7 @@ export const useDoctorStore = create((set, get) => ({
       return false;
     }
   })(),
-  activeDoctor: (() => {
+    activeDoctor: (() => {
     try {
       const stored = sessionStorage.getItem('doctorUser');
       if (stored) {
@@ -250,13 +250,69 @@ export const useDoctorStore = create((set, get) => ({
     } catch { }
     return DEFAULT_DOCTOR;
   })(),
-  doctorStatus: EMPTY_DOCTOR.status,
-  loadingProfile: false,
-  profileError: null,
-
-  setDoctorStatus: (status) => set({ doctorStatus: status }),
-
-  fetchProfile: async () => {
+    doctorStatus: EMPTY_DOCTOR.status,
+    loadingProfile: false,
+    profileError: null,
+    activeTab: 'dashboard',
+    selectedPatientId: '',
+    isNotificationDrawerOpen: false,
+    searchQuery: '',
+    isEmergencyModalOpen: false,
+    activeEmergencyCase: {
+    id: 'emg-stemi-01',
+    uhid: 'LH-EMG-2026-904',
+    patientName: 'Rajesh Kumar',
+    age: 54,
+    gender: 'Male',
+    bloodGroup: 'B+',
+    location: 'Casualty Resuscitation Bay 03',
+    triageLevel: 'Level 1 (Resuscitation)',
+    condition: 'Acute Inferior Wall STEMI',
+    arrivalMinutesAgo: 8,
+    doorToBalloonPace: '24 mins remaining (Target <60m)',
+    status: 'Pending Review',
+    vitals: {
+      bp: '82/54 mmHg',
+      pulse: '118 bpm',
+      spo2: '91%',
+      respiratoryRate: '26 /min',
+      temp: '98.4 °F',
+      painScale: '9/10 (Severe retrosternal crushing)',
+    },
+    criticalFindings: [
+      'ST-segment elevation in leads II, III, aVF (Acute Inferior MI)',
+      'High-sensitivity Troponin-I: 1.84 ng/mL (Ref: <0.04)',
+      'Sinus tachycardia with premature ventricular complexes (PVCs)',
+      'Hypotension refractory to initial 250ml IV saline bolus',
+    ],
+    cathLabSuite: 'Suite 1 (Pre-notified & on Standby)',
+    attendingStaff: 'Dr. Vivek Menon (ER Registrar), Staff Nurse Preeti',
+  },
+    appointments: [],
+    appointmentsByDate: {},
+    loadingAppointments: false,
+    appointmentsError: null,
+    selectedAppointmentDate: formatDDMMYYYYToISO(formatDateToDDMMYYYY(new Date())),
+    doctorAvailability: [],
+    todaySlots: [],
+    loadingSlots: false,
+    admittedPatients: INITIAL_ADMITTED_PATIENTS,
+    prescriptions: [],
+    prescriptionsLoading: false,
+    prescriptionsError: null,
+    prescriptionsMeta: null,
+    prescriptionOptions: DEFAULT_PRESCRIPTION_OPTIONS,
+    prescriptionPresets: {},
+    emrRecords: INITIAL_EMR_RECORDS,
+    notifications: INITIAL_NOTIFICATIONS,
+    availability: INITIAL_AVAILABILITY,
+    clinicalStats: CLINICAL_STATS,
+    toasts: [],
+    activeConsultation: { ...EMPTY_CONSULTATION },
+  }),
+  {
+  setDoctorStatus: (set, get) => ((status) => set({ doctorStatus: status })),
+  fetchProfile: (set, get) => (async () => {
     set({ loadingProfile: true, profileError: null });
     try {
       const data = await doctorProfileService.getMyDoctorProfile();
@@ -304,9 +360,8 @@ export const useDoctorStore = create((set, get) => ({
     } finally {
       set({ loadingProfile: false });
     }
-  },
-
-  updateDoctorProfile: async (updates) => {
+  }),
+  updateDoctorProfile: (set, get) => (async (updates) => {
     const current = get().activeDoctor;
     const merged = { ...current, ...updates };
 
@@ -357,9 +412,8 @@ export const useDoctorStore = create((set, get) => ({
       get().addToast(`Profile update failed: ${parsed.message}`, 'error');
       throw parsed;
     }
-  },
-
-  login: async (usernameOrEmail, password, options = {}) => {
+  }),
+  login: (set, get) => (async (usernameOrEmail, password, options = {}) => {
     // 1. Quick demo / custom doctor bypass
     if (options.isDemo) {
       sessionStorage.setItem('doctorToken', 'demo-doctor-token');
@@ -442,9 +496,8 @@ export const useDoctorStore = create((set, get) => ({
       get().addToast(msg, 'error');
       throw err;
     }
-  },
-
-  logout: () => {
+  }),
+  logout: (set, get) => (() => {
     clearInFlightRequests();
     sessionStorage.removeItem('doctorToken');
     sessionStorage.removeItem('authToken');
@@ -472,65 +525,19 @@ export const useDoctorStore = create((set, get) => ({
       window.dispatchEvent(new Event('auth-change'));
       window.dispatchEvent(new Event('storage'));
     }
-  },
-
-  resetPassword: (email) => {
+  }),
+  resetPassword: (set, get) => ((email) => {
     get().addToast(`Password reset link sent to ${email}`, 'success');
     return { success: true };
-  },
-
-  // Navigation & Workspace State
-  activeTab: 'dashboard',
-  setActiveTab: (tab) => set({ activeTab: tab }),
-
-  selectedPatientId: '',
-  setSelectedPatientId: (patientId) => set({ selectedPatientId: patientId }),
-
-  isNotificationDrawerOpen: false,
-  toggleNotificationDrawer: () => set((state) => ({ isNotificationDrawerOpen: !state.isNotificationDrawerOpen })),
-  setNotificationDrawerOpen: (open) => set({ isNotificationDrawerOpen: open }),
-
-  // Search & Global Filter
-  searchQuery: '',
-  setSearchQuery: (query) => set({ searchQuery: query }),
-
-  // Emergency Modal & Case State
-  isEmergencyModalOpen: false,
-  openEmergencyModal: () => set({ isEmergencyModalOpen: true }),
-  closeEmergencyModal: () => set({ isEmergencyModalOpen: false }),
-
-  activeEmergencyCase: {
-    id: 'emg-stemi-01',
-    uhid: 'LH-EMG-2026-904',
-    patientName: 'Rajesh Kumar',
-    age: 54,
-    gender: 'Male',
-    bloodGroup: 'B+',
-    location: 'Casualty Resuscitation Bay 03',
-    triageLevel: 'Level 1 (Resuscitation)',
-    condition: 'Acute Inferior Wall STEMI',
-    arrivalMinutesAgo: 8,
-    doorToBalloonPace: '24 mins remaining (Target <60m)',
-    status: 'Pending Review',
-    vitals: {
-      bp: '82/54 mmHg',
-      pulse: '118 bpm',
-      spo2: '91%',
-      respiratoryRate: '26 /min',
-      temp: '98.4 °F',
-      painScale: '9/10 (Severe retrosternal crushing)',
-    },
-    criticalFindings: [
-      'ST-segment elevation in leads II, III, aVF (Acute Inferior MI)',
-      'High-sensitivity Troponin-I: 1.84 ng/mL (Ref: <0.04)',
-      'Sinus tachycardia with premature ventricular complexes (PVCs)',
-      'Hypotension refractory to initial 250ml IV saline bolus',
-    ],
-    cathLabSuite: 'Suite 1 (Pre-notified & on Standby)',
-    attendingStaff: 'Dr. Vivek Menon (ER Registrar), Staff Nurse Preeti',
-  },
-
-  attendEmergencyCase: () => {
+  }),
+  setActiveTab: (set, get) => ((tab) => set({ activeTab: tab })),
+  setSelectedPatientId: (set, get) => ((patientId) => set({ selectedPatientId: patientId })),
+  toggleNotificationDrawer: (set, get) => (() => set((state) => ({ isNotificationDrawerOpen: !state.isNotificationDrawerOpen }))),
+  setNotificationDrawerOpen: (set, get) => ((open) => set({ isNotificationDrawerOpen: open })),
+  setSearchQuery: (set, get) => ((query) => set({ searchQuery: query })),
+  openEmergencyModal: (set, get) => (() => set({ isEmergencyModalOpen: true })),
+  closeEmergencyModal: (set, get) => (() => set({ isEmergencyModalOpen: false })),
+  attendEmergencyCase: (set, get) => (() => {
     set((state) => {
       const updatedCase = {
         ...state.activeEmergencyCase,
@@ -568,47 +575,22 @@ export const useDoctorStore = create((set, get) => ({
       };
     });
     get().addToast('Emergency Code STEMI attended! Cath Lab team activated.', 'success');
-  },
-
-  callWaitingPatient: (patientId) => {
+  }),
+  callWaitingPatient: (set, get) => ((patientId) => {
     const appts = get().appointments || [];
     const targetApt = appts.find(
       (a) => String(a.patientId) === String(patientId) || String(a.id) === String(patientId)
     );
     get().startConsultationForPatient(patientId, targetApt || null);
     get().addToast('Patient called into OPD Consultation Room.', 'info');
-  },
-
-  notifyOpdDelay: (minutes = 15) => {
+  }),
+  notifyOpdDelay: (set, get) => ((minutes = 15) => {
     get().addToast(
       `OPD Nursing Station broadcasted: Doctor attending critical emergency. Expect ${minutes}-minute delay for waiting queue.`,
       'info'
     );
-  },
-
-  // Data Collections
-  appointments: [],
-  appointmentsByDate: {},
-  loadingAppointments: false,
-  appointmentsError: null,
-  selectedAppointmentDate: formatDDMMYYYYToISO(formatDateToDDMMYYYY(new Date())),
-  doctorAvailability: [],
-  todaySlots: [],
-  loadingSlots: false,
-  admittedPatients: INITIAL_ADMITTED_PATIENTS,
-  prescriptions: [],
-  prescriptionsLoading: false,
-  prescriptionsError: null,
-  prescriptionsMeta: null,
-  prescriptionOptions: DEFAULT_PRESCRIPTION_OPTIONS,
-  prescriptionPresets: {},
-  emrRecords: INITIAL_EMR_RECORDS,
-  notifications: INITIAL_NOTIFICATIONS,
-  availability: INITIAL_AVAILABILITY,
-  clinicalStats: CLINICAL_STATS,
-
-  // Fetch Doctor Availability Schedule (GET /doctor-availability/:doctorId)
-  fetchDoctorAvailability: async (doctorIdOverride = null) => {
+  }),
+  fetchDoctorAvailability: (set, get) => (async (doctorIdOverride = null) => {
     const docId =
       doctorIdOverride ||
       get().activeDoctor?.DoctorId ||
@@ -624,10 +606,8 @@ export const useDoctorStore = create((set, get) => ({
       console.warn('Could not fetch doctor availability:', err?.message);
       return [];
     }
-  },
-
-  // Fetch Doctor Slots for a specific date (GET /doctor-availability/:doctorId/slots?date=YYYY-MM-DD)
-  fetchTodaySlots: async (doctorIdOverride = null, dateIso = null) => {
+  }),
+  fetchTodaySlots: (set, get) => (async (doctorIdOverride = null, dateIso = null) => {
     const docId =
       doctorIdOverride ||
       get().activeDoctor?.DoctorId ||
@@ -646,10 +626,8 @@ export const useDoctorStore = create((set, get) => ({
       set({ todaySlots: [], loadingSlots: false });
       return [];
     }
-  },
-
-  // Fetch Live Doctor Appointments for a specific date (date-wise API call pattern)
-  fetchAppointments: async (dateInput = null) => {
+  }),
+  fetchAppointments: (set, get) => (async (dateInput = null) => {
     const targetDate = dateInput || get().selectedAppointmentDate || new Date();
     const ddmmyyyy = formatDateToDDMMYYYY(targetDate);
     const isoDate = formatDDMMYYYYToISO(ddmmyyyy);
@@ -700,10 +678,8 @@ export const useDoctorStore = create((set, get) => ({
       });
       return [];
     }
-  },
-
-  // Fetch Live Doctor Appointments across multiple dates (used by Schedule Week/Month views)
-  fetchAppointmentsForDates: async (dateList = []) => {
+  }),
+  fetchAppointmentsForDates: (set, get) => (async (dateList = []) => {
     if (!Array.isArray(dateList) || dateList.length === 0) return {};
     const resultsMap = {};
     const settled = await Promise.allSettled(
@@ -737,23 +713,18 @@ export const useDoctorStore = create((set, get) => ({
       },
     }));
     return resultsMap;
-  },
-
-  // Toast System
-  toasts: [],
-  addToast: (message, type = 'info') => {
+  }),
+  addToast: (set, get) => ((message, type = 'info') => {
     const id = 'toast-' + Date.now() + Math.random().toString(36).substr(2, 4);
     set((state) => ({ toasts: [...state.toasts, { id, message, type }] }));
     setTimeout(() => {
       get().removeToast(id);
     }, 4000);
-  },
-  removeToast: (id) => {
+  }),
+  removeToast: (set, get) => ((id) => {
     set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) }));
-  },
-
-  // Appointment Actions
-  updateAppointmentStatus: async (aptId, newStatus) => {
+  }),
+  updateAppointmentStatus: (set, get) => (async (aptId, newStatus) => {
     const prevAppointments = get().appointments;
     const prevByDate = get().appointmentsByDate;
     const prevActiveConsultation = get().activeConsultation;
@@ -822,9 +793,8 @@ export const useDoctorStore = create((set, get) => ({
       get().addToast(msg, 'error');
       throw err;
     }
-  },
-
-  rescheduleAppointment: async (aptId, newDate, newTimeSlot) => {
+  }),
+  rescheduleAppointment: (set, get) => (async (aptId, newDate, newTimeSlot) => {
     const prevAppointments = get().appointments;
     const prevByDate = get().appointmentsByDate;
     const mapApt = (apt) =>
@@ -858,9 +828,8 @@ export const useDoctorStore = create((set, get) => ({
       get().addToast(msg, 'error');
       throw e;
     }
-  },
-
-  cancelAppointment: async (aptId, reason) => {
+  }),
+  cancelAppointment: (set, get) => (async (aptId, reason) => {
     const prevAppointments = get().appointments;
     const prevByDate = get().appointmentsByDate;
     const mapApt = (apt) =>
@@ -888,12 +857,8 @@ export const useDoctorStore = create((set, get) => ({
       get().addToast(msg, 'error');
       throw e;
     }
-  },
-
-  // Live Consultation State & Actions
-  activeConsultation: { ...EMPTY_CONSULTATION },
-
-  startConsultationForPatient: (patientId, appointmentData = null, options = {}) => {
+  }),
+  startConsultationForPatient: (set, get) => ((patientId, appointmentData = null, options = {}) => {
     const appointmentsList = get().appointments || [];
     const apt =
       appointmentData ||
@@ -924,10 +889,10 @@ export const useDoctorStore = create((set, get) => ({
         patientId: resolvedPatientId,
         patientName: source.patientName || 'Patient',
         uhid: source.uhid || '',
-        age: source.age ?? null,
-        gender: source.gender || '',
+        age: source.age ?? 35,
+        gender: source.gender || 'Male',
         phone: source.phone || '',
-        bloodGroup: source.bloodGroup || '',
+        bloodGroup: source.bloodGroup || 'O+',
         tokenNumber: source.tokenNumber || 'TK-01',
         chiefComplaints: source.chiefComplaints || source.Reason || '',
         clinicalObservations: '',
@@ -962,15 +927,13 @@ export const useDoctorStore = create((set, get) => ({
     ) {
       get().updateAppointmentStatus(numericAptId, 'In Consultation').catch(() => { });
     }
-  },
-
-  updateConsultationDraft: (fields) => {
+  }),
+  updateConsultationDraft: (set, get) => ((fields) => {
     set((state) => ({
       activeConsultation: { ...state.activeConsultation, ...fields },
     }));
-  },
-
-  completeConsultation: async (consultationData) => {
+  }),
+  completeConsultation: (set, get) => (async (consultationData) => {
     const { selectedPatientId, appointments, activeConsultation, activeDoctor, prescriptionOptions } = get();
     const apt =
       appointments.find(
@@ -1042,12 +1005,11 @@ export const useDoctorStore = create((set, get) => ({
 
       const rxPayload = {
         patientId: validPatientId,
-        // Missing values stay empty: the database fills them from the patient's record.
-        patientName: apt?.patientName || activeConsultation?.patientName || undefined,
+        patientName: apt?.patientName || activeConsultation?.patientName || 'Consultation Patient',
         appointmentId: hasValidAptId ? numericAptId : undefined,
         uhid: apt?.uhid || activeConsultation?.uhid || undefined,
-        age: apt?.age || activeConsultation?.age || undefined,
-        gender: apt?.gender || activeConsultation?.gender || undefined,
+        age: apt?.age || activeConsultation?.age || 45,
+        gender: apt?.gender || activeConsultation?.gender || 'Male',
         phone: apt?.phone || activeConsultation?.phone || '',
         category: resolvedCategory,
         priority: 'Normal',
@@ -1140,10 +1102,10 @@ export const useDoctorStore = create((set, get) => ({
               id: `emr-${Date.now()}`,
               patientId: selectedPatientId,
               patientName: apt?.patientName || 'Patient',
-              uhid: apt?.uhid || '',
-              age: apt?.age || null,
-              gender: apt?.gender || '',
-              bloodGroup: apt?.bloodGroup || '',
+              uhid: apt?.uhid || 'LH-2026-UNKNOWN',
+              age: apt?.age || 50,
+              gender: apt?.gender || 'Unknown',
+              bloodGroup: apt?.bloodGroup || 'O+',
               timeline: [newTimelineItem],
               labReports: [],
               imagingReports: [],
@@ -1155,10 +1117,8 @@ export const useDoctorStore = create((set, get) => ({
     });
 
     get().addToast('Consultation completed and digital record signed successfully.', 'success');
-  },
-
-  // Prescriptions Management
-  fetchPrescriptionOptions: async (force = false) => {
+  }),
+  fetchPrescriptionOptions: (set, get) => (async (force = false) => {
     try {
       const opts = await prescriptionService.getOptions(force);
       set({ prescriptionOptions: opts });
@@ -1167,9 +1127,8 @@ export const useDoctorStore = create((set, get) => ({
       console.warn('Could not fetch prescription options:', err);
       return get().prescriptionOptions;
     }
-  },
-
-  fetchPrescriptions: async (params = {}) => {
+  }),
+  fetchPrescriptions: (set, get) => (async (params = {}) => {
     set({ prescriptionsLoading: true, prescriptionsError: null });
     try {
       const result = await prescriptionService.getPrescriptions(params);
@@ -1187,9 +1146,8 @@ export const useDoctorStore = create((set, get) => ({
       });
       return { success: false, data: get().prescriptions, meta: get().prescriptionsMeta };
     }
-  },
-
-  fetchPrescriptionById: async (id) => {
+  }),
+  fetchPrescriptionById: (set, get) => (async (id) => {
     try {
       const result = await prescriptionService?.getPrescriptionById(id);
       if (result?.data) {
@@ -1204,13 +1162,11 @@ export const useDoctorStore = create((set, get) => ({
       console.warn(`Could not fetch prescription #${id} from backend:`, err.message);
       return get().prescriptions.find((rx) => String(rx.id) === String(id)) || null;
     }
-  },
-
-  fetchPatientPrescriptionHistory: async (patientId, params = {}) => {
+  }),
+  fetchPatientPrescriptionHistory: (set, get) => (async (patientId, params = {}) => {
     return await prescriptionService.getPatientPrescriptionHistory(patientId, params);
-  },
-
-  createPrescription: async (rxData, customIdempotencyKey = null) => {
+  }),
+  createPrescription: (set, get) => (async (rxData, customIdempotencyKey = null) => {
     const docName = get().activeDoctor.name || 'Dr. Doctor';
     const docSpec = get().activeDoctor.department || get().activeDoctor.specialization || 'General Medicine';
 
@@ -1242,9 +1198,8 @@ export const useDoctorStore = create((set, get) => ({
       }
       throw err;
     }
-  },
-
-  updatePrescription: async (rxId, updatedData) => {
+  }),
+  updatePrescription: (set, get) => (async (rxId, updatedData) => {
     try {
       const result = await prescriptionService.updatePrescription(rxId, updatedData);
       const updatedRx = result.data;
@@ -1259,9 +1214,8 @@ export const useDoctorStore = create((set, get) => ({
       get().addToast(err.message || 'Failed to update prescription.', 'error');
       throw err;
     }
-  },
-
-  refillPrescription: async (rxId) => {
+  }),
+  refillPrescription: (set, get) => (async (rxId) => {
     try {
       const result = await prescriptionService.refillPrescription(rxId);
       const newRx = result.data;
@@ -1274,9 +1228,8 @@ export const useDoctorStore = create((set, get) => ({
       get().addToast(err.message || 'Failed to refill prescription.', 'error');
       throw err;
     }
-  },
-
-  cancelPrescription: async (rxId, reason = 'Cancelled by prescribing physician') => {
+  }),
+  cancelPrescription: (set, get) => (async (rxId, reason = 'Cancelled by prescribing physician') => {
     try {
       await prescriptionService.cancelPrescription(rxId, reason);
       set((state) => ({
@@ -1290,9 +1243,8 @@ export const useDoctorStore = create((set, get) => ({
       get().addToast(err.message || 'Failed to cancel prescription.', 'error');
       throw err;
     }
-  },
-
-  deletePrescription: async (rxId, reason = 'Prescription deleted by physician') => {
+  }),
+  deletePrescription: (set, get) => (async (rxId, reason = 'Prescription deleted by physician') => {
     try {
       await prescriptionService.deletePrescription(rxId, reason);
       set((state) => ({
@@ -1304,9 +1256,8 @@ export const useDoctorStore = create((set, get) => ({
       get().addToast(err.message || 'Failed to delete prescription.', 'error');
       throw err;
     }
-  },
-
-  fetchPresets: async (category) => {
+  }),
+  fetchPresets: (set, get) => (async (category) => {
     try {
       const res = await prescriptionService.getPresets(category);
       if (res.success && res.data) {
@@ -1323,14 +1274,11 @@ export const useDoctorStore = create((set, get) => ({
       console.warn(`Could not fetch presets for ${category}:`, err);
       return [];
     }
-  },
-
-  searchMedicines: async (query, limit = 15, options = {}) => {
+  }),
+  searchMedicines: (set, get) => (async (query, limit = 15, options = {}) => {
     return await prescriptionService.searchMedicines(query, limit, options);
-  },
-
-  // Inpatient IPD Actions
-  recordWardRoundNote: (patientId, note, vitalsUpdate, orders) => {
+  }),
+  recordWardRoundNote: (set, get) => ((patientId, note, vitalsUpdate, orders) => {
     set((state) => ({
       admittedPatients: state.admittedPatients.map((p) =>
         p.id === patientId
@@ -1343,10 +1291,8 @@ export const useDoctorStore = create((set, get) => ({
       ),
     }));
     get().addToast('Ward round evaluation and orders saved.', 'success');
-  },
-
-  // EMR Actions
-  addEMRNote: (patientId, noteText) => {
+  }),
+  addEMRNote: (set, get) => ((patientId, noteText) => {
     const newTimelineItem = {
       date: new Date().toISOString().split('T')[0],
       title: 'Doctor Clinical Progress Note',
@@ -1362,10 +1308,8 @@ export const useDoctorStore = create((set, get) => ({
       ),
     }));
     get().addToast('EMR clinical progress note added.', 'success');
-  },
-
-  // Availability Settings
-  updateWeeklySlot: (day, slotData) => {
+  }),
+  updateWeeklySlot: (set, get) => ((day, slotData) => {
     set((state) => ({
       availability: {
         ...state.availability,
@@ -1376,9 +1320,8 @@ export const useDoctorStore = create((set, get) => ({
       },
     }));
     get().addToast(`Schedule slots for ${day} updated.`, 'success');
-  },
-
-  addPlannedLeave: (leave) => {
+  }),
+  addPlannedLeave: (set, get) => ((leave) => {
     const newLeave = { id: `leave-${Date.now()}`, ...leave };
     set((state) => ({
       availability: {
@@ -1387,9 +1330,8 @@ export const useDoctorStore = create((set, get) => ({
       },
     }));
     get().addToast('Planned clinical leave registered.', 'success');
-  },
-
-  removePlannedLeave: (leaveId) => {
+  }),
+  removePlannedLeave: (set, get) => ((leaveId) => {
     set((state) => ({
       availability: {
         ...state.availability,
@@ -1397,27 +1339,24 @@ export const useDoctorStore = create((set, get) => ({
       },
     }));
     get().addToast('Planned leave cancelled.', 'info');
-  },
-
-  // Notifications
-  markNotificationAsRead: (notifId) => {
+  }),
+  markNotificationAsRead: (set, get) => ((notifId) => {
     set((state) => ({
       notifications: state.notifications.map((n) =>
         n.id === notifId ? { ...n, read: true } : n
       ),
     }));
-  },
-
-  markAllNotificationsAsRead: () => {
+  }),
+  markAllNotificationsAsRead: (set, get) => (() => {
     set((state) => ({
       notifications: state.notifications.map((n) => ({ ...n, read: true })),
     }));
     get().addToast('All notifications marked as read.', 'info');
-  },
-
-  dismissNotification: (notifId) => {
+  }),
+  dismissNotification: (set, get) => ((notifId) => {
     set((state) => ({
       notifications: state.notifications.filter((n) => n.id !== notifId),
     }));
-  },
-}));
+  }),
+  }
+);

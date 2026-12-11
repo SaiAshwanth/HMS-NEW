@@ -1,3 +1,4 @@
+import { useReduxPageState } from '../../../redux/moduleState.js';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -49,10 +50,10 @@ export const AdminSettingsView = () => {
   const { showToast, logAudit } = useAdmin();
   const navigate = useNavigate();
 
-  const [profile, setProfile] = useState(null); // saved profile from the server; null = not created yet
+  const [profile, setProfile] = useReduxPageState('admin', 'AdminSettingsView.profile', null); // saved profile from the server; null = not created yet
   const [form, setForm] = useState(EMPTY_FORM);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
+  const [loading, setLoading] = useReduxPageState('admin', 'AdminSettingsView.loading', true);
+  const [loadError, setLoadError] = useReduxPageState('admin', 'AdminSettingsView.loadError', '');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});

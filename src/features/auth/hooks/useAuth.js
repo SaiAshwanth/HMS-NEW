@@ -1,39 +1,14 @@
 
-import { useState, useEffect } from 'react';
+import { useCallback } from 'react';
+import { useReduxField } from '../../../redux/moduleState.js';
+import '../../../redux/authSession.js';
 import { authService } from '../services/authService';
-import { clearInFlightRequests } from '../../../axios/axios';
 
 export const useAuth = () => {
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState(null);
-
-  const [user, setUser] = useState(() => {
-    try {
-      const savedUser = sessionStorage.getItem('authUser');
-      return savedUser ? JSON.parse(savedUser) : null;
-    } catch {
-      return null;
-    }
-  });
-
-  useEffect(() => {
-    const handleAuthChange = () => {
-      try {
-        const savedUser = sessionStorage.getItem('authUser');
-        setUser(savedUser ? JSON.parse(savedUser) : null);
-      } catch {
-        setUser(null);
-      }
-    };
-
-    window.addEventListener('storage', handleAuthChange);
-    window.addEventListener('auth-change', handleAuthChange);
-
-    return () => {
-      window.removeEventListener('storage', handleAuthChange);
-      window.removeEventListener('auth-change', handleAuthChange);
-    };
-  }, []);
+  const [isLoading, setIsLoading] = useReduxField('auth', 'isLoading');
+  const [error, setError] = useReduxField('auth', 'error');
+  const [user, setUser] = useReduxField('auth', 'user');
+  const [isAuthenticated] = useReduxField('auth', 'isAuthenticated');
 
   const login = async (email, password, role = null) => {
     setIsLoading(true);
@@ -68,13 +43,8 @@ export const useAuth = () => {
 
       setUser(userData);
 
-      // Store authentication token (clear any cached profile/state from a prior session)
-      clearInFlightRequests();
+      // Store authentication token (clear any cached profile from a prior session)
       sessionStorage.removeItem('patient_profile');
-      localStorage.removeItem('care_local_booked_appointments');
-      localStorage.removeItem('care_paid_invoices');
-      localStorage.removeItem('care_patient_notifications');
-      localStorage.removeItem('care_patient_read_reminders');
       sessionStorage.setItem('authToken', response.token);
       localStorage.setItem('token', response.token);
 
@@ -120,9 +90,8 @@ export const useAuth = () => {
     }
   };
 
-  const logout = () => {
+  const logout = useCallback(() => {
     setUser(null);
-    clearInFlightRequests();
 
     try {
       sessionStorage.clear();
@@ -133,10 +102,6 @@ export const useAuth = () => {
       localStorage.removeItem('doctorUser');
       localStorage.removeItem('user');
       localStorage.removeItem('patient_profile');
-      localStorage.removeItem('care_local_booked_appointments');
-      localStorage.removeItem('care_paid_invoices');
-      localStorage.removeItem('care_patient_notifications');
-      localStorage.removeItem('care_patient_read_reminders');
     } catch {}
 
     window.dispatchEvent(new Event('auth-change'));
@@ -145,11 +110,7 @@ export const useAuth = () => {
     if (typeof window !== 'undefined') {
       window.location.replace('/login');
     }
-  };
-
-  const isAuthenticated =
-    typeof window !== 'undefined' &&
-    Boolean(sessionStorage.getItem('authToken'));
+  }, [setUser]);
 
   const clearError = () => setError(null);
 

@@ -223,7 +223,7 @@ export const AdmittedPatientsPage = () => {
       uhid: newAdmissionData.uhid || `UHID${Math.floor(100000 + Math.random() * 900000)}`,
       age: Number(newAdmissionData.age) || 45,
       gender: newAdmissionData.gender,
-      bloodGroup: '',
+      bloodGroup: 'B+',
       admissionDate: formatDisplayDate(new Date()),
       admissionTime: '04:00 PM',
       admissionType: 'Emergency / Admitted',
@@ -233,14 +233,13 @@ export const AdmittedPatientsPage = () => {
       diagnosis: newAdmissionData.diagnosis || 'Under initial observation and clinical workup.',
       attendingDoctor: activeDoctor?.name || 'Dr. Medical Specialist',
       primaryNurse: 'Staff Nurse Maria Teresa',
-      // Recorded at the first ward round — not pre-filled.
       vitals: {
-        hr: '',
-        bp: '',
-        spo2: '',
-        temp: '',
-        respRate: '',
-        urineOutput: '',
+        hr: '76 bpm',
+        bp: '120/80 mmHg',
+        spo2: '98%',
+        temp: '98.4 °F',
+        respRate: '16 /min',
+        urineOutput: 'Adequate',
         cmoGrade: newAdmissionData.condition,
       },
       criticalFlags: [],
@@ -660,7 +659,7 @@ export const AdmittedPatientsPage = () => {
                                     Blood Pressure
                                   </span>
                                   <span className="text-xs font-bold font-mono text-slate-900 mt-0.5 block">
-                                    {p.vitals?.bp || '—'}
+                                    {p.vitals?.bp || '120/80 mmHg'}
                                   </span>
                                 </div>
                                 <div className="p-2.5 rounded-xl bg-white border border-slate-200/80 shadow-2xs">
@@ -668,7 +667,7 @@ export const AdmittedPatientsPage = () => {
                                     SpO2 Oxygen
                                   </span>
                                   <span className="text-xs font-bold font-mono text-emerald-700 mt-0.5 block">
-                                    {p.vitals?.spo2 || '—'}
+                                    {p.vitals?.spo2 || '98%'}
                                   </span>
                                 </div>
                                 <div className="p-2.5 rounded-xl bg-white border border-slate-200/80 shadow-2xs">
@@ -676,7 +675,7 @@ export const AdmittedPatientsPage = () => {
                                     Temperature
                                   </span>
                                   <span className="text-xs font-bold font-mono text-slate-900 mt-0.5 block">
-                                    {p.vitals?.temp || '—'}
+                                    {p.vitals?.temp || '98.6 °F'}
                                   </span>
                                 </div>
                               </div>

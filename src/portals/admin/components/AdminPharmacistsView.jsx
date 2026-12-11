@@ -1,3 +1,4 @@
+import { useReduxPageState } from '../../../redux/moduleState.js';
 import React, { useState, useCallback, useRef } from 'react';
 import { useAdmin } from '../context/AdminContext';
 import adminService from '../services/adminService';
@@ -7,7 +8,7 @@ import { PharmacyView } from '../../superadmin/components/PharmacyView.jsx';
 // Pharmacists page: the Super Admin roster, view only, fed by GET /admin/pharmacists (paged, searched on the server).
 export const AdminPharmacistsView = () => {
   const { setSelectedPharmacist, formatINR } = useAdmin();
-  const [list, setList] = useState({ pharmacists: [], loading: true, error: null, meta: null });
+  const [list, setList] = useReduxPageState('admin', 'AdminPharmacistsView.list', { pharmacists: [], loading: true, error: null, meta: null });
   const latestRequest = useRef(0); // only the newest search/page answer is shown
 
   const fetchPharmacists = useCallback(async (opts) => {

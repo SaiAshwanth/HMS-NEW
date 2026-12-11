@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AdminProvider, useAdmin, PENDING_MODULES } from '../context/AdminContext';
+import { AdminProvider, useAdmin } from '../context/AdminContext';
 import { AdminSidebar } from '../components/AdminSidebar';
 import { AdminHeader } from '../components/AdminHeader';
 import { AdminDashboardOverview } from '../components/AdminDashboardOverview';
@@ -22,10 +22,10 @@ import { AdminPharmacistDetailModal } from '../components/AdminPharmacistDetailM
 import { AdminRegistrationModals } from '../components/AdminRegistrationModals';
 // Admin Book Appointment popup (POST /admin/appointments)
 import { AdminBookAppointmentModal } from '../components/AdminBookAppointmentModal';
-import { CheckCircle2, AlertTriangle, Info, X, Clock } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, Info, X } from 'lucide-react';
 
 const AdminDashboardContent = () => {
-  const { activeModule, toast, dismissToast, pendingModule, setPendingModule } = useAdmin();
+  const { activeModule, toast, dismissToast } = useAdmin();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -105,36 +105,6 @@ const AdminDashboardContent = () => {
       <AdminPharmacistDetailModal />
       <AdminRegistrationModals />
       <AdminBookAppointmentModal />
-
-      {/* Module not built yet */}
-      {pendingModule && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
-          onClick={() => setPendingModule(null)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            className="w-full max-w-sm bg-white rounded-2xl shadow-2xl p-6 text-center"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="w-12 h-12 mx-auto rounded-full bg-amber-50 border border-amber-200 flex items-center justify-center mb-3">
-              <Clock className="w-6 h-6 text-amber-500" />
-            </div>
-            <h3 className="text-sm font-bold text-slate-900">{PENDING_MODULES[pendingModule]}: Coming Soon</h3>
-            <p className="text-xs text-slate-500 mt-2 leading-relaxed">
-              This module isn't complete yet. Its API integration is still pending, and it will be built in the next phase.
-            </p>
-            <button
-              autoFocus
-              onClick={() => setPendingModule(null)}
-              className="mt-5 w-full px-4 py-2 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors cursor-pointer"
-            >
-              OK, got it
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* Toast Alert Feedback */}
       {toast && (

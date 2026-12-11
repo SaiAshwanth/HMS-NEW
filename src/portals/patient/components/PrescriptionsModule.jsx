@@ -9,7 +9,7 @@ import {
   FileText, ShieldCheck, CheckCircle2, AlertCircle,
   Pill, Stethoscope, Download, Printer, Trash2,
   ExternalLink, ChevronRight, X, Sparkles, Building2,
-  CheckCircle, ArrowRight, Upload, Info, RefreshCw, FileCheck,
+  CheckCircle, ArrowRight, Upload, Info, RefreshCw, Home, FileCheck,
   Activity, User, QrCode, Share2, ChevronLeft
 } from 'lucide-react';
 
@@ -20,9 +20,6 @@ const AMBER = '#D97706';
 const ROSE = '#E11D48';
 const ff = "'Plus Jakarta Sans', system-ui, -apple-system, sans-serif";
 const ffMono = "'JetBrains Mono', 'Fira Code', monospace";
-
-// Toggle to temporarily mark Today's Medication Dosage Schedule inactive
-const IS_DOSAGE_SCHEDULE_ACTIVE = false;
 
 const PrescriptionsModule = () => {
   const {
@@ -533,6 +530,15 @@ const PrescriptionsModule = () => {
           <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
             <button
               type="button"
+              onClick={() => setActiveTab('dashboard')}
+              className="w-full sm:w-auto px-4 py-2.5 sm:py-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 hover:text-teal-700 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer"
+            >
+              <Home className="w-4 h-4 text-teal-600" />
+              <span>Back to Home</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => fetchPrescriptions && fetchPrescriptions({ force: true })}
               disabled={isLoadingPrescriptions}
               className="w-full sm:w-auto px-4 py-2.5 sm:py-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 hover:text-teal-700 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60"
@@ -792,44 +798,20 @@ const PrescriptionsModule = () => {
       </div>
 
       {/* ── DAILY TIMELINE / DOSE SCHEDULE HIGHLIGHT ── */}
-      <div
-        aria-disabled={!IS_DOSAGE_SCHEDULE_ACTIVE}
-        className={`rounded-2xl sm:rounded-3xl p-4 sm:p-6 border shadow-xs space-y-4 transition-colors ${
-          IS_DOSAGE_SCHEDULE_ACTIVE
-            ? 'bg-white border-slate-200/80'
-            : 'bg-slate-50/90 border-slate-200/80 select-none cursor-not-allowed'
-        }`}
-      >
+      <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-slate-200/80 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <Clock
-              className={`w-4 h-4 shrink-0 ${
-                IS_DOSAGE_SCHEDULE_ACTIVE ? 'text-teal-600' : 'text-slate-400'
-              }`}
-            />
-            <h3
-              className={`text-xs font-mono font-bold uppercase tracking-wider ${
-                IS_DOSAGE_SCHEDULE_ACTIVE ? 'text-slate-800' : 'text-slate-400'
-              }`}
-            >
+          <div className="flex items-center gap-2">
+            <Clock className="w-4 h-4 text-teal-600 shrink-0" />
+            <h3 className="text-xs font-mono font-bold text-slate-800 uppercase tracking-wider">
               Today's Medication Dosage Schedule
             </h3>
-            {!IS_DOSAGE_SCHEDULE_ACTIVE && (
-              <span className="px-2 py-0.5 rounded-full text-[9.5px] font-mono font-bold uppercase tracking-wider bg-slate-200/90 text-slate-600 border border-slate-300/80 shrink-0">
-                Temporarily Inactive
-              </span>
-            )}
           </div>
           <span className="text-[11px] sm:text-xs font-semibold text-slate-400">
             {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
           </span>
         </div>
 
-        <div
-          className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 ${
-            IS_DOSAGE_SCHEDULE_ACTIVE ? '' : 'grayscale opacity-55 pointer-events-none'
-          }`}
-        >
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {/* Morning */}
           <div className="p-3.5 sm:p-4 rounded-xl sm:rounded-2xl bg-amber-50/40 border border-amber-200/70 space-y-2">
             <div className="flex items-center justify-between">

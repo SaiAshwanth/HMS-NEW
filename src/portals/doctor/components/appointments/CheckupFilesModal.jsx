@@ -1,3 +1,4 @@
+import { useReduxPageState } from '../../../../redux/moduleState.js';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -36,9 +37,9 @@ const isPdfFile = (file) => {
 
 export const CheckupFilesModal = ({ appointment, onClose, onStartConsultation }) => {
   const { addToast } = useDoctorStore();
-  const [files, setFiles] = useState([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
+  const [files, setFiles] = useReduxPageState('doctor', 'CheckupFilesModal.files', []);
+  const [isLoading, setIsLoading] = useReduxPageState('doctor', 'CheckupFilesModal.isLoading', false);
+  const [errorMsg, setErrorMsg] = useReduxPageState('doctor', 'CheckupFilesModal.errorMsg', '');
   const [activePreview, setActivePreview] = useState(null); // { file, objectUrl, mimeType, isObjectUrl }
   const [loadingFileId, setLoadingFileId] = useState(null);
   const objectUrlsRef = useRef([]);

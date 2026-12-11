@@ -1,3 +1,4 @@
+import { useReduxPageState } from '../../../redux/moduleState.js';
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useDoctorStore } from '../stores/useDoctorStore';
@@ -37,7 +38,7 @@ export const MedicalRecordsPage = () => {
   const [selectedRecordId, setSelectedRecordId] = useState(emrRecords[0]?.id || 'emr-01');
   const [search, setSearch] = useState('');
   const [activeSubTab, setActiveSubTab] = useState('timeline'); // 'timeline', 'labs', 'imaging', 'prescriptions'
-  const [patientHistoryMap, setPatientHistoryMap] = useState({});
+  const [patientHistoryMap, setPatientHistoryMap] = useReduxPageState('doctor', 'MedicalRecordsPage.patientHistoryMap', {});
 
   useEffect(() => {
     if (fetchPrescriptions) {
@@ -676,7 +677,7 @@ export const MedicalRecordsPage = () => {
                           <div className="flex items-center gap-2 text-[11px] text-slate-500">
                             <span>{rx.date || rx.dateIssued || '—'}</span>
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              {rx.status || 'New'}
+                              {rx.status || 'Active'}
                             </span>
                           </div>
                         </div>

@@ -1,3 +1,4 @@
+import { useReduxPageState } from '../../../redux/moduleState.js';
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
@@ -19,7 +20,7 @@ import {
 } from 'lucide-react';
 import { useUIStore } from '../../../stores/uiStore';
 import { useLandingStore } from '../../../stores/landingStore';
-import axiosInstance, { clearInFlightRequests } from '../../../axios/axios';
+import axiosInstance from '../../../axios/axios';
 import { HOSPITAL_DEPARTMENTS, initialDoctors, initialWardBeds } from '../../../portals/superadmin/data/mockData';
 import { PhoneInput } from '../../../portals/superadmin/components/PhoneInput';
 import { Autocomplete } from '../../../portals/superadmin/components/Autocomplete';
@@ -104,9 +105,9 @@ export const PatientRegisterModal = () => {
   } = useLandingStore();
 
   // Dynamic Specialities & Doctors state with safe fallback
-  const [specialitiesList, setSpecialitiesList] = useState(storeSpecialities?.length > 0 ? storeSpecialities : HOSPITAL_DEPARTMENTS);
-  const [isLoadingSpecialities, setIsLoadingSpecialities] = useState(false);
-  const [doctorsList, setDoctorsList] = useState(() => {
+  const [specialitiesList, setSpecialitiesList] = useReduxPageState('landing', 'PatientRegisterModal.specialitiesList', storeSpecialities?.length > 0 ? storeSpecialities : HOSPITAL_DEPARTMENTS);
+  const [isLoadingSpecialities, setIsLoadingSpecialities] = useReduxPageState('landing', 'PatientRegisterModal.isLoadingSpecialities', false);
+  const [doctorsList, setDoctorsList] = useReduxPageState('landing', 'PatientRegisterModal.doctorsList', () => {
     if (storeDoctors?.length > 0) return formatDoctorList(storeDoctors, true);
     try {
       const saved = localStorage.getItem('lunar_doctors_v2');
@@ -115,9 +116,9 @@ export const PatientRegisterModal = () => {
       return formatDoctorList(initialDoctors, false);
     }
   });
-  const [isLoadingDoctors, setIsLoadingDoctors] = useState(false);
+  const [isLoadingDoctors, setIsLoadingDoctors] = useReduxPageState('landing', 'PatientRegisterModal.isLoadingDoctors', false);
 
-  const [wardBedsList, setWardBedsList] = useState(() => {
+  const [wardBedsList, setWardBedsList] = useReduxPageState('landing', 'PatientRegisterModal.wardBedsList', () => {
     try {
       const saved = localStorage.getItem('lunar_beds_v2');
       return saved ? JSON.parse(saved) : initialWardBeds;
@@ -756,18 +757,12 @@ export const PatientRegisterModal = () => {
     setSubmitError('');
 
     try {
-      // Clear any previous session / token / cached patient state to avoid cross-patient session leakage (BUG_044)
-      clearInFlightRequests();
+      // Clear any previous session / token to avoid cross-patient session leakage (BUG_044)
       sessionStorage.removeItem('authToken');
-      sessionStorage.removeItem('refreshToken');
       sessionStorage.removeItem('authUser');
       sessionStorage.removeItem('patient_profile');
       localStorage.removeItem('token');
       localStorage.removeItem('user');
-      localStorage.removeItem('care_local_booked_appointments');
-      localStorage.removeItem('care_paid_invoices');
-      localStorage.removeItem('care_patient_notifications');
-      localStorage.removeItem('care_patient_read_reminders');
       delete axiosInstance.defaults.headers.common['Authorization'];
 
       // 1. Pure public registration without sending any stale authentication headers (Matches bookAppointmentFromLanding)

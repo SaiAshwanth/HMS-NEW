@@ -1,4 +1,6 @@
 import React, { useEffect } from 'react';
+import { useSelector } from 'react-redux';
+import '../../redux/authSession.js';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 
 /**
@@ -22,15 +24,7 @@ const resolveRolePortal = (role) => {
 export const ProtectedRoute = ({ children, allowedRole, allowedRoles }) => {
   const location = useLocation();
   const navigate = useNavigate();
-  const token = typeof window !== 'undefined' ? sessionStorage.getItem('authToken') : null;
-  const user = typeof window !== 'undefined' ? (() => {
-    try {
-      const u = sessionStorage.getItem('authUser');
-      return u ? JSON.parse(u) : null;
-    } catch {
-      return null;
-    }
-  })() : null;
+  const { isAuthenticated: token, user } = useSelector(state => state.auth);
 
   useEffect(() => {
     // Capture the current portal URL

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { StaffSidebar } from '../components/StaffSidebar';
@@ -15,7 +15,8 @@ import { TasksView } from './TasksView';
 import { DepartmentsView } from './DepartmentsView';
 import { ReportsView } from './ReportsView';
 
-import { useLocalStorageState } from '../hooks/useLocalStorageState';
+import { registerModule, useReduxField } from '../../../redux/moduleState.js';
+import { store } from '../../../redux/store.js';
 import { useAuth } from '../../../features/auth/hooks/useAuth';
 import {
   INITIAL_PATIENTS,
@@ -27,26 +28,63 @@ import {
   INITIAL_ACTIVITIES,
 } from '../data/staffMockData';
 
+const readDemoState = (key, fallback) => {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+};
+registerModule('staff', () => ({
+  patients: readDemoState('staff_patients', INITIAL_PATIENTS),
+  appointments: readDemoState('staff_appointments', INITIAL_APPOINTMENTS),
+  opdQueue: readDemoState('staff_opd_queue', INITIAL_OPD_QUEUE),
+  admissions: readDemoState('staff_admissions', INITIAL_ADMISSIONS),
+  tasks: readDemoState('staff_tasks', INITIAL_TASKS),
+  alerts: readDemoState('staff_alerts', INITIAL_ALERTS),
+  activeView: 'dashboard',
+  collapsed: false,
+  mobileOpen: false,
+  searchQuery: '',
+  profileOpen: false,
+  helpOpen: false,
+  alertsOpen: false,
+  activities: INITIAL_ACTIVITIES,
+  qaPatientOpen: false,
+  qaAppointmentOpen: false,
+  qaTaskOpen: false,
+  qaAdmissionOpen: false,
+}));
+
+const persistedStaffFields = { patients: 'staff_patients', appointments: 'staff_appointments', opdQueue: 'staff_opd_queue', admissions: 'staff_admissions', tasks: 'staff_tasks', alerts: 'staff_alerts' };
+let lastStaffState = store.getState().staff;
+store.subscribe(() => {
+  const next = store.getState().staff;
+  if (next === lastStaffState) return;
+  for (const [field, key] of Object.entries(persistedStaffFields)) {
+    if (next[field] !== lastStaffState[field]) {
+      try { localStorage.setItem(key, JSON.stringify(next[field])); } catch {}
+    }
+  }
+  lastStaffState = next;
+});
+
 const StaffDashboard = () => {
   const navigate = useNavigate();
   const { logout } = useAuth();
 
-  const [activeView, setActiveView] = useState('dashboard');
-  const [collapsed, setCollapsed] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [activeView, setActiveView] = useReduxField('staff', 'activeView');
+  const [collapsed, setCollapsed] = useReduxField('staff', 'collapsed');
+  const [mobileOpen, setMobileOpen] = useReduxField('staff', 'mobileOpen');
+  const [searchQuery, setSearchQuery] = useReduxField('staff', 'searchQuery');
 
-  const [profileOpen, setProfileOpen] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
-  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useReduxField('staff', 'profileOpen');
+  const [helpOpen, setHelpOpen] = useReduxField('staff', 'helpOpen');
+  const [alertsOpen, setAlertsOpen] = useReduxField('staff', 'alertsOpen');
 
-  const [patients, setPatients] = useLocalStorageState('staff_patients', INITIAL_PATIENTS);
-  const [appointments, setAppointments] = useLocalStorageState('staff_appointments', INITIAL_APPOINTMENTS);
-  const [opdQueue, setOpdQueue] = useLocalStorageState('staff_opd_queue', INITIAL_OPD_QUEUE);
-  const [admissions, setAdmissions] = useLocalStorageState('staff_admissions', INITIAL_ADMISSIONS);
-  const [tasks, setTasks] = useLocalStorageState('staff_tasks', INITIAL_TASKS);
-  const [alerts, setAlerts] = useLocalStorageState('staff_alerts', INITIAL_ALERTS);
-  const [activities, setActivities] = useState(INITIAL_ACTIVITIES);
+  const [patients, setPatients] = useReduxField('staff', 'patients');
+  const [appointments, setAppointments] = useReduxField('staff', 'appointments');
+  const [opdQueue, setOpdQueue] = useReduxField('staff', 'opdQueue');
+  const [admissions, setAdmissions] = useReduxField('staff', 'admissions');
+  const [tasks, setTasks] = useReduxField('staff', 'tasks');
+  const [alerts, setAlerts] = useReduxField('staff', 'alerts');
+  const [activities, setActivities] = useReduxField('staff', 'activities');
 
   const addActivity = (message, type = 'task') => {
     setActivities((prev) => [{ id: `AC-${Date.now()}`, type, message, time: 'Just now' }, ...prev].slice(0, 20));
@@ -66,10 +104,10 @@ const StaffDashboard = () => {
   };
 
   // Quick-action modals available from the dashboard (also duplicated locally per section as "Add" buttons)
-  const [qaPatientOpen, setQaPatientOpen] = useState(false);
-  const [qaAppointmentOpen, setQaAppointmentOpen] = useState(false);
-  const [qaTaskOpen, setQaTaskOpen] = useState(false);
-  const [qaAdmissionOpen, setQaAdmissionOpen] = useState(false);
+  const [qaPatientOpen, setQaPatientOpen] = useReduxField('staff', 'qaPatientOpen');
+  const [qaAppointmentOpen, setQaAppointmentOpen] = useReduxField('staff', 'qaAppointmentOpen');
+  const [qaTaskOpen, setQaTaskOpen] = useReduxField('staff', 'qaTaskOpen');
+  const [qaAdmissionOpen, setQaAdmissionOpen] = useReduxField('staff', 'qaAdmissionOpen');
 
   const quickActions = {
     registerPatient: () => setQaPatientOpen(true),

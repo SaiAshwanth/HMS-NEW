@@ -1,0 +1,21 @@
+// All modules use one store; role bundles can initialize lazily.
+import adminReducer from './reducers/adminReducer.js';
+import adminActions from './actions/adminActions.js';
+import superAdminReducer from './reducers/superAdminReducer.js';
+import superAdminActions from './actions/superAdminActions.js';
+import patientReducer from './reducers/patientReducer.js';
+import patientActions from './actions/patientActions.js';
+import uiReducer from './reducers/uiReducer.js';
+import uiActions from './actions/uiActions.js';
+import landingReducer from './reducers/landingReducer.js';
+import landingActions from './actions/landingActions.js';
+import doctorReducer from './reducers/doctorReducer.js';
+import doctorActions from './actions/doctorActions.js';
+import pharmacistReducer from './reducers/pharmacistReducer.js';
+import pharmacistActions from './actions/pharmacistActions.js';
+import staffReducer from './reducers/staffReducer.js';
+import staffActions from './actions/staffActions.js';
+import authReducer from './reducers/authReducer.js';
+import authActions from './actions/authActions.js';
+export const reducers = { admin: adminReducer, superAdmin: superAdminReducer, patient: patientReducer, ui: uiReducer, landing: landingReducer, doctor: doctorReducer, pharmacist: pharmacistReducer, staff: staffReducer, auth: authReducer };
+export const actions = { admin: adminActions, superAdmin: superAdminActions, patient: patientActions, ui: uiActions, landing: landingActions, doctor: doctorActions, pharmacist: pharmacistActions, staff: staffActions, auth: authActions };

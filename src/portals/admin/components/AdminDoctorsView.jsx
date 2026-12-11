@@ -1,3 +1,4 @@
+import { useReduxPageState } from '../../../redux/moduleState.js';
 import React, { useState, useEffect } from 'react';
 import { Stethoscope, Search, RefreshCw, AlertCircle, Phone, Mail, Clock, GraduationCap } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
@@ -32,7 +33,7 @@ export const AdminDoctorsView = () => {
   const [searchQuery, setSearchQuery] = useState(''); // local: each page searches on its own
 
   const [selectedSpecialty, setSelectedSpecialty] = useState('');
-  const [specializations, setSpecializations] = useState([]);
+  const [specializations, setSpecializations] = useReduxPageState('admin', 'AdminDoctorsView.specializations', []);
   const [viewMode, setViewMode] = useState('table');
 
   // Pagination state (10 records per page by default)

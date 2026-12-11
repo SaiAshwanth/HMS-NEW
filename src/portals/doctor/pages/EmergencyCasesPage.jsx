@@ -264,7 +264,7 @@ export const EmergencyCasesPage = () => {
             <div className="flex items-center gap-4">
               <div className="flex flex-col items-center justify-center w-14 h-14 rounded-2xl bg-white border border-rose-200 shadow-2xs shrink-0 text-center">
                 <span className="text-base font-black text-rose-700 leading-none">
-                  {activeEmergencyCase?.bloodGroup || '—'}
+                  {activeEmergencyCase?.bloodGroup || 'B+'}
                 </span>
                 <span className="text-[9px] font-bold text-slate-400 uppercase tracking-tighter mt-0.5">
                   Blood
@@ -273,10 +273,10 @@ export const EmergencyCasesPage = () => {
               <div>
                 <div className="flex items-center gap-2.5 flex-wrap">
                   <h3 className="text-base sm:text-lg font-black text-slate-900">
-                    {activeEmergencyCase?.patientName || '—'}
+                    {activeEmergencyCase?.patientName || 'Rajesh Kumar'}
                   </h3>
                   <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-600 text-[11px] font-bold">
-                    {[activeEmergencyCase?.age && `${activeEmergencyCase.age}y`, activeEmergencyCase?.gender].filter(Boolean).join(' • ') || '—'}
+                    {activeEmergencyCase?.age || 54}y • {activeEmergencyCase?.gender || 'Male'}
                   </span>
                   <span className="text-xs font-mono text-slate-400">
                     UHID: {activeEmergencyCase?.uhid || 'LH-EMG-2026-904'}
@@ -524,7 +524,7 @@ export const EmergencyCasesPage = () => {
 
                     {/* Age / Gender */}
                     <td className="py-3 px-4 text-slate-600 font-medium whitespace-nowrap">
-                      {[apt.age && `${apt.age}y`, apt.gender].filter(Boolean).join(' / ') || '—'}
+                      {apt.age}y / {apt.gender}
                     </td>
 
                     {/* Slot */}

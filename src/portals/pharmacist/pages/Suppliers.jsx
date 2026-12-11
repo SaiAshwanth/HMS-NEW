@@ -1,3 +1,4 @@
+import { useReduxPageState } from '../../../redux/moduleState.js';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Phone, Mail, Truck, Pill, MapPin, Plus } from 'lucide-react';
@@ -6,7 +7,7 @@ import { AddSupplierModal } from '../components/AddSupplierModal';
 import { PageHeader, Card, Button, StatusBadge, SearchInput, Select, EmptyState, Table, THead, Th, Tr, Td } from '../components/PharmacyUI';
 import { pharmacyService, apiErrorMessage } from '../services/pharmacyService';
 import { formatDate } from '../utils/date';
-import { formatCurrency, formatPhone } from '../utils/pharmacyHelpers';
+import { formatCurrency } from '../utils/pharmacyHelpers';
 import { toPO } from './PurchaseOrders';
 
 const invApi = pharmacyService.inventory;
@@ -32,13 +33,13 @@ const toSupplier = (r) => ({
 
 export const Suppliers = () => {
   const navigate = useNavigate();
-  const [data, setData] = useState({ suppliers: [], orders: [], loading: true, error: '' });
+  const [data, setData] = useReduxPageState('pharmacist', 'Suppliers.data', { suppliers: [], orders: [], loading: true, error: '' });
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('All');
   const [activeId, setActiveId] = useState(null);
   const [adding, setAdding] = useState(false);
   // Medicines supplied, loaded per supplier when its panel opens: { [supplierId]: { loading, error, names } }
-  const [medicines, setMedicines] = useState({});
+  const [medicines, setMedicines] = useReduxPageState('pharmacist', 'Suppliers.medicines', {});
 
   const load = useCallback(() => {
     setData((d) => ({ ...d, loading: true, error: '' }));
@@ -124,7 +125,7 @@ export const Suppliers = () => {
                 <h3 className="font-bold text-slate-900 text-sm">{s.name}</h3>
                 <p className="text-xs text-slate-500 mt-0.5">{s.contactPerson || 'No contact person'}</p>
                 <div className="mt-3 space-y-1.5 text-xs text-slate-600">
-                  <div className="flex items-center gap-1.5"><Phone className="w-3.5 h-3.5 text-slate-400" /> {formatPhone(s.phone) || '—'}</div>
+                  <div className="flex items-center gap-1.5"><Phone className="w-3.5 h-3.5 text-slate-400" /> {s.phone || '—'}</div>
                   <div className="flex items-center gap-1.5 min-w-0"><Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" /> <span className="truncate">{s.email || '—'}</span></div>
                 </div>
                 <div className="flex items-center justify-between mt-4 pt-3 border-t border-slate-100 text-xs">
@@ -137,7 +138,7 @@ export const Suppliers = () => {
         </div>
       )}
 
-      <AddSupplierModal open={adding} existing={data.suppliers.map((x) => ({ SupplierName: x.name, Phone: x.phone, Email: x.email }))} onClose={() => setAdding(false)} onCreated={supplierCreated} />
+      <AddSupplierModal open={adding} existing={data.suppliers.map((x) => ({ SupplierName: x.name }))} onClose={() => setAdding(false)} onCreated={supplierCreated} />
 
       <Drawer open={!!active} onClose={() => setActiveId(null)} title={active?.name} subtitle={active?.contactPerson}>
         {active && (
@@ -147,7 +148,7 @@ export const Suppliers = () => {
               <div>
                 <div className="text-xs font-medium text-slate-500 mb-0.5">Phone</div>
                 {active.phone ? (
-                  <a href={`tel:${active.phone.replace(/\s/g, '')}`} className="inline-flex items-center gap-1.5 font-medium text-slate-900 hover:text-teal-700"><Phone className="w-3.5 h-3.5 text-slate-500" />{formatPhone(active.phone)}</a>
+                  <a href={`tel:${active.phone.replace(/\s/g, '')}`} className="inline-flex items-center gap-1.5 font-medium text-slate-900 hover:text-teal-700"><Phone className="w-3.5 h-3.5 text-slate-500" />{active.phone}</a>
                 ) : <span className="text-slate-400">—</span>}
               </div>
               <div>

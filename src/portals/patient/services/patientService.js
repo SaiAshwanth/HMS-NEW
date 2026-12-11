@@ -153,7 +153,7 @@ export const normalizeDoctor = (d) => {
 
   // BUG_025: Calculate actual years of experience from profile data
   let rawYears = d.YearsOfExperience ?? d.yearsOfExperience ?? d.ExperienceYears ?? d.experienceYears ?? d.Experience ?? d.experience ?? d.TotalExperience ?? d.totalExperience;
-
+  
   let parsedYears = 0;
   if (typeof rawYears === 'number' && !isNaN(rawYears) && rawYears > 0) {
     parsedYears = rawYears;
@@ -325,61 +325,61 @@ export const normalizePrescription = (raw) => {
   const rawMedicines = raw.Medicines ?? raw.medicines ?? raw.drugs ?? raw.PrescriptionItems ?? raw.prescriptionItems ?? raw.medications ?? raw.items ?? [];
   const medicines = Array.isArray(rawMedicines)
     ? rawMedicines.map((m, idx) => {
-      const drugName = m.DrugName ?? m.drugName ?? m.name ?? m.MedicineName ?? m.medicineName ?? m.Medicine ?? m.medicine ?? m.drug ?? m.item_name ?? '';
-      const dosage = m.Dosage ?? m.dosage ?? m.Dose ?? m.dose ?? '';
-      const form = m.Form ?? m.form ?? m.Type ?? m.type ?? 'Tablet';
-      const frequency = m.Frequency ?? m.frequency ?? m.Freq ?? m.freq ?? m.Schedule ?? m.schedule ?? '';
-      const timing = m.Timing ?? m.timing ?? (m.Instructions ?? m.instructions ?? '');
-      const duration = m.Duration ?? m.duration ?? m.Days ?? m.days ?? (m.DurationDays ? `${m.DurationDays} Days` : '');
-      const instructions = m.Instructions ?? m.instructions ?? m.Remarks ?? m.remarks ?? m.Notes ?? m.notes ?? '';
-      const quantity = m.Quantity ?? m.quantity ?? null;
-      const isActive = m.IsActive !== undefined ? Boolean(m.IsActive) : (m.isActive !== undefined ? Boolean(m.isActive) : status === 'Active');
-      const refillsLeft = m.RefillsLeft ?? m.refillsLeft ?? null;
+        const drugName = m.DrugName ?? m.drugName ?? m.name ?? m.MedicineName ?? m.medicineName ?? m.Medicine ?? m.medicine ?? m.drug ?? m.item_name ?? '';
+        const dosage = m.Dosage ?? m.dosage ?? m.Dose ?? m.dose ?? '';
+        const form = m.Form ?? m.form ?? m.Type ?? m.type ?? 'Tablet';
+        const frequency = m.Frequency ?? m.frequency ?? m.Freq ?? m.freq ?? m.Schedule ?? m.schedule ?? '';
+        const timing = m.Timing ?? m.timing ?? (m.Instructions ?? m.instructions ?? '');
+        const duration = m.Duration ?? m.duration ?? m.Days ?? m.days ?? (m.DurationDays ? `${m.DurationDays} Days` : '');
+        const instructions = m.Instructions ?? m.instructions ?? m.Remarks ?? m.remarks ?? m.Notes ?? m.notes ?? '';
+        const quantity = m.Quantity ?? m.quantity ?? null;
+        const isActive = m.IsActive !== undefined ? Boolean(m.IsActive) : (m.isActive !== undefined ? Boolean(m.isActive) : status === 'Active');
+        const refillsLeft = m.RefillsLeft ?? m.refillsLeft ?? null;
 
-      return {
-        id: m.MedicineId ?? m.medicineId ?? m.id ?? `med-${id}-${idx}`,
-        drugName,
-        name: drugName,
-        dosage,
-        form,
-        frequency,
-        timing,
-        duration,
-        instructions,
-        quantity,
-        isActive,
-        refillsLeft
-      };
-    })
+        return {
+          id: m.MedicineId ?? m.medicineId ?? m.id ?? `med-${id}-${idx}`,
+          drugName,
+          name: drugName,
+          dosage,
+          form,
+          frequency,
+          timing,
+          duration,
+          instructions,
+          quantity,
+          isActive,
+          refillsLeft
+        };
+      })
     : [];
 
   // Labs list
   const rawLabs = raw.Labs ?? raw.labs ?? raw.orderedLabs ?? [];
   const labs = Array.isArray(rawLabs)
     ? rawLabs.map((l, idx) => {
-      if (typeof l === 'string') {
-        return { id: `lab-${id}-${idx}`, labName: l, priority: '' };
-      }
-      return {
-        id: l.LabId ?? l.labId ?? l.id ?? `lab-${id}-${idx}`,
-        labName: l.LabName ?? l.labName ?? l.name ?? '',
-        priority: l.Priority ?? l.priority ?? ''
-      };
-    })
+        if (typeof l === 'string') {
+          return { id: `lab-${id}-${idx}`, labName: l, priority: '' };
+        }
+        return {
+          id: l.LabId ?? l.labId ?? l.id ?? `lab-${id}-${idx}`,
+          labName: l.LabName ?? l.labName ?? l.name ?? '',
+          priority: l.Priority ?? l.priority ?? ''
+        };
+      })
     : [];
 
   // Diagnoses list
   const rawDiagnoses = raw.Diagnoses ?? raw.diagnoses ?? [];
   const diagnoses = Array.isArray(rawDiagnoses)
     ? rawDiagnoses.map((d, idx) => {
-      if (typeof d === 'string') {
-        return { id: `diag-${id}-${idx}`, diagnosisName: d };
-      }
-      return {
-        id: d.DiagnosisId ?? d.diagnosisId ?? d.id ?? `diag-${id}-${idx}`,
-        diagnosisName: d.DiagnosisName ?? d.diagnosisName ?? d.name ?? diagnosis
-      };
-    })
+        if (typeof d === 'string') {
+          return { id: `diag-${id}-${idx}`, diagnosisName: d };
+        }
+        return {
+          id: d.DiagnosisId ?? d.diagnosisId ?? d.id ?? `diag-${id}-${idx}`,
+          diagnosisName: d.DiagnosisName ?? d.diagnosisName ?? d.name ?? diagnosis
+        };
+      })
     : [];
 
   const doctorAvatar = raw.DoctorAvatar ?? raw.doctorAvatar ?? '';
@@ -796,9 +796,9 @@ export const patientService = {
       const cleanId = String(appointmentId).replace(/^APT-/i, '');
       const payload = typeof rescheduleData === 'object' && rescheduleData !== null
         ? {
-          newAppointmentDateTime: rescheduleData.newAppointmentDateTime || rescheduleData.appointmentDateTime,
-          ...(rescheduleData.slotId ? { slotId: rescheduleData.slotId } : {})
-        }
+            newAppointmentDateTime: rescheduleData.newAppointmentDateTime || rescheduleData.appointmentDateTime,
+            ...(rescheduleData.slotId ? { slotId: rescheduleData.slotId } : {})
+          }
         : { newAppointmentDateTime: rescheduleData };
 
       const response = await axiosInstance.patch(`/api/v1/patient-appointments/${cleanId}/reschedule`, payload);
@@ -888,8 +888,7 @@ export const patientService = {
    */
   getDocumentDetails: async (documentId) => {
     try {
-      const cleanId = String(documentId).replace(/^DOC-/i, '').trim();
-      const response = await axiosInstance.get(`/api/v1/patient-documents/${encodeURIComponent(cleanId)}`);
+      const response = await axiosInstance.get(`/api/v1/patient-documents/${documentId}`);
       return response.data;
     } catch (error) {
       throw extractApiError(error, 'Failed to fetch document details.');
@@ -904,93 +903,13 @@ export const patientService = {
    */
   downloadDocument: async (documentId, fileName = 'document') => {
     try {
-      const cleanId = String(documentId).replace(/^DOC-/i, '').trim();
-      const response = await axiosInstance.get(`/api/v1/patient-documents/${encodeURIComponent(cleanId)}/download`, {
+      const response = await axiosInstance.get(`/api/v1/patient-documents/${documentId}/download`, {
         responseType: 'blob'
       });
-
-      const rawBlob = response.data instanceof Blob ? response.data : new Blob([response.data]);
-      const headerType = String(response.headers?.['content-type'] || '').split(';')[0].trim().toLowerCase();
-      const disposition = String(response.headers?.['content-disposition'] || '');
-
-      let serverFileName = '';
-      const utf8Match = disposition.match(/filename\*\s*=\s*UTF-8''([^;]+)/i);
-      const basicMatch = disposition.match(/filename\s*=\s*["']?([^"';]+)["']?/i);
-      if (utf8Match?.[1]) {
-        try {
-          serverFileName = decodeURIComponent(utf8Match[1].trim());
-        } catch {
-          serverFileName = utf8Match[1].trim();
-        }
-      } else if (basicMatch?.[1]) {
-        serverFileName = basicMatch[1].trim();
-      }
-
-      const candidateName = (serverFileName || fileName || `document-${cleanId}`).trim();
-
-      // Detect accurate MIME type so inline PDF/image preview works even if server sends application/octet-stream
-      let detectedType = headerType && headerType !== 'application/octet-stream' && headerType !== 'binary/octet-stream'
-        ? headerType
-        : '';
-
-      if (!detectedType) {
-        try {
-          const buf = new Uint8Array(await rawBlob.slice(0, 12).arrayBuffer());
-          if (buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46) {
-            detectedType = 'application/pdf';
-          } else if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
-            detectedType = 'image/png';
-          } else if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
-            detectedType = 'image/jpeg';
-          } else if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) {
-            detectedType = 'image/gif';
-          } else if (
-            buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46 &&
-            buf[8] === 0x57 && buf[9] === 0x45 && buf[10] === 0x42 && buf[11] === 0x50
-          ) {
-            detectedType = 'image/webp';
-          }
-        } catch {
-          // Ignore magic-byte read errors and fall back to extension
-        }
-      }
-
-      if (!detectedType) {
-        const lower = candidateName.toLowerCase();
-        if (lower.endsWith('.pdf')) detectedType = 'application/pdf';
-        else if (lower.endsWith('.png')) detectedType = 'image/png';
-        else if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) detectedType = 'image/jpeg';
-        else if (lower.endsWith('.gif')) detectedType = 'image/gif';
-        else if (lower.endsWith('.webp')) detectedType = 'image/webp';
-      }
-
-      const finalMimeType = detectedType || headerType || 'application/octet-stream';
-      const typedBlob = rawBlob.type === finalMimeType ? rawBlob : new Blob([rawBlob], { type: finalMimeType });
-      const objectUrl = window.URL.createObjectURL(typedBlob);
-
-      const extMap = {
-        'application/pdf': '.pdf',
-        'image/png': '.png',
-        'image/jpeg': '.jpg',
-        'image/gif': '.gif',
-        'image/webp': '.webp'
-      };
-      const hasExt = /\.[a-z0-9]{2,5}$/i.test(candidateName);
-      const resolvedFileName = !hasExt && extMap[finalMimeType]
-        ? `${candidateName}${extMap[finalMimeType]}`
-        : candidateName;
-
-      return { blob: typedBlob, objectUrl, mimeType: finalMimeType, fileName: resolvedFileName };
+      const blob = new Blob([response.data], { type: response.headers['content-type'] || 'application/octet-stream' });
+      const objectUrl = window.URL.createObjectURL(blob);
+      return { blob, objectUrl };
     } catch (error) {
-      if (error.response?.data instanceof Blob) {
-        try {
-          const text = await error.response.data.text();
-          const parsed = JSON.parse(text);
-          error.response.data = parsed;
-        } catch {
-          // Keep original error if blob is not JSON
-        }
-      }
       throw extractApiError(error, 'Failed to download document file.');
     }
   },
@@ -1002,7 +921,7 @@ export const patientService = {
    */
   deleteDocument: async (documentId) => {
     try {
-      const cleanId = String(documentId).replace(/^DOC-/i, '').trim();
+      const cleanId = String(documentId).replace(/^DOC-/i, '');
       const response = await axiosInstance.delete(`/api/v1/patient-documents/${encodeURIComponent(cleanId)}`);
       return response.data;
     } catch (error) {

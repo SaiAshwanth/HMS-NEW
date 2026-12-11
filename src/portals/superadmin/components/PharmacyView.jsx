@@ -9,13 +9,14 @@ import {
   Phone,
   Mail,
   Clock,
-  Edit2,
+  Eye,
   AlertCircle
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
 import { Pagination } from './Pagination.jsx';
-import { resolvePharmacistFields } from '../utils/pharmacistFormValidation.js';
-import { formatPersonName } from '../../../utils/format.jsx';
+
+// "09:00", "09:00:00" or "1970-01-01T09:00:00.000Z" -> "09:00"
+const hhmm = (t) => (t ? (String(t).includes('T') ? String(t).slice(11, 16) : String(t).slice(0, 5)) : '');
 
 export const PharmacyView = () => {
   const {
@@ -27,7 +28,6 @@ export const PharmacyView = () => {
     pharmacistPaginationMeta,
     fetchPharmacists,
     setIsPharmacistModalOpen,
-    setPharmacistToEdit,
     setSelectedPharmacistForDetail,
     resetPharmacistSearch,
     // Admin portal: view-only roster (no Register / Edit, no formulary tab) on its own list API
@@ -126,16 +126,13 @@ export const PharmacyView = () => {
                 title="Reload Pharmacists from Backend API"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loadingPharmacists ? 'animate-spin text-teal-600' : ''}`} />
-                <span>{pharmacistReadOnly ? 'Sync API' : 'Refresh'}</span>
+                <span>Sync API</span>
               </button>
 
               {!pharmacistReadOnly && (
               <button
                 type="button"
-                onClick={() => {
-                  setPharmacistToEdit?.(null);
-                  setIsPharmacistModalOpen(true);
-                }}
+                onClick={() => setIsPharmacistModalOpen(true)}
                 className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg bg-teal-700 hover:bg-teal-800 text-white shadow-sm transition-colors cursor-pointer flex-1 sm:flex-none"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -248,21 +245,22 @@ export const PharmacyView = () => {
           {(!loadingPharmacists || pharmacists.length > 0) && (
             <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
               <div className="overflow-x-auto min-w-0">
-                <table className="w-full min-w-[780px] text-left border-collapse">
+                <table className="w-full min-w-[750px] text-left border-collapse">
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
-                      <th className="py-3 px-4 min-w-[200px]">Pharmacist Profile</th>
-                      <th className="py-3 px-4 min-w-[200px]">Username & Email</th>
-                      <th className="py-3 px-3 min-w-[130px]">Phone</th>
-                      <th className="py-3 px-3 min-w-[140px]">Shift Timings</th>
-                      <th className="py-3 px-3 min-w-[100px]">Status</th>
-                      <th className="py-3 px-4 text-right min-w-[160px]">Actions</th>
+                      <th className="py-3 px-4">Pharmacist Profile</th>
+                      <th className="py-3 px-3">Database IDs</th>
+                      <th className="py-3 px-3">Username & Email</th>
+                      <th className="py-3 px-3">Phone</th>
+                      <th className="py-3 px-3">Shift Timings</th>
+                      <th className="py-3 px-3">Status</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs">
                     {pharmacists.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="py-12 text-center text-slate-500">
+                        <td colSpan={7} className="py-12 text-center text-slate-500">
                           <Pill className="w-8 h-8 text-slate-300 mx-auto mb-2" />
                           <p className="font-semibold text-slate-700">
                             {pharmacistSearch ? 'No matching pharmacists found.' : 'No registered pharmacists found in database.'}
@@ -278,56 +276,65 @@ export const PharmacyView = () => {
                       </tr>
                     ) : (
                       pharmacists.map((phm, idx) => {
-                        const {
-                          pharmacistId,
-                          fullName,
-                          username,
-                          email,
-                          phone,
-                          shiftLabel,
-                          isActive,
-                          pharmacistCode,
-                        } = resolvePharmacistFields(phm, idx);
+                        const rawPhmId = phm.PharmacistId ?? phm.pharmacistId ?? phm.id ?? idx + 1;
+                        const rawUserId = phm.UserId ?? phm.userId ?? 'N/A';
+                        const fName = phm.FirstName || phm.firstName || phm.name || 'Pharmacist';
+                        const lName = phm.LastName || phm.lastName || '';
+                        const fullName = `${fName} ${lName}`.trim();
+                        const username = phm.Username || phm.username || 'unassigned';
+                        const email = phm.Email || phm.email || 'N/A';
+                        const phone = phm.Phone || phm.phone || 'N/A';
+                        // real shift from the API (either key casing); no made-up default
+                        const shiftStart = hhmm(phm.ShiftStartTime ?? phm.shiftStartTime);
+                        const shiftEnd = hhmm(phm.ShiftEndTime ?? phm.shiftEndTime);
+                        const shift = shiftStart && shiftEnd ? `${shiftStart} – ${shiftEnd}` : phm.shiftTimings || 'Not set';
+                        const isActive = (phm.IsActive ?? phm.isActive) !== false && (phm.IsActive ?? phm.isActive) !== 0;
 
                         return (
-                          <tr
-                            key={pharmacistId || idx}
-                            onClick={() => setSelectedPharmacistForDetail(phm)}
-                            className="hover:bg-slate-50/80 transition-colors cursor-pointer"
-                          >
+                          <tr key={rawPhmId || idx} className="hover:bg-slate-50/80 transition-colors">
                             {/* Profile Name */}
                             <td className="py-3.5 px-4">
                               <div className="flex items-center gap-2.5">
                                 <div className="w-8 h-8 rounded-lg bg-teal-50 text-teal-700 font-bold flex items-center justify-center text-xs border border-teal-200 shrink-0">
                                   <Pill className="w-4 h-4" />
                                 </div>
-                                <div className="min-w-0">
-                                  <span className="font-bold text-slate-900 hover:text-teal-700 block truncate">
-                                    {formatPersonName(fullName)}
-                                  </span>
+                                <div>
+                                  <span className="font-bold text-slate-900 block">{fullName}</span>
                                   <span className="text-[10px] text-slate-400 font-mono">
-                                    {pharmacistCode}
+                                    {phm.pharmacistCode || `LH-PHM-${rawPhmId}`}
                                   </span>
                                 </div>
                               </div>
                             </td>
 
-                            {/* Username & Email */}
-                            <td className="py-3.5 px-4">
-                              <div className="font-mono text-slate-800 font-medium">@{username || 'unassigned'}</div>
-                              <div className="text-[11px] text-slate-500 truncate max-w-[220px]" title={email || undefined}>
-                                {email || 'N/A'}
+                            {/* Database IDs */}
+                            <td className="py-3.5 px-3">
+                              <div className="space-y-1">
+                                <div className="inline-flex items-center gap-1 font-mono text-[10px] font-bold text-teal-800 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded">
+                                  <span>PharmacistId:</span>
+                                  <span>#{rawPhmId}</span>
+                                </div>
+                                <div className="block font-mono text-[10px] text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">
+                                  <span>UserId:</span>
+                                  <span>#{rawUserId}</span>
+                                </div>
                               </div>
                             </td>
 
+                            {/* Username & Email */}
+                            <td className="py-3.5 px-3">
+                              <div className="font-mono text-slate-800 font-medium">@{username}</div>
+                              <div className="text-[11px] text-slate-500 truncate max-w-[180px]">{email}</div>
+                            </td>
+
                             {/* Phone */}
-                            <td className="py-3.5 px-3 font-mono text-slate-700 whitespace-nowrap">{phone || 'N/A'}</td>
+                            <td className="py-3.5 px-3 font-mono text-slate-700">{phone}</td>
 
                             {/* Shift */}
                             <td className="py-3.5 px-3">
-                              <span className="inline-flex items-center gap-1 font-mono text-[11px] text-slate-700 bg-slate-50 border border-slate-200 px-2 py-0.5 rounded whitespace-nowrap">
+                              <span className="inline-flex items-center gap-1 font-mono text-[11px] text-slate-700 bg-slate-50 border border-slate-200 px-2 py-0.5 rounded">
                                 <Clock className="w-3.5 h-3.5 text-teal-600" />
-                                {shiftLabel}
+                                {shift}
                               </span>
                             </td>
 
@@ -344,30 +351,16 @@ export const PharmacyView = () => {
                               </span>
                             </td>
 
-                            {/* Actions (Row click opens Details; stopPropagation prevents double trigger) */}
-                            <td className="py-3.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
-                              <div className="flex items-center justify-end gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => setSelectedPharmacistForDetail(phm)}
-                                  className="px-2.5 py-1 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors cursor-pointer"
-                                >
-                                  Details
-                                </button>
-                                {!pharmacistReadOnly && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setPharmacistToEdit?.(phm);
-                                      setIsPharmacistModalOpen(true);
-                                    }}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 rounded-md transition-colors cursor-pointer"
-                                  >
-                                    <Edit2 className="w-3.5 h-3.5" />
-                                    <span>Edit</span>
-                                  </button>
-                                )}
-                              </div>
+                            {/* Actions */}
+                            <td className="py-3.5 px-4 text-right">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedPharmacistForDetail(phm)}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors cursor-pointer"
+                              >
+                                <Eye className="w-3.5 h-3.5 text-teal-600" />
+                                <span>{pharmacistReadOnly ? 'View Details' : 'Details / Edit'}</span>
+                              </button>
                             </td>
                           </tr>
                         );

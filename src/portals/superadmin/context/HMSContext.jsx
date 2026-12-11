@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { registerModule, useReduxField } from '../../../redux/moduleState.js';
+import React, { createContext, useContext, useEffect, useCallback, useMemo, useRef } from 'react';
 import axiosInstance from '../../../axios/axios';
 import {
   initialDoctors,
@@ -658,8 +659,9 @@ export const buildDoctorRegistrationPayload = (doctorData) => {
   return payload;
 };
 
-export const HMSProvider = ({ children }) => {
-  const [patients, setPatients] = useState(() => {
+// Initial values are evaluated outside reducers; Redux owns the shared state.
+registerModule('superAdmin', () => ({
+  patients: (() => {
     try {
       const saved = localStorage.getItem('lunar_patients_v2');
       if (saved) {
@@ -678,14 +680,11 @@ export const HMSProvider = ({ children }) => {
     } catch {
       return [];
     }
-  });
-
-  const [allPatients, setAllPatients] = useState([]);
-  const allPatientsCacheRef = useRef([]);
-
-  const [loadingPatients, setLoadingPatients] = useState(false);
-  const [patientsError, setPatientsError] = useState(null);
-  const [patientPaginationMeta, setPatientPaginationMeta] = useState(() => {
+  })(),
+  allPatients: [],
+  loadingPatients: false,
+  patientsError: null,
+  patientPaginationMeta: (() => {
     try {
       const saved = localStorage.getItem('lunar_patient_meta_v2');
       if (saved) {
@@ -701,9 +700,8 @@ export const HMSProvider = ({ children }) => {
       pageSize: 10,
       totalPages: 1,
     };
-  });
-
-  const [doctors, setDoctors] = useState(() => {
+  })(),
+  doctors: (() => {
     try {
       const saved = localStorage.getItem('lunar_doctors_v2');
       if (saved) {
@@ -727,19 +725,17 @@ export const HMSProvider = ({ children }) => {
     } catch {
       return [];
     }
-  });
-
-  const [loadingDoctors, setLoadingDoctors] = useState(false);
-  const [doctorsError, setDoctorsError] = useState(null);
-  const [doctorPaginationMeta, setDoctorPaginationMeta] = useState(() => {
+  })(),
+  loadingDoctors: false,
+  doctorsError: null,
+  doctorPaginationMeta: (() => {
     try {
       const saved = localStorage.getItem('lunar_doctor_meta_v2');
       if (saved) return JSON.parse(saved);
     } catch { }
     return { total: 0, page: 1, pageSize: 10, totalPages: 1 };
-  });
-
-  const [pharmacists, setPharmacists] = useState(() => {
+  })(),
+  pharmacists: (() => {
     try {
       const saved = localStorage.getItem('lunar_pharmacists_v2');
       if (saved) {
@@ -750,18 +746,97 @@ export const HMSProvider = ({ children }) => {
     } catch {
       return [];
     }
-  });
-
-  const [pharmacistPaginationMeta, setPharmacistPaginationMeta] = useState({
+  })(),
+  pharmacistPaginationMeta: {
     total: 0,
     page: 1,
     pageSize: 10,
     totalPages: 1,
-  });
+  },
+  loadingPharmacists: false,
+  pharmacistsError: null,
+  selectedPharmacistForDetail: null,
+  wardBeds: [],
+  loadingBeds: false,
+  bedsError: null,
+  appointments: (() => {
+    try {
+      const saved = localStorage.getItem('lunar_appointments_v2');
+      return saved ? JSON.parse(saved) : initialAppointments;
+    } catch {
+      return initialAppointments;
+    }
+  })(),
+  rolesConfig: (() => {
+    try {
+      const saved = localStorage.getItem('lunar_roles_v2');
+      return saved ? JSON.parse(saved) : initialRolesConfig;
+    } catch {
+      return initialRolesConfig;
+    }
+  })(),
+  hospitalUsers: (() => {
+    try {
+      const saved = localStorage.getItem('lunar_users_v2');
+      return saved ? JSON.parse(saved) : initialHospitalUsers;
+    } catch {
+      return initialHospitalUsers;
+    }
+  })(),
+  pharmacyItems: (() => {
+    try {
+      const saved = localStorage.getItem('lunar_pharmacy_v2');
+      return saved ? JSON.parse(saved) : initialPharmacyItems;
+    } catch {
+      return initialPharmacyItems;
+    }
+  })(),
+  auditLogs: (() => {
+    try {
+      const saved = localStorage.getItem('lunar_audit_logs_v2');
+      return saved ? JSON.parse(saved) : initialAuditLogs;
+    } catch {
+      return initialAuditLogs;
+    }
+  })(),
+  activePortal: 'superadmin',
+  activeModule: 'dashboard',
+  isMobileSidebarOpen: false,
+  isSidebarCollapsed: false,
+  searchQuery: '',
+  isPatientModalOpen: false,
+  isDoctorModalOpen: false,
+  isPharmacistModalOpen: false,
+  selectedPatientForDetail: null,
+  selectedDoctorForDetail: null,
+  doctorToEdit: null,
+  patientToEdit: null,
+  toast: null,
+}));
 
-  const [loadingPharmacists, setLoadingPharmacists] = useState(false);
-  const [pharmacistsError, setPharmacistsError] = useState(null);
-  const [selectedPharmacistForDetail, setSelectedPharmacistForDetail] = useState(null);
+export const HMSProvider = ({ children }) => {
+  const [patients, setPatients] = useReduxField('superAdmin', 'patients');
+
+  const [allPatients, setAllPatients] = useReduxField('superAdmin', 'allPatients');
+  const allPatientsCacheRef = useRef([]);
+
+  const [loadingPatients, setLoadingPatients] = useReduxField('superAdmin', 'loadingPatients');
+  const [patientsError, setPatientsError] = useReduxField('superAdmin', 'patientsError');
+  const [patientPaginationMeta, setPatientPaginationMeta] = useReduxField('superAdmin', 'patientPaginationMeta');
+
+  const [doctors, setDoctors] = useReduxField('superAdmin', 'doctors');
+
+  const [loadingDoctors, setLoadingDoctors] = useReduxField('superAdmin', 'loadingDoctors');
+  const [doctorsError, setDoctorsError] = useReduxField('superAdmin', 'doctorsError');
+  const [doctorPaginationMeta, setDoctorPaginationMeta] = useReduxField('superAdmin', 'doctorPaginationMeta');
+
+  const [pharmacists, setPharmacists] = useReduxField('superAdmin', 'pharmacists');
+
+  const [pharmacistPaginationMeta, setPharmacistPaginationMeta] = useReduxField('superAdmin', 'pharmacistPaginationMeta');
+
+  const [loadingPharmacists, setLoadingPharmacists] = useReduxField('superAdmin', 'loadingPharmacists');
+  const [pharmacistsError, setPharmacistsError] = useReduxField('superAdmin', 'pharmacistsError');
+  const [selectedPharmacistForDetail, setSelectedPharmacistForDetail] = useReduxField('superAdmin', 'selectedPharmacistForDetail');
 
   // Default dataset caches and in-flight request tracking to prevent stale search results & cross-module contamination
   const defaultPatientsRef = useRef(patients);
@@ -776,7 +851,6 @@ export const HMSProvider = ({ children }) => {
   const latestPatientRequestIdRef = useRef(0);
   const latestDoctorRequestIdRef = useRef(0);
   const latestPharmacistRequestIdRef = useRef(0);
-  const lastPharmacistQueryRef = useRef({});
 
   const resetPatientSearch = useCallback(() => {
     latestPatientRequestIdRef.current++;
@@ -805,59 +879,24 @@ export const HMSProvider = ({ children }) => {
     }
   }, []);
 
-  const [wardBeds, setWardBeds] = useState([]);
-  const [loadingBeds] = useState(false);
-  const [bedsError] = useState(null);
+  const [wardBeds, setWardBeds] = useReduxField('superAdmin', 'wardBeds');
+  const [loadingBeds] = useReduxField('superAdmin', 'loadingBeds');
+  const [bedsError] = useReduxField('superAdmin', 'bedsError');
 
-  const [appointments, setAppointments] = useState(() => {
-    try {
-      const saved = localStorage.getItem('lunar_appointments_v2');
-      return saved ? JSON.parse(saved) : initialAppointments;
-    } catch {
-      return initialAppointments;
-    }
-  });
+  const [appointments, setAppointments] = useReduxField('superAdmin', 'appointments');
 
-  const [rolesConfig, setRolesConfig] = useState(() => {
-    try {
-      const saved = localStorage.getItem('lunar_roles_v2');
-      return saved ? JSON.parse(saved) : initialRolesConfig;
-    } catch {
-      return initialRolesConfig;
-    }
-  });
+  const [rolesConfig, setRolesConfig] = useReduxField('superAdmin', 'rolesConfig');
 
-  const [hospitalUsers, setHospitalUsers] = useState(() => {
-    try {
-      const saved = localStorage.getItem('lunar_users_v2');
-      return saved ? JSON.parse(saved) : initialHospitalUsers;
-    } catch {
-      return initialHospitalUsers;
-    }
-  });
+  const [hospitalUsers, setHospitalUsers] = useReduxField('superAdmin', 'hospitalUsers');
 
-  const [pharmacyItems] = useState(() => {
-    try {
-      const saved = localStorage.getItem('lunar_pharmacy_v2');
-      return saved ? JSON.parse(saved) : initialPharmacyItems;
-    } catch {
-      return initialPharmacyItems;
-    }
-  });
+  const [pharmacyItems] = useReduxField('superAdmin', 'pharmacyItems');
 
-  const [auditLogs, setAuditLogs] = useState(() => {
-    try {
-      const saved = localStorage.getItem('lunar_audit_logs_v2');
-      return saved ? JSON.parse(saved) : initialAuditLogs;
-    } catch {
-      return initialAuditLogs;
-    }
-  });
+  const [auditLogs, setAuditLogs] = useReduxField('superAdmin', 'auditLogs');
 
-  const [activePortal, setActivePortal] = useState('superadmin');
-  const [activeModule, setActiveModuleRaw] = useState('dashboard');
-  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [activePortal, setActivePortal] = useReduxField('superAdmin', 'activePortal');
+  const [activeModule, setActiveModuleRaw] = useReduxField('superAdmin', 'activeModule');
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useReduxField('superAdmin', 'isMobileSidebarOpen');
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useReduxField('superAdmin', 'isSidebarCollapsed');
 
   const setActiveModule = useCallback((mod) => {
     setActiveModuleRaw((prevMod) => {
@@ -883,18 +922,17 @@ export const HMSProvider = ({ children }) => {
   const toggleSidebarCollapsed = useCallback(() => {
     setIsSidebarCollapsed((prev) => !prev);
   }, []);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useReduxField('superAdmin', 'searchQuery');
 
-  const [isPatientModalOpen, setIsPatientModalOpen] = useState(false);
-  const [isDoctorModalOpen, setIsDoctorModalOpen] = useState(false);
-  const [isPharmacistModalOpen, setIsPharmacistModalOpen] = useState(false);
-  const [selectedPatientForDetail, setSelectedPatientForDetail] = useState(null);
-  const [selectedDoctorForDetail, setSelectedDoctorForDetail] = useState(null);
-  const [doctorToEdit, setDoctorToEdit] = useState(null);
-  const [patientToEdit, setPatientToEdit] = useState(null);
-  const [pharmacistToEdit, setPharmacistToEdit] = useState(null);
+  const [isPatientModalOpen, setIsPatientModalOpen] = useReduxField('superAdmin', 'isPatientModalOpen');
+  const [isDoctorModalOpen, setIsDoctorModalOpen] = useReduxField('superAdmin', 'isDoctorModalOpen');
+  const [isPharmacistModalOpen, setIsPharmacistModalOpen] = useReduxField('superAdmin', 'isPharmacistModalOpen');
+  const [selectedPatientForDetail, setSelectedPatientForDetail] = useReduxField('superAdmin', 'selectedPatientForDetail');
+  const [selectedDoctorForDetail, setSelectedDoctorForDetail] = useReduxField('superAdmin', 'selectedDoctorForDetail');
+  const [doctorToEdit, setDoctorToEdit] = useReduxField('superAdmin', 'doctorToEdit');
+  const [patientToEdit, setPatientToEdit] = useReduxField('superAdmin', 'patientToEdit');
 
-  const [toast, setToast] = useState(null);
+  const [toast, setToast] = useReduxField('superAdmin', 'toast');
 
   // Sync default baseline datasets to localStorage (prevent overwriting with transient search queries)
   useEffect(() => {
@@ -1348,7 +1386,6 @@ export const HMSProvider = ({ children }) => {
 
   // Fetch Pharmacists from CareSphere HIMS (GET /superadmin/pharmacists)
   const fetchPharmacists = useCallback(async (options = {}) => {
-    lastPharmacistQueryRef.current = options || {};
     const isDefaultFetch = !options?.search && (!options?.page || options.page === 1);
     const reqId = ++latestPharmacistRequestIdRef.current;
     setLoadingPharmacists(true);
@@ -1900,58 +1937,8 @@ export const HMSProvider = ({ children }) => {
         });
       }
 
-      let freshPharmacist = null;
-      try {
-        const res = await pharmacistService.getPharmacistById(pharmacistId);
-        freshPharmacist = res?.pharmacist || null;
-      } catch {
-        // Non-blocking detail reload; fall back to merged payload below
-      }
-
-      const matchesPharmacist = (p) =>
-        p &&
-        (String(p.PharmacistId ?? p.pharmacistId ?? p.id) === String(pharmacistId) ||
-          (updateData.userId && String(p.UserId ?? p.userId) === String(updateData.userId)));
-
-      const mergePharmacist = (existing = {}) => ({
-        ...existing,
-        ...(freshPharmacist || {}),
-        FirstName: freshPharmacist?.FirstName ?? updateData.firstName ?? existing.FirstName,
-        firstName: freshPharmacist?.firstName ?? updateData.firstName ?? existing.firstName,
-        LastName: freshPharmacist?.LastName ?? updateData.lastName ?? existing.LastName,
-        lastName: freshPharmacist?.lastName ?? updateData.lastName ?? existing.lastName,
-        Phone: freshPharmacist?.Phone ?? updateData.phone ?? existing.Phone,
-        phone: freshPharmacist?.phone ?? updateData.phone ?? existing.phone,
-        Email: freshPharmacist?.Email ?? updateData.email ?? existing.Email,
-        email: freshPharmacist?.email ?? updateData.email ?? existing.email,
-        ShiftStartTime: freshPharmacist?.ShiftStartTime ?? updateData.shiftStartTime ?? existing.ShiftStartTime,
-        shiftStartTime: freshPharmacist?.shiftStartTime ?? updateData.shiftStartTime ?? existing.shiftStartTime,
-        ShiftEndTime: freshPharmacist?.ShiftEndTime ?? updateData.shiftEndTime ?? existing.ShiftEndTime,
-        shiftEndTime: freshPharmacist?.shiftEndTime ?? updateData.shiftEndTime ?? existing.shiftEndTime,
-      });
-
-      setPharmacists((prev) => prev.map((p) => (matchesPharmacist(p) ? mergePharmacist(p) : p)));
-      if (Array.isArray(defaultPharmacistsRef.current)) {
-        defaultPharmacistsRef.current = defaultPharmacistsRef.current.map((p) =>
-          matchesPharmacist(p) ? mergePharmacist(p) : p
-        );
-      }
-      setPharmacistToEdit((prev) => (matchesPharmacist(prev) ? mergePharmacist(prev) : prev));
-      setSelectedPharmacistForDetail((prev) => (matchesPharmacist(prev) ? mergePharmacist(prev) : prev));
-
-      const fullName = `${updateData.firstName || ''} ${updateData.lastName || ''}`.trim() || `#${pharmacistId}`;
-      logAudit(
-        'Pharmacist',
-        'Pharmacist Profile Updated',
-        `Updated profile and shift details for ${fullName} (Pharmacist ID #${pharmacistId})`
-      );
+      await fetchPharmacists();
       showToast('Pharmacist Updated', 'Pharmacist details saved successfully.', 'success');
-
-      try {
-        await fetchPharmacists(lastPharmacistQueryRef.current);
-      } catch { }
-
-      return { success: true, freshPharmacist: freshPharmacist || mergePharmacist() };
     } catch (err) {
       const parsed = extractPharmacistApiError(err, 'Failed to update pharmacist record.');
       showToast('Update Failed', parsed.message, 'error');
@@ -2174,8 +2161,6 @@ export const HMSProvider = ({ children }) => {
       setDoctorToEdit,
       patientToEdit,
       setPatientToEdit,
-      pharmacistToEdit,
-      setPharmacistToEdit,
       toast,
       showToast,
       dismissToast,
@@ -2256,8 +2241,6 @@ export const HMSProvider = ({ children }) => {
       setDoctorToEdit,
       patientToEdit,
       setPatientToEdit,
-      pharmacistToEdit,
-      setPharmacistToEdit,
       toast,
       showToast,
       dismissToast,

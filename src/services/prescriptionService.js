@@ -39,10 +39,11 @@ export const DEFAULT_PRESCRIPTION_OPTIONS = {
   ],
   statuses: [
     'New',
-    'Pending Review',
-    'On Hold',
-    'Partially Dispensed',
+    'Active',
+    'Refill Due',
+    'Completed',
     'Dispensed',
+    'Partially Dispensed',
     'Cancelled',
   ],
   genders: [
@@ -50,22 +51,6 @@ export const DEFAULT_PRESCRIPTION_OPTIONS = {
     'Female',
     'Other',
   ],
-};
-
-// Statuses where the prescription is still waiting at the pharmacy.
-export const OPEN_STATUSES = ['New', 'Pending Review', 'On Hold', 'Partially Dispensed'];
-
-/**
- * Quantity = doses per day x days, e.g. '1-0-1 (Twice daily)' for '5 Days' = 10.
- * Stat = 1. Returns null when it can't be worked out (SOS, Continuous) so the doctor enters it.
- */
-export const calcQuantity = (frequency, duration) => {
-  const f = String(frequency || '').trim();
-  if (/^stat/i.test(f)) return 1;
-  const m = f.match(/^(\d+)-(\d+)-(\d+)/);
-  const perDay = m ? Number(m[1]) + Number(m[2]) + Number(m[3]) : 0;
-  const days = Number((String(duration || '').match(/^(\d+)\s*days?/i) || [])[1]);
-  return perDay > 0 && days > 0 ? perDay * days : null;
 };
 
 /**
@@ -191,7 +176,7 @@ export const normalizePrescription = (raw) => {
   const gender = raw.gender ?? raw.Gender ?? 'Male';
   const phone = raw.phone ?? raw.Phone ?? '';
   const category = raw.category ?? raw.Category ?? 'General Medicine';
-  const status = raw.status ?? raw.Status ?? 'New';
+  const status = raw.status ?? raw.Status ?? 'Active';
   const priority = raw.priority ?? raw.Priority ?? 'Normal';
 
   // Diagnoses
@@ -467,7 +452,6 @@ export const buildPrescriptionPayload = (data, { isUpdate = false } = {}) => {
   // Medicines (database requires valid MedicineId for every item; quantity is prescribedQuantity)
   if (Array.isArray(data.medicines)) {
     const missingIdLabels = [];
-    const missingQtyLabels = [];
     payload.medicines = data.medicines
       .map((m, idx) => {
         const displayLabel =
@@ -483,21 +467,19 @@ export const buildPrescriptionPayload = (data, { isUpdate = false } = {}) => {
           return null;
         }
 
-        const frequency = String(m.frequency || '1-0-1').trim();
-        const duration = String(m.duration || '5 Days').trim();
-        // Pharmacy dispenses exactly this quantity, so never guess it.
-        const rawQty = Number(m.prescribedQuantity ?? m.quantity);
-        const qty = Number.isFinite(rawQty) && rawQty > 0 ? Math.floor(rawQty) : calcQuantity(frequency, duration);
-        if (!qty) {
-          missingQtyLabels.push(displayLabel);
-          return null;
-        }
+        const rawQty =
+          m.prescribedQuantity !== undefined && m.prescribedQuantity !== null && m.prescribedQuantity !== ''
+            ? Number(m.prescribedQuantity)
+            : (m.quantity !== undefined && m.quantity !== null && m.quantity !== ''
+              ? Number(m.quantity)
+              : 5);
+        const qty = Number.isFinite(rawQty) && rawQty > 0 ? Math.floor(rawQty) : 5;
 
         return {
           medicineId: numMedId,
           dosage: String(m.dosage || '1 tablet').trim(),
-          frequency,
-          duration,
+          frequency: String(m.frequency || '1-0-1').trim(),
+          duration: String(m.duration || '5 Days').trim(),
           instructions: String(m.instructions || 'Take after food').trim(),
           prescribedQuantity: qty,
         };
@@ -508,12 +490,6 @@ export const buildPrescriptionPayload = (data, { isUpdate = false } = {}) => {
       const err = new Error(
         `MedicineId is required for every medicine (${missingIdLabels.join(', ')}). Please pick each medicine from the medicine search dropdown.`
       );
-      err.status = 422;
-      err.fieldErrors = { medicines: err.message };
-      throw err;
-    }
-    if (missingQtyLabels.length > 0) {
-      const err = new Error(`Please enter the quantity for ${missingQtyLabels.join(', ')}.`);
       err.status = 422;
       err.fieldErrors = { medicines: err.message };
       throw err;
@@ -591,6 +567,7 @@ export const buildPrescriptionPayload = (data, { isUpdate = false } = {}) => {
   }
 
   // Edit fields
+  if (isUpdate && data.status) payload.status = data.status;
   if (data.amendmentNote) payload.amendmentNote = String(data.amendmentNote).trim();
 
   return payload;
@@ -673,8 +650,8 @@ export const prescriptionService = {
       const meta = res?.meta || {};
       const summary = meta.summary || meta.Summary || {
         Total: meta.total ?? list.length,
-        Active: list.filter((r) => OPEN_STATUSES.includes(r.status)).length,
-        Dispensed: list.filter((r) => r.status === 'Dispensed').length,
+        Active: list.filter((r) => r.status === 'Active' || !r.status).length,
+        RefillDue: list.filter((r) => r.status === 'Refill Due').length,
         TodayCount: list.filter((r) => r.date === new Date().toISOString().split('T')[0]).length,
         TotalMeds: list.reduce((acc, curr) => acc + (curr.medicines?.length || 0), 0),
       };
@@ -974,14 +951,13 @@ export const prescriptionService = {
    * 10. GET /doctor-prescriptions/medicines?q=para&limit=20&category=&inStockOnly=true
    * For the drug-name autocomplete. Returns database medicines with real MedicineId.
    */
-  // options.browse = the whole active formulary (no search text, up to 500, alphabetical).
   searchMedicines: async (query = '', limit = 15, options = {}) => {
     const q = String(query || '').trim();
-    if (!options?.browse && q.length < 2) return [];
+    if (!q || q.length < 2) return [];
     try {
       const params = {
-        ...(q ? { q } : {}),
-        limit: Math.min(Math.max(Number(limit) || 15, 1), options?.browse ? 500 : 50),
+        q,
+        limit: Math.min(Math.max(Number(limit) || 15, 1), 50),
       };
       if (options?.category) params.category = options.category;
       if (options?.inStockOnly) params.inStockOnly = true;
@@ -1022,8 +998,6 @@ export const prescriptionService = {
               unit: item.Unit ?? item.unit ?? '',
               categoryName: item.CategoryName ?? item.categoryName ?? '',
               availableStock: Number(item.AvailableStock ?? item.availableStock ?? 0),
-              // false when the API sent no stock figure at all (then "0" would be a guess)
-              stockKnown: (item.AvailableStock ?? item.availableStock) != null,
               isActive: item.IsActive !== undefined ? Boolean(item.IsActive) : true,
             };
           })

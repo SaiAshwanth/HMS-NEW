@@ -1,74 +1,100 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { registerModule, useReduxField } from '../../../redux/moduleState.js';
+import React, { createContext, useContext, useEffect, useCallback } from 'react';
 import adminService from '../services/adminService';
 import { useAuth } from '../../../features/auth/hooks/useAuth';
 import { getUserDisplayName, formatRoleLabel } from '../../../utils/format.jsx';
 
 const AdminContext = createContext(undefined);
 
-// Modules whose backend API isn't built yet: they can't be opened, a popup says so instead.
-// ponytail: remove an entry here once its API is integrated
-export const PENDING_MODULES = {
-  billing: 'Billing & Invoices',
-  inventory: 'Medical Inventory',
-};
+// Initial values are evaluated outside reducers; Redux owns the shared state.
+registerModule('admin', () => ({
+  activeModule: 'dashboard',
+  searchQuery: '',
+  patients: [],
+  patientsTotal: 0,
+  loadingPatients: true,
+  patientsError: null,
+  patientsStatus: null,
+  doctors: [],
+  loadingDoctors: true,
+  doctorsError: null,
+  doctorsStatus: null,
+  pharmacists: [],
+  pharmacistsTotal: 0,
+  loadingPharmacists: true,
+  pharmacistsError: null,
+  pharmacistsStatus: null,
+  appointments: [],
+  billingRecords: [],
+  pharmacyItems: [],
+  labOrders: [],
+  radiologyOrders: [],
+  inventoryItems: [],
+  auditLogs: [],
+  selectedPatient: null,
+  patientToEdit: null,
+  selectedDoctor: null,
+  selectedPharmacist: null,
+  isPatientModalOpen: false,
+  isBookingModalOpen: false,
+  bookingPatient: null,
+  appointmentsVersion: 0,
+  appointmentCounts: { total: 0, active: 0, upcoming: 0, inConsultation: 0, completed: 0, cancelled: 0 },
+  toast: null,
+}));
 
 export const AdminProvider = ({ children }) => {
   const { user, logout } = useAuth();
 
   // Active module navigation
-  const [activeModule, setActiveModuleState] = useState('dashboard');
-  const [pendingModule, setPendingModule] = useState(null);
-  const setActiveModule = useCallback((id) => {
-    if (PENDING_MODULES[id]) setPendingModule(id);
-    else setActiveModuleState(id);
-  }, []);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [activeModule, setActiveModule] = useReduxField('admin', 'activeModule');
+  const [searchQuery, setSearchQuery] = useReduxField('admin', 'searchQuery');
 
   // Primary API-driven states
-  const [patients, setPatients] = useState([]);
-  const [patientsTotal, setPatientsTotal] = useState(0);
-  const [loadingPatients, setLoadingPatients] = useState(true);
-  const [patientsError, setPatientsError] = useState(null);
-  const [patientsStatus, setPatientsStatus] = useState(null);
+  const [patients, setPatients] = useReduxField('admin', 'patients');
+  const [patientsTotal, setPatientsTotal] = useReduxField('admin', 'patientsTotal');
+  const [loadingPatients, setLoadingPatients] = useReduxField('admin', 'loadingPatients');
+  const [patientsError, setPatientsError] = useReduxField('admin', 'patientsError');
+  const [patientsStatus, setPatientsStatus] = useReduxField('admin', 'patientsStatus');
 
-  const [doctors, setDoctors] = useState([]);
-  const [loadingDoctors, setLoadingDoctors] = useState(true);
-  const [doctorsError, setDoctorsError] = useState(null);
-  const [doctorsStatus, setDoctorsStatus] = useState(null);
+  const [doctors, setDoctors] = useReduxField('admin', 'doctors');
+  const [loadingDoctors, setLoadingDoctors] = useReduxField('admin', 'loadingDoctors');
+  const [doctorsError, setDoctorsError] = useReduxField('admin', 'doctorsError');
+  const [doctorsStatus, setDoctorsStatus] = useReduxField('admin', 'doctorsStatus');
 
-  const [pharmacists, setPharmacists] = useState([]);
-  const [pharmacistsTotal, setPharmacistsTotal] = useState(0);
-  const [loadingPharmacists, setLoadingPharmacists] = useState(true);
-  const [pharmacistsError, setPharmacistsError] = useState(null);
-  const [pharmacistsStatus, setPharmacistsStatus] = useState(null);
+  const [pharmacists, setPharmacists] = useReduxField('admin', 'pharmacists');
+  const [pharmacistsTotal, setPharmacistsTotal] = useReduxField('admin', 'pharmacistsTotal');
+  const [loadingPharmacists, setLoadingPharmacists] = useReduxField('admin', 'loadingPharmacists');
+  const [pharmacistsError, setPharmacistsError] = useReduxField('admin', 'pharmacistsError');
+  const [pharmacistsStatus, setPharmacistsStatus] = useReduxField('admin', 'pharmacistsStatus');
 
   // Management modules states (no backend endpoints yet, so these start empty)
-  const [appointments, setAppointments] = useState([]);
-  const [billingRecords, setBillingRecords] = useState([]);
-  const [pharmacyItems, setPharmacyItems] = useState([]);
-  const [labOrders, setLabOrders] = useState([]);
-  const [radiologyOrders, setRadiologyOrders] = useState([]);
-  const [inventoryItems, setInventoryItems] = useState([]);
-  const [auditLogs, setAuditLogs] = useState([]);
+  const [appointments, setAppointments] = useReduxField('admin', 'appointments');
+  const [billingRecords, setBillingRecords] = useReduxField('admin', 'billingRecords');
+  const [pharmacyItems, setPharmacyItems] = useReduxField('admin', 'pharmacyItems');
+  const [labOrders, setLabOrders] = useReduxField('admin', 'labOrders');
+  const [radiologyOrders, setRadiologyOrders] = useReduxField('admin', 'radiologyOrders');
+  const [inventoryItems, setInventoryItems] = useReduxField('admin', 'inventoryItems');
+  const [auditLogs, setAuditLogs] = useReduxField('admin', 'auditLogs');
 
   // Selected item detail modals
-  const [selectedPatient, setSelectedPatient] = useState(null);
-  const [patientToEdit, setPatientToEdit] = useState(null);
-  const [selectedDoctor, setSelectedDoctor] = useState(null);
-  const [selectedPharmacist, setSelectedPharmacist] = useState(null);
+  const [selectedPatient, setSelectedPatient] = useReduxField('admin', 'selectedPatient');
+  const [patientToEdit, setPatientToEdit] = useReduxField('admin', 'patientToEdit');
+  const [selectedDoctor, setSelectedDoctor] = useReduxField('admin', 'selectedDoctor');
+  const [selectedPharmacist, setSelectedPharmacist] = useReduxField('admin', 'selectedPharmacist');
 
   // Patient registration modal (shared with the Super Admin portal)
-  const [isPatientModalOpen, setIsPatientModalOpen] = useState(false);
+  const [isPatientModalOpen, setIsPatientModalOpen] = useReduxField('admin', 'isPatientModalOpen');
 
   // Book Appointment modal; appointmentsVersion bumps after each booking so the Appointments list reloads
-  const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
-  const [bookingPatient, setBookingPatient] = useState(null); // set when booking from a Patient Management row
-  const [appointmentsVersion, setAppointmentsVersion] = useState(0);
+  const [isBookingModalOpen, setIsBookingModalOpen] = useReduxField('admin', 'isBookingModalOpen');
+  const [bookingPatient, setBookingPatient] = useReduxField('admin', 'bookingPatient'); // set when booking from a Patient Management row
+  const [appointmentsVersion, setAppointmentsVersion] = useReduxField('admin', 'appointmentsVersion');
 
   // Appointment counts for the sidebar badge and dashboard card, from GET /admin/appointments
   // (tiny pages, reading meta totals); reload after each booking.
   // ponytail: 7 calls, swap for a summary/counts API when the backend adds one.
-  const [appointmentCounts, setAppointmentCounts] = useState({ total: 0, active: 0, upcoming: 0, inConsultation: 0, completed: 0, cancelled: 0 });
+  const [appointmentCounts, setAppointmentCounts] = useReduxField('admin', 'appointmentCounts');
   useEffect(() => {
     let alive = true;
     const count = (status) =>
@@ -86,7 +112,7 @@ export const AdminProvider = ({ children }) => {
   }, [appointmentsVersion]);
 
   // Toast feedback
-  const [toast, setToast] = useState(null);
+  const [toast, setToast] = useReduxField('admin', 'toast');
 
   const showToast = useCallback((title, message, type = 'success') => {
     const id = Date.now().toString();
@@ -227,8 +253,6 @@ export const AdminProvider = ({ children }) => {
     logout,
     activeModule,
     setActiveModule,
-    pendingModule,
-    setPendingModule,
     searchQuery,
     setSearchQuery,
 

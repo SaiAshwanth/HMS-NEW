@@ -1,3 +1,4 @@
+import { useReduxPageState } from '../../../redux/moduleState.js';
 import React, { useEffect, useState } from 'react';
 import { PackageCheck, Truck, CheckCircle2, ArrowLeft } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -6,7 +7,7 @@ import { Drawer } from '../components/Overlay';
 import { PageHeader, Card, Button, StatusBadge, Table, THead, Th, Tr, Td, EmptyState } from '../components/PharmacyUI';
 import { pharmacyService, apiErrorMessage } from '../services/pharmacyService';
 import { formatDate } from '../utils/date';
-import { formatCurrency, BATCH_RE, BATCH_MESSAGE } from '../utils/pharmacyHelpers';
+import { formatCurrency } from '../utils/pharmacyHelpers';
 import { unitPlural } from './Inventory';
 import { toPO, toPODetail } from './PurchaseOrders';
 import { cn } from '../../../utils/cn';
@@ -56,7 +57,7 @@ const ReceiveDrawer = ({ open, po, onClose, onReceived }) => {
       const b = normBatch(l.batchNumber);
       const dupInForm = pendingItems.some((o) => o !== item && normBatch(lines[o.id]?.batchNumber) === b && Number(lines[o.id]?.quantity) > 0);
       if (!b) p.batchNumber = 'Enter the batch number from the box.';
-      else if (!BATCH_RE.test(b)) p.batchNumber = BATCH_MESSAGE;
+      else if (b.length > 50) p.batchNumber = 'Batch number can be at most 50 characters.';
       else if (dupInForm) p.batchNumber = 'This batch number is used twice on this receipt.';
       if (!l.expiryDate) p.expiryDate = 'Enter the expiry date from the box.';
       else if (l.expiryDate <= today) p.expiryDate = 'Expired or expiring today — do not accept.';
@@ -161,12 +162,12 @@ export const GoodsReceived = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const toast = useToast();
-  const [list, setList] = useState({ rows: [], loading: true, error: '' });
-  const [receipts, setReceipts] = useState([]);
+  const [list, setList] = useReduxPageState('pharmacist', 'GoodsReceived.list', { rows: [], loading: true, error: '' });
+  const [receipts, setReceipts] = useReduxPageState('pharmacist', 'GoodsReceived.receipts', []);
   // Opened from Purchase Orders → "Receive goods": open that order straight away.
   const [receivingId, setReceivingId] = useState(isDbId(location.state?.receiveId) ? Number(location.state.receiveId) : null);
-  const [receivingPo, setReceivingPo] = useState(null);
-  const [version, setVersion] = useState(0);
+  const [receivingPo, setReceivingPo] = useReduxPageState('pharmacist', 'GoodsReceived.receivingPo', null);
+  const [version, setVersion] = useReduxPageState('pharmacist', 'GoodsReceived.version', 0);
   const refresh = () => setVersion((v) => v + 1);
 
   // Orders that can be received (Ordered + Partially Received) and the latest receipts.

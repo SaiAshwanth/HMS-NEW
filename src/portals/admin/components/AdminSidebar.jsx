@@ -17,9 +17,8 @@ import {
   Hospital,
   Shield,
   X,
-  Lock,
 } from 'lucide-react';
-import { useAdmin, PENDING_MODULES } from '../context/AdminContext';
+import { useAdmin } from '../context/AdminContext';
 import { useAuth } from '../../../features/auth/hooks/useAuth';
 import { getUserDisplayName, formatRoleLabel, getUserInitials } from '../../../utils/format.jsx';
 
@@ -35,6 +34,7 @@ export const AdminSidebar = ({ mobileOpen, setMobileOpen }) => {
     doctors,
     pharmacistsTotal,
     appointmentCounts,
+    billingRecords,
   } = useAdmin();
   const activeAppointments = appointmentCounts.active;
 
@@ -52,6 +52,8 @@ export const AdminSidebar = ({ mobileOpen, setMobileOpen }) => {
   const displayRole = formatRoleLabel(user?.role || 'admin');
   const initials = getUserInitials(displayName);
 
+  const pendingInvoices = billingRecords.filter((b) => b.status === 'Pending').length;
+
   const coreModules = [
     { id: 'dashboard', label: 'Main Dashboard', icon: LayoutDashboard },
     { id: 'patients', label: 'Patient Management', icon: Users, badge: patientsTotal },
@@ -68,7 +70,7 @@ export const AdminSidebar = ({ mobileOpen, setMobileOpen }) => {
   // ];
 
   const operationalModules = [
-    { id: 'billing', label: 'Billing & Invoices', icon: Receipt },
+    { id: 'billing', label: 'Billing & Invoices', icon: Receipt, badge: pendingInvoices > 0 ? `${pendingInvoices} Pending` : undefined, badgeColor: 'bg-amber-500/20 text-amber-300' },
     { id: 'inventory', label: 'Medical Inventory', icon: Package },
     { id: 'reports', label: 'Reports & Analytics', icon: FileBarChart },
     { id: 'settings', label: 'My Profile & Settings', icon: Settings },
@@ -82,7 +84,6 @@ export const AdminSidebar = ({ mobileOpen, setMobileOpen }) => {
       {items.map((item) => {
         const Icon = item.icon;
         const isActive = activeModule === item.id;
-        const isPending = !!PENDING_MODULES[item.id];
         return (
           <button
             key={item.id}
@@ -95,13 +96,9 @@ export const AdminSidebar = ({ mobileOpen, setMobileOpen }) => {
           >
             <div className="flex items-center gap-3 min-w-0">
               <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-              <span className={`truncate ${isPending ? 'opacity-60' : ''}`}>{item.label}</span>
+              <span className="truncate">{item.label}</span>
             </div>
-            {isPending ? (
-              <span title="API integration pending" className="flex items-center gap-1 text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 shrink-0">
-                <Lock className="w-2.5 h-2.5" /> Soon
-              </span>
-            ) : item.badge !== undefined && (
+            {item.badge !== undefined && (
               <span
                 className={`text-[10px] font-mono px-2 py-0.5 rounded-full shrink-0 ${
                   item.badgeColor || (isActive ? 'bg-white/20 text-white' : 'bg-slate-800 text-slate-400')

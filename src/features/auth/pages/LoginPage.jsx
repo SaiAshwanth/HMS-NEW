@@ -7,27 +7,10 @@ import { useDoctorStore } from '../../../portals/doctor/stores/useDoctorStore';
 import { getRolePortalPath, preloadPortalByPath, PortalLoadingFallback } from '../../../app/App';
 
 const LoginPage = () => {
-  const { login, isLoading, error, clearError } = useAuth();
+  const { login, isLoading, error, clearError, user: sessionUser, isAuthenticated: token } = useAuth();
   const navigate = useNavigate();
   const [isRedirecting, setIsRedirecting] = useState(false);
   const isSubmittingRef = useRef(false);
-
-  const token =
-    typeof window !== 'undefined'
-      ? sessionStorage.getItem('authToken')
-      : null;
-
-  const sessionUser =
-    typeof window !== 'undefined'
-      ? (() => {
-        try {
-          const u = sessionStorage.getItem('authUser');
-          return u ? JSON.parse(u) : null;
-        } catch {
-          return null;
-        }
-      })()
-      : null;
 
   const storedRole =
     sessionUser?.role || (token ? localStorage.getItem('role') : null);

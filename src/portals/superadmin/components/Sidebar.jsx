@@ -74,76 +74,11 @@ export const Sidebar = () => {
     { id: 'patients', label: 'Patient Management', icon: Users, badge: totalPatientsBadge },
     { id: 'doctors', label: 'Doctor Management', icon: Stethoscope, badge: totalDoctorsBadge },
     { id: 'roles', label: 'Roles & Department Mapping', icon: Shield },
-    // Temporarily non-interactive until the Bed & Ward Occupancy screen is implemented in the next phase
-    { id: 'beds', label: 'Bed & Ward Occupancy', icon: BedDouble, badge: `${occupiedBedsCount}/${wardBeds.length}`, disabled: true },
+    { id: 'beds', label: 'Bed & Ward Occupancy', icon: BedDouble, badge: `${occupiedBedsCount}/${wardBeds.length}` },
     { id: 'appointments', label: 'OPD & Appointments', icon: CalendarCheck, badge: scheduledAptsCount },
     { id: 'pharmacy', label: 'Pharmacy & Supplies', icon: Pill },
     { id: 'audit', label: 'Audit & Activity Logs', icon: History },
   ];
-
-  const renderNavItem = (item, isMobile = false) => {
-    const Icon = item.icon;
-    const isDisabled = Boolean(item.disabled);
-    const isActive = !isDisabled && activeModule === item.id;
-    const collapsed = !isMobile && isSidebarCollapsed;
-
-    const handleNavClick = (e) => {
-      if (isDisabled) {
-        e.preventDefault();
-        e.stopPropagation();
-        return;
-      }
-      setActiveModule(item.id);
-      if (isMobile) {
-        closeMobileSidebar();
-      }
-    };
-
-    const layoutClass = collapsed
-      ? 'justify-center px-2 py-2.5 relative group'
-      : isMobile
-      ? 'justify-between px-3 py-2.5'
-      : 'justify-between px-3 py-2';
-
-    const stateClass = isActive
-      ? 'bg-teal-600 text-white shadow-sm'
-      : isDisabled
-      ? 'text-slate-300'
-      : 'text-slate-300 hover:text-white hover:bg-slate-800/70';
-
-    const badgeStateClass = isActive
-      ? 'bg-white/20 text-white'
-      : isDisabled || isMobile
-      ? 'bg-slate-800 text-slate-400'
-      : 'bg-slate-800 text-slate-400 group-hover:text-slate-200';
-
-    return (
-      <button
-        key={item.id}
-        type="button"
-        disabled={isDisabled}
-        aria-disabled={isDisabled || undefined}
-        onClick={handleNavClick}
-        title={collapsed ? `${item.label} ${item.badge !== undefined ? `(${item.badge})` : ''}` : undefined}
-        className={`w-full flex items-center ${layoutClass} rounded-lg text-xs font-medium transition-colors ${
-          isDisabled ? 'cursor-not-allowed' : 'cursor-pointer'
-        } ${stateClass}`}
-      >
-        <div className="flex items-center gap-3 min-w-0">
-          <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-          {!collapsed && <span className="truncate">{item.label}</span>}
-        </div>
-        {!collapsed && item.badge !== undefined && (
-          <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full shrink-0 ${badgeStateClass}`}>
-            {item.badge}
-          </span>
-        )}
-        {collapsed && item.badge !== undefined && (
-          <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-teal-400 ring-2 ring-slate-900" />
-        )}
-      </button>
-    );
-  };
 
   return (
     <>
@@ -197,7 +132,41 @@ export const Sidebar = () => {
               Core Modules
             </div>
             <nav className="space-y-1">
-              {mainNavItems.map((item) => renderNavItem(item, true))}
+              {mainNavItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeModule === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveModule(item.id);
+                      closeMobileSidebar();
+                    }}
+                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-teal-600 text-white shadow-sm'
+                        : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                      <span className="truncate">{item.label}</span>
+                    </div>
+                    {item.badge !== undefined && (
+                      <span
+                        className={`text-[10px] font-mono px-2 py-0.5 rounded-full shrink-0 ${
+                          isActive
+                            ? 'bg-white/20 text-white'
+                            : 'bg-slate-800 text-slate-400'
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </nav>
           </div>
 
@@ -308,7 +277,44 @@ export const Sidebar = () => {
               </div>
             )}
             <nav className="space-y-1">
-              {mainNavItems.map((item) => renderNavItem(item, false))}
+              {mainNavItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeModule === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setActiveModule(item.id)}
+                    title={isSidebarCollapsed ? `${item.label} ${item.badge !== undefined ? `(${item.badge})` : ''}` : undefined}
+                    className={`w-full flex items-center ${
+                      isSidebarCollapsed ? 'justify-center px-2 py-2.5 relative group' : 'justify-between px-3 py-2'
+                    } rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-teal-600 text-white shadow-sm'
+                        : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                      {!isSidebarCollapsed && <span className="truncate">{item.label}</span>}
+                    </div>
+                    {!isSidebarCollapsed && item.badge !== undefined && (
+                      <span
+                        className={`text-[10px] font-mono px-2 py-0.5 rounded-full shrink-0 ${
+                          isActive
+                            ? 'bg-white/20 text-white'
+                            : 'bg-slate-800 text-slate-400 group-hover:text-slate-200'
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                    {isSidebarCollapsed && item.badge !== undefined && (
+                      <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-teal-400 ring-2 ring-slate-900" />
+                    )}
+                  </button>
+                );
+              })}
             </nav>
           </div>
 

@@ -1,11 +1,12 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useReduxPageState } from '../../../redux/moduleState.js';
+import { useEffect, useCallback } from 'react';
 
 // Loads one server-side page for the Patient / Doctor tables.
 // params = { page, pageSize, search, filters }; any change refetches after a short pause so typing doesn't fire a request per key.
 export const usePagedList = (fetchPage, params) => {
   const key = JSON.stringify(params);
-  const [state, setState] = useState({ items: [], total: 0, loading: true, error: null });
-  const [reloadCount, setReloadCount] = useState(0);
+  const [state, setState] = useReduxPageState('admin', 'pagedList', { items: [], total: 0, loading: true, error: null });
+  const [reloadCount, setReloadCount] = useReduxPageState('admin', 'pagedReload', 0);
 
   useEffect(() => {
     let alive = true;

@@ -30,6 +30,7 @@ const SuperAdminDashboardContent = () => {
     dismissToast,
     selectedPharmacistForDetail,
     setSelectedPharmacistForDetail,
+    fetchPharmacists,
     patientToEdit,
     setPatientToEdit
   } = useHMS();
@@ -106,6 +107,7 @@ const SuperAdminDashboardContent = () => {
         isOpen={Boolean(selectedPharmacistForDetail)}
         onClose={() => setSelectedPharmacistForDetail(null)}
         pharmacist={selectedPharmacistForDetail}
+        onUpdated={fetchPharmacists}
       />
       <PatientDetailModal onOpenEdit={setPatientToEdit} />
       <DoctorDetailModal />

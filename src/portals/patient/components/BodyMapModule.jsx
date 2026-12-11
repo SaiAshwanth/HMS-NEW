@@ -1,3 +1,4 @@
+import { useReduxPageState } from '../../../redux/moduleState.js';
 /**
  * BodyMapModule.jsx
  * ─────────────────────────────────────────────────────────────────────────────
@@ -998,10 +999,10 @@ const TriageResultBanner = ({ result, onDismiss, onBookAppointment }) => (
 // ─── Main BodyMapModule Component ─────────────────────────────────────────────
 const BodyMapModule = ({ onSubmit, onBookAppointment }) => {
   const [view, setView] = useState('front'); // 'front' | 'back'
-  const [selectedRegions, setSelectedRegions] = useState([]); // region keys that have been tapped
+  const [selectedRegions, setSelectedRegions] = useReduxPageState('patient', 'BodyMapModule.selectedRegions', []); // region keys that have been tapped
   const [activePanel, setActivePanel] = useState(null); // region key of currently open panel
-  const [regionData, setRegionData] = useState({}); // { region: { symptoms, notes } }
-  const [triageResult, setTriageResult] = useState(null);
+  const [regionData, setRegionData] = useReduxPageState('patient', 'BodyMapModule.regionData', {}); // { region: { symptoms, notes } }
+  const [triageResult, setTriageResult] = useReduxPageState('patient', 'BodyMapModule.triageResult', null);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [keyboardRegion, setKeyboardRegion] = useState(''); // for dropdown fallback
   const [showKeyboardMode, setShowKeyboardMode] = useState(false);

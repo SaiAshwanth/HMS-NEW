@@ -1,7 +1,7 @@
 import { daysAgo } from '../utils/date';
 
 // medicineId references src/portals/pharmacist/data/medicines.js
-export const prescriptions = [
+export const prescriptions = [
   // Demo prescriptions for the Inventory → Dispensing availability states:
   // available (Cetirizine), out of stock (Salbutamol), not stocked (Montelukast),
   // and crossing the reorder level (Ondansetron).
@@ -47,7 +47,7 @@ export const prescriptions = [
     doctorName: 'Dr. Sameera Nanda',
     department: 'General Medicine',
     date: daysAgo(0),
-    priority: 'Emergency',
+    priority: 'Urgent',
     status: 'New',
     diagnosis: 'Acute bacterial sinusitis',
     allergyWarning: 'Penicillin allergy on record',
@@ -157,7 +157,7 @@ export const prescriptions = [
     doctorName: 'Dr. Vivek Rathore',
     department: 'Pulmonology',
     date: daysAgo(4),
-    priority: 'Emergency',
+    priority: 'Urgent',
     status: 'New',
     diagnosis: 'Acute asthma exacerbation',
     allergyWarning: 'Sulfa allergy',

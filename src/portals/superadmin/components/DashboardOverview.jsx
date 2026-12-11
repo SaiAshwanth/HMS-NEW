@@ -22,12 +22,6 @@ import { SuperAdminBookAppointmentModal } from './SuperAdminBookAppointmentModal
 import { useHMS, sortPatientsLatestFirst, sortDoctorsLatestFirst } from '../context/HMSContext.jsx';
 import { formatPersonName } from '../../../utils/format.jsx';
 
-// Suppresses interaction on temporarily disabled Bed & Ward Occupancy controls until the next phase
-const blockDisabledClick = (e) => {
-  e.preventDefault();
-  e.stopPropagation();
-};
-
 export const DashboardOverview = () => {
   const {
     patients,
@@ -210,15 +204,14 @@ export const DashboardOverview = () => {
           </div>
         </div>
 
-        {/* Card 3: Bed Occupancy (temporarily non-interactive until next phase) */}
+        {/* Card 3: Bed Occupancy */}
         <div
-          aria-disabled="true"
-          onClick={blockDisabledClick}
-          className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs transition-all cursor-not-allowed"
+          onClick={() => setActiveModule('beds')}
+          className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs hover:border-teal-300 hover:shadow-xs transition-all cursor-pointer group"
         >
           <div className="flex items-center justify-between mb-3">
             <span className="text-xs font-semibold text-slate-500">Ward Bed Occupancy</span>
-            <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center transition-colors">
+            <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center group-hover:bg-amber-600 group-hover:text-white transition-colors">
               <BedDouble className="w-4 h-4" />
             </div>
           </div>
@@ -482,11 +475,8 @@ export const DashboardOverview = () => {
                 </h3>
               </div>
               <button
-                type="button"
-                disabled
-                aria-disabled="true"
-                onClick={blockDisabledClick}
-                className="text-[11px] text-teal-700 font-semibold cursor-not-allowed"
+                onClick={() => setActiveModule('beds')}
+                className="text-[11px] text-teal-700 hover:text-teal-800 font-semibold"
               >
                 Manage Beds
               </button>

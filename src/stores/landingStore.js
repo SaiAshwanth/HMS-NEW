@@ -1,8 +1,11 @@
-import { create } from 'zustand';
+import { createReduxModule } from '../redux/moduleState.js';
 import axiosInstance from '../axios/axios';
 import { initialDoctors, HOSPITAL_DEPARTMENTS } from '../portals/superadmin/data/mockData';
 import { DOCTORS_DATA } from '../features/doctors/data/doctors';
 
+// Request handles are intentionally outside Redux (Promises are not serializable).
+let inFlightDoctorPromise = null;
+let inFlightSpecPromise = null;
 const LANDING_DOCTORS_CACHE_KEY = 'hms_db_doctors_cache_v2';
 
 export const parseConsultationFee = (doc) => {
@@ -115,9 +118,9 @@ export const normalizeLandingDoctor = (doc, idx = 0) => {
   };
 };
 
-export const useLandingStore = create((set, get) => ({
-  // Data Collections
-  doctors: (() => {
+export const useLandingStore = createReduxModule('landing',
+  () => ({
+    doctors: (() => {
     try {
       sessionStorage.removeItem('hms_db_doctors_cache');
       const cached = sessionStorage.getItem(LANDING_DOCTORS_CACHE_KEY);
@@ -131,7 +134,7 @@ export const useLandingStore = create((set, get) => ({
     } catch (_) { }
     return [];
   })(),
-  departments: (() => {
+    departments: (() => {
     const deptMap = new Map();
     (initialDoctors || []).forEach((d, i) => {
       const name = d.specialty || d.department || 'Cardiology';
@@ -150,24 +153,16 @@ export const useLandingStore = create((set, get) => ({
     });
     return Array.from(deptMap.values());
   })(),
-  specialities: HOSPITAL_DEPARTMENTS || [],
-
-  // Loading & Error States
-  isLoadingDoctors: false,
-  isLoadingSpecialities: false,
-  doctorsError: null,
-  specialitiesError: null,
-  hasFetchedDoctors: false,
-  hasFetchedSpecialities: false,
-  inFlightDoctorPromise: null,
-  inFlightSpecPromise: null,
-
-  /**
-   * 1. Fetch Doctors Catalog ONCE with in-flight deduplication & session caching.
-   * Public API: GET /patient-appointments/landing-doctors
-   * Query: ?departmentId=<number> (optional; non-number returns 422)
-   */
-  fetchDoctors: async (departmentId = null, force = false) => {
+    specialities: HOSPITAL_DEPARTMENTS || [],
+    isLoadingDoctors: false,
+    isLoadingSpecialities: false,
+    doctorsError: null,
+    specialitiesError: null,
+    hasFetchedDoctors: false,
+    hasFetchedSpecialities: false,
+  }),
+  {
+  fetchDoctors: (set, get) => (async (departmentId = null, force = false) => {
     const state = get();
     const hasDeptFilter =
       departmentId !== null &&
@@ -179,8 +174,8 @@ export const useLandingStore = create((set, get) => ({
       return state.doctors;
     }
 
-    if (!hasDeptFilter && state.inFlightDoctorPromise) {
-      return state.inFlightDoctorPromise;
+    if (!hasDeptFilter && inFlightDoctorPromise) {
+      return inFlightDoctorPromise;
     }
 
     const promise = (async () => {
@@ -238,8 +233,7 @@ export const useLandingStore = create((set, get) => ({
             specialities: dynamicSpecs.length > 0 ? dynamicSpecs : prev.specialities,
             isLoadingDoctors: false,
             hasFetchedDoctors: !hasDeptFilter ? true : prev.hasFetchedDoctors,
-            inFlightDoctorPromise: null,
-          }));
+                    }));
 
           if (!hasDeptFilter) {
             try {
@@ -249,7 +243,7 @@ export const useLandingStore = create((set, get) => ({
 
           return finalDocs;
         } else {
-          set({ isLoadingDoctors: false, hasFetchedDoctors: true, inFlightDoctorPromise: null });
+          set({ isLoadingDoctors: false, hasFetchedDoctors: true, });
           return get().doctors;
         }
       } catch (err) {
@@ -280,31 +274,25 @@ export const useLandingStore = create((set, get) => ({
           departments: fallbackDepts.length > 0 ? fallbackDepts : get().departments,
           isLoadingDoctors: false,
           hasFetchedDoctors: true,
-          inFlightDoctorPromise: null,
-        });
+                });
         return get().doctors;
       }
     })();
 
     if (!hasDeptFilter) {
-      set({ inFlightDoctorPromise: promise });
+      inFlightDoctorPromise = promise;
+      promise.then(() => { if (inFlightDoctorPromise === promise) inFlightDoctorPromise = null; }, () => { if (inFlightDoctorPromise === promise) inFlightDoctorPromise = null; });
     }
     return promise;
-  },
-
-  /**
-   * 2. Build Department list dynamically from Landing Doctors (Per 17 Nov Spec).
-   * Note: GET /doctors/departments requires a token and is NOT public.
-   * For the public landing page, the department filter is built from landing-doctors.
-   */
-  fetchSpecialities: async (force = false) => {
+  }),
+  fetchSpecialities: (set, get) => (async (force = false) => {
     const state = get();
     if (!force && state.hasFetchedSpecialities && state.specialities.length > 0 && state.departments.length > 0) {
       return state.specialities;
     }
 
-    if (state.inFlightSpecPromise) {
-      return state.inFlightSpecPromise;
+    if (inFlightSpecPromise) {
+      return inFlightSpecPromise;
     }
 
     const promise = (async () => {
@@ -345,34 +333,28 @@ export const useLandingStore = create((set, get) => ({
               specialities: uniqueSpecs,
               isLoadingSpecialities: false,
               hasFetchedSpecialities: true,
-              inFlightSpecPromise: null,
-            });
+                        });
             return uniqueSpecs;
           }
         }
 
-        set({ isLoadingSpecialities: false, hasFetchedSpecialities: true, inFlightSpecPromise: null });
+        set({ isLoadingSpecialities: false, hasFetchedSpecialities: true, });
         return get().specialities;
       } catch (err) {
         console.warn('LandingStore: fetchSpecialities note:', err.message);
         set({
           specialitiesError: err.message,
           isLoadingSpecialities: false,
-          inFlightSpecPromise: null,
-        });
+                });
         return get().specialities;
       }
     })();
 
-    set({ inFlightSpecPromise: promise });
+    inFlightSpecPromise = promise;
+      promise.then(() => { if (inFlightSpecPromise === promise) inFlightSpecPromise = null; }, () => { if (inFlightSpecPromise === promise) inFlightSpecPromise = null; });
     return promise;
-  },
-
-  /**
-   * 3. ZERO-NETWORK client-side filtering by DepartmentId or Name.
-   * Completely eliminates unneeded HTTP calls when user toggles dropdowns.
-   */
-  getDoctorsBySpeciality: (deptOrId) => {
+  }),
+  getDoctorsBySpeciality: (set, get) => ((deptOrId) => {
     const all = get().doctors;
     if (!deptOrId || deptOrId === 'All') return all;
 
@@ -397,8 +379,9 @@ export const useLandingStore = create((set, get) => ({
     });
 
     return filtered.length > 0 ? filtered : all;
-  },
-}));
+  }),
+  }
+);
 
 export default useLandingStore;
 

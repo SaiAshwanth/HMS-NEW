@@ -1,3 +1,4 @@
+import { useReduxPageState } from '../../../redux/moduleState.js';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { CalendarClock, Eye, Trash2, Undo2, Truck, CheckCircle2 } from 'lucide-react';
@@ -62,7 +63,7 @@ export const ExpiryTracking = () => {
   const [returnRow, setReturnRow] = useState(null);
   const [saving, setSaving] = useState(false);
   const [statusBusy, setStatusBusy] = useState(null); // returnId being updated
-  const [batches, setBatches] = useState({ rows: [], loading: true, error: '' });
+  const [batches, setBatches] = useReduxPageState('pharmacist', 'ExpiryTracking.batches', { rows: [], loading: true, error: '' });
   const [returnsList, setReturnsList] = useState({ rows: [], loading: true, error: '' });
 
   const loadBatches = useCallback(() => {

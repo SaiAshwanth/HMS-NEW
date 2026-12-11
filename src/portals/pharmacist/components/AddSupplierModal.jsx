@@ -5,7 +5,6 @@ import { Button, cleanText } from './PharmacyUI';
 import { useToast } from './Toast';
 import { pharmacyService, apiErrorMessage } from '../services/pharmacyService';
 import { cn } from '../../../utils/cn';
-import { formatPhone, phoneKey } from '../utils/pharmacyHelpers';
 
 // "Add New Supplier" form, opened from the supplier search in Add / Edit Medicine and Create PO.
 // Saves through POST /pharmacy-inventory/suppliers and hands back { SupplierId, SupplierName }.
@@ -31,18 +30,12 @@ export const AddSupplierModal = ({ open, initialName = '', existing = [], onClos
   const errors = {};
   if (!name) errors.supplierName = 'Enter the supplier name.';
   else if (name.length > 150) errors.supplierName = 'Supplier name can be at most 150 characters.';
-  else if (!/[A-Za-z]/.test(name)) errors.supplierName = 'Supplier name must contain letters, not only numbers.';
   else if (duplicate) errors.supplierName = `${duplicate.SupplierName} already exists — select it from the list.`;
   if (!f.phone.trim()) errors.phone = 'Enter the phone number.';
   // Same rule as sp_CreateSupplier: only digits, +, -, spaces and brackets, with 7-20 actual digits.
   // The whole text is also capped at 20 characters (the phone column), so nothing is cut off on save.
   else if (!/^[0-9+\-\s()]+$/.test(f.phone.trim()) || f.phone.trim().length > 20 || !/^\d{7,20}$/.test(f.phone.replace(/\D/g, ''))) errors.phone = 'Enter a valid phone number: 7-20 digits, at most 20 characters (+, -, spaces and brackets allowed).';
   if (f.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) errors.email = 'Enter a valid email address.';
-  // A phone number or email can belong to only one supplier (Pharma-019).
-  const phoneUser = !errors.phone && existing.find((s) => s.Phone && phoneKey(s.Phone) === phoneKey(f.phone));
-  if (phoneUser) errors.phone = `This phone number is already used by ${phoneUser.SupplierName}.`;
-  const emailUser = !errors.email && f.email.trim() && existing.find((s) => s.Email && s.Email.trim().toLowerCase() === f.email.trim().toLowerCase());
-  if (emailUser) errors.email = `This email is already used by ${emailUser.SupplierName}.`;
   if (cleanText(f.contactPerson).length > 100) errors.contactPerson = 'Contact person can be at most 100 characters.';
   if (f.address.trim().length > 255) errors.address = 'Address can be at most 255 characters.';
   const err = (k) => (attempted ? errors[k] : undefined);
@@ -53,7 +46,7 @@ export const AddSupplierModal = ({ open, initialName = '', existing = [], onClos
     if (Object.keys(errors).length) return;
     setSaving(true);
     try {
-      const body = { supplierName: name, phone: formatPhone(f.phone) };
+      const body = { supplierName: name, phone: f.phone.trim() };
       if (cleanText(f.contactPerson)) body.contactPerson = cleanText(f.contactPerson);
       if (f.email.trim()) body.email = f.email.trim().toLowerCase();
       if (f.address.trim()) body.address = f.address.trim();

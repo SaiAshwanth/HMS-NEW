@@ -22,14 +22,10 @@ const Payments = () => {
   const [paymentComplete, setPaymentComplete] = useState(false);
   const [touched, setTouched] = useState({});
 
-  // Filter invoices (BUG_048: Cancelled appointment invoices must be excluded from pending and total billed)
+  // Filter invoices (BUG_048: Cancelled appointment invoices must be excluded from pending)
   const pendingInvoices = (invoices || []).filter((i) => i.status === 'Pending');
   const paidInvoices = (invoices || []).filter((i) => i.status === 'Paid');
   const cancelledInvoices = (invoices || []).filter((i) => i.status === 'Cancelled' || i.status === 'Void');
-  const billableInvoices = (invoices || []).filter((i) => {
-    const status = String(i.status || '').toLowerCase();
-    return status !== 'cancelled' && status !== 'canceled' && status !== 'void';
-  });
 
   // BUG_051: Card and UPI Form Validations
   const cleanCardNumber = cardNumber.replace(/\s/g, '');
@@ -126,8 +122,8 @@ const Payments = () => {
         paymentMethod === 'card'
           ? `Credit Card (**** ${cleanCardNumber.slice(-4) || '8832'})`
           : paymentMethod === 'upi'
-            ? `UPI (${upiId || (patient?.email || 'patient@upi')})`
-            : 'Insurance Direct Claim';
+          ? `UPI (${upiId || (patient?.email || 'patient@upi')})`
+          : 'Insurance Direct Claim';
       payInvoice(selectedInvoice.id, methodLabel);
       setPaymentComplete(true);
     }, 800);
@@ -178,7 +174,7 @@ const Payments = () => {
         <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-xs">
           <span className="text-[9px] sm:text-[9.5px] font-mono font-bold uppercase tracking-wide text-slate-500">Total Billed</span>
           <h3 className="text-xl sm:text-2xl font-black text-slate-900 mt-1 truncate">
-            ₹{billableInvoices.reduce((a, i) => a + (Number(i.amount) || 0), 0).toFixed(2)}
+            ₹{invoices.reduce((a, i) => a + i.amount, 0).toFixed(2)}
           </h3>
         </div>
         <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-xs">
@@ -359,232 +355,232 @@ const Payments = () => {
         <ModalPortal>
           <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 overflow-y-auto">
             <div className="bg-white rounded-2xl max-w-md w-full p-4 sm:p-6 shadow-2xl border border-slate-200/80 space-y-4 sm:space-y-5 max-h-[90vh] overflow-y-auto">
-              {!paymentComplete ? (
-                <>
-                  <div className="flex justify-between items-center pb-3 border-b border-slate-100">
-                    <h3 className="font-extrabold uppercase tracking-tight text-slate-900 text-sm sm:text-base">PAY INVOICE</h3>
-                    <button onClick={handleCloseModal} className="text-slate-400 hover:text-slate-600 cursor-pointer">
-                      <X className="w-5 h-5" />
-                    </button>
-                  </div>
+            {!paymentComplete ? (
+              <>
+                <div className="flex justify-between items-center pb-3 border-b border-slate-100">
+                  <h3 className="font-extrabold uppercase tracking-tight text-slate-900 text-sm sm:text-base">PAY INVOICE</h3>
+                  <button onClick={handleCloseModal} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
 
-                  {/* Invoice Summary */}
-                  <div className="p-3.5 sm:p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1.5 text-xs sm:text-sm">
-                    <div className="flex justify-between">
-                      <span className="text-slate-500 text-xs font-mono">Invoice</span>
-                      <span className="font-bold text-slate-900 text-xs font-mono">{selectedInvoice.id}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-500 text-xs">Service</span>
-                      <span className="font-bold text-slate-900 text-xs truncate max-w-[200px] text-right">{selectedInvoice.service}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-500 text-xs">Doctor</span>
-                      <span className="font-bold text-slate-900 text-xs truncate max-w-[200px] text-right">{selectedInvoice.doctor}</span>
-                    </div>
-                    {selectedInvoice.items && selectedInvoice.items.length > 0 && (
-                      <div className="my-2 pt-2 border-t border-slate-200 space-y-1 text-xs">
-                        {selectedInvoice.items.map((item, idx) => (
-                          <div key={idx} className="flex justify-between text-slate-600">
-                            <span className="truncate">{item.description}</span>
-                            <span className="font-mono font-semibold shrink-0">₹{item.cost.toFixed(2)}</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    <div className="flex justify-between pt-2 border-t border-slate-200">
-                      <span className="font-bold text-slate-700 text-xs sm:text-sm">Amount Due</span>
-                      <span className="text-lg sm:text-xl font-black text-slate-900">₹{selectedInvoice.amount.toFixed(2)}</span>
-                    </div>
+                {/* Invoice Summary */}
+                <div className="p-3.5 sm:p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1.5 text-xs sm:text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-slate-500 text-xs font-mono">Invoice</span>
+                    <span className="font-bold text-slate-900 text-xs font-mono">{selectedInvoice.id}</span>
                   </div>
-
-                  {/* Payment Method */}
-                  <div>
-                    <label className="block text-[10px] sm:text-[10.5px] font-mono font-bold uppercase tracking-[0.15em] text-slate-700 mb-2">
-                      Payment Method
-                    </label>
-                    <div className="flex gap-1.5 sm:gap-2">
-                      {[
-                        { id: 'card', label: 'CARD' },
-                        { id: 'upi', label: 'UPI' },
-                        { id: 'insurance', label: 'INSURANCE' },
-                      ].map((m) => (
-                        <button
-                          key={m.id}
-                          type="button"
-                          onClick={() => setPaymentMethod(m.id)}
-                          className="flex-1 py-2 text-[10px] font-mono font-bold rounded-lg uppercase tracking-wide transition-all cursor-pointer border"
-                          style={
-                            paymentMethod === m.id
-                              ? { background: PRIMARY, color: 'white', borderColor: PRIMARY }
-                              : { background: 'white', color: '#64748b', borderColor: '#e2e8f0' }
-                          }
-                        >
-                          {m.label}
-                        </button>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500 text-xs">Service</span>
+                    <span className="font-bold text-slate-900 text-xs truncate max-w-[200px] text-right">{selectedInvoice.service}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500 text-xs">Doctor</span>
+                    <span className="font-bold text-slate-900 text-xs truncate max-w-[200px] text-right">{selectedInvoice.doctor}</span>
+                  </div>
+                  {selectedInvoice.items && selectedInvoice.items.length > 0 && (
+                    <div className="my-2 pt-2 border-t border-slate-200 space-y-1 text-xs">
+                      {selectedInvoice.items.map((item, idx) => (
+                        <div key={idx} className="flex justify-between text-slate-600">
+                          <span className="truncate">{item.description}</span>
+                          <span className="font-mono font-semibold shrink-0">₹{item.cost.toFixed(2)}</span>
+                        </div>
                       ))}
                     </div>
+                  )}
+                  <div className="flex justify-between pt-2 border-t border-slate-200">
+                    <span className="font-bold text-slate-700 text-xs sm:text-sm">Amount Due</span>
+                    <span className="text-lg sm:text-xl font-black text-slate-900">₹{selectedInvoice.amount.toFixed(2)}</span>
                   </div>
+                </div>
 
-                  <form onSubmit={handleProcessPayment} className="space-y-4">
-                    {/* BUG_051: Full Card Form with validation */}
-                    {paymentMethod === 'card' && (
-                      <div className="space-y-3">
-                        <div>
-                          <label className="block text-[10px] sm:text-[10.5px] font-mono font-bold uppercase tracking-[0.15em] text-slate-700 mb-1.5">
-                            Cardholder Name <span className="text-rose-500">*</span>
-                          </label>
-                          <input
-                            type="text"
-                            value={cardholderName}
-                            onChange={(e) => {
-                              setCardholderName(e.target.value);
-                              setTouched((t) => ({ ...t, cardholderName: true }));
-                            }}
-                            onBlur={() => setTouched((t) => ({ ...t, cardholderName: true }))}
-                            className="w-full px-3.5 py-2 sm:py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-teal-600"
-                            placeholder="Name as printed on card"
-                          />
-                          {cardholderNameError && (
-                            <p className="text-[11px] text-rose-500 mt-1 font-semibold">{cardholderNameError}</p>
-                          )}
-                        </div>
+                {/* Payment Method */}
+                <div>
+                  <label className="block text-[10px] sm:text-[10.5px] font-mono font-bold uppercase tracking-[0.15em] text-slate-700 mb-2">
+                    Payment Method
+                  </label>
+                  <div className="flex gap-1.5 sm:gap-2">
+                    {[
+                      { id: 'card', label: 'CARD' },
+                      { id: 'upi', label: 'UPI' },
+                      { id: 'insurance', label: 'INSURANCE' },
+                    ].map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setPaymentMethod(m.id)}
+                        className="flex-1 py-2 text-[10px] font-mono font-bold rounded-lg uppercase tracking-wide transition-all cursor-pointer border"
+                        style={
+                          paymentMethod === m.id
+                            ? { background: PRIMARY, color: 'white', borderColor: PRIMARY }
+                            : { background: 'white', color: '#64748b', borderColor: '#e2e8f0' }
+                        }
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
-                        <div>
-                          <label className="block text-[10px] sm:text-[10.5px] font-mono font-bold uppercase tracking-[0.15em] text-slate-700 mb-1.5">
-                            Card Number <span className="text-rose-500">*</span>
-                          </label>
-                          <input
-                            type="text"
-                            value={cardNumber}
-                            onChange={handleCardNumberChange}
-                            onBlur={() => setTouched((t) => ({ ...t, cardNumber: true }))}
-                            maxLength={19}
-                            className="w-full px-3.5 py-2 sm:py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 text-xs sm:text-sm font-mono focus:outline-none focus:ring-1 focus:ring-teal-600"
-                            placeholder="1234 5678 9012 3456"
-                          />
-                          {cardNumberError && (
-                            <p className="text-[11px] text-rose-500 mt-1 font-semibold">{cardNumberError}</p>
-                          )}
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-3">
-                          <div>
-                            <label className="block text-[10px] sm:text-[10.5px] font-mono font-bold uppercase tracking-[0.15em] text-slate-700 mb-1.5">
-                              Expiry Date <span className="text-rose-500">*</span>
-                            </label>
-                            <input
-                              type="text"
-                              value={expiryDate}
-                              onChange={handleExpiryChange}
-                              onBlur={() => setTouched((t) => ({ ...t, expiryDate: true }))}
-                              maxLength={5}
-                              className="w-full px-3.5 py-2 sm:py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 text-xs sm:text-sm font-mono focus:outline-none focus:ring-1 focus:ring-teal-600"
-                              placeholder="MM/YY"
-                            />
-                            {expiryDateError && (
-                              <p className="text-[11px] text-rose-500 mt-1 font-semibold">{expiryDateError}</p>
-                            )}
-                          </div>
-
-                          <div>
-                            <label className="block text-[10px] sm:text-[10.5px] font-mono font-bold uppercase tracking-[0.15em] text-slate-700 mb-1.5">
-                              CVV / CVC <span className="text-rose-500">*</span>
-                            </label>
-                            <input
-                              type="password"
-                              value={cvv}
-                              onChange={handleCvvChange}
-                              onBlur={() => setTouched((t) => ({ ...t, cvv: true }))}
-                              maxLength={4}
-                              className="w-full px-3.5 py-2 sm:py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 text-xs sm:text-sm font-mono focus:outline-none focus:ring-1 focus:ring-teal-600"
-                              placeholder="•••"
-                            />
-                            {cvvError && (
-                              <p className="text-[11px] text-rose-500 mt-1 font-semibold">{cvvError}</p>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* BUG_051: UPI form with validation */}
-                    {paymentMethod === 'upi' && (
+                <form onSubmit={handleProcessPayment} className="space-y-4">
+                  {/* BUG_051: Full Card Form with validation */}
+                  {paymentMethod === 'card' && (
+                    <div className="space-y-3">
                       <div>
                         <label className="block text-[10px] sm:text-[10.5px] font-mono font-bold uppercase tracking-[0.15em] text-slate-700 mb-1.5">
-                          UPI ID <span className="text-rose-500">*</span>
+                          Cardholder Name <span className="text-rose-500">*</span>
                         </label>
                         <input
                           type="text"
-                          value={upiId}
+                          value={cardholderName}
                           onChange={(e) => {
-                            setUpiId(e.target.value);
-                            setTouched((t) => ({ ...t, upiId: true }));
+                            setCardholderName(e.target.value);
+                            setTouched((t) => ({ ...t, cardholderName: true }));
                           }}
-                          onBlur={() => setTouched((t) => ({ ...t, upiId: true }))}
-                          className="w-full px-3.5 py-2 sm:py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 text-xs sm:text-sm font-mono focus:outline-none focus:ring-1 focus:ring-teal-600"
-                          placeholder="username@okhdfcbank"
+                          onBlur={() => setTouched((t) => ({ ...t, cardholderName: true }))}
+                          className="w-full px-3.5 py-2 sm:py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-teal-600"
+                          placeholder="Name as printed on card"
                         />
-                        {upiError && (
-                          <p className="text-[11px] text-rose-500 mt-1 font-semibold">{upiError}</p>
+                        {cardholderNameError && (
+                          <p className="text-[11px] text-rose-500 mt-1 font-semibold">{cardholderNameError}</p>
                         )}
                       </div>
-                    )}
 
-                    {paymentMethod === 'insurance' && (
-                      <div className="p-3 sm:p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-700">
-                        <p className="font-bold">Aethel Global Health Insurance</p>
-                        <p className="text-xs text-slate-500 mt-0.5">Policy: AGH-992014-X • Coverage: 80% OPD</p>
+                      <div>
+                        <label className="block text-[10px] sm:text-[10.5px] font-mono font-bold uppercase tracking-[0.15em] text-slate-700 mb-1.5">
+                          Card Number <span className="text-rose-500">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={cardNumber}
+                          onChange={handleCardNumberChange}
+                          onBlur={() => setTouched((t) => ({ ...t, cardNumber: true }))}
+                          maxLength={19}
+                          className="w-full px-3.5 py-2 sm:py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 text-xs sm:text-sm font-mono focus:outline-none focus:ring-1 focus:ring-teal-600"
+                          placeholder="1234 5678 9012 3456"
+                        />
+                        {cardNumberError && (
+                          <p className="text-[11px] text-rose-500 mt-1 font-semibold">{cardNumberError}</p>
+                        )}
                       </div>
-                    )}
 
-                    <button
-                      type="submit"
-                      disabled={isProcessing || !isFormValid}
-                      className="w-full text-white font-mono font-bold py-3 sm:py-3.5 px-6 rounded-full text-[10px] sm:text-[10.5px] uppercase tracking-[0.12em] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-                      style={{ background: isFormValid ? PRIMARY : '#94A3B8' }}
-                      onMouseEnter={e => { if (!isProcessing && isFormValid) e.currentTarget.style.background = PRIMARY_DARK; }}
-                      onMouseLeave={e => { if (isFormValid) e.currentTarget.style.background = PRIMARY; }}
-                    >
-                      {isProcessing ? (
-                        <><span className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent" /> PROCESSING...</>
-                      ) : (
-                        <>PAY ₹{selectedInvoice.amount.toFixed(2)} NOW <CreditCard className="w-4 h-4" /></>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[10px] sm:text-[10.5px] font-mono font-bold uppercase tracking-[0.15em] text-slate-700 mb-1.5">
+                            Expiry Date <span className="text-rose-500">*</span>
+                          </label>
+                          <input
+                            type="text"
+                            value={expiryDate}
+                            onChange={handleExpiryChange}
+                            onBlur={() => setTouched((t) => ({ ...t, expiryDate: true }))}
+                            maxLength={5}
+                            className="w-full px-3.5 py-2 sm:py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 text-xs sm:text-sm font-mono focus:outline-none focus:ring-1 focus:ring-teal-600"
+                            placeholder="MM/YY"
+                          />
+                          {expiryDateError && (
+                            <p className="text-[11px] text-rose-500 mt-1 font-semibold">{expiryDateError}</p>
+                          )}
+                        </div>
+
+                        <div>
+                          <label className="block text-[10px] sm:text-[10.5px] font-mono font-bold uppercase tracking-[0.15em] text-slate-700 mb-1.5">
+                            CVV / CVC <span className="text-rose-500">*</span>
+                          </label>
+                          <input
+                            type="password"
+                            value={cvv}
+                            onChange={handleCvvChange}
+                            onBlur={() => setTouched((t) => ({ ...t, cvv: true }))}
+                            maxLength={4}
+                            className="w-full px-3.5 py-2 sm:py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 text-xs sm:text-sm font-mono focus:outline-none focus:ring-1 focus:ring-teal-600"
+                            placeholder="•••"
+                          />
+                          {cvvError && (
+                            <p className="text-[11px] text-rose-500 mt-1 font-semibold">{cvvError}</p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* BUG_051: UPI form with validation */}
+                  {paymentMethod === 'upi' && (
+                    <div>
+                      <label className="block text-[10px] sm:text-[10.5px] font-mono font-bold uppercase tracking-[0.15em] text-slate-700 mb-1.5">
+                        UPI ID <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={upiId}
+                        onChange={(e) => {
+                          setUpiId(e.target.value);
+                          setTouched((t) => ({ ...t, upiId: true }));
+                        }}
+                        onBlur={() => setTouched((t) => ({ ...t, upiId: true }))}
+                        className="w-full px-3.5 py-2 sm:py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 text-xs sm:text-sm font-mono focus:outline-none focus:ring-1 focus:ring-teal-600"
+                        placeholder="username@okhdfcbank"
+                      />
+                      {upiError && (
+                        <p className="text-[11px] text-rose-500 mt-1 font-semibold">{upiError}</p>
                       )}
-                    </button>
-                  </form>
-                </>
-              ) : (
-                <div className="text-center space-y-4 py-4">
-                  <div
-                    className="w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center mx-auto"
-                    style={{ background: `${PRIMARY}15` }}
-                  >
-                    <CheckCircle2 className="w-8 h-8 sm:w-10 sm:h-10" style={{ color: PRIMARY }} />
-                  </div>
-                  <div>
-                    <h3 className="text-xl sm:text-2xl font-extrabold uppercase tracking-tight" style={{ color: '#0F172A' }}>
-                      PAYMENT SUCCESSFUL
-                    </h3>
-                    <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                      ₹{selectedInvoice.amount.toFixed(2)} paid for {selectedInvoice.service}
-                    </p>
-                  </div>
+                    </div>
+                  )}
+
+                  {paymentMethod === 'insurance' && (
+                    <div className="p-3 sm:p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-700">
+                      <p className="font-bold">Aethel Global Health Insurance</p>
+                      <p className="text-xs text-slate-500 mt-0.5">Policy: AGH-992014-X • Coverage: 80% OPD</p>
+                    </div>
+                  )}
+
                   <button
-                    onClick={handleCloseModal}
-                    className="w-full sm:w-auto text-white font-mono font-bold py-2.5 sm:py-3 px-6 rounded-full text-[10.5px] uppercase tracking-[0.12em] cursor-pointer"
-                    style={{ background: PRIMARY }}
-                    onMouseEnter={e => e.currentTarget.style.background = PRIMARY_DARK}
-                    onMouseLeave={e => e.currentTarget.style.background = PRIMARY}
+                    type="submit"
+                    disabled={isProcessing || !isFormValid}
+                    className="w-full text-white font-mono font-bold py-3 sm:py-3.5 px-6 rounded-full text-[10px] sm:text-[10.5px] uppercase tracking-[0.12em] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                    style={{ background: isFormValid ? PRIMARY : '#94A3B8' }}
+                    onMouseEnter={e => { if (!isProcessing && isFormValid) e.currentTarget.style.background = PRIMARY_DARK; }}
+                    onMouseLeave={e => { if (isFormValid) e.currentTarget.style.background = PRIMARY; }}
                   >
-                    DONE
+                    {isProcessing ? (
+                      <><span className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent" /> PROCESSING...</>
+                    ) : (
+                      <>PAY ₹{selectedInvoice.amount.toFixed(2)} NOW <CreditCard className="w-4 h-4" /></>
+                    )}
                   </button>
+                </form>
+              </>
+            ) : (
+              <div className="text-center space-y-4 py-4">
+                <div
+                  className="w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center mx-auto"
+                  style={{ background: `${PRIMARY}15` }}
+                >
+                  <CheckCircle2 className="w-8 h-8 sm:w-10 sm:h-10" style={{ color: PRIMARY }} />
                 </div>
-              )}
-            </div>
+                <div>
+                  <h3 className="text-xl sm:text-2xl font-extrabold uppercase tracking-tight" style={{ color: '#0F172A' }}>
+                    PAYMENT SUCCESSFUL
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                    ₹{selectedInvoice.amount.toFixed(2)} paid for {selectedInvoice.service}
+                  </p>
+                </div>
+                <button
+                  onClick={handleCloseModal}
+                  className="w-full sm:w-auto text-white font-mono font-bold py-2.5 sm:py-3 px-6 rounded-full text-[10.5px] uppercase tracking-[0.12em] cursor-pointer"
+                  style={{ background: PRIMARY }}
+                  onMouseEnter={e => e.currentTarget.style.background = PRIMARY_DARK}
+                  onMouseLeave={e => e.currentTarget.style.background = PRIMARY}
+                >
+                  DONE
+                </button>
+              </div>
+            )}
           </div>
-        </ModalPortal>
-      )}
+        </div>
+      </ModalPortal>
+    )}
     </div>
   );
 };

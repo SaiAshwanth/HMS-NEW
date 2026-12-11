@@ -61,7 +61,7 @@ export const AppointmentDetailsModal = ({ appointment, onClose, onReschedule }) 
                 <StatusBadge status={appointment.status} />
               </div>
               <p className="text-xs text-gray-500 font-medium">
-                {appointment.uhid || '—'} • {appointment.age ? `${appointment.age} yrs` : '—'} • {appointment.gender || '—'} • Blood Group: <span className="font-bold text-rose-600">{appointment.bloodGroup || '—'}</span>
+                {appointment.uhid} • {appointment.age} yrs • {appointment.gender} • Blood Group: <span className="font-bold text-rose-600">{appointment.bloodGroup}</span>
               </p>
             </div>
           </div>

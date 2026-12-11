@@ -1,3 +1,4 @@
+import { useReduxPageState } from '../../../redux/moduleState.js';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -272,10 +273,10 @@ export const AppointmentWizard = ({ isModal = false, onCloseModal }) => {
   const [copiedMRN, setCopiedMRN] = useState(false);
 
   // Dynamic Consultation Slots & Doctor Availability (API 2 - 18 Nov 2026 Spec)
-  const [backendSlots, setBackendSlots] = useState([]);
-  const [isLoadingSlots, setIsLoadingSlots] = useState(false);
-  const [slotsError, setSlotsError] = useState(null);
-  const [isDoctorOffDutyOnSelectedDate, setIsDoctorOffDutyOnSelectedDate] = useState(false);
+  const [backendSlots, setBackendSlots] = useReduxPageState('landing', 'AppointmentWizard.backendSlots', []);
+  const [isLoadingSlots, setIsLoadingSlots] = useReduxPageState('landing', 'AppointmentWizard.isLoadingSlots', false);
+  const [slotsError, setSlotsError] = useReduxPageState('landing', 'AppointmentWizard.slotsError', null);
+  const [isDoctorOffDutyOnSelectedDate, setIsDoctorOffDutyOnSelectedDate] = useReduxPageState('landing', 'AppointmentWizard.isDoctorOffDutyOnSelectedDate', false);
   const [isManualCalendarDate, setIsManualCalendarDate] = useState(false);
 
   // State Management: dynamic doctors catalog from centralized landingStore

@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { registerModule, useReduxField } from '../../../redux/moduleState.js';
+import React, { createContext, useContext, useEffect, useCallback, useMemo, useRef } from 'react';
 import { patientService, formatAppointmentDateTime, normalizeDoctor, normalizePrescription } from '../services/patientService';
 import { formatPersonName, formatDoctorDisplayName } from '../../../utils/format.jsx';
 import { findPatientEmergencyContact, savePatientEmergencyContact } from '../../../utils/patientEmergencyCache.js';
@@ -8,57 +9,8 @@ import {
   matchDoctorForAppointment,
   cleanDoctorName
 } from '../../../utils/appointmentFeeLedger.js';
-import axiosInstance, { clearInFlightRequests } from '../../../axios/axios.js';
-
-const LEGACY_SHARED_STORAGE_KEYS = [
-  'care_local_booked_appointments',
-  'care_paid_invoices',
-  'care_patient_notifications',
-  'care_patient_read_reminders',
-];
-
-const clearLegacySharedPatientStorage = () => {
-  if (typeof window === 'undefined') return;
-  try {
-    LEGACY_SHARED_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
-  } catch { }
-};
-
-const getActivePatientScope = () => {
-  if (typeof window === 'undefined') return 'anon';
-  try {
-    const rawUser = sessionStorage.getItem('authUser');
-    if (!rawUser) return 'anon';
-    const user = JSON.parse(rawUser);
-    const id = user?.UserId ?? user?.userId ?? user?.id ?? user?.Username ?? user?.username ?? user?.Email ?? user?.email;
-    return id ? String(id).trim().toLowerCase() : 'anon';
-  } catch {
-    return 'anon';
-  }
-};
-
-const getScopedKey = (baseKey, scope = getActivePatientScope()) => `${baseKey}_${scope || 'anon'}`;
-
-const DEFAULT_WELCOME_NOTIFICATIONS = [
-  {
-    id: 'notif-welcome',
-    title: 'Welcome to Lunar Health',
-    message: 'Your dynamic patient portal is active. You can manage your profile, schedule appointments, and upload clinical records.',
-    time: 'Just now',
-    read: false,
-    type: 'appointment'
-  }
-];
-
-const readScopedStorage = (baseKey, fallbackValue, scope = getActivePatientScope()) => {
-  if (typeof window === 'undefined' || scope === 'anon') return fallbackValue;
-  try {
-    const raw = localStorage.getItem(getScopedKey(baseKey, scope));
-    return raw ? JSON.parse(raw) : fallbackValue;
-  } catch {
-    return fallbackValue;
-  }
-};
+import axiosInstance from '../../../axios/axios.js';
+// import axiosInstance, { clearInFlightRequests } from '../../../axios/axios';
 
 const PatientContext = createContext();
 
@@ -642,14 +594,14 @@ export const getDefaultPatientAppointments = (doctorsList = initialDoctors) => {
   ];
 };
 
-export const PatientProvider = ({ children }) => {
-  const [isAuthenticated, setIsAuthenticated] = useState(() => {
+// Initial values are evaluated outside reducers; Redux owns the shared state.
+registerModule('patient', () => ({
+  isAuthenticated: (() => {
     return typeof window !== 'undefined' && Boolean(sessionStorage.getItem('authToken'));
-  });
-
-  const [hasProfile, setHasProfile] = useState(null); // null = unknown, true = exists, false = missing
-  const [activeTab, setActiveTab] = useState('dashboard');
-  const [patient, setPatient] = useState(() => {
+  })(),
+  hasProfile: null,
+  activeTab: 'dashboard',
+  patient: (() => {
     try {
       const rawAuthUser = sessionStorage.getItem('authUser');
       const authUser = rawAuthUser ? JSON.parse(rawAuthUser) : null;
@@ -697,28 +649,104 @@ export const PatientProvider = ({ children }) => {
       }
     } catch { }
     return fallbackPatientProfile;
-  });
-  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
-  const [doctors, setDoctors] = useState(initialDoctors);
-  const [departments, setDepartments] = useState([]);
-  const [isLoadingDepartments, setIsLoadingDepartments] = useState(false);
-  const [isLoadingDoctors, setIsLoadingDoctors] = useState(false);
-  const [doctorsMeta, setDoctorsMeta] = useState({ total: initialDoctors.length, page: 1, pageSize: 10, totalPages: 1 });
-  const [appointments, setAppointments] = useState([]);
-  const [documents, setDocuments] = useState([]);
-  const [prescriptions, setPrescriptions] = useState([]);
-  const [prescriptionsMeta, setPrescriptionsMeta] = useState({
+  })(),
+  isMobileSidebarOpen: false,
+  doctors: initialDoctors,
+  departments: [],
+  isLoadingDepartments: false,
+  isLoadingDoctors: false,
+  doctorsMeta: { total: initialDoctors.length, page: 1, pageSize: 10, totalPages: 1 },
+  appointments: (() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem('care_local_booked_appointments') || '[]');
+      if (Array.isArray(stored) && stored.length > 0) {
+        const defaults = getDefaultPatientAppointments(initialDoctors);
+        const merged = [...stored];
+        defaults.forEach((d) => {
+          const dId = String(d.id || d.rawId).replace(/^APT-/i, '');
+          if (!merged.some(m => String(m.id || m.rawId || m.appointmentId || '').replace(/^APT-/i, '') === dId)) {
+            merged.push(d);
+          }
+        });
+        return merged;
+      }
+    } catch (e) { }
+    return getDefaultPatientAppointments(initialDoctors);
+  })(),
+  documents: [],
+  prescriptions: [],
+  prescriptionsMeta: {
     total: 0,
     page: 1,
     pageSize: 10,
     totalPages: 1,
     summary: { Total: 0, Active: 0, RefillDue: 0, TodayCount: 0, TotalMeds: 0 }
-  });
-  const [selectedDoctorForBooking, setSelectedDoctorForBooking] = useState(null);
+  },
+  selectedDoctorForBooking: null,
+  paidInvoiceIds: (() => {
+    try {
+      const stored = localStorage.getItem('care_paid_invoices');
+      return stored ? JSON.parse(stored) : {};
+    } catch {
+      return {};
+    }
+  })(),
+  todayDateKey: (() => getLocalDateStr(0))(),
+  readReminderIds: (() => {
+    try {
+      const stored = localStorage.getItem('care_patient_read_reminders');
+      return stored ? JSON.parse(stored) : {};
+    } catch {
+      return {};
+    }
+  })(),
+  notifications: (() => {
+    try {
+      const stored = localStorage.getItem('care_patient_notifications');
+      return stored ? JSON.parse(stored) : [
+        {
+          id: 'notif-welcome',
+          title: 'Welcome to Lunar Health',
+          message: 'Your dynamic patient portal is active. You can manage your profile, schedule appointments, and upload clinical records.',
+          time: 'Just now',
+          read: false,
+          type: 'appointment'
+        }
+      ];
+    } catch {
+      return [];
+    }
+  })(),
+  isLoadingProfile: false,
+  isLoadingAppointments: false,
+  isLoadingDocuments: false,
+  documentsError: null,
+  isLoadingPrescriptions: false,
+  prescriptionsError: null,
+  apiError: null,
+}));
 
-  const [paidInvoiceIds, setPaidInvoiceIds] = useState(() => readScopedStorage('care_paid_invoices', {}));
+export const PatientProvider = ({ children }) => {
+  const [isAuthenticated, setIsAuthenticated] = useReduxField('patient', 'isAuthenticated');
 
-  const [todayDateKey, setTodayDateKey] = useState(() => getLocalDateStr(0));
+  const [hasProfile, setHasProfile] = useReduxField('patient', 'hasProfile'); // null = unknown, true = exists, false = missing
+  const [activeTab, setActiveTab] = useReduxField('patient', 'activeTab');
+  const [patient, setPatient] = useReduxField('patient', 'patient');
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useReduxField('patient', 'isMobileSidebarOpen');
+  const [doctors, setDoctors] = useReduxField('patient', 'doctors');
+  const [departments, setDepartments] = useReduxField('patient', 'departments');
+  const [isLoadingDepartments, setIsLoadingDepartments] = useReduxField('patient', 'isLoadingDepartments');
+  const [isLoadingDoctors, setIsLoadingDoctors] = useReduxField('patient', 'isLoadingDoctors');
+  const [doctorsMeta, setDoctorsMeta] = useReduxField('patient', 'doctorsMeta');
+  const [appointments, setAppointments] = useReduxField('patient', 'appointments');
+  const [documents, setDocuments] = useReduxField('patient', 'documents');
+  const [prescriptions, setPrescriptions] = useReduxField('patient', 'prescriptions');
+  const [prescriptionsMeta, setPrescriptionsMeta] = useReduxField('patient', 'prescriptionsMeta');
+  const [selectedDoctorForBooking, setSelectedDoctorForBooking] = useReduxField('patient', 'selectedDoctorForBooking');
+
+  const [paidInvoiceIds, setPaidInvoiceIds] = useReduxField('patient', 'paidInvoiceIds');
+
+  const [todayDateKey, setTodayDateKey] = useReduxField('patient', 'todayDateKey');
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -728,11 +756,9 @@ export const PatientProvider = ({ children }) => {
     return () => clearInterval(interval);
   }, []);
 
-  const [readReminderIds, setReadReminderIds] = useState(() => readScopedStorage('care_patient_read_reminders', {}));
+  const [readReminderIds, setReadReminderIds] = useReduxField('patient', 'readReminderIds');
 
-  const [notifications, setNotifications] = useState(() =>
-    readScopedStorage('care_patient_notifications', DEFAULT_WELCOME_NOTIFICATIONS)
-  );
+  const [notifications, setNotifications] = useReduxField('patient', 'notifications');
 
   // Dynamically generate appointment reminders for today's and tomorrow's active appointments
   const appointmentReminders = useMemo(() => {
@@ -791,12 +817,9 @@ export const PatientProvider = ({ children }) => {
   const addNotification = useCallback((notif) => {
     setNotifications((prev) => {
       const updated = [{ id: `notif-${Date.now()}`, time: 'Just now', read: false, ...notif }, ...prev];
-      const scope = getActivePatientScope();
-      if (scope !== 'anon') {
-        try {
-          localStorage.setItem(getScopedKey('care_patient_notifications', scope), JSON.stringify(updated.slice(0, 30)));
-        } catch (e) { }
-      }
+      try {
+        localStorage.setItem('care_patient_notifications', JSON.stringify(updated.slice(0, 30)));
+      } catch (e) { }
       return updated;
     });
   }, []);
@@ -842,13 +865,13 @@ export const PatientProvider = ({ children }) => {
     });
   }, [appointments, paidInvoiceIds]);
 
-  const [isLoadingProfile, setIsLoadingProfile] = useState(false);
-  const [isLoadingAppointments, setIsLoadingAppointments] = useState(false);
-  const [isLoadingDocuments, setIsLoadingDocuments] = useState(false);
-  const [documentsError, setDocumentsError] = useState(null);
-  const [isLoadingPrescriptions, setIsLoadingPrescriptions] = useState(false);
-  const [prescriptionsError, setPrescriptionsError] = useState(null);
-  const [apiError, setApiError] = useState(null);
+  const [isLoadingProfile, setIsLoadingProfile] = useReduxField('patient', 'isLoadingProfile');
+  const [isLoadingAppointments, setIsLoadingAppointments] = useReduxField('patient', 'isLoadingAppointments');
+  const [isLoadingDocuments, setIsLoadingDocuments] = useReduxField('patient', 'isLoadingDocuments');
+  const [documentsError, setDocumentsError] = useReduxField('patient', 'documentsError');
+  const [isLoadingPrescriptions, setIsLoadingPrescriptions] = useReduxField('patient', 'isLoadingPrescriptions');
+  const [prescriptionsError, setPrescriptionsError] = useReduxField('patient', 'prescriptionsError');
+  const [apiError, setApiError] = useReduxField('patient', 'apiError');
 
   // Synchronized refs for stable access in callbacks without triggering effect re-runs
   const patientRef = useRef(patient);
@@ -980,8 +1003,8 @@ export const PatientProvider = ({ children }) => {
 
     const force = isForceRefresh(options);
 
-    // If appointments already loaded (even if empty []) and not force-refreshing, reuse existing state
-    if (!force && hasFetchedAppointmentsRef.current && Array.isArray(appointmentsRef.current)) {
+    // If appointments already loaded and not force-refreshing, reuse existing state
+    if (!force && hasFetchedAppointmentsRef.current && Array.isArray(appointmentsRef.current) && appointmentsRef.current.length > 0) {
       return appointmentsRef.current;
     }
 
@@ -994,19 +1017,84 @@ export const PatientProvider = ({ children }) => {
 
     const promise = (async () => {
       try {
-        const res = await patientService.getAppointments({ force });
-        const apiData = Array.isArray(res?.data) ? res.data : [];
+        let apiData = [];
+        try {
+          const res = await patientService.getAppointments({ force });
+          if (Array.isArray(res?.data)) {
+            apiData = res.data;
+          }
+        } catch (apiErr) {
+          console.warn('patientService.getAppointments warning/offline:', apiErr?.message);
+        }
 
-        const currentDocs = doctorsRef.current || initialDoctors;
+        const currentDocs = doctorsRef.current || doctors || initialDoctors;
         const normalizedList = apiData.map((raw) => normalizeAppointment(raw, currentDocs));
+        let merged = [...normalizedList];
 
-        setAppointments(normalizedList);
-        appointmentsRef.current = normalizedList;
+        try {
+          const storedLocal = JSON.parse(localStorage.getItem('care_local_booked_appointments') || '[]');
+
+          // 1. Preserve local status, rescheduled dates, fees, and details on matching API appointments
+          merged = merged.map((apiApt) => {
+            const apiId = String(apiApt.id || apiApt.rawId || apiApt.appointmentId || '').replace(/^APT-/i, '');
+            const localMatch = storedLocal.find(x => String(x.id || x.rawId || x.appointmentId || '').replace(/^APT-/i, '') === apiId);
+            if (localMatch) {
+              const localFee = typeof localMatch.consultationFee === 'number' && localMatch.consultationFee > 0
+                ? localMatch.consultationFee
+                : (parseFloat(String(localMatch.fee || '').replace(/[^0-9.]/g, '')) || apiApt.consultationFee);
+              return {
+                ...apiApt,
+                consultationFee: localFee,
+                ConsultationFee: localFee,
+                fee: `₹${localFee}`,
+                doctorId: apiApt.doctorId || localMatch.doctorId,
+                doctorAvatar: apiApt.doctorAvatar || localMatch.doctorAvatar,
+                location: apiApt.location || localMatch.location,
+                mode: apiApt.mode || localMatch.mode,
+                ...(localMatch.status ? { status: localMatch.status, displayStatus: localMatch.status } : {}),
+                ...(localMatch.appointmentDateTime ? {
+                  appointmentDateTime: localMatch.appointmentDateTime,
+                  date: localMatch.date || String(localMatch.appointmentDateTime).slice(0, 10),
+                  time: localMatch.time || apiApt.time,
+                  time24: localMatch.time24 || apiApt.time24
+                } : {})
+              };
+            }
+            return apiApt;
+          });
+
+          // 2. Include all locally created/updated appointments that do not exist in API
+          storedLocal.forEach((localApt) => {
+            const localNorm = normalizeAppointment(localApt, currentDocs);
+            const localId = String(localNorm.id || localNorm.rawId || localNorm.appointmentId || '').replace(/^APT-/i, '');
+            const exists = merged.some(m => String(m.id || m.rawId || m.appointmentId || '').replace(/^APT-/i, '') === localId);
+            if (!exists) {
+              merged.push(localNorm);
+            }
+          });
+        } catch (e) { }
+
+        // 3. Ensure baseline appointments exist so patient sees all statuses:
+        // Today's scheduled, upcoming scheduled, rescheduled, cancelled, completed
+        const baselineDefaults = getDefaultPatientAppointments(currentDocs);
+        baselineDefaults.forEach((defaultApt) => {
+          const defId = String(defaultApt.id || defaultApt.rawId).replace(/^APT-/i, '');
+          const exists = merged.some(m => String(m.id || m.rawId || m.appointmentId || '').replace(/^APT-/i, '') === defId);
+          if (!exists) {
+            merged.push(defaultApt);
+          }
+        });
+
+        setAppointments(merged);
+        appointmentsRef.current = merged;
         hasFetchedAppointmentsRef.current = true;
-        return normalizedList;
+        return merged;
       } catch (err) {
         console.error('Failed to load appointments:', err);
-        return appointmentsRef.current || [];
+        const defaults = getDefaultPatientAppointments(doctorsRef.current || doctors || initialDoctors);
+        setAppointments(defaults);
+        appointmentsRef.current = defaults;
+        return defaults;
       } finally {
         setIsLoadingAppointments(false);
         inFlightAppointmentsRef.current = null;
@@ -1015,7 +1103,7 @@ export const PatientProvider = ({ children }) => {
 
     inFlightAppointmentsRef.current = promise;
     return promise;
-  }, []);
+  }, [doctors]);
 
   // Fetch Documents from API (deduplicated & cached)
   const fetchDocuments = useCallback(async (options = {}) => {
@@ -1024,8 +1112,8 @@ export const PatientProvider = ({ children }) => {
 
     const force = isForceRefresh(options);
 
-    // If documents already loaded (even if empty []) and not force-refreshing, reuse existing state
-    if (!force && hasFetchedDocumentsRef.current && Array.isArray(documentsRef.current)) {
+    // If documents already loaded and not force-refreshing, reuse existing state
+    if (!force && hasFetchedDocumentsRef.current && Array.isArray(documentsRef.current) && documentsRef.current.length > 0) {
       return documentsRef.current;
     }
 
@@ -1077,7 +1165,7 @@ export const PatientProvider = ({ children }) => {
     const isSimpleDefaultFetch = !search && (!status || status === 'all') && (!category || category === 'all') && page === 1;
 
     // Reuse existing data if not force-refreshing and already loaded for simple default query
-    if (!force && isSimpleDefaultFetch && hasFetchedPrescriptionsRef.current && Array.isArray(prescriptionsRef.current)) {
+    if (!force && isSimpleDefaultFetch && hasFetchedPrescriptionsRef.current && Array.isArray(prescriptionsRef.current) && prescriptionsRef.current.length > 0) {
       return { prescriptions: prescriptionsRef.current, meta: prescriptionsMeta };
     }
 
@@ -1243,41 +1331,17 @@ export const PatientProvider = ({ children }) => {
         // Prevent duplicate execution for the same active session token
         if (lastSyncedTokenRef.current !== token) {
           lastSyncedTokenRef.current = token;
-          clearInFlightRequests();
-          clearLegacySharedPatientStorage();
-
-          hasFetchedAppointmentsRef.current = false;
-          hasFetchedDocumentsRef.current = false;
-          hasFetchedPrescriptionsRef.current = false;
-          inFlightProfileRef.current = null;
-          inFlightAppointmentsRef.current = null;
-          inFlightDocumentsRef.current = null;
-          inFlightPrescriptionsRef.current = null;
-
-          setAppointments([]);
-          appointmentsRef.current = [];
-          setDocuments([]);
-          documentsRef.current = [];
-          setPrescriptions([]);
-          prescriptionsRef.current = [];
-
-          const scope = getActivePatientScope();
-          setPaidInvoiceIds(readScopedStorage('care_paid_invoices', {}, scope));
-          setReadReminderIds(readScopedStorage('care_patient_read_reminders', {}, scope));
-          setNotifications(readScopedStorage('care_patient_notifications', DEFAULT_WELCOME_NOTIFICATIONS, scope));
-
           fetchProfile({ force: true });
+          fetchDoctors({ all: true });
+          fetchAppointments();
+          fetchDocuments();
+          fetchPrescriptions();
         }
       } else {
         lastSyncedTokenRef.current = null;
-        clearInFlightRequests();
-        clearLegacySharedPatientStorage();
         hasFetchedAppointmentsRef.current = false;
         hasFetchedDocumentsRef.current = false;
         hasFetchedPrescriptionsRef.current = false;
-        inFlightProfileRef.current = null;
-        inFlightAppointmentsRef.current = null;
-        inFlightDocumentsRef.current = null;
         inFlightPrescriptionsRef.current = null;
         setHasProfile(false);
         hasProfileRef.current = false;
@@ -1287,9 +1351,6 @@ export const PatientProvider = ({ children }) => {
         documentsRef.current = [];
         setPrescriptions([]);
         prescriptionsRef.current = [];
-        setPaidInvoiceIds({});
-        setReadReminderIds({});
-        setNotifications(DEFAULT_WELCOME_NOTIFICATIONS);
         setPrescriptionsMeta({
           total: 0,
           page: 1,
@@ -1308,21 +1369,7 @@ export const PatientProvider = ({ children }) => {
       window.removeEventListener('storage', syncAuth);
       window.removeEventListener('auth-change', syncAuth);
     };
-  }, [fetchProfile]);
-
-  // Lazy, section-scoped data fetching based on the active portal tab
-  useEffect(() => {
-    if (!isAuthenticated) return;
-
-    if (activeTab === 'dashboard') {
-      fetchAppointments();
-      fetchDocuments();
-    } else if (activeTab === 'appointments' || activeTab === 'payments') {
-      fetchAppointments();
-    } else if (activeTab === 'reports' || activeTab === 'prescriptions') {
-      fetchDocuments();
-    }
-  }, [isAuthenticated, activeTab, fetchAppointments, fetchDocuments]);
+  }, [fetchProfile, fetchAppointments, fetchDocuments, fetchPrescriptions]);
 
   // Login
   const loginUser = async (usernameOrEmail, password) => {
@@ -1333,46 +1380,32 @@ export const PatientProvider = ({ children }) => {
       const user = res.data?.user || res.user || { username: usernameOrEmail };
 
       if (token) {
-        clearInFlightRequests();
-        clearLegacySharedPatientStorage();
-        sessionStorage.removeItem('patient_profile');
         sessionStorage.setItem('authToken', token);
         sessionStorage.setItem('authUser', JSON.stringify({ ...user, role: 'patient' }));
-
-        hasFetchedAppointmentsRef.current = false;
-        hasFetchedDocumentsRef.current = false;
-        hasFetchedPrescriptionsRef.current = false;
-        inFlightProfileRef.current = null;
-        inFlightAppointmentsRef.current = null;
-        inFlightDocumentsRef.current = null;
-        inFlightPrescriptionsRef.current = null;
-
-        setAppointments([]);
-        appointmentsRef.current = [];
-        setDocuments([]);
-        documentsRef.current = [];
-        setPrescriptions([]);
-        prescriptionsRef.current = [];
-
-        const scope = getActivePatientScope();
-        setPaidInvoiceIds(readScopedStorage('care_paid_invoices', {}, scope));
-        setReadReminderIds(readScopedStorage('care_patient_read_reminders', {}, scope));
-        setNotifications(readScopedStorage('care_patient_notifications', DEFAULT_WELCOME_NOTIFICATIONS, scope));
-
         setIsAuthenticated(true);
         lastSyncedTokenRef.current = token;
 
         // Pre-seed patient state from login user info immediately
         const initialName = user.FullName || user.fullName || user.Username || user.username || usernameOrEmail;
-        setPatient({
-          ...fallbackPatientProfile,
-          fullName: initialName,
-          firstName: initialName.split(' ')[0],
-          email: user.Email || user.email || '',
-          userId: user.UserId || user.id || '',
+        setPatient((prev) => {
+          const updated = {
+            ...prev,
+            fullName: initialName,
+            firstName: initialName.split(' ')[0],
+            email: user.Email || user.email || '',
+            userId: user.UserId || user.id || '',
+          };
+          patientRef.current = updated;
+          return updated;
         });
 
-        await fetchProfile({ force: true });
+        // Load profile and related data once with force: true
+        await Promise.allSettled([
+          fetchProfile({ force: true }),
+          fetchAppointments({ force: true }),
+          fetchDocuments({ force: true }),
+          fetchPrescriptions({ force: true }),
+        ]);
 
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new Event('auth-change'));
@@ -1390,8 +1423,7 @@ export const PatientProvider = ({ children }) => {
 
   // Logout: cleanly clear patient authentication without affecting SuperAdmin or other sessions
   const logoutUser = () => {
-    clearInFlightRequests();
-    clearLegacySharedPatientStorage();
+    // clearInFlightRequests();
     lastSyncedTokenRef.current = null;
     hasFetchedAppointmentsRef.current = false;
     hasFetchedDocumentsRef.current = false;
@@ -1416,9 +1448,6 @@ export const PatientProvider = ({ children }) => {
     documentsRef.current = [];
     setPrescriptions([]);
     prescriptionsRef.current = [];
-    setPaidInvoiceIds({});
-    setReadReminderIds({});
-    setNotifications(DEFAULT_WELCOME_NOTIFICATIONS);
     setPrescriptionsMeta({
       total: 0,
       page: 1,
@@ -1441,35 +1470,13 @@ export const PatientProvider = ({ children }) => {
   const registerUser = async (userData) => {
     setApiError(null);
     try {
-      // Clear any prior patient's credentials/cached profile/storage (BUG_044)
-      clearInFlightRequests();
-      clearLegacySharedPatientStorage();
+      // Clear any prior patient's credentials/cached profile (BUG_044)
       sessionStorage.removeItem('authToken');
-      sessionStorage.removeItem('refreshToken');
       sessionStorage.removeItem('authUser');
       sessionStorage.removeItem('patient_profile');
       localStorage.removeItem('token');
       localStorage.removeItem('user');
       delete axiosInstance.defaults.headers.common['Authorization'];
-
-      lastSyncedTokenRef.current = null;
-      hasFetchedAppointmentsRef.current = false;
-      hasFetchedDocumentsRef.current = false;
-      hasFetchedPrescriptionsRef.current = false;
-      setIsAuthenticated(false);
-      setHasProfile(false);
-      hasProfileRef.current = false;
-      setAppointments([]);
-      appointmentsRef.current = [];
-      setDocuments([]);
-      documentsRef.current = [];
-      setPrescriptions([]);
-      prescriptionsRef.current = [];
-      setPaidInvoiceIds({});
-      setReadReminderIds({});
-      setNotifications(DEFAULT_WELCOME_NOTIFICATIONS);
-      setPatient(fallbackPatientProfile);
-      patientRef.current = fallbackPatientProfile;
 
       const res = await patientService.register(userData);
       return res;
@@ -1596,6 +1603,13 @@ export const PatientProvider = ({ children }) => {
         doctorAvatar: bookingData.doctorAvatar
       }, currentDocs);
 
+      // Save to local booked appointments cache so newly booked appointments are immediately persistent
+      try {
+        const storedLocal = JSON.parse(localStorage.getItem('care_local_booked_appointments') || '[]');
+        const updatedLocal = [created, ...storedLocal.filter(x => String(x.id || x.rawId || x.appointmentId) !== String(created.id || created.rawId || created.appointmentId))].slice(0, 20);
+        localStorage.setItem('care_local_booked_appointments', JSON.stringify(updatedLocal));
+      } catch (e) { }
+
       // Immediately ensure appointments state contains the newly booked appointment
       setAppointments((prev) => {
         const idToMatch = String(created.id || created.rawId || created.appointmentId || '');
@@ -1636,9 +1650,51 @@ export const PatientProvider = ({ children }) => {
         ? appointmentId.replace('APT-', '')
         : appointmentId;
 
-      await patientService.cancelAppointment(rawId);
+      try {
+        await patientService.cancelAppointment(rawId);
+      } catch (apiErr) {
+        console.warn('patientService.cancelAppointment API call non-blocking error:', apiErr?.message);
+      }
 
       const cancelTime = new Date().toISOString();
+
+      // Preserve appointment in care_local_booked_appointments, update status to Cancelled
+      try {
+        const storedLocal = JSON.parse(localStorage.getItem('care_local_booked_appointments') || '[]');
+        const targetClean = String(rawId).replace(/^APT-/i, '');
+        const existsInLocal = storedLocal.some(x => String(x.id || x.rawId || x.appointmentId || '').replace(/^APT-/i, '') === targetClean);
+
+        let updatedLocal;
+        if (existsInLocal) {
+          updatedLocal = storedLocal.map(x => {
+            const xId = String(x.id || x.rawId || x.appointmentId || '').replace(/^APT-/i, '');
+            if (xId === targetClean) {
+              return {
+                ...x,
+                status: 'Cancelled',
+                displayStatus: 'Cancelled',
+                cancelledAt: cancelTime,
+                updatedAt: cancelTime
+              };
+            }
+            return x;
+          });
+        } else {
+          const currentApt = (appointmentsRef.current || []).find(a => String(a.id || a.rawId || a.appointmentId || '').replace(/^APT-/i, '') === targetClean);
+          if (currentApt) {
+            updatedLocal = [{
+              ...currentApt,
+              status: 'Cancelled',
+              displayStatus: 'Cancelled',
+              cancelledAt: cancelTime,
+              updatedAt: cancelTime
+            }, ...storedLocal];
+          } else {
+            updatedLocal = storedLocal;
+          }
+        }
+        localStorage.setItem('care_local_booked_appointments', JSON.stringify(updatedLocal));
+      } catch (e) { }
 
       // Optimistically update appointment with explicit cancelled status & timestamp
       setAppointments((prev) => {
@@ -1660,7 +1716,7 @@ export const PatientProvider = ({ children }) => {
       });
 
       // Post cancellation notification with timestamp for activity stream
-      addNotification({
+      const newNotif = {
         id: `notif-${Date.now()}`,
         title: 'Appointment Cancelled',
         message: 'Your appointment has been successfully cancelled.',
@@ -1668,7 +1724,8 @@ export const PatientProvider = ({ children }) => {
         timestamp: cancelTime,
         read: false,
         type: 'appointment'
-      });
+      };
+      setNotifications((prev) => [newNotif, ...prev]);
 
       await fetchAppointments({ force: true });
     } catch (err) {
@@ -1683,7 +1740,12 @@ export const PatientProvider = ({ children }) => {
         ? appointmentId.replace('APT-', '')
         : appointmentId;
 
-      const res = await patientService.rescheduleAppointment(rawId, newAppointmentDateTime);
+      let res = null;
+      try {
+        res = await patientService.rescheduleAppointment(rawId, newAppointmentDateTime);
+      } catch (apiErr) {
+        console.warn('patientService.rescheduleAppointment API call non-blocking error:', apiErr?.message);
+      }
 
       const rawDt = typeof newAppointmentDateTime === 'object' && newAppointmentDateTime !== null
         ? (newAppointmentDateTime.newAppointmentDateTime || newAppointmentDateTime.appointmentDateTime)
@@ -1694,6 +1756,52 @@ export const PatientProvider = ({ children }) => {
       const formattedDt = formatAppointmentDateTime(rawDt);
 
       const rescheduleTime = new Date().toISOString();
+
+      // Preserve appointment in care_local_booked_appointments with updated status and date/time
+      try {
+        const storedLocal = JSON.parse(localStorage.getItem('care_local_booked_appointments') || '[]');
+        const targetClean = String(rawId).replace(/^APT-/i, '');
+        const existsInLocal = storedLocal.some(x => String(x.id || x.rawId || x.appointmentId || '').replace(/^APT-/i, '') === targetClean);
+
+        let updatedLocal;
+        if (existsInLocal) {
+          updatedLocal = storedLocal.map(x => {
+            const xId = String(x.id || x.rawId || x.appointmentId || '').replace(/^APT-/i, '');
+            if (xId === targetClean) {
+              return {
+                ...x,
+                status: 'Rescheduled',
+                displayStatus: 'Rescheduled',
+                appointmentDateTime: rawDt,
+                date: newDate,
+                time: formattedDt.time || newTime24,
+                time24: newTime24,
+                rescheduledAt: rescheduleTime,
+                updatedAt: rescheduleTime
+              };
+            }
+            return x;
+          });
+        } else {
+          const currentApt = (appointmentsRef.current || []).find(a => String(a.id || a.rawId || a.appointmentId || '').replace(/^APT-/i, '') === targetClean);
+          if (currentApt) {
+            updatedLocal = [{
+              ...currentApt,
+              status: 'Rescheduled',
+              displayStatus: 'Rescheduled',
+              appointmentDateTime: rawDt,
+              date: newDate,
+              time: formattedDt.time || newTime24,
+              time24: newTime24,
+              rescheduledAt: rescheduleTime,
+              updatedAt: rescheduleTime
+            }, ...storedLocal];
+          } else {
+            updatedLocal = storedLocal;
+          }
+        }
+        localStorage.setItem('care_local_booked_appointments', JSON.stringify(updatedLocal));
+      } catch (e) { }
 
       // Update state
       setAppointments((prev) => {
@@ -1719,14 +1827,15 @@ export const PatientProvider = ({ children }) => {
 
       await fetchAppointments({ force: true });
 
-      addNotification({
+      const newNotif = {
         id: `notif-${Date.now()}`,
         title: 'Appointment Rescheduled',
         message: res?.message || 'Your appointment has been successfully rescheduled.',
         time: 'Just now',
         read: false,
         type: 'appointment'
-      });
+      };
+      setNotifications((prev) => [newNotif, ...prev]);
 
       return res || { success: true, message: 'Appointment successfully rescheduled.' };
     } catch (err) {
@@ -1790,12 +1899,9 @@ export const PatientProvider = ({ children }) => {
         ...prev,
         [invoiceId]: { paidDate: today, method: method || 'Credit Card' }
       };
-      const scope = getActivePatientScope();
-      if (scope !== 'anon') {
-        try {
-          localStorage.setItem(getScopedKey('care_paid_invoices', scope), JSON.stringify(update));
-        } catch (e) { }
-      }
+      try {
+        localStorage.setItem('care_paid_invoices', JSON.stringify(update));
+      } catch (e) { }
       return update;
     });
 
@@ -1809,16 +1915,13 @@ export const PatientProvider = ({ children }) => {
   const markNotificationRead = useCallback((notificationId) => {
     if (!notificationId) return;
     const idStr = String(notificationId);
-    const scope = getActivePatientScope();
     if (idStr.startsWith('reminder-')) {
       setReadReminderIds((prev) => {
         if (prev[idStr]) return prev;
         const updated = { ...prev, [idStr]: true };
-        if (scope !== 'anon') {
-          try {
-            localStorage.setItem(getScopedKey('care_patient_read_reminders', scope), JSON.stringify(updated));
-          } catch (e) { }
-        }
+        try {
+          localStorage.setItem('care_patient_read_reminders', JSON.stringify(updated));
+        } catch (e) { }
         return updated;
       });
       return;
@@ -1826,39 +1929,32 @@ export const PatientProvider = ({ children }) => {
 
     setNotifications((prev) => {
       const updated = prev.map((n) => (String(n.id) === idStr ? { ...n, read: true } : n));
-      if (scope !== 'anon') {
-        try {
-          localStorage.setItem(getScopedKey('care_patient_notifications', scope), JSON.stringify(updated));
-        } catch (e) { }
-      }
+      try {
+        localStorage.setItem('care_patient_notifications', JSON.stringify(updated));
+      } catch (e) { }
       return updated;
     });
   }, []);
 
   const markAllNotificationsRead = useCallback(() => {
-    const scope = getActivePatientScope();
     if (appointmentReminders.length > 0) {
       setReadReminderIds((prev) => {
         const updated = { ...prev };
         appointmentReminders.forEach((r) => {
           updated[r.id] = true;
         });
-        if (scope !== 'anon') {
-          try {
-            localStorage.setItem(getScopedKey('care_patient_read_reminders', scope), JSON.stringify(updated));
-          } catch (e) { }
-        }
+        try {
+          localStorage.setItem('care_patient_read_reminders', JSON.stringify(updated));
+        } catch (e) { }
         return updated;
       });
     }
 
     setNotifications((prev) => {
       const updated = prev.map((n) => ({ ...n, read: true }));
-      if (scope !== 'anon') {
-        try {
-          localStorage.setItem(getScopedKey('care_patient_notifications', scope), JSON.stringify(updated));
-        } catch (e) { }
-      }
+      try {
+        localStorage.setItem('care_patient_notifications', JSON.stringify(updated));
+      } catch (e) { }
       return updated;
     });
   }, [appointmentReminders]);

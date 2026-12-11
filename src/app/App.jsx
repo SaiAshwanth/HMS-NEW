@@ -364,8 +364,6 @@ export function App() {
     <ErrorBoundary>
       <Router>
         <ScrollToHash />
-        {/* Portal pages are lazy-loaded: show the loading screen while their code downloads
-            (e.g. right after login) instead of a blank / partial page. */}
         <Suspense fallback={<PortalLoadingFallback />}>
           <Routes>
         {/* 1. Portal Routes (Protected & Standalone: NO Header or Footer) */}
