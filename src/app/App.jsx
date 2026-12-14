@@ -240,6 +240,8 @@ import { FacilitiesSection } from '../features/facilities/pages/FacilitiesSectio
 import { CampusSection } from '../features/campus/pages/CampusSection';
 import { VisitReimaginedSection } from '../features/home/sections/VisitReimaginedSection';
 import { AppointmentSection } from '../features/appointments/pages/AppointmentSection';
+import { SpecialityExplorerSection } from '../features/departments/pages/SpecialityExplorer';
+import { ContactCareersSection } from '../features/contact/pages/ContactCareersSection';
 import LoginPage from '../features/auth/pages/LoginPage';
 import { ProtectedRoute } from '../components/auth/ProtectedRoute';
 
@@ -248,6 +250,7 @@ const loadPatientDashboard = () => import('../portals/patient/pages/PatientDashb
 const loadPatientRegisterPage = () => import('../portals/patient/pages/PatientRegisterPage');
 const loadDoctorDashboard = () => import('../portals/doctor/pages/DoctorDashboard');
 const loadStaffDashboard = () => import('../portals/staff/pages/StaffDashboard');
+const loadNursingDashboard = () => import('../portals/nursing/pages/NursingDashboard');
 const loadAdminDashboard = () => import('../portals/admin/pages/AdminDashboard');
 const loadPharmacistApp = () => import('../portals/pharmacist/PharmacistApp');
 const loadSuperAdminDashboard = () => import('../portals/superadmin/pages/SuperAdminDashboard');
@@ -256,6 +259,7 @@ const PatientDashboard = lazy(loadPatientDashboard);
 const PatientRegisterPage = lazy(loadPatientRegisterPage);
 const DoctorDashboard = lazy(loadDoctorDashboard);
 const StaffDashboard = lazy(loadStaffDashboard);
+const NursingDashboard = lazy(loadNursingDashboard);
 const AdminDashboard = lazy(loadAdminDashboard);
 const PharmacistApp = lazy(loadPharmacistApp);
 const SuperAdminDashboard = lazy(loadSuperAdminDashboard);
@@ -264,6 +268,7 @@ const PORTAL_LOADERS = {
   '/portal/patient': loadPatientDashboard,
   '/portal/doctor': loadDoctorDashboard,
   '/portal/staff': loadStaffDashboard,
+  '/portal/nursing': loadNursingDashboard,
   '/portal/admin': loadAdminDashboard,
   '/portal/pharmacist': loadPharmacistApp,
   '/portal/super_admin': loadSuperAdminDashboard,
@@ -279,7 +284,9 @@ const normalizeRoleKey = (role) => {
   const r = String(role || '')
     .toLowerCase()
     .replace(/[\s-]+/g, '_');
-  return r === 'superadmin' ? 'super_admin' : r;
+  if (r === 'superadmin') return 'super_admin';
+  if (r === 'nurse') return 'nursing';
+  return r;
 };
 
 export const getRolePortalPath = (role) => {
@@ -296,6 +303,8 @@ export const getRolePortalPath = (role) => {
       return '/portal/pharmacist';
     case 'staff':
       return '/portal/staff';
+    case 'nursing':
+      return '/portal/nursing';
     default:
       return '/login';
   }
@@ -393,6 +402,14 @@ export function App() {
             </ProtectedRoute>
           }
         />
+        <Route
+          path="/portal/nursing"
+          element={
+            <ProtectedRoute allowedRoles={['nursing', 'nurse']}>
+              <NursingDashboard />
+            </ProtectedRoute>
+          }
+        />
         {/* <Route
             path="/portal/pharmacist"
             element={
@@ -476,6 +493,7 @@ export function App() {
                 <HeroSection />
                 <MarqueeTicker speed={30} />
                 <HospitalOverviewSection />
+                {/* <SpecialityExplorerSection /> */}
                 <DoctorsPreviewSection />
                 <PatientStoriesSection />
                 <FacilitiesSection />
@@ -483,6 +501,7 @@ export function App() {
                 <MarqueeTicker direction="right" speed={35} />
                 <VisitReimaginedSection />
                 <AppointmentSection />
+                {/* <ContactCareersSection /> */}
               </main>
             }
           />

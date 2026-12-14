@@ -16,7 +16,7 @@ import { useAdmin } from '../context/AdminContext';
 import { ApiPendingNotice } from './ApiPendingNotice';
 
 // ponytail: no billing / invoice API on the backend yet; set to false once it exists and wire the data in AdminContext
-const BILLING_API_PENDING = true;
+const BILLING_API_PENDING = false; // static data shown until billing API exists
 
 export const AdminBillingView = () => {
   const { billingRecords, formatINR } = useAdmin();

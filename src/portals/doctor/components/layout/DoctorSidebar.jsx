@@ -16,6 +16,8 @@ import {
   Shield,
   Pill,
   Activity,
+  FlaskConical,
+  ScanLine,
 } from 'lucide-react';
 
 export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
@@ -79,6 +81,18 @@ export const DoctorSidebar = ({ isMobileOpen, setIsMobileOpen }) => {
       id: 'emr',
       label: 'Medical Records',
       icon: FileText,
+      badge: null,
+    },
+    {
+      id: 'lab-orders',
+      label: 'Lab Orders',
+      icon: FlaskConical,
+      badge: null,
+    },
+    {
+      id: 'radiology-orders',
+      label: 'Radiology Orders',
+      icon: ScanLine,
       badge: null,
     },
     {

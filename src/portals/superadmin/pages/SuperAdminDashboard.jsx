@@ -13,6 +13,16 @@ import { AppointmentsView } from '../components/AppointmentsView.jsx';
 import { PharmacyView } from '../components/PharmacyView.jsx';
 import { AuditLogsView } from '../components/AuditLogsView.jsx';
 import { ModulePlaceholder } from '../components/ModulePlaceholder.jsx';
+import {
+  SuperAdminMfaView,
+  SuperAdminPermissionsView,
+  SuperAdminSecurityView,
+  SuperAdminSettingsView,
+  SuperAdminNotificationsView,
+  SuperAdminFilesView,
+  SuperAdminSchedulerView,
+  SuperAdminIntegrationsView,
+} from '../components/SuperAdminStaticModules.jsx';
 import { PatientRegistrationModal } from '../components/PatientRegistrationModal.jsx';
 import { DoctorRegistrationModal } from '../components/DoctorRegistrationModal.jsx';
 import { PharmacistRegistrationModal } from '../components/PharmacistRegistrationModal.jsx';
@@ -74,6 +84,23 @@ const SuperAdminDashboardContent = () => {
         return <PharmacyView />;
       case 'audit':
         return <AuditLogsView />;
+      // Static (dummy-data) modules — backend APIs pending
+      case 'mfa':
+        return <SuperAdminMfaView />;
+      case 'permissions':
+        return <SuperAdminPermissionsView />;
+      case 'security':
+        return <SuperAdminSecurityView />;
+      case 'settings':
+        return <SuperAdminSettingsView />;
+      case 'notifications-svc':
+        return <SuperAdminNotificationsView />;
+      case 'files-svc':
+        return <SuperAdminFilesView />;
+      case 'scheduler':
+        return <SuperAdminSchedulerView />;
+      case 'integrations':
+        return <SuperAdminIntegrationsView />;
       default:
         return <ModulePlaceholder title={`Module: ${activeModule}`} />;
     }

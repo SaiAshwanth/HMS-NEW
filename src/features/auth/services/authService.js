@@ -163,6 +163,10 @@ const roleEndpoints = {
   doctor: '/doctor-auth/login',
   pharmacist: '/pharmacist-auth/login',
   staff: '/auth/login',
+  nursing: '/auth/login',
+  nurse: '/auth/login',
+  admin: '/auth/login',
+  super_admin: '/auth/login',
 };
 
 const selectedRole = String(role || '').toLowerCase();
@@ -270,6 +274,8 @@ if (!endpoint) {
 
     if (resolvedRole === 'superadmin') {
       resolvedRole = 'super_admin';
+    } else if (resolvedRole === 'nurse') {
+      resolvedRole = 'nursing';
     }
 
     // Extract user ID

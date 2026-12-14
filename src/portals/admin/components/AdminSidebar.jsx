@@ -17,6 +17,20 @@ import {
   Hospital,
   Shield,
   X,
+  Siren,
+  Scissors,
+  Droplets,
+  HeartHandshake,
+  Briefcase,
+  Ambulance,
+  Wrench,
+  Headset,
+  Sparkles,
+  FolderOpen,
+  HeartPulse,
+  ClipboardCheck,
+  Archive,
+  Banknote,
 } from 'lucide-react';
 import { useAdmin } from '../context/AdminContext';
 import { useAuth } from '../../../features/auth/hooks/useAuth';
@@ -62,12 +76,30 @@ export const AdminSidebar = ({ mobileOpen, setMobileOpen }) => {
     { id: 'appointments', label: 'Appointments & OPD', icon: CalendarCheck, badge: activeAppointments },
   ];
 
-  // Clinical & Diagnostics section hidden for now; uncomment (and the render line below) to bring it back.
-  // const clinicalModules = [
-  //   { id: 'pharmacy', label: 'Pharmacy & Supplies', icon: Pill },
-  //   { id: 'laboratory', label: 'Laboratory & Diagnostics', icon: FlaskConical },
-  //   { id: 'radiology', label: 'Radiology & Imaging', icon: Activity },
-  // ];
+  // Clinical & Diagnostics (static dummy data until backend APIs exist)
+  const clinicalModules = [
+    { id: 'pharmacy', label: 'Pharmacy & Supplies', icon: Pill },
+    { id: 'laboratory', label: 'Laboratory & Diagnostics', icon: FlaskConical },
+    { id: 'radiology', label: 'Radiology & Imaging', icon: Activity },
+    { id: 'emergency', label: 'Emergency / Casualty', icon: Siren },
+    { id: 'operation-theatre', label: 'Operation Theatre', icon: Scissors },
+    { id: 'nursing', label: 'Nursing Management', icon: HeartPulse },
+    { id: 'discharge', label: 'Discharge Management', icon: ClipboardCheck },
+    { id: 'blood-bank', label: 'Blood Bank', icon: Droplets },
+  ];
+
+  // Support services (static dummy data until backend APIs exist)
+  const supportModules = [
+    { id: 'insurance', label: 'Insurance / TPA', icon: HeartHandshake },
+    { id: 'hr', label: 'HR & Employees', icon: Briefcase },
+    { id: 'payroll', label: 'Payroll Management', icon: Banknote },
+    { id: 'ambulance', label: 'Ambulance', icon: Ambulance },
+    { id: 'assets', label: 'Assets & Maintenance', icon: Wrench },
+    { id: 'helpdesk', label: 'Helpdesk & Support', icon: Headset },
+    { id: 'housekeeping', label: 'Housekeeping', icon: Sparkles },
+    { id: 'mortuary', label: 'Mortuary Management', icon: Archive },
+    { id: 'documents', label: 'Documents', icon: FolderOpen },
+  ];
 
   const operationalModules = [
     { id: 'billing', label: 'Billing & Invoices', icon: Receipt, badge: pendingInvoices > 0 ? `${pendingInvoices} Pending` : undefined, badgeColor: 'bg-amber-500/20 text-amber-300' },
@@ -145,8 +177,9 @@ export const AdminSidebar = ({ mobileOpen, setMobileOpen }) => {
       {/* Scrollable Navigation */}
       <div className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
         {renderNavGroup('Core Modules', coreModules)}
-        {/* {renderNavGroup('Clinical & Diagnostics', clinicalModules)} */}
+        {renderNavGroup('Clinical & Diagnostics', clinicalModules)}
         {renderNavGroup('Operations & Governance', operationalModules)}
+        {renderNavGroup('Support Services', supportModules)}
       </div>
 
       {/* Authenticated Admin User Session Section (Consistent with Super Admin, strictly restricted to Admin role) */}

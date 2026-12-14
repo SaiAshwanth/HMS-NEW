@@ -110,6 +110,18 @@ const PatientLogin = () => {
 
   return (
     <div style={{ minHeight: '100vh', width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', overflow: 'hidden', fontFamily: ff, backgroundColor: '#F8FAFC' }}>
+      <style>{`
+        button,
+        [role="button"] {
+          box-sizing: border-box;
+          -webkit-tap-highlight-color: transparent;
+        }
+        button:focus-visible,
+        [role="button"]:focus-visible {
+          outline: 2px solid ${TEAL};
+          outline-offset: 2px;
+        }
+      `}</style>
       <AtmosphericBackground />
 
       {/* Card */}
@@ -213,7 +225,7 @@ const PatientLogin = () => {
                 onClick={() => { setLoginMethod(m.id); setIdentifier(''); setErrorMsg(''); }}
                 whileTap={{ scale: 0.97 }}
                 style={{
-                  flex: 1, padding: '9px', borderRadius: 10, border: 'none', cursor: 'pointer',
+                  flex: 1, minHeight: 38, padding: '9px', borderRadius: 10, border: 'none', cursor: 'pointer',
                   fontSize: 11, fontFamily: ffMono, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em',
                   background: loginMethod === m.id ? '#FFFFFF' : 'transparent',
                   color: loginMethod === m.id ? '#0F172A' : '#64748B',

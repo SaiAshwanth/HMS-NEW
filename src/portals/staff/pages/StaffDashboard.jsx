@@ -14,6 +14,7 @@ import { AdmissionsView } from './AdmissionsView';
 import { TasksView } from './TasksView';
 import { DepartmentsView } from './DepartmentsView';
 import { ReportsView } from './ReportsView';
+import { EmergencyView, LabView, RadiologyView, BloodBankView, HelpdeskView, NursingView, DischargeView } from './StaffStaticViews';
 
 import { registerModule, useReduxField } from '../../../redux/moduleState.js';
 import { store } from '../../../redux/store.js';
@@ -177,6 +178,13 @@ const StaffDashboard = () => {
           {activeView === 'reports' && (
             <ReportsView patients={patients} appointments={appointments} opdQueue={opdQueue} admissions={admissions} tasks={tasks} />
           )}
+          {activeView === 'emergency' && <EmergencyView />}
+          {activeView === 'laboratory' && <LabView />}
+          {activeView === 'radiology' && <RadiologyView />}
+          {activeView === 'blood-bank' && <BloodBankView />}
+          {activeView === 'nursing' && <NursingView />}
+          {activeView === 'discharge' && <DischargeView />}
+          {activeView === 'helpdesk' && <HelpdeskView />}
         </main>
       </div>
 

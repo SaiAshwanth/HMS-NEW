@@ -12,7 +12,7 @@ import { useAdmin } from '../context/AdminContext';
 import { ApiPendingNotice } from './ApiPendingNotice';
 
 // ponytail: no medical inventory API on the backend yet; set to false once it exists and wire the data in AdminContext
-const INVENTORY_API_PENDING = true;
+const INVENTORY_API_PENDING = false; // static data shown until inventory API exists
 
 export const AdminInventoryView = () => {
   const { inventoryItems } = useAdmin();

@@ -14,6 +14,13 @@ import {
   ChevronsLeft,
   ChevronsRight,
   X,
+  Siren,
+  FlaskConical,
+  ScanLine,
+  Droplets,
+  Headset,
+  HeartPulse,
+  ClipboardCheck,
 } from 'lucide-react';
 import { cn } from '../../../utils/cn';
 import { LunarLogo } from '../../../components/visual/LunarLogo';
@@ -27,6 +34,14 @@ export const STAFF_NAV_ITEMS = [
   { id: 'tasks', label: 'Tasks', icon: ListChecks },
   { id: 'departments', label: 'Departments', icon: Building2 },
   { id: 'reports', label: 'Reports', icon: BarChart3 },
+  // Static (dummy-data) modules — backend APIs pending
+  { id: 'emergency', label: 'Emergency', icon: Siren },
+  { id: 'laboratory', label: 'Laboratory', icon: FlaskConical },
+  { id: 'radiology', label: 'Radiology', icon: ScanLine },
+  { id: 'blood-bank', label: 'Blood Bank', icon: Droplets },
+  { id: 'nursing', label: 'Nursing', icon: HeartPulse },
+  { id: 'discharge', label: 'Discharge', icon: ClipboardCheck },
+  { id: 'helpdesk', label: 'Helpdesk', icon: Headset },
 ];
 
 function NavButton({ item, active, collapsed, onClick }) {

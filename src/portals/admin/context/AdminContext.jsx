@@ -1,5 +1,22 @@
 import { registerModule, useReduxField } from '../../../redux/moduleState.js';
 import React, { createContext, useContext, useEffect, useCallback } from 'react';
+import {
+  STATIC_LAB_ORDERS,
+  STATIC_RADIOLOGY_ORDERS,
+  STATIC_PHARMACY_ITEMS,
+  STATIC_BILLING_RECORDS,
+  STATIC_INVENTORY_ITEMS,
+  STATIC_EMERGENCY_CASES,
+  STATIC_OPERATION_THEATRE,
+  STATIC_BLOOD_BANK,
+  STATIC_INSURANCE_CLAIMS,
+  STATIC_HR_EMPLOYEES,
+  STATIC_AMBULANCE_TRIPS,
+  STATIC_ASSETS,
+  STATIC_HELPDESK_TICKETS,
+  STATIC_HOUSEKEEPING,
+  STATIC_DOCUMENTS,
+} from '../data/adminStaticData.js';
 import adminService from '../services/adminService';
 import { useAuth } from '../../../features/auth/hooks/useAuth';
 import { getUserDisplayName, formatRoleLabel } from '../../../utils/format.jsx';
@@ -25,11 +42,12 @@ registerModule('admin', () => ({
   pharmacistsError: null,
   pharmacistsStatus: null,
   appointments: [],
-  billingRecords: [],
-  pharmacyItems: [],
-  labOrders: [],
-  radiologyOrders: [],
-  inventoryItems: [],
+  // Static dummy data until backend APIs exist (data/adminStaticData.js)
+  billingRecords: STATIC_BILLING_RECORDS,
+  pharmacyItems: STATIC_PHARMACY_ITEMS,
+  labOrders: STATIC_LAB_ORDERS,
+  radiologyOrders: STATIC_RADIOLOGY_ORDERS,
+  inventoryItems: STATIC_INVENTORY_ITEMS,
   auditLogs: [],
   selectedPatient: null,
   patientToEdit: null,
@@ -68,7 +86,9 @@ export const AdminProvider = ({ children }) => {
   const [pharmacistsError, setPharmacistsError] = useReduxField('admin', 'pharmacistsError');
   const [pharmacistsStatus, setPharmacistsStatus] = useReduxField('admin', 'pharmacistsStatus');
 
-  // Management modules states (no backend endpoints yet, so these start empty)
+  // Management modules states. Billing / Pharmacy / Lab / Radiology /
+  // Inventory have no backend API yet, so registerModule seeds them with
+  // static dummy data (data/adminStaticData.js) — replaced when APIs arrive.
   const [appointments, setAppointments] = useReduxField('admin', 'appointments');
   const [billingRecords, setBillingRecords] = useReduxField('admin', 'billingRecords');
   const [pharmacyItems, setPharmacyItems] = useReduxField('admin', 'pharmacyItems');

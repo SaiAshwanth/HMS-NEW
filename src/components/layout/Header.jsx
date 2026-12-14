@@ -34,8 +34,10 @@ export const Header = () => {
             <nav className="flex items-center gap-4 xl:gap-6 text-xs font-sans tracking-wide font-medium text-slate-700">
               <Link to="/#hero" className="hover:text-teal-700 transition-colors">Home</Link>
               <Link to="/#about" className="hover:text-teal-700 transition-colors">About</Link>
+              <Link to="/#departments" className="hover:text-teal-700 transition-colors">Departments</Link>
               <Link to="/#doctors" className="hover:text-teal-700 transition-colors">Our Doctors</Link>
               <Link to="/#at-a-glance" className="hover:text-teal-700 transition-colors">Patient Care</Link>
+              <Link to="/#contact" className="hover:text-teal-700 transition-colors">Contact</Link>
             </nav>
 
             {/* Divider right after Patient Care */}

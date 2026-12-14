@@ -32,11 +32,9 @@ export const Footer = () => {
         </div>
 
         <div className="flex flex-wrap gap-3">
-          <a href="#emergency">
-            <Button variant="emergency" icon={<PhoneCall className="w-4 h-4" />}>
-              Emergency 24/7
-            </Button>
-          </a>
+          <Button variant="emergency" icon={<PhoneCall className="w-4 h-4" />} onClick={openEmergencyModal}>
+            Emergency 24/7
+          </Button>
           <Button variant="primary" icon={<Calendar className="w-4 h-4" />} onClick={() => openAppointmentModal()}>
             Book Appointment
           </Button>

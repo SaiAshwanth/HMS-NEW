@@ -12,7 +12,9 @@ const normalizeRole = (role) => {
   const normalized = String(role || '')
     .toLowerCase()
     .replace(/[\s-]+/g, '_');
-  return normalized === 'superadmin' ? 'super_admin' : normalized;
+  if (normalized === 'superadmin') return 'super_admin';
+  if (normalized === 'nurse') return 'nursing';
+  return normalized;
 };
 
 const resolveRolePortal = (role) => {

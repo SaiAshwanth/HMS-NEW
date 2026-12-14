@@ -10,7 +10,7 @@ import {
   LayoutDashboard, CalendarPlus, CalendarCheck,
   FileSpreadsheet, CreditCard, User, LogOut, Home,
   Activity, X, Sparkles, ShieldCheck, Phone,
-  Pill,
+  Pill, FlaskConical, ScanLine, HeartHandshake, UtensilsCrossed, Ambulance,
 } from 'lucide-react';
 
 const TEAL = '#0D9488';
@@ -24,6 +24,12 @@ const navItems = [
   { id: 'reports', label: 'Medical Records', icon: FileSpreadsheet, accent: CYAN },
   { id: 'payments', label: 'Billing', icon: CreditCard, accent: '#0284C7' },
   { id: 'profile', label: 'Profile', icon: User, accent: TEAL },
+  // Static (dummy-data) modules — backend APIs pending
+  { id: 'lab-reports', label: 'Lab Reports', icon: FlaskConical, accent: TEAL },
+  { id: 'radiology-reports', label: 'Radiology Reports', icon: ScanLine, accent: CYAN },
+  { id: 'insurance', label: 'Insurance / TPA', icon: HeartHandshake, accent: '#0284C7' },
+  { id: 'diet', label: 'Diet & Nutrition', icon: UtensilsCrossed, accent: '#10B981' },
+  { id: 'ambulance', label: 'Ambulance', icon: Ambulance, accent: TEAL },
 ];
 
 // ── NavItem ────────────────────────────────────────────────────────────────────

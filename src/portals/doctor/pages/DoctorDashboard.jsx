@@ -13,6 +13,7 @@ import { PrescriptionsPage } from './PrescriptionsPage';
 import { AdmittedPatientsPage } from './AdmittedPatientsPage';
 import { MedicalRecordsPage } from './MedicalRecordsPage';
 import { ReportsPage } from './ReportsPage';
+import { LabOrdersPage, RadiologyOrdersPage } from './DoctorStaticPages';
 import { ProfilePage } from './ProfilePage';
 import { AnimatedCounter } from '../components/common/AnimatedCounter';
 import { DoctorErrorBoundary } from '../components/common/DoctorErrorBoundary';
@@ -1386,6 +1387,8 @@ export const DoctorDashboard = () => {
             {(activeTab === 'ipd' || activeTab === 'patients') && <AdmittedPatientsPage />}
             {(activeTab === 'emr' || activeTab === 'medical-records') && <MedicalRecordsPage />}
             {(activeTab === 'reports' || activeTab === 'analytics' || activeTab === 'reports-analytics') && <ReportsPage />}
+            {activeTab === 'lab-orders' && <LabOrdersPage />}
+            {activeTab === 'radiology-orders' && <RadiologyOrdersPage />}
             {(activeTab === 'profile' || activeTab === 'settings') && <ProfilePage />}
           </DoctorErrorBoundary>
         </motion.div>

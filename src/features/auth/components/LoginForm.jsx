@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import RoleSelector from './RoleSelector';
-import { Link } from 'react-router-dom';
+import ForgotPasswordModal from '../../../portals/patient/components/ForgotPasswordModal';
 
 const LoginForm = ({ onSubmit, isLoading, onRoleChange }) => {
  const [role, setRole] = useState(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [isForgotOpen, setIsForgotOpen] = useState(false);
 
   const handleRoleChange = (newRole) => {
     if (newRole !== role) {
@@ -94,14 +95,15 @@ const LoginForm = ({ onSubmit, isLoading, onRoleChange }) => {
         </div>
 
         <div className="flex justify-end -mt-2">
-          <Link
-            to="/portal/patient"
+          <button
+            type="button"
+            onClick={() => setIsForgotOpen(true)}
             id="forgot-password-link"
             data-testid="forgot-password-link"
             className="text-xs text-teal-700 hover:text-teal-800 font-semibold cursor-pointer"
           >
             Forgot Password?
-          </Link>
+          </button>
         </div>
       </div>
 
@@ -116,6 +118,10 @@ const LoginForm = ({ onSubmit, isLoading, onRoleChange }) => {
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
         )}
       </button>
+
+      {isForgotOpen && (
+        <ForgotPasswordModal isOpen={isForgotOpen} onClose={() => setIsForgotOpen(false)} />
+      )}
     </form>
   );
 };

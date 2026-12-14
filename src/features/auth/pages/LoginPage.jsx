@@ -56,12 +56,9 @@ const LoginPage = () => {
         );
       }
 
-      // Doctor-specific login
+      // Sync doctor store authentication flag without triggering a duplicate login API call
       if (String(resolvedRole).toLowerCase() === 'doctor') {
-        useDoctorStore.getState().login(
-          credentials.email,
-          credentials.password
-        );
+        useDoctorStore.setState({ isAuthenticated: true });
       }
 
       const targetPortal = getRolePortalPath(resolvedRole);

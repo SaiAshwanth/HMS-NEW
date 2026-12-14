@@ -20,6 +20,7 @@ import ViewReports from '../components/ViewReports';
 import Payments from '../components/Payments';
 import ProfileHistory from '../components/ProfileHistory';
 import PrescriptionsModule from '../components/PrescriptionsModule';
+import { PatientLabReports, PatientRadiologyReports, PatientInsurance, PatientDiet, PatientAmbulance } from '../components/PatientStaticModules';
 import AtmosphericBackground from '../components/AtmosphericBackground';
 const pageVariants = {
   initial: { opacity: 0, y: 10 },
@@ -42,6 +43,11 @@ const PatientPortalContent = () => {
     reports: <ViewReports />,
     payments: <Payments />,
     profile: <ProfileHistory />,
+    'lab-reports': <PatientLabReports />,
+    'radiology-reports': <PatientRadiologyReports />,
+    insurance: <PatientInsurance />,
+    diet: <PatientDiet />,
+    ambulance: <PatientAmbulance />,
   };
 
   const view = views[activeTab] || views.dashboard;
@@ -116,6 +122,17 @@ const PatientPortalContent = () => {
       </div>
 
       <style>{`
+        .patient-portal-root button,
+        .patient-portal-root [role="button"] {
+          box-sizing: border-box;
+          font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+          -webkit-tap-highlight-color: transparent;
+        }
+        .patient-portal-root button:focus-visible,
+        .patient-portal-root [role="button"]:focus-visible {
+          outline: 2px solid #0D9488;
+          outline-offset: 2px;
+        }
         .patient-portal-layout {
           flex-direction: row !important;
         }

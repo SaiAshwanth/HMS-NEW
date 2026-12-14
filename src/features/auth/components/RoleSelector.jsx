@@ -3,8 +3,10 @@ import React from 'react';
 const roles = [
   { id: 'patient', label: 'PATIENT' },
   { id: 'doctor', label: 'DOCTOR' },
-  { id: 'staff', label: 'STAFF' },
-  { id: 'pharmacist', label: 'PHARMACIST' }
+  // { id: 'staff', label: 'STAFF' },
+  // { id: 'nursing', label: 'NURSING' },
+  { id: 'pharmacist', label: 'PHARMACIST' },
+  { id: 'admin', label: 'ADMIN' },
 ];
 
 const RoleSelector = ({ selectedRole, onRoleChange }) => {

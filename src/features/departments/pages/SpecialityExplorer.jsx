@@ -21,6 +21,7 @@ export const SpecialityExplorerSection = () => {
     const selectedRegion = ANATOMY_REGIONS.find((r) => r.id === selectedRegionId) || ANATOMY_REGIONS[0];
     const selectedDept = DEPARTMENTS_DATA.find((d) => d.id === selectedRegion.departmentId) || DEPARTMENTS_DATA[0];
     return (<section id="human-atlas" className="py-24 bg-gradient-to-b from-[#FAFBF8] via-[#F0FDFA] to-[#FAFBF8] text-slate-900 relative z-10 border-t border-teal-500/20 overflow-hidden">
+      <div id="departments" className="scroll-mt-20 absolute -top-20" />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
         <div className="mb-16">

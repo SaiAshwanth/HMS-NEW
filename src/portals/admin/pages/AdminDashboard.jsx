@@ -9,10 +9,25 @@ import { AdminDoctorsView } from '../components/AdminDoctorsView';
 import { AdminPharmacistsView } from '../components/AdminPharmacistsView';
 import { AdminAppointmentsView } from '../components/AdminAppointmentsView';
 import { AdminBillingView } from '../components/AdminBillingView';
-// Clinical & Diagnostics section hidden for now
-// import { AdminPharmacyView } from '../components/AdminPharmacyView';
-// import { AdminLaboratoryView } from '../components/AdminLaboratoryView';
-// import { AdminRadiologyView } from '../components/AdminRadiologyView';
+import { AdminPharmacyView } from '../components/AdminPharmacyView';
+import { AdminLaboratoryView } from '../components/AdminLaboratoryView';
+import { AdminRadiologyView } from '../components/AdminRadiologyView';
+import {
+  AdminEmergencyView,
+  AdminOperationTheatreView,
+  AdminBloodBankView,
+  AdminInsuranceView,
+  AdminHRView,
+  AdminAmbulanceView,
+  AdminAssetsView,
+  AdminHelpdeskView,
+  AdminHousekeepingView,
+  AdminDocumentsView,
+  AdminNursingView,
+  AdminDischargeView,
+  AdminMortuaryView,
+  AdminPayrollView,
+} from '../components/AdminStaticModules';
 import { AdminInventoryView } from '../components/AdminInventoryView';
 import { AdminReportsView } from '../components/AdminReportsView';
 import { AdminSettingsView } from '../components/AdminSettingsView';
@@ -63,13 +78,40 @@ const AdminDashboardContent = () => {
         return <AdminAppointmentsView />;
       case 'billing':
         return <AdminBillingView />;
-      // Clinical & Diagnostics section hidden for now
-      // case 'pharmacy':
-      //   return <AdminPharmacyView />;
-      // case 'laboratory':
-      //   return <AdminLaboratoryView />;
-      // case 'radiology':
-      //   return <AdminRadiologyView />;
+      case 'pharmacy':
+        return <AdminPharmacyView />;
+      case 'laboratory':
+        return <AdminLaboratoryView />;
+      case 'radiology':
+        return <AdminRadiologyView />;
+      case 'emergency':
+        return <AdminEmergencyView />;
+      case 'operation-theatre':
+        return <AdminOperationTheatreView />;
+      case 'nursing':
+        return <AdminNursingView />;
+      case 'discharge':
+        return <AdminDischargeView />;
+      case 'blood-bank':
+        return <AdminBloodBankView />;
+      case 'insurance':
+        return <AdminInsuranceView />;
+      case 'hr':
+        return <AdminHRView />;
+      case 'payroll':
+        return <AdminPayrollView />;
+      case 'ambulance':
+        return <AdminAmbulanceView />;
+      case 'assets':
+        return <AdminAssetsView />;
+      case 'helpdesk':
+        return <AdminHelpdeskView />;
+      case 'housekeeping':
+        return <AdminHousekeepingView />;
+      case 'mortuary':
+        return <AdminMortuaryView />;
+      case 'documents':
+        return <AdminDocumentsView />;
       case 'inventory':
         return <AdminInventoryView />;
       case 'reports':

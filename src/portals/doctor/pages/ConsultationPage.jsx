@@ -10,6 +10,7 @@ import { CheckupFilesModal } from '../components/appointments/CheckupFilesModal'
 import { StatusBadge } from '../components/common/StatusBadge';
 import { ICD10_DIAGNOSES, LAB_INVESTIGATIONS } from '../data/medicalDictionary';
 import { resolvePrescriptionCategory } from '../../../services/prescriptionService';
+import { LAB_ORDERS } from './DoctorStaticPages';
 import {
   Stethoscope,
   User,
@@ -274,6 +275,7 @@ export const ConsultationPage = () => {
   const [isLabModalOpen, setIsLabModalOpen] = useState(false);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [isCheckupFilesOpen, setIsCheckupFilesOpen] = useState(false);
+  const [, setLabOrdersList] = useReduxPageState('doctor', 'DoctorStatic.labOrders', LAB_ORDERS);
   const [isRxHistoryOpen, setIsRxHistoryOpen] = useState(false);
   const [rxHistoryList, setRxHistoryList] = useReduxPageState('doctor', 'ConsultationPage.rxHistoryList', []);
   const [rxHistoryLoading, setRxHistoryLoading] = useReduxPageState('doctor', 'ConsultationPage.rxHistoryLoading', false);
@@ -419,6 +421,14 @@ export const ConsultationPage = () => {
 
   const handleCompleteConsultStatus = async () => {
     if (!hasValidAptId || !updateAppointmentStatus) return;
+    const hasPendingDraft =
+      !activeConsultation.rxNumber &&
+      ((activeConsultation.provisionalMedicines?.length || 0) > 0 ||
+        (activeConsultation.orderedLabs?.length || 0) > 0);
+    if (hasPendingDraft) {
+      await handleSubmitConsultation(false);
+      return;
+    }
     setIsUpdatingStatus(true);
     try {
       await updateAppointmentStatus(numericAptId, 'Completed');
@@ -2172,6 +2182,24 @@ export const ConsultationPage = () => {
               orderedLabPriority: priority || 'Routine',
               orderedLabInstructions: notes || 'Collect blood sample',
             });
+            if (Array.isArray(labs) && labs.length > 0) {
+              const patientLabel = patient?.name || activeConsultation?.patientName || 'Patient';
+              const nowLabel = `Today, ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+              setLabOrdersList((prev) => {
+                const existing = Array.isArray(prev) ? prev : LAB_ORDERS;
+                const newRows = labs.map((testName, idx) => ({
+                  id: `lab-sess-${Date.now()}-${idx}`,
+                  orderId: `LAB-${Math.floor(2500 + Math.random() * 500)}`,
+                  test: typeof testName === 'string' ? testName : testName?.name || 'Investigation',
+                  patient: patientLabel,
+                  orderedAt: nowLabel,
+                  priority: priority || 'Routine',
+                  status: 'Ordered',
+                  result: notes || 'Sample collection pending',
+                }));
+                return [...newRows, ...existing];
+              });
+            }
             addToast(`Ordered ${labs.length} diagnostic investigations (${priority})`, 'success');
           }}
         />

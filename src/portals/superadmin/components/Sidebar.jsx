@@ -16,7 +16,15 @@ import {
   LogOut,
   X,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Smartphone,
+  KeyRound,
+  ShieldCheck,
+  Settings,
+  Bell,
+  HardDrive,
+  CalendarClock,
+  Plug
 } from 'lucide-react';
 import { useHMS } from '../context/HMSContext.jsx';
 import { useAuth } from '../../../features/auth/hooks/useAuth';
@@ -78,6 +86,15 @@ export const Sidebar = () => {
     { id: 'appointments', label: 'OPD & Appointments', icon: CalendarCheck, badge: scheduledAptsCount },
     { id: 'pharmacy', label: 'Pharmacy & Supplies', icon: Pill },
     { id: 'audit', label: 'Audit & Activity Logs', icon: History },
+    // Static (dummy-data) modules — backend APIs pending, see docs/backend-api-requirements.md
+    { id: 'mfa', label: 'MFA / OTP', icon: Smartphone },
+    { id: 'permissions', label: 'Roles & Permissions', icon: KeyRound },
+    { id: 'security', label: 'Security Events', icon: ShieldCheck },
+    { id: 'settings', label: 'System Settings', icon: Settings },
+    { id: 'notifications-svc', label: 'Notifications & Messaging', icon: Bell },
+    { id: 'files-svc', label: 'File Storage', icon: HardDrive },
+    { id: 'scheduler', label: 'Scheduler / Jobs', icon: CalendarClock },
+    { id: 'integrations', label: 'Integrations & API Gateway', icon: Plug },
   ];
 
   return (
